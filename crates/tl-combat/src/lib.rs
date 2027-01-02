@@ -23,7 +23,7 @@ mod space;
 pub mod trial;
 mod wire;
 
-pub use dock::Bill;
+pub use dock::{resale, Bill};
 pub use prize::{goods_carried, Prize};
 pub use police::{Patrol, Quarry};
 pub use shots::time_to_meet;
@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, EntityId, FrameId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
-use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, HullJob, Outside, Status, Systems, SystemsSpec};
+use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, HullJob, Job, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
 /// Two ships further apart than this cannot meet within a tick, metres.
@@ -258,6 +258,10 @@ impl Hull {
     fn status(&self) -> Status {
         self.sys.status(&self.spec)
     }
+    /// Work that waits while the dock has her: what is in her bays is what it was paid to mend.
+    fn is_docks(&self, job: Job) -> bool {
+        self.mending.is_some() && matches!(job, Job::PullPart(_) | Job::FitPart(_))
+    }
     fn side(&self) -> Side {
         match &self.npc {
             None if self.prize => Side::Prize,
@@ -284,6 +288,7 @@ pub struct Combat {
     happened: Vec<Happened>,
     dice: Dice,
     tick: Tick,
+    docks_everywhere: bool,
 }
 
 impl Combat {
@@ -300,6 +305,7 @@ impl Combat {
             happened: Vec::new(),
             dice: Dice(seed),
             tick: Tick(0),
+            docks_everywhere: false,
         }
     }
 
@@ -309,10 +315,6 @@ impl Combat {
         let Some(mut spec) = SystemsSpec::named(model) else { return false };
         let sys = saved.and_then(|b| crew::restore(b, &spec)).unwrap_or_else(|| Systems::new(&spec, self.dice.next()));
         spec.wear(&sys.mounts);
-        // A gun this model can no longer carry is a bad save, not a better ship.
-        if spec.check(guns::Catalogue::builtin()).is_err() {
-            return self.add(id, name, model, None);
-        }
         let mut h = Hull::new(name, model, spec, sys);
         // Where she was hit is not saved, only how badly she is hurt.
         for _ in 0..((1.0 - h.sys.hull / h.spec.hull) * 10.0) as usize {
@@ -346,12 +348,27 @@ impl Combat {
         let u = self.ships.get(&ship)?.sys.carried_by(who)?;
         Some((carry_id(ship, u.id), u.state.part.mass(u.kind)))
     }
+    /// Whatever part of a ship they carry stays where they are.
+    pub fn drop_part(&mut self, ship: EntityId, who: EntityId) {
+        if let Some(h) = self.ships.get_mut(&ship) {
+            h.sys.let_go(who);
+        }
+    }
+    /// What a dock gives for the parts and guns that were bought for this ship.
+    pub fn resale(&self, id: EntityId) -> Option<i64> {
+        self.ships.get(&id).map(|h| h.sys.resale())
+    }
     pub fn systems(&self, id: EntityId) -> Option<(&Systems, &SystemsSpec)> {
         self.ships.get(&id).map(|h| (&h.sys, &h.spec))
     }
     /// For tests and moderators' tools.
     pub fn systems_mut(&mut self, id: EntityId) -> Option<&mut Systems> {
         self.ships.get_mut(&id).map(|h| &mut h.sys)
+    }
+
+    /// Every player's ship counts as standing at a port, wherever she is. For tests.
+    pub fn dock_everywhere(&mut self, on: bool) {
+        self.docks_everywhere = on;
     }
 
     /// The air in each room after [`Combat::step`], for the server to pass on to whoever breathes it.
@@ -449,8 +466,8 @@ impl Combat {
                 continue;
             }
             let h = self.ships.get_mut(&s.id).expect("just added");
-            h.docked = s.docked;
-            h.sys.docked = s.docked;
+            h.docked = s.docked || self.docks_everywhere;
+            h.sys.docked = h.docked;
             if h.name != s.name {
                 h.name = s.name.into(); // the owner has joined
                 renamed.push(s.id);
@@ -624,7 +641,13 @@ impl Combat {
     /// Whole and stocked, in the middle of a fight if need be: for test worlds.
     pub fn keep_whole(&mut self, id: EntityId) {
         if let Some(h) = self.ships.get_mut(&id) {
-            h.sys = dock::mended(&h.sys, &h.spec);
+            let was = h.sys.clone();
+            h.sys = dock::mended(&was, &h.spec);
+            // But not tidied up: what is open or taken out is somebody's doing.
+            h.sys.loose = was.loose;
+            for (now, old) in h.sys.parts.iter_mut().zip(was.parts) {
+                if old.out { *now = old } else { now.open = old.open }
+            }
         }
     }
 

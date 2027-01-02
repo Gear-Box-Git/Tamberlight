@@ -27,6 +27,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::TooFar);
         }
         let again = self.jobs.ledger_mut().applied(ctx.tx).map_err(|e| refusal("ships", e.into()))?.is_some();
+        let insides = self.insides_in_store(who);
         let done = match &ask {
             _ if again => Ok(()),
             DealAsk::BuyShip { model, at_most } => {
@@ -37,10 +38,12 @@ impl<S: Storage> Game<S> {
                 self.jobs.buy_ship(ctx, who, model, row.price).map(drop).map_err(|e| refusal("buying a ship", e))
             }
             DealAsk::SellShip { ship, at_least } => {
-                let back = self.jobs.ships_of(who).into_iter().find(|s| s.0 == *ship).and_then(|(i, m)| self.back(who, i, &m)).ok_or(Refusal::NotAllowed)?;
+                let back = self.jobs.ships_of(who).into_iter().find(|s| s.0 == *ship).and_then(|(i, m)| self.back(who, i, &m, &insides)).ok_or(Refusal::NotAllowed)?;
                 if back < *at_least {
                     return Err(Refusal::PriceMoved);
                 }
+                // Her parts and guns are paid for with her, and go with her.
+                let ctx = Ctx { records: vec![RecordChange::delete(KIND_SYSTEMS, key(*ship))], ..ctx };
                 self.jobs.sell_ship(ctx, who, *ship, back).map(drop).map_err(|e| refusal("selling a ship", e))
             }
             DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
@@ -48,8 +51,9 @@ impl<S: Storage> Game<S> {
         };
         done?;
         self.pass_on_notices();
+        let insides = self.insides_in_store(who);
         let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
-        let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
+        let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model, &insides), model }).collect();
         self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
         Ok(())
     }
@@ -60,9 +64,22 @@ impl<S: Storage> Game<S> {
         ships().into_iter().filter(move |r| fits(r))
     }
 
-    fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
+    /// For the hull, and for what was bought for her as much as a dock gives for it.
+    fn back(&self, who: AccountId, ship: ItemId, model: &str, insides: &HashMap<String, Vec<u8>>) -> Option<i64> {
         let first = self.jobs.player(who).is_some_and(|p| p.first_ship == ship);
-        ships().iter().find(|r| r.model == model && !first).map(|r| r.price * BACK / 100)
+        let hull = ships().iter().find(|r| r.model == model && !first).map(|r| r.price * BACK / 100)?;
+        let out = self.ship(ship).and_then(|(id, _)| self.combat.as_ref()?.resale(id));
+        Some(hull + out.or_else(|| tl_combat::resale(model, insides.get(&key(ship))?)).unwrap_or(0))
+    }
+
+    /// The saved insides of this player's ships in store.
+    fn insides_in_store(&mut self, who: AccountId) -> HashMap<String, Vec<u8>> {
+        let stored: Vec<_> = self.jobs.ships_of(who).into_iter().filter(|(i, _)| self.jobs.in_store(*i)).map(|(i, _)| key(i)).collect();
+        if stored.is_empty() {
+            return HashMap::new();
+        }
+        let all = self.jobs.ledger_mut().records(KIND_SYSTEMS).map_err(|e| log("the insides of ships in store", e)).unwrap_or_default();
+        all.into_iter().filter(|(k, _)| stored.contains(k)).collect()
     }
 
     /// Changes the ship in this player's hangar for one in store.

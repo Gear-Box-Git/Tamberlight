@@ -55,12 +55,7 @@ pub fn repair(s: &mut Systems, spec: &SystemsSpec) -> bool {
     if s.status(spec) == Status::Destroyed {
         return false;
     }
-    for k in PartKind::ALL.into_iter().filter(|k| s.part(*k).out).collect::<Vec<_>>() {
-        match spare(s, spec, k).map(|u| u.id) {
-            Some(id) => s.push_in(k, id),
-            None => *s.part_mut(k) = PartState::new(spec.bay(k).fitted),
-        }
-    }
+    fill(s, spec);
     let new = Systems::new(spec, s.seed);
     *s = Systems {
         blocks: s.blocks,
@@ -81,8 +76,20 @@ pub fn repair(s: &mut Systems, spec: &SystemsSpec) -> bool {
     true
 }
 
-/// The best unit aboard for an empty bay that nobody has in their hands.
+/// Puts something into every empty bay: the best that lies about aboard, or else a new one like the first.
+pub fn fill(s: &mut Systems, spec: &SystemsSpec) {
+    for k in PartKind::ALL {
+        match spare(s, spec, k).map(|u| u.id).filter(|_| s.part(k).out) {
+            Some(id) => s.push_in(k, id),
+            None if s.part(k).out => *s.part_mut(k) = PartState::new(spec.bay(k).fitted),
+            None => {}
+        }
+    }
+}
+
+/// The best unit aboard for an empty bay. The dock takes it out of somebody's hands too, or they would have
+/// that one and a new one.
 fn spare<'a>(s: &'a Systems, spec: &SystemsSpec, kind: PartKind) -> Option<&'a Unit> {
-    let fits = s.loose.iter().filter(|u| u.kind == kind && u.held.is_none() && u.state.part.size <= spec.bay(kind).size);
+    let fits = s.loose.iter().filter(|u| u.kind == kind && u.state.part.size <= spec.bay(kind).size);
     fits.max_by(|a, b| a.state.health.total_cmp(&b.state.health))
 }

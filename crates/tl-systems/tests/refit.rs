@@ -94,9 +94,10 @@ fn what_broke_after_a_patch_is_cured_by_a_spare() {
     while let Some(f) = crew::fix_here(&s, &spec, spec.bay(k).room).first().copied() {
         if f.job == Job::PullPart(k) {
             work(&mut s, &spec, ANN, f.job).unwrap();
-            // The dead one has to leave their hands first.
+            // The dead one has to leave their hands first. A hatch can be opened with an elbow.
             assert_eq!(order(&mut s, &spec, ANN, Order::Start(Job::SwapFuse(k))), Err(No::NothingToDo));
-            assert_eq!(order(&mut s, &spec, ANN, Order::Start(Job::OpenBay(PartKind::Shield))), Err(No::HandsFull));
+            work(&mut s, &spec, ANN, Job::OpenBay(PartKind::Shield)).unwrap();
+            assert_eq!(order(&mut s, &spec, ANN, Order::Start(Job::PullPart(PartKind::Shield))), Err(No::HandsFull));
             order(&mut s, &spec, ANN, Order::PutDown(DVec3::ZERO)).unwrap();
         } else {
             work(&mut s, &spec, ANN, f.job).unwrap();
@@ -174,19 +175,24 @@ fn hands_hold_one_thing_and_let_go_when_they_must() {
 fn nobody_makes_money_by_taking_a_ship_apart() {
     let (mut s, mut spec) = ship("tern");
     s.docked = true;
-    let mut spent = 0;
+    let (mut spent, mut sold) = (0, 0);
     for k in PartKind::ALL {
         work(&mut s, &spec, ANN, Job::OpenBay(k)).unwrap();
         work(&mut s, &spec, ANN, Job::PullPart(k)).unwrap();
         let id = s.carried_by(ANN).unwrap().id;
         assert!(s.refit_price(&spec, Refit::Sell { unit: id }).is_err(), "it is in their hands");
         s.let_go(ANN);
+        // The last of what she cannot fly without is not taken.
+        if matches!(k, PartKind::Reactor | PartKind::Engines | PartKind::Tanks) {
+            assert!(s.refit_price(&spec, Refit::Sell { unit: id }).is_err(), "{k:?}");
+            continue;
+        }
         assert_eq!(s.refit_price(&spec, Refit::Sell { unit: id }), Ok(0));
         s.refit(&mut spec, Refit::Sell { unit: id }, DVec3::ZERO).unwrap();
+        sold += spec.bay(k).fitted.price();
     }
     // A dock puts new ones in, for the full price.
-    let stock: i64 = spec.bays.iter().map(|b| b.fitted.price()).sum();
-    assert!(dock::quote(&s, &spec).price >= stock);
+    assert!(sold > 0 && dock::quote(&s, &spec).price >= sold);
     assert!(dock::repair(&mut s, &spec));
     assert_eq!(s.status(&spec), Status::Working);
     // Bought and sold again is a loss, for parts and guns.
@@ -257,4 +263,48 @@ fn an_engineer_at_the_panel_still_swaps_fuses_and_the_hatch_opens() {
     assert!(s.part(PartKind::Shield).open);
     run(&mut s, &spec, 4.0);
     assert_eq!(s.part(PartKind::Shield).fuses, 0xFF);
+}
+
+#[test]
+fn what_lies_by_a_bay_goes_in_only_with_free_hands_or_a_crane() {
+    let spec = SystemsSpec::builtin().into_iter().find(|s| s.bays.iter().all(|b| b.size == 4)).expect("a big ship");
+    let mut spec = spec;
+    let mut s = Systems::new(&spec, 3);
+    let k = PartKind::Cooler;
+    let light = Part { maker: Maker::Dray, grade: Grade::C, size: 2 };
+    s.docked = true;
+    // Bought from the far end of her, the heavy one that comes out still stands by its bay.
+    s.refit(&mut spec, Refit::Part { kind: k, part: light, fit: true }, DVec3::splat(500.0)).unwrap();
+    let (heavy, bay) = (s.loose[0], spec.bay(k));
+    assert!(heavy.state.part.size == 4 && (heavy.at - bay.at).with_y(0.0).length() < 3.0, "{} for {}", heavy.at, bay.at);
+    s.docked = false;
+    work(&mut s, &spec, ANN, Job::OpenBay(k)).unwrap();
+    work(&mut s, &spec, ANN, Job::PullPart(k)).unwrap();
+    // Somebody else with nothing in their hands cannot lift the heavy one in, though Ann could fit hers.
+    s.board(BOB, bay.room);
+    assert_eq!(order(&mut s, &spec, BOB, Order::Start(Job::FitPart(k))), Err(No::NeedsDock));
+    // Down on the deck beside it, hers is the one that goes in.
+    order(&mut s, &spec, ANN, Order::PutDown(DVec3::NAN)).unwrap();
+    s.loose.iter_mut().for_each(|u| u.at = heavy.at);
+    work(&mut s, &spec, BOB, Job::FitPart(k)).unwrap();
+    assert_eq!((s.part(k).part, s.loose.len()), (light, 1));
+    // With another part in their hands nobody works the crane.
+    s.docked = true;
+    work(&mut s, &spec, ANN, Job::PullPart(k)).unwrap();
+    s.let_go(ANN);
+    let other = PartKind::Tanks;
+    s.refit(&mut spec, Refit::Part { kind: other, part: light, fit: false }, DVec3::ZERO).unwrap();
+    let id = s.loose.iter().find(|u| u.kind == other).unwrap().id;
+    order(&mut s, &spec, BOB, Order::Take(id)).unwrap();
+    assert_eq!(order(&mut s, &spec, BOB, Order::Start(Job::FitPart(k))), Err(No::HandsFull));
+}
+
+#[test]
+fn an_engineer_gets_up_to_pull_a_part() {
+    let (mut s, spec) = ship("tern");
+    let seat = spec.seats.iter().position(|x| x.role == Role::Engineer).unwrap();
+    s.board(ANN, spec.seats[seat].room);
+    order(&mut s, &spec, ANN, Order::Sit(seat)).unwrap();
+    s.part_mut(PartKind::Cooler).open = true;
+    assert_eq!(order(&mut s, &spec, ANN, Order::Start(Job::PullPart(PartKind::Cooler))), Err(No::SittingDown));
 }

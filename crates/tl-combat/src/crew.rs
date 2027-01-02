@@ -64,9 +64,13 @@ pub fn record(s: &Systems) -> Option<Vec<u8>> {
 
 pub fn restore(bytes: &[u8], spec: &SystemsSpec) -> Option<Systems> {
     let mut s: Systems = serde_json::from_slice(bytes).ok()?;
-    if s.mounts.len() != spec.hardpoints.len() {
-        // Saved before guns could be changed.
-        s.mounts = spec.hardpoints.iter().map(|h| Fitted { gun: h.fitted.clone(), paid: 0 }).collect();
+    // None from before guns could be changed. One that this mount cannot carry gives way to her model's own.
+    s.mounts.resize(spec.hardpoints.len(), Fitted { gun: None, paid: -1 });
+    for (m, h) in s.mounts.iter_mut().zip(&spec.hardpoints) {
+        let fits = m.gun.as_ref().is_none_or(|g| g.size <= h.size.saturating_sub(h.mount.size_cost()) && g.price().is_some());
+        if m.paid < 0 || !fits {
+            *m = Fitted { gun: h.fitted.clone(), paid: 0 };
+        }
     }
     let fits = s.parts.len() == spec.bays.len()
         && s.rooms.len() == spec.rooms.len()
@@ -194,7 +198,7 @@ impl Combat {
     fn fix_here(&mut self, ship: EntityId, who: EntityId) -> Result<(), Refusal> {
         let h = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
         let room = h.sys.person(who).ok_or(Refusal::TooFar)?.room;
-        let busy = |job| h.sys.people.iter().any(|p| p.id != who && p.room == room && p.task().is_some_and(|t| t.0 == job));
+        let busy = |job| h.is_docks(job) || h.sys.people.iter().any(|p| p.id != who && p.room == room && p.task().is_some_and(|t| t.0 == job));
         let mut all = crew::fix_here(&h.sys, &h.spec, room).into_iter().filter(|f| !busy(f.job)).peekable();
         all.peek().ok_or(Refusal::Gone)?;
         let job = all.find(|f| in_reach(&h.feet, &h.sys, &h.spec, who, f.job, 0.0)).ok_or(Refusal::TooFar)?.job;
@@ -222,6 +226,7 @@ impl Combat {
             // The server decides who sits where, and which doors are open.
             Ask::Order(Order::Sit(_) | Order::Stand | Order::Door { .. }) => return Err(Refusal::Invalid),
             Ask::Order(Order::Start(job)) if matches!(role, None | Some(Role::Engineer)) && !in_reach(&h.feet, &h.sys, &h.spec, who, job, 0.0) => return Err(Refusal::TooFar),
+            Ask::Order(Order::Start(job)) if h.is_docks(job) => return Err(Refusal::Busy),
             Ask::Order(Order::Take(id)) if h.sys.unit(id).is_some_and(|u| h.feet.get(&who).is_none_or(|f| f.distance(u.at) > tl_systems::refit::GRAB)) => return Err(Refusal::TooFar),
             Ask::Refit(what) => {
                 let at = h.feet.get(&who).copied().ok_or(Refusal::TooFar)?;

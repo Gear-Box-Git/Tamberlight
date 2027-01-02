@@ -20,14 +20,7 @@ impl<S: Storage> Game<S> {
     /// Money and ship change in one step of the ledger, or neither does.
     pub(super) fn refit(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
         let s = self.ships.get(&ship).ok_or(Refusal::Gone)?;
-        if s.lent {
-            return Err(Refusal::NotAllowed);
-        }
         let item = key(s.item);
-        // Asked for twice, it is done once.
-        if self.jobs.ledger_mut().applied(tx).map_err(|_| Refusal::Busy)?.is_some() {
-            return Ok(());
-        }
         if self.jobs.ledger().credits(who) < price {
             return Err(Refusal::NotEnoughMoney);
         }

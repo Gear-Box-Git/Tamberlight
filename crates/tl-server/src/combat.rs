@@ -87,12 +87,23 @@ impl<S: Storage> Game<S> {
         match ask {
             Ask::Target(Some(t)) if !me.known.contains(&t) => return Err(Refusal::Gone),
             Ask::Order(tl_systems::Order::Start(_) | tl_systems::Order::Take(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
+            Ask::Order(tl_systems::Order::Start(_) | tl_systems::Order::Take(_)) | Ask::FixHere if self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) => return Err(Refusal::NotAllowed),
             _ => {}
         }
         let (lent, owner) = self.ships.get(&ship).map(|s| (s.lent, s.owner)).ok_or(Refusal::Gone)?;
         // A student does not pay the bills of their mentor's ship.
-        if matches!(ask, Ask::Repair | Ask::Tow | Ask::Refit(_)) && !self.may_take(owner, who) {
+        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(owner, who) {
             return Err(Refusal::NotAllowed);
+        }
+        if let Ask::Refit(_) = ask {
+            // Or a guest could sell her bare and keep the money.
+            if lent || owner != who {
+                return Err(Refusal::NotAllowed);
+            }
+            // Asked for twice, it is done once.
+            if self.jobs.ledger_mut().applied(tx).map_err(|_| Refusal::Busy)?.is_some() {
+                return Ok(());
+            }
         }
         if matches!(ask, Ask::Tow) {
             self.job_call(who)?;
@@ -148,8 +159,13 @@ impl<S: Storage> Game<S> {
         // Someone who cannot pay it all gets it for what they have, but only if she cannot fly:
         // nobody is ever stuck.
         let (sys, spec) = combat.systems(ship).ok_or(Refusal::Gone)?;
-        if self.jobs.ledger().credits(who) < price && sys.status(spec) == tl_systems::Status::Working {
-            return Err(Refusal::NotAllowed);
+        if self.jobs.ledger().credits(who) < price {
+            // Taking the reactor out does not count.
+            let mut all_in = sys.clone();
+            tl_systems::dock::fill(&mut all_in, spec);
+            if all_in.status(spec) == tl_systems::Status::Working {
+                return Err(Refusal::NotAllowed);
+            }
         }
         let record = combat.record_mended(ship).map(|r| RecordChange::put(KIND_SYSTEMS, key(self.ships[&ship].item), r));
         self.charge(who, tx, price, record.into_iter().collect())?;
@@ -245,12 +261,18 @@ impl<S: Storage> Game<S> {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
             _ => None,
         };
+        // Hands hold one thing: a part makes way for a crate that somebody handed them.
+        for who in self.work.crates().filter_map(|(_, c)| c.held) {
+            if let Some((ship, _)) = self.people.get(&who).and_then(aboard) {
+                combat.drop_part(ship, self.people[&who].id);
+            }
+        }
         let people: Vec<_> = self
             .people
-            .values()
-            .filter_map(|p| {
+            .iter()
+            .filter_map(|(who, p)| {
                 let (ship, at) = aboard(p)?;
-                Some(tl_combat::Aboard { who: p.id, ship, at, seat: p.seat.as_ref().map(|s| s.name.as_str()), able: p.gone.is_none() })
+                Some(tl_combat::Aboard { who: p.id, ship, at, seat: p.seat.as_ref().map(|s| s.name.as_str()), able: p.gone.is_none() && self.fight.as_ref().is_none_or(|f| f.at_controls(*who)) })
             })
             .collect();
         let next = &mut self.next_id;

@@ -170,7 +170,14 @@ impl Job {
     /// Whether their hands are free for it: fitting wants the unit in them, everything else wants them empty.
     fn handy(self, s: &Systems, spec: &SystemsSpec, who: EntityId) -> Result<(), No> {
         match self {
-            Job::FitPart(k) => s.candidate(spec, k, Some(who)).map(drop),
+            Job::FitPart(k) => {
+                let id = s.candidate(spec, k, Some(who))?;
+                // `possible` looks at the best one aboard, which another may be holding.
+                if !s.docked && s.unit(id).is_some_and(|u| !u.state.part.swappable_in_flight()) {
+                    return Err(No::NeedsDock);
+                }
+                if s.carried_by(who).is_some_and(|u| u.id != id) { Err(No::HandsFull) } else { Ok(()) }
+            }
             Job::OpenBay(_) | Job::ShutBay(_) => Ok(()),
             _ if s.carried_by(who).is_some() => Err(No::HandsFull),
             _ => Ok(()),
@@ -380,7 +387,8 @@ pub fn order(s: &mut Systems, spec: &SystemsSpec, who: EntityId, order: Order) -
             // An engineer reaches the fuse shelf from the seat, and a loader works the tubes from
             // theirs, with the hoist. Everybody else has to get up.
             let hoist = role == Some(Role::Loader) && matches!(job, Job::LoadTube(_));
-            if s.people[i].seat.is_some() && role != Some(Role::Engineer) && !hoist {
+            let lifts = matches!(job, Job::PullPart(_) | Job::FitPart(_));
+            if s.people[i].seat.is_some() && (role != Some(Role::Engineer) || lifts) && !hoist {
                 return Err(No::SittingDown);
             }
             if job.room(spec).is_some_and(|r| r != room) {
@@ -495,13 +503,7 @@ fn finish(s: &mut Systems, spec: &SystemsSpec, job: Job, room: usize, who: Entit
         }
         Job::OpenBay(k) => s.part_mut(k).open = true,
         Job::ShutBay(k) => s.part_mut(k).open = false,
-        Job::PullPart(k) => {
-            let bay = spec.bay(k);
-            let r = &spec.rooms[bay.room];
-            // In front of its hatch, on the deck.
-            let out = bay.hatch.map_or(bay.at, |h| h.at + h.faces.with_y(0.0) * (0.5 * h.wide + 0.35));
-            s.pull(k, who, out.with_y(r.at.y - r.half.y));
-        }
+        Job::PullPart(k) => s.pull(spec, k, who),
         Job::FitPart(k) => {
             if let Ok(id) = s.candidate(spec, k, Some(who)) {
                 s.push_in(k, id);

@@ -4,7 +4,7 @@ use crate::{Combat, Docked, Happened, Hull, To};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use tl_core::{msg::Refusal, EntityId, TICK_DT};
-use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, spec::FitError, Refit, Status, Systems, SystemsSpec};
+use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, spec::FitError, Order, Refit, Status, Systems, SystemsSpec};
 
 const TOW: i64 = 400;
 /// Credits for each hit point's worth of rounds, missiles and decoys put back.
@@ -88,6 +88,11 @@ pub fn refit(ship: EntityId, h: &Hull, what: Refit, at: DVec3) -> Result<Bill, R
     Ok(Bill::Refit { ship, price, what, at })
 }
 
+/// What a dock gives for the parts and guns that were bought for a saved ship.
+pub fn resale(model: &str, saved: &[u8]) -> Option<i64> {
+    Some(crate::crew::restore(saved, &SystemsSpec::named(model)?)?.resale())
+}
+
 impl Combat {
     /// What to save once a change of parts or guns is paid.
     pub fn record_refitted(&self, bill: Bill) -> Option<Vec<u8>> {
@@ -103,6 +108,11 @@ impl Combat {
         if let Bill::Repair { ship, .. } = bill {
             if let Some(h) = self.ships.get_mut(&ship) {
                 h.mending = Some(quote(h).seconds as f64);
+                // The price was for what is in the bays now.
+                let busy: Vec<_> = h.sys.people.iter().filter(|p| p.task().is_some_and(|t| h.is_docks(t.0))).map(|p| p.id).collect();
+                for who in busy {
+                    let _ = tl_systems::order(&mut h.sys, &h.spec, who, Order::Stop);
+                }
             }
         }
         if let Bill::Refit { ship, what, at, .. } = bill {
@@ -130,15 +140,13 @@ pub fn mended(was: &Systems, spec: &SystemsSpec) -> Systems {
     let fresh = Systems::new(spec, 0);
     let mut s = was.clone();
     if !dock::repair(&mut s, spec) {
-        // Blown up: a new hull, with the people the insurer fished out.
-        s = fresh.clone();
-        s.people.clone_from(&was.people);
-        s.loose.clone_from(&was.loose);
-        s.mounts.clone_from(&was.mounts);
-        s.docked = was.docked;
-        for (now, old) in s.parts.iter_mut().zip(&was.parts).filter(|(_, old)| !old.out) {
+        // Blown up: a new hull, with the people the insurer fished out, and every part they had once.
+        dock::fill(&mut s, spec);
+        let was = std::mem::replace(&mut s, fresh.clone());
+        for (now, old) in s.parts.iter_mut().zip(&was.parts) {
             (now.part, now.paid) = (old.part, old.paid);
         }
+        (s.people, s.loose, s.mounts, s.docked) = (was.people, was.loose, was.mounts, was.docked);
     }
     s.guns = spec.hardpoints.iter().map(GunState::new).collect();
     (s.racks, s.tubes, s.decoys) = (fresh.racks, fresh.tubes, fresh.decoys);

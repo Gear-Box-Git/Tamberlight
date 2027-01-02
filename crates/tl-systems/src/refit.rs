@@ -67,6 +67,12 @@ impl SystemsSpec {
     pub fn guns_mass(&self) -> f64 {
         self.hardpoints.iter().filter_map(crate::guns::stats).map(|g| g.mass).sum()
     }
+    /// On the deck in front of a bay's hatch.
+    fn before(&self, kind: PartKind) -> DVec3 {
+        let bay = self.bay(kind);
+        let r = &self.rooms[bay.room];
+        bay.hatch.map_or(bay.at, |h| h.at + h.faces.with_y(0.0) * (0.5 * h.wide + 0.35)).with_y(r.at.y - r.half.y)
+    }
     /// Puts the guns this ship really has into her model's layout.
     pub fn wear(&mut self, mounts: &[Fitted]) {
         if mounts.len() == self.hardpoints.len() {
@@ -90,6 +96,16 @@ impl Systems {
         self.loose.iter_mut().filter(|u| u.held == Some(who)).for_each(|u| u.held = None);
     }
 
+    /// What a dock gives for a part, credits.
+    fn worth(p: &PartState) -> i64 {
+        (p.paid.max(0) as f64 * p.health.clamp(0.0, 1.0)) as i64 * BACK / 100
+    }
+    /// What a dock gives for all the parts and guns aboard that somebody paid for.
+    pub fn resale(&self) -> i64 {
+        let parts = self.parts.iter().filter(|p| !p.out).chain(self.loose.iter().map(|u| &u.state)).map(Self::worth).sum::<i64>();
+        parts + self.mounts.iter().map(|m| m.paid.max(0) * BACK / 100).sum::<i64>()
+    }
+
     fn lay(&mut self, kind: PartKind, state: PartState, at: DVec3, held: Option<EntityId>) {
         let id = self.loose.iter().map(|u| u.id).max().map_or(1, |n| n.wrapping_add(1));
         self.loose.push(Unit { id, kind, state: PartState { open: false, ..state }, at, held });
@@ -105,12 +121,14 @@ impl Systems {
         };
         let all: Vec<_> = self.loose.iter().filter(|u| u.kind == kind).filter(near).collect();
         let fits = all.iter().filter(|u| u.state.part.size <= bay.size);
-        let best = fits.max_by(|a, b| (a.held.is_some(), a.state.health).partial_cmp(&(b.held.is_some(), b.state.health)).unwrap_or(std::cmp::Ordering::Equal));
+        // Away from a dock nobody lifts a heavy one, however good it is.
+        let rank = |u: &Unit| (self.docked || u.state.part.swappable_in_flight(), u.held.is_some(), u.state.health);
+        let best = fits.max_by(|a, b| rank(a).partial_cmp(&rank(b)).unwrap_or(std::cmp::Ordering::Equal));
         best.map(|u| u.id).ok_or(if all.is_empty() { No::NoSupplies } else { No::TooBig })
     }
 
-    /// Lifts the unit out of its bay. One that is too heavy to carry is set down at `at`.
-    pub(crate) fn pull(&mut self, kind: PartKind, who: EntityId, at: DVec3) {
+    /// Lifts the unit out of its bay. One that is too heavy to carry is set down in front of it.
+    pub(crate) fn pull(&mut self, spec: &SystemsSpec, kind: PartKind, who: EntityId) {
         let p = *self.part(kind);
         if p.out {
             return;
@@ -118,7 +136,7 @@ impl Systems {
         let empty = self.part_mut(kind);
         // The fuses are the shelf's, and stay. A bay with nothing in it counts as a dead part everywhere.
         *empty = PartState { health: 0.0, patched: false, spent: false, paid: 0, out: true, temp: AMBIENT, ..p };
-        self.lay(kind, p, at, p.part.swappable_in_flight().then_some(who));
+        self.lay(kind, p, spec.before(kind), p.part.swappable_in_flight().then_some(who));
     }
 
     pub(crate) fn push_in(&mut self, kind: PartKind, id: u32) {
@@ -154,7 +172,12 @@ impl Systems {
             }
             Refit::Sell { unit } => {
                 let u = self.unit(unit).filter(|u| u.held.is_none()).ok_or(broken("not there"))?;
-                Ok(-(u.state.paid as f64 * u.state.health.clamp(0.0, 1.0)) as i64 * BACK / 100)
+                // Or anyone short of money would be rid of a reactor to have the rest mended for nothing.
+                let vital = matches!(u.kind, PartKind::Reactor | PartKind::Engines | PartKind::Tanks);
+                if vital && self.part(u.kind).out && self.loose.iter().filter(|o| o.kind == u.kind).count() == 1 {
+                    return Err(broken("she could not fly without it"));
+                }
+                Ok(-Self::worth(&u.state))
             }
             Refit::Gun { mount, gun } => {
                 let h = spec.hardpoints.get(usize::from(mount)).ok_or(broken("no such mount"))?;
@@ -174,19 +197,21 @@ impl Systems {
         }
     }
 
-    /// Does it. `spec` is this ship's own and learns of new guns. `at` is where loose units are put.
+    /// Does it. `spec` is this ship's own and learns of new guns. `at` is where loose units are put, but
+    /// for the heavy ones: nobody could bring those to their bay from there.
     pub fn refit(&mut self, spec: &mut SystemsSpec, what: Refit, at: DVec3) -> Result<(), FitError> {
         self.refit_price(spec, what)?;
         match what {
             Refit::Part { kind, part, fit } => {
                 let new = PartState { paid: part.price(), ..PartState::new(part) };
+                let spot = |p: Part| if p.swappable_in_flight() { at } else { spec.before(kind) };
                 if !fit {
-                    self.lay(kind, new, at, None);
+                    self.lay(kind, new, spot(part), None);
                     return Ok(());
                 }
                 let old = *self.part(kind);
                 if !old.out {
-                    self.lay(kind, old, at, None);
+                    self.lay(kind, old, spot(old.part), None);
                 }
                 *self.part_mut(kind) = PartState { fuses: old.fuses, open: old.open, ..new };
             }

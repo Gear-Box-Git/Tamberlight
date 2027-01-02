@@ -137,6 +137,47 @@ fn a_ship_like_the_first_one_is_sold_back_but_the_first_never() {
     assert_eq!((back(old), back(new)), (None, Some(66_000)));
 }
 
+/// The seller pays for what was bought for her what a dock would, in store and out, and says so beforehand.
+#[test]
+fn a_ship_sold_with_bought_parts_and_guns_pays_for_those_too() {
+    use tl_systems::{Grade, Maker, Part, PartKind, Refit};
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "wren", buy("wren")).unwrap();
+    let (tern, wren) = (first(&g, ANN), ship_id(tx("wren")));
+    let back = |g: &mut G| mine(g, ANN).into_iter().find(|s| s.ship == wren).unwrap().back.unwrap();
+    let bare = back(&mut g);
+    ask(&mut g, ANN, "out", DealAsk::BringShip { ship: wren }).unwrap();
+    wait(&mut g, 60);
+    let id = g.ship(wren).unwrap().0;
+    let seat = tl_sim::cabin::cabin("wren").unwrap().seats.iter().find(|s| s.name == "seat_pilot").unwrap().pos;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+    wait(&mut g, 5);
+    let size = tl_systems::SystemsSpec::named("wren").unwrap().bay(PartKind::Cooler).size;
+    let part = Part { maker: Maker::Calloway, grade: Grade::A, size };
+    let before = money(&g, ANN);
+    for what in [Refit::Part { kind: PartKind::Cooler, part, fit: true }, Refit::Gun { mount: 0, gun: None }, Refit::Gun { mount: 0, gun: Some((0, 1)) }] {
+        g.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Refit(what)))).unwrap();
+    }
+    let gun = before - money(&g, ANN) - part.price();
+    assert!(gun > 0);
+    let worth = part.price() * 60 / 100 + gun * 60 / 100;
+    assert_eq!(back(&mut g), bare + worth);
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "in", DealAsk::BringShip { ship: tern }).unwrap();
+    assert_eq!(back(&mut g), bare + worth, "in store as well");
+    let before = money(&g, ANN);
+    for _ in 0..2 {
+        ask(&mut g, ANN, "sold", DealAsk::SellShip { ship: wren, at_least: bare + worth }).unwrap();
+        assert_eq!(money(&g, ANN), before + bare + worth, "once");
+    }
+    drop(g);
+    let mut books = tl_ledger::Ledger::open(disk).unwrap();
+    assert!(!books.records("ship_systems").unwrap().iter().any(|r| r.0 == format!("{:032x}", wren.0)), "her parts went with her");
+}
+
 #[test]
 fn a_ship_from_store_is_as_it_was_and_a_restart_changes_nothing() {
     let disk = MemoryStorage::new();
