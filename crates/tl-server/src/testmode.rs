@@ -4,7 +4,7 @@
 //! `Game::test` is `None` and all of it is refused.
 
 use super::*;
-use tl_core::test::{Hour, TestAsk};
+use tl_core::test::{Hour, LawScene, TestAsk};
 use tl_jobs::{marks::{next, By}, Goal, Verb};
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
@@ -90,6 +90,9 @@ impl<S: Storage> Game<S> {
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
             TestAsk::Law(scene) => {
+                if scene == LawScene::Checkpoint {
+                    self.round_now(who);
+                }
                 // They may have been moved here in this very tick.
                 let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
                 self.fight(|f, h| {
