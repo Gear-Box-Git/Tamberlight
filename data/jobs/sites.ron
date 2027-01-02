@@ -1,12 +1,13 @@
 // Named spots where crates wait or are handed over. The world and server tracks place them.
 {
+    // Hauling: loads that have to go indoors.
+    "ostrell_high_watch.top": (name: "Top of the tower, High Watch", station: "ostrell_high_watch"),
+    "reefwright_cowrie.beds": (name: "Beside the beds, Reefwright shelter", station: "reefwright_cowrie"),
+    "lantern_sunken_acre.garden": (name: "Garden floor, the Sunken Acre", station: "lantern_sunken_acre"),
+    // Ports.
     "corrin.hangar": (name: "Your hangar, Corrin Ring", station: "corrin"),
     "corrin.freight": (name: "Freight lift, Corrin Ring", station: "corrin"),
     "vantry.pad": (name: "Landing pad, Vantry", station: "vantry"),
     "ostrell_picket.dock": (name: "Docking arm, Picket 9", station: "ostrell_picket"),
     "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
-    // Hauling: loads that have to go indoors.
-    "ostrell_high_watch.top": (name: "Top of the tower, High Watch", station: "ostrell_high_watch"),
-    "reefwright_cowrie.beds": (name: "Beside the beds, Reefwright shelter", station: "reefwright_cowrie"),
-    "lantern_sunken_acre.garden": (name: "Garden floor, the Sunken Acre", station: "lantern_sunken_acre"),
 }
