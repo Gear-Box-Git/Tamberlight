@@ -93,6 +93,10 @@ mod airlock;
 /// The beam, patch, scan and med heads of the hand tool.
 #[path = "handtool.rs"]
 mod handtool;
+#[path = "flares.rs"]
+mod flares;
+#[path = "schemes.rs"]
+mod schemes;
 #[path = "hull_work.rs"]
 mod hull_work;
 #[path = "open_ground.rs"]
@@ -112,10 +116,6 @@ mod workshop;
 pub mod loans;
 #[path = "rides.rs"]
 mod rides;
-#[path = "flares.rs"]
-mod flares;
-#[path = "schemes.rs"]
-mod schemes;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
