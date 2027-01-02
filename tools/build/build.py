@@ -275,9 +275,9 @@ def licences(out, engine):
 
 
 def import_script_changed():
-    """Has Godot import models again if the script that finishes them has changed, which it does not notice itself.
+    """Has Godot import models again if the scripts that finish them or the materials have changed, which it does not notice itself.
     Returns what to call once they are imported."""
-    now = hashlib.md5(b"".join((CLIENT / "places" / f).read_bytes().replace(b"\r", b"") for f in ("shades.gd", "shade_import.gd"))).hexdigest()
+    now = hashlib.md5(b"".join((CLIENT / f).read_bytes().replace(b"\r", b"") for f in ("places/shades.gd", "places/shade_import.gd", "places/place_glow.gd", "assets/places/materials.json"))).hexdigest()
     last = CLIENT / ".godot/imported/shades.md5"
     if not last.exists() or last.read_text() != now:
         for how in CLIENT.glob("assets/**/*.glb.import"):
@@ -287,6 +287,29 @@ def import_script_changed():
                     done.unlink()
                 os.utime(model)
     return lambda: last.write_text(now)
+
+
+def windows_program(g, exe):
+    """Godot's program for Windows with our icon and name in place of its own, which no export of packed files gives it.
+    Exports a game with nothing in it, by the same preset, and keeps only the program."""
+    with tempfile.TemporaryDirectory(prefix="tamberlight-program-") as made:
+        empty = Path(made) / "empty"
+        (empty / "boot").mkdir(parents=True)
+        (empty / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Tamberlight"\n')
+        shutil.copy2(CLIENT / "boot/icon.ico", empty / "boot")
+        presets = (CLIENT / "export_presets.cfg").read_text("utf-8")
+        (empty / "export_presets.cfg").write_text(presets.replace("shader_baker/enabled=true", "shader_baker/enabled=false"), "utf-8")
+        out = Path(made) / "Tamberlight.exe"
+        checked([g, "--headless", "--path", str(empty), "--export-release", "windows", str(out)], 300)
+        if not has_icon(out.read_bytes(), (CLIENT / "boot/icon.ico").read_bytes()):
+            sys.exit("the program for Windows lacks the game's icon")
+        shutil.copy2(out, exe)
+
+
+def has_icon(program, ico):
+    """True if the program holds every size of the icon."""
+    sizes = (struct.unpack_from("<II", ico, 6 + 16 * i + 8) for i in range(struct.unpack_from("<H", ico, 4)[0]))
+    return all(ico[at:at + long] in program for long, at in sizes)
 
 
 def exported_for_trying(g):
@@ -368,6 +391,7 @@ def main():
             slow = ["--max-fps", "8"] if sys.platform == "linux" else []
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 300, "FIRST DAY OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/rover.gd"], 120, "ROVER OK", fresh_player())
             for path in live:
                 script(path, seconds=300)
             # Every row of the test mode's list, in the game as players get it. Once is enough, and Linux has the time.
@@ -424,7 +448,10 @@ def main():
         out.mkdir(parents=True)
         if a.pack:
             # The same three files that Godot's own export writes.
-            shutil.copy2(templates() / ("windows_release_x86_64.exe" if WINDOWS else "linux_release.x86_64"), out / exe)
+            if WINDOWS:
+                windows_program(g, out / exe)
+            else:
+                shutil.copy2(templates() / "linux_release.x86_64", out / exe)
             shutil.copy2(a.pack, out / "Tamberlight.pck")
             lib = "tl_client.dll" if WINDOWS else "libtl_client.so"
             shutil.copy2(CLIENT / "bin" / lib, out / lib)

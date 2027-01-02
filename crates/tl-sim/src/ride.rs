@@ -31,7 +31,7 @@ pub struct Car {
 
 /// The building people gather in at each port that has one, by place in [`scene`], and the port it is
 /// for, in the order of their ports. An outpost's own building is its hall, if it has lifts for its hangars.
-fn halls() -> &'static [(usize, u16)] {
+fn ports() -> &'static [(usize, u16)] {
     static ALL: [OnceLock<Vec<(usize, u16)>>; 2] = [const { OnceLock::new() }; 2];
     ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
         let mut all: Vec<_> = scene().iter().enumerate().filter(|(_, b)| b.bay.is_none() && b.place.spawn("car_1").is_some()).filter_map(|(i, b)| {
@@ -62,13 +62,18 @@ impl Car {
 
 /// The hall of a port, by place in [`scene`].
 pub fn hall(station: u16) -> Option<usize> {
-    halls().iter().find(|h| h.1 == station).map(|h| h.0)
+    ports().iter().find(|h| h.1 == station).map(|h| h.0)
+}
+
+/// Every hall there is, by place in [`scene`].
+pub fn halls() -> impl Iterator<Item = usize> {
+    ports().iter().map(|h| h.0)
 }
 
 /// The port whose hall or hangar a pose is in, or whose buildings share its frame.
 pub fn port_of(frame: FrameId) -> Option<u16> {
     let FrameId::Body(id) = frame else { return None };
-    halls().iter().find(|h| scene()[h.0].pose.frame == frame).map(|h| h.1).or_else(|| (!pad_list(id).is_empty()).then_some(id))
+    ports().iter().find(|h| scene()[h.0].pose.frame == frame).map(|h| h.1).or_else(|| (!pad_list(id).is_empty()).then_some(id))
 }
 
 /// Every car there is: each port's hall cars, then those of its hangars in order.
@@ -80,7 +85,7 @@ pub fn cars() -> &'static [Car] {
             let bays = pad_list(station).iter().zip(0..).filter_map(move |(p, n)| Car::new(station, Some(n), p.bay?, "ring"));
             hall.chain(bays)
         };
-        halls().iter().flat_map(port).collect()
+        ports().iter().flat_map(port).collect()
     })
 }
 

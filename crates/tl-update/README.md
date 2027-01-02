@@ -6,7 +6,8 @@ One small program installs the game, keeps it up to date and starts it. Players 
 
 - **First time:** a window with one button, Install. On Windows it also offers another folder. It needs no administrator. It makes a shortcut on the desktop and in the start menu, or an entry in the list of programs on Linux.
 - **Every time after:** it asks GitHub for the newest release. If there is nothing new, or no connection, the game starts at once. Otherwise it fetches what changed, with a button to play without waiting.
-- **Trouble:** it says what went wrong, and offers to try again, play, or check every file and mend what is damaged.
+- **Trouble:** it says what went wrong, and offers to try again, play, or check every file and mend what is damaged. The button Log opens `install-log.txt`, which lies beside the game, or in `Tamberlight` among the temporary files if the folder cannot be written. Ask for it when somebody reports a fault.
+- **Waiting:** a virus scanner opens each new program as soon as it is written, and nobody else can touch the file until it is done. The installer says that it waits, and goes on by itself. Only after 90 seconds does it stop and name the file.
 - **Removing:** the list of installed programs on Windows, or right-click the entry on Linux. Saved games and settings stay.
 
 `tamberlight-setup --help` lists the options. Without a screen it works in the terminal. `--server` installs or updates only the server.
@@ -34,6 +35,7 @@ Measured on real builds: test-6 was 1,244 MB as a zip and is 855 MB this way. Fr
 - **The player's own files** in the game's folder move along. Saved games and settings are elsewhere and never touched.
 - **Never backwards:** a withdrawn release does not bring back an older one, because newer saves may not open in it.
 - **Not under a running game or server:** it asks to close it.
+- **Files held by others:** everything that opens, renames or deletes a file goes through `patient` in `src/patience.rs`. Use it for anything new, because a plain `fs::rename` works here and fails on a PC with a slow scanner. Files being filled stay open until they are full, as each close brings the scanner back.
 
 What it does not protect from: someone who can publish releases in this repository. Signing with a key kept outside GitHub would. So would a code-signing certificate, which also stops the warning of Windows; both are for the owner to decide.
 
@@ -41,6 +43,6 @@ Players who have a test build get every newer release. New players get the newes
 
 ## Working on it
 
-`cargo test -p tl-update` makes releases, serves them from a small web server that can misbehave, and installs them. `tamberlight-setup --pictures FOLDER` draws the window in every state. `nightly.yml` makes the files after the release itself, installs them on Linux and Windows from GitHub, and plays. If that fails it takes the lists away again, and then launchers do not see the release, which otherwise stands.
+`cargo test -p tl-update` makes releases, serves them from a small web server that can misbehave, and installs them. On Windows a stand-in for a virus scanner grabs the files meanwhile, and `.github/workflows/installer.yml` runs that on every pull request that changes this folder. `tamberlight-setup --pictures FOLDER` draws the window in every state. `nightly.yml` makes the files after the release itself, installs them on Linux and Windows from GitHub, and plays. If that fails it takes the lists away again, and then launchers do not see the release, which otherwise stands.
 
 Keep `FORMAT` in `src/feed.rs` at 1 as long as you can: an older launcher cannot read a newer format, and its owner has to download the installer again. New fields need `#[serde(default)]`.

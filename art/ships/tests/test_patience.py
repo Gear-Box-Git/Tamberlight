@@ -1,4 +1,5 @@
 """The Patience's side armour: a saw joint needs both its plates, or the notch between them shows the frame."""
+import json
 import os
 import sys
 import unittest
@@ -6,7 +7,10 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import solids                                             # noqa: E402
 from patience import kit, ship                            # noqa: E402
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 
 
 def lone_teeth(cells):
@@ -79,7 +83,41 @@ class Inside(unittest.TestCase):
         self.assertGreater(len(back), 20)
 
 
+class Solid(unittest.TestCase):
+    def test_a_ribbed_wall_stops_you_at_the_wall(self):
+        """One box round a wall and its ribs stopped people half a metre short of it."""
+        def box(lo, hi):
+            v = np.array([[(lo, hi)[i >> a & 1][a] for a in range(3)] for i in range(8)], float)
+            return v[np.array([(0, 1, 3), (0, 3, 2), (4, 7, 5), (4, 6, 7), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)])]
+        ribs = [box((.3, 0, z), (.9, 3, z+.2)) for z in (0, 3, 6, 9)]
+        wall = np.concatenate([box((.85, 0, 0), (.95, 3, 9.2)), *ribs])
+        room = [box((-5, -.1, -1), (1, 0, 10)), box((-5, 3, -1), (1, 3.1, 10))]
+        d = {"solids": [], "rooms": [{"min": [-5, 0, -1], "max": [1, 3, 10]}], "doors": [], "motions": []}
+        slab = {"pos": [.6, 1.5, 4.6], "half": [.3, 1.5, 4.6], "quat": [0, 0, 0, 1], "kind": "fitting", "door": None, "when": None}
+        out, n = solids.trim(d, [slab], [wall, *room])
+        self.assertEqual(n, 1)
+        there = solids.Cover(out)
+        self.assertGreater(there.far(np.array([[.45, 1.5, 1.6]]), 1)[0], .2)       # free between the ribs
+        self.assertLess(there.far(np.array([[.45, 1.5, 3.1], [.9, 1.5, 1.6]]), 1).max(), .08)     # the ribs and the wall are not
+
+    def test_the_way_up_the_tower_is_clear_at_the_wreck(self):
+        """An unseen piece of roof lay across the shaft of the lift and the ladder, in the wreck you can land at."""
+        with open(os.path.join(ROOT, "client/assets/places/the_patience.json")) as f:
+            boxes = solids.Cover([{"pos": c["at"], "half": c["half"], "quat": c["rot"]} for c in json.load(f)["colliders"]])
+        y = np.arange(-2, 23, .1)
+        for x in (2.4, 3.2, 4.0):
+            p = np.stack([np.full(len(y), x), y, np.full(len(y), 63.0)], 1)
+            self.assertGreater(boxes.far(p, 1).min(), .05, x)
+
+
 class Outside(unittest.TestCase):
+    def test_nothing_on_her_back_is_an_intake_or_a_fan(self):
+        """A dark mouth behind slats is an air intake, and she has only rockets."""
+        from patience import outfit
+        from shipkit import mats
+        for make in (outfit.blowout, outfit.cooler):
+            self.assertNotIn(mats.BLACK, {f[1] for f in make().f}, make.__name__)
+
     def setUp(self):
         self.ships = {wreck: ship.build(wreck) for wreck in (False, True)}
 

@@ -60,7 +60,7 @@ impl Site {
         if let Some((from, size)) = range {
             ask = ask.header("Range", format!("bytes={from}-{}", from + size - 1));
         }
-        ask.call().map_err(|e| Error::Offline(e.to_string()))
+        ask.call().map_err(|e| Error::Offline(reason(&e.to_string())))
     }
 
     /// The releases that hold this product, newest first.
@@ -173,6 +173,15 @@ impl Site {
         let host = url.strip_prefix("https://").and_then(|u| u.split(['/', '?', '#']).next()).unwrap_or("");
         host == "github.com" || (host.ends_with(".githubusercontent.com") && !host.contains(['@', ':', '\\']))
     }
+}
+
+/// A wrong clock makes every certificate look too old or too new, and is common on a PC with an old battery.
+fn reason(e: &str) -> String {
+    let small = e.to_lowercase();
+    if small.contains("certificate") || small.contains("expired") {
+        return format!("Check that the date and time of this computer are right. ({e})");
+    }
+    e.to_string()
 }
 
 fn read(answer: Response<Body>, largest: u64) -> Result<Vec<u8>> {

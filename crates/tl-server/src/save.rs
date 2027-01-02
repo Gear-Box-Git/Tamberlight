@@ -17,6 +17,8 @@ pub const KIND_PERSON: &str = "person";
 pub const KIND_SYSTEMS: &str = "ship_systems";
 /// Ships that players took from raiders and have not sold yet, by item.
 pub const KIND_PRIZE: &str = "prize";
+/// Pirate nets that are out.
+pub const KIND_NET: &str = "net";
 pub const KIND_WORLD: &str = "world";
 pub const KEY_TICK: &str = "tick";
 

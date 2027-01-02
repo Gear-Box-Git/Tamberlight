@@ -215,17 +215,20 @@ pub fn step_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
     bring_in(s, ship, around)
 }
 
+/// Whether someone can be here: clear of everything solid, with room for a step and, if `floor`, with one
+/// under their feet.
+pub fn room_to_stand(s: &FootState, around: &Around, floor: bool) -> bool {
+    let Some(space) = around.near(s) else { return false };
+    let drop = -s.up() * (s.height / 2.0 + 0.3);
+    space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
+        && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
+        && open(&space, s)
+}
+
 /// Moves someone who is inside something solid, or shut in with no room for a step, to the nearest
 /// clear floor. For places that were rebuilt while they were away. False if there is none near.
 pub fn make_room(s: &mut FootState, around: &Around) -> bool {
-    let fits = |s: &FootState, floor: bool| {
-        let Some(space) = around.near(s) else { return false };
-        let drop = -s.up() * (s.height / 2.0 + 0.3);
-        space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
-            && open(&space, s)
-            && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
-    };
-    if fits(s, false) {
+    if room_to_stand(s, around, false) {
         return true;
     }
     let weight = around.near(s).is_some_and(|n| n.surroundings(s.centre()).gravity.length() > 0.1);
@@ -235,7 +238,7 @@ pub fn make_room(s: &mut FootState, around: &Around) -> bool {
                 let way = s.basis * DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_6) * DVec3::NEG_Z;
                 let mut there = *s;
                 there.pos += way * far + s.up() * up;
-                if fits(&there, weight) {
+                if room_to_stand(&there, around, weight) {
                     *s = there;
                     return true;
                 }
@@ -378,7 +381,7 @@ impl Around<'_> {
     }
 
     /// Puts someone in the frame they belong in: the ship they are in, else the place or moon.
-    fn settle_frame(&self, s: &mut FootState) {
+    pub(crate) fn settle_frame(&self, s: &mut FootState) {
         let aboard = matches!(s.frame, FrameId::Interior(_));
         if let FrameId::Beside(id) = s.frame {
             let Some(ship) = self.ship(id) else { return };
@@ -634,6 +637,18 @@ impl Around<'_> {
 
     /// The same, with the doors of the ship they are in all open or as they are, and with or without weight.
     fn near_as(&self, s: &FootState, open: bool, light: bool) -> Option<Space<'_>> {
+        self.near_with(s, open, light, true)
+    }
+
+    /// The same for a rover, and whether it is in a cave. Anywhere else the land is left out: every wheel
+    /// looks for its own piece of it.
+    pub(crate) fn for_rover(&self, s: &FootState) -> Option<(Space<'_>, bool)> {
+        let space = self.near_with(s, false, false, false)?;
+        let cave = space.rough.iter().any(|r| r.is_cave());
+        Some((space, cave))
+    }
+
+    fn near_with(&self, s: &FootState, open: bool, light: bool, land: bool) -> Option<Space<'_>> {
         let mid = s.pos + s.up() * 0.9;
         // Someone falling fast covers more ground in a tick.
         let reach = REACH + s.vel.length() * TICK_DT;
@@ -658,7 +673,7 @@ impl Around<'_> {
             leave(&mut out, ship);
             let turn = ship.pose.rot.inverse();
             let shift = turn * -ship.pose.pos;
-            let Space { boxes, rough } = self.near_as(&out, false, self.carried(&out, ship))?;
+            let Space { boxes, rough } = self.near_with(&out, false, self.carried(&out, ship), land)?;
             let mut boxes = boxes.placed(turn, shift);
             let (going, spin) = (turn * ship.vel.linear, ship.vel.angular);
             let still = |vel: DVec3, at: DVec3| vel - going - spin.cross(at);
@@ -724,7 +739,9 @@ impl Around<'_> {
             let up = here.pos.normalize_or(DVec3::Y);
             let up = if env.gravity.length() > 0.1 { -env.gravity.normalize() } else { up };
             let at = here.pos - up * g.height;
-            out.solids.push(Solid { centre: at - g.normal * 2.0, half: DVec3::new(6.0, 2.0, 6.0), rot: DQuat::from_rotation_arc(DVec3::Y, g.normal), vel: DVec3::ZERO });
+            if land {
+                out.solids.push(Solid { centre: at - g.normal * 2.0, half: DVec3::new(6.0, 2.0, 6.0), rot: DQuat::from_rotation_arc(DVec3::Y, g.normal), vel: DVec3::ZERO });
+            }
         }
         for (ship, p, v) in ships {
             let Some(c) = cabin(ship.model) else { continue };

@@ -9,6 +9,7 @@ extends Node
 signal device_changed(device: String)
 
 const LEVER_SPEED := 2.5 ## of the whole engine lever, per second while its key is held
+const LEAST_LIMIT := 5.0 ## m/s: with less, a ship could seem broken
 const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pixels is all the way
 const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const AROUND_RETURN := 5.0 ## how fast the view settles back after looking around, per second
@@ -17,11 +18,15 @@ const ZOOM_STEP := 1.15
 const TWICE_MS := 350 ## pressing "look around" again within this puts the view straight again
 const NEARLY := 0.05 ## a view let go this close to straight ahead, radians, goes back to it
 const KEEP_S := 1.0 ## a view is saved once it has been still this long
+const NECK := Vector2(1.9, 1.2) ## how far a driver can turn their head, radians
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
+## "foot", "pilot", "drive", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
 ## Used by menus to choose and to go back, and by the game for other things.
 const MENU_KEYS: Array[String] = ["key:Enter", "key:Space", "key:Escape", "pad:a", "pad:b", "stick:b0", "stick:b1"]
+
+## What is held down for as long as it is wanted. See the setting "hold_keys".
+const HELD: Array[String] = ["tool_aim", "grab", "suit_home", "boost", "gun_slow"]
 
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
@@ -45,9 +50,20 @@ var gear_down := true
 var panels_open := false
 var lift_engines := false
 var autoland := false
+## Of the rover being driven: 0 off, 1 near, 2 far too.
+var lamps := 0
+## Where its driver looks, from straight ahead: x to the left, y up.
+var wheel_look := Vector2.ZERO
+var _looked_s := 0.0 # seconds since they turned it
 ## Inertial dampeners: let go and the ship, or you in your suit, comes to rest. One switch for both.
 ## On every time the game starts.
 var dampeners := true
+## Keep the speed the ship has, with the engine lever at nothing.
+var cruise := false
+## The main engines go no faster, m/s. 0 is no limit.
+var speed_limit := 0.0
+## How fast the ship goes now, for setting those. From UiRoot.
+var speed_now := 0.0
 var yaw := 0.0
 var pitch := 0.0
 ## Where a gunner aims, in the ship's own axes, radians.
@@ -75,6 +91,13 @@ var _around_ms := -TWICE_MS # when "look around" was last pressed
 var _turned := 0.0 # how far the view was turned since then, radians
 var _straighten := false
 var _unsaved := -1.0 # seconds since the view last changed, or less than 0 when it is saved
+var _axes := {} # "stick:a3" -> where it is, -1 to 1
+var _rest := {} # the same, where it last counted as the player's doing
+var _holds := {} # what some pair wants held down, such as "pad:rb"
+var _paired := {} # those of them that are down with something else
+var _alone := {} # those just let go that were not
+var _on := {} # those of HELD that are on though nothing is pressed
+var _was_down := {}
 var _lever_waits := false # a stick's lever counts again once it has been pulled back
 
 
@@ -84,6 +107,8 @@ func _ready() -> void:
 		if not InputMap.has_action(id):
 			InputMap.add_action(id)
 	UiBindings.shared().changed.connect(_reparse)
+	UiSticks.look()
+	Input.joy_connection_changed.connect(_plugged)
 	_reparse()
 
 
@@ -116,27 +141,42 @@ func feed(event: InputEvent) -> void:
 		if event.relative.length() > 4.0:
 			_use_device("keys")
 		return
-	var is_pad := true
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		is_pad = Input.is_joy_known(event.device) or event.has_meta("pad")
-	var r := UiBindings.read(event, is_pad)
+	var r := UiBindings.read(event)
 	if r.is_empty():
 		return
 	var kind: String = r["device"]
 	if r.has("axis"):
 		var v: float = r["strength"]
-		_held["%s:%s+" % [kind, r["input"]]] = _dead(v)
-		_held["%s:%s-" % [kind, r["input"]]] = _dead(-v)
-		if absf(v) > 0.5:
+		var name := "%s:%s" % [kind, r["input"]]
+		if absf(v) > 0.5: _pair_up()
+		_held[name + "+"] = _dead(v, kind)
+		_held[name + "-"] = _dead(-v, kind)
+		_axes[name] = v
+		# A lever left at one end trembles all the time. Only a real move says what is in the player's hands.
+		if absf(v) <= 0.5:
+			_rest[name] = v
+		elif absf(v - _rest.get(name, 0.0)) > 0.25:
+			_rest[name] = v
 			_use_device(kind)
 		return
 	var key := "%s:%s" % [kind, r["input"]]
+	if r["strength"] > 0.0:
+		_pair_up() # before this one is down itself
 	_held[key] = r["strength"]
 	if r["strength"] <= 0.0:
+		if _holds.has(key) and not _paired.has(key) and not _stale.has(key):
+			_alone[key] = true
+		_paired.erase(key)
 		_stale.erase(key)
 	if r["strength"] > 0.0:
 		_tapped[key] = true
 		_use_device("keys" if kind in ["key", "mouse"] else kind)
+
+
+## Something was pressed, so whatever "hold" buttons are down are being used as such.
+func _pair_up() -> void:
+	for h: String in _holds:
+		if _held.get(h, 0.0) >= 0.5: _paired[h] = true
 
 
 ## Works out every action's strength. Runs once a frame.
@@ -145,6 +185,8 @@ func poll() -> void:
 	for id in UiActions.ALL:
 		now[id] = _strength(id)
 	_tapped.clear()
+	_alone.clear()
+	_keep_on(now)
 	for id in now:
 		var s: float = now[id]
 		if s > 0.0:
@@ -158,6 +200,32 @@ func poll() -> void:
 			_pressed(id)
 
 
+## With "hold" turned off in settings, one press starts these and the next one stops them.
+func _keep_on(now: Dictionary) -> void:
+	var hold: bool = UiSettings.shared().get_value("hold_keys")
+	for id in HELD:
+		var down: bool = now[id] >= 0.5
+		if hold or blocked or typing or UiActions.ALL[id][0] != context:
+			_on.erase(id)
+		elif down and not _was_down.get(id, false):
+			if _on.has(id): _on.erase(id)
+			else: _on[id] = true
+		_was_down[id] = down
+		if not hold:
+			now[id] = 1.0 if _on.has(id) else 0.0
+
+
+## A stick or controller came or went. What an unplugged one held down would stay down for ever.
+func _plugged(_device: int, on: bool) -> void:
+	UiSticks.look()
+	if on:
+		return
+	for d: Dictionary in [_held, _stale, _tapped, _axes, _rest, _paired]:
+		for k: String in d.keys():
+			if not (k.begins_with("key:") or k.begins_with("mouse:")):
+				d.erase(k)
+
+
 func strength(id: String) -> float:
 	return _live.get(id, 0.0)
 
@@ -166,6 +234,9 @@ func release_all() -> void:
 	_held.clear()
 	_stale.clear()
 	_tapped.clear()
+	_on.clear()
+	_alone.clear()
+	_paired.clear()
 	_mouse = Vector2.ZERO
 	_aim = Vector2.ZERO
 	for id in _live:
@@ -180,6 +251,7 @@ func release_all() -> void:
 ## Shuts the engines whatever the lever says.
 func cut_engines() -> void:
 	throttle = 0.0
+	cruise = false
 	_lever_waits = true
 
 
@@ -220,14 +292,14 @@ func pilot_input(dt: float) -> Dictionary:
 	var opts := UiSettings.shared()
 	var look := _look(dt, true)
 	# The binding for "nose up" is stick back. Without "pull back to climb" axes swap over.
-	var up := strength("pitch_up") - strength("pitch_down")
+	var up := _soft(strength("pitch_up") - strength("pitch_down"))
 	if not opts.get_value("invert_pitch") and device != "keys":
 		up = -up
 	var mouse_up: float = look.y if opts.get_value("invert_pitch") else -look.y
 	var rot := Vector3(
 		clampf(up + mouse_up, -1, 1),
-		clampf(strength("yaw_left") - strength("yaw_right") - look.x, -1, 1),
-		clampf(strength("roll_left") - strength("roll_right"), -1, 1))
+		clampf(_soft(strength("yaw_left") - strength("yaw_right")) - look.x, -1, 1),
+		clampf(_soft(strength("roll_left") - strength("roll_right")), -1, 1))
 	var lever := _lever()
 	if lever >= 0.0 and lever < 0.05:
 		_lever_waits = false
@@ -235,6 +307,8 @@ func pilot_input(dt: float) -> Dictionary:
 		throttle = 0.0 if _lever_waits else lever
 	else:
 		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * LEVER_SPEED, 0, 1)
+	if throttle > 0.02:
+		cruise = false # the pilot has the lever again
 	return {
 		"translate": Vector3(
 			strength("push_right") - strength("push_left"),
@@ -245,8 +319,27 @@ func pilot_input(dt: float) -> Dictionary:
 		"assists": {
 			"hold_velocity": dampeners, "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
+			"cruise": cruise, "speed_limit": speed_limit, "landing": opts.get_value("assist_landing"),
 		},
 		"trigger": _trigger("fire", "fire_stun"),
+	}
+
+
+## Fields of tl_core::rover::DriveInput, and `look`. `behind`: seen from outside, where the view goes all the way round.
+## Left alone while driving, the view comes back to the road.
+func drive_input(dt: float, behind: bool, speed: float) -> Dictionary:
+	var by := _look(dt)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	_looked_s = 0.0 if by.length() > 0.001 else _looked_s + dt
+	wheel_look -= Vector2(by.x, by.y * flip)
+	wheel_look.x = wrapf(wheel_look.x, -PI, PI) if behind else clampf(wheel_look.x, -NECK.x, NECK.x)
+	wheel_look.y = clampf(wheel_look.y, -NECK.y, NECK.y)
+	if _looked_s > 1.5 and absf(speed) > 2.0:
+		wheel_look *= exp(-2.5 * dt)
+	return {
+		"throttle": clampf(strength("drive_forward") - strength("drive_back"), -1, 1),
+		"steer": clampf(strength("drive_left") - strength("drive_right"), -1, 1),
+		"brake": strength("drive_brake") > 0.5, "lamps": lamps, "look": wheel_look,
 	}
 
 
@@ -289,6 +382,8 @@ func _save_view() -> void:
 
 
 func _pressed(id: String) -> void:
+	if id == "autoland":
+		cruise = false
 	match id:
 		"look_around":
 			_straighten = stays() and _turned < NEARLY and Time.get_ticks_msec() - _around_ms < TWICE_MS
@@ -299,11 +394,19 @@ func _pressed(id: String) -> void:
 		"foot_run": _run = not _run
 		"foot_down": _crouch = not _crouch
 		"foot_up": _crouch = false
-		"throttle_cut": throttle = 0.0
+		"throttle_cut":
+			throttle = 0.0
+			cruise = false
+		"cruise":
+			var on := not cruise
+			cut_engines()
+			cruise = on
+		"speed_limit": speed_limit = maxf(roundf(speed_now), LEAST_LIMIT) if speed_limit == 0.0 else 0.0
 		"gear": gear_down = not gear_down
 		"panels": panels_open = not panels_open
 		"lift_engines": lift_engines = not lift_engines
 		"autoland": autoland = not autoland
+		"drive_lamps": lamps = (lamps + 1) % 3
 		"dampeners":
 			if not blocked and (context == "pilot" or floating):
 				dampeners = not dampeners
@@ -333,6 +436,9 @@ func _bound(id: String) -> float:
 	var best := 0.0
 	for p in _parsed.get(id, []):
 		var s := _raw(p["key"])
+		# RB straps a crate and RB with X takes a gun. Which one it is shows only when RB is let go.
+		if p["hold"] == "" and _holds.has(p["key"]) and not id in HELD:
+			s = 1.0 if _alone.has(p["key"]) else 0.0
 		if s <= 0.0:
 			continue
 		if p["hold"] != "":
@@ -352,6 +458,8 @@ func _set_context(to: String) -> void:
 		for key: String in _held:
 			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):
 				_stale[key] = true
+		cruise = false
+		speed_limit = 0.0
 	context = to
 
 
@@ -385,6 +493,10 @@ func _reparse() -> void:
 					"hold": "" if p["hold"] == "" else "%s:%s" % [p["device"], p["hold"]],
 				})
 		_parsed[id] = list
+	_holds.clear()
+	for list: Array in _parsed.values():
+		for p: Dictionary in list:
+			if p["hold"] != "": _holds[p["hold"]] = true
 
 
 ## A flight stick's throttle lever sets power directly. -1 when there is none in use.
@@ -392,14 +504,14 @@ func _lever() -> float:
 	if device != "stick" or context != "pilot" or blocked:
 		return -1.0
 	var p := UiBindings.parse(UiBindings.shared().get_binding("throttle_up", "stick"))
-	if p.is_empty() or not p["input"].begins_with("a"):
+	if p.is_empty() or p["hold"] != "" or not p["input"].right(1) in ["+", "-"]:
 		return -1.0
 	var axis: String = "stick:" + p["input"].left(-1)
-	if not (_held.has(axis + "+") and _held.has(axis + "-")):
+	if not _axes.has(axis):
 		return -1.0
-	var toward: float = _held["stick:" + p["input"]]
-	var away: float = _held[axis + ("-" if p["input"].right(1) == "+" else "+")]
-	return clampf((toward - away + 1.0) / 2.0, 0, 1)
+	var at: float = _axes[axis] * (1.0 if p["input"].right(1) == "+" else -1.0)
+	# Few levers reach their very ends.
+	return clampf(remap(at, -0.97, 0.97, 0, 1), 0, 1)
 
 
 ## Radians on foot; -1..1 deflection when flying. x is right, y is down.
@@ -435,8 +547,13 @@ func _look(dt: float, flying := false) -> Vector2:
 	return mouse * 0.0025 + stick
 
 
-func _dead(v: float) -> float:
-	var d: float = UiSettings.shared().get_value("deadzone")
+## Less near the middle and the same at the ends. Keys are all or nothing, so they stay as they are.
+func _soft(v: float) -> float:
+	return lerpf(v, v * v * v, UiSettings.shared().get_value("soft_middle"))
+
+
+func _dead(v: float, kind: String) -> float:
+	var d: float = UiSettings.shared().get_value("stick_deadzone" if kind == "stick" else "deadzone")
 	return clampf((v - d) / (1.0 - d), 0, 1)
 
 

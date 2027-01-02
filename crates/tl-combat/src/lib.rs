@@ -104,6 +104,9 @@ pub struct Aboard<'a> {
 pub enum Happened {
     /// A raider is out of the fight. `by` lists the ships that did it, most damage first.
     Beaten { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },
+    /// A beaten raider has nobody left aboard who can help her, and no player is near. She is gone in a second
+    /// unless somebody takes her with [`Combat::hand_over`].
+    Adrift { ship: EntityId },
     /// A raider left without being beaten. `bounty` is a smaller one for seeing her off, or 0 if she
     /// was not hurt.
     Away { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },
@@ -369,18 +372,22 @@ impl Combat {
 
     /// Whether a crew knows a computer-run ship is there. `far` is the metres between them.
     pub fn spots(&self, watcher: Option<EntityId>, npc: EntityId, far: f64) -> bool {
+        self.spotting(npc).is_some_and(|seen| seen(watcher, far))
+    }
+
+    /// The same for many crews, with what does not depend on them worked out once.
+    pub fn spotting(&self, npc: EntityId) -> Option<impl Fn(Option<EntityId>, f64) -> bool + '_> {
         // A ship this near is seen from a window.
         const PLAIN: f64 = 2_500.0;
-        let Some(them) = self.ships.get(&npc) else { return false };
-        // But not out of the thick of a storm.
-        if far < PLAIN * (1.0 - 0.6 * them.track.dust) {
-            return true;
-        }
-        let Some(me) = watcher.and_then(|w| self.ships.get(&w)) else { return false };
+        let them = self.ships.get(&npc)?;
         let sig = them.sys.signature(&them.spec, them.track.throttle, them.track.panels);
         // One that is shooting gives itself away.
         let loud = if them.quiet < 5.0 { 1.5 } else { 1.0 };
-        far < me.sys.sight(&me.spec, &sig) * loud * me.track.clear_to(&them.track)
+        Some(move |watcher: Option<EntityId>, far: f64| {
+            // Near enough for a window, but not out of the thick of a storm.
+            far < PLAIN * (1.0 - 0.6 * them.track.dust)
+                || watcher.and_then(|w| self.ships.get(&w)).is_some_and(|me| far < me.sys.sight(&me.spec, &sig) * loud * me.track.clear_to(&them.track))
+        })
     }
 
     /// First words about a ship to somebody who has just been shown it.

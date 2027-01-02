@@ -3,6 +3,9 @@ extends VBoxContainer
 ## Subtitles, typed messages and sound descriptions, top left, name in bold.
 
 const MOST := 5
+## Described sounds shown at once, and the least seconds each stays, so that one is not told over and over.
+const SOUNDS := 3
+const AGAIN := 4.0
 const SMALLEST := 14
 
 var state: UiState
@@ -40,15 +43,28 @@ static func wanted(line: Dictionary) -> bool:
 func add(line: Dictionary) -> void:
 	if not wanted(line):
 		return
+	var sound: bool = line.get("kind", "") == "sound"
+	# "Gunshots, behind left": the same gunshots, wherever they are now.
+	var what := str(line["text"]).get_slice(",", 0) if sound else ""
+	for c: Node in get_children():
+		if sound and c.get_meta("sound") == what:
+			var old := c as RichTextLabel
+			old.set_meta("left", maxf(reading_time(line["text"]), AGAIN))
+			old.modulate.a = 1.0
+			if old.get_parsed_text() != "[%s]" % line["text"]:
+				old.clear()
+				old.add_text("[%s]" % line["text"])
+			return
 	var r := RichTextLabel.new()
 	r.fit_content = true
 	r.scroll_active = false
 	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r.set_meta("left", reading_time(line["text"]))
+	r.set_meta("left", maxf(reading_time(line["text"]), AGAIN if sound else 0.0))
+	r.set_meta("sound", what)
 	_style(r)
 	var who := str(line.get("who", ""))
-	if line.get("kind", "") == "sound":
+	if sound:
 		r.add_text("[%s]" % line["text"])
 	else:
 		if who != "":
@@ -59,8 +75,19 @@ func add(line: Dictionary) -> void:
 			r.add_text(" (party)  " if chan == "Party" else "  ")
 		r.add_text(str(line["text"]))
 	add_child(r)
+	# Speech wins: sounds make way for it and for each other, the one longest unheard first.
+	while _sounds().size() > SOUNDS or (get_child_count() > MOST and not _sounds().is_empty()):
+		var least: Node = _sounds()[0]
+		for c: Node in _sounds():
+			if c.get_meta("left") < least.get_meta("left"):
+				least = c
+		_drop(least.get_index())
 	while get_child_count() > MOST:
 		_drop(0)
+
+
+func _sounds() -> Array[Node]:
+	return get_children().filter(func(c: Node) -> bool: return c.get_meta("sound") != "")
 
 
 func lines() -> PackedStringArray:
@@ -85,17 +112,21 @@ func tick(dt: float) -> void:
 ## Older lines go first. A newest line too long for the room, as typed ones can be, gets smaller letters.
 func fit(height: float) -> void:
 	var total := 0.0
-	for i in range(get_child_count() - 1, -1, -1):
-		var c := get_child(i) as RichTextLabel
+	var order := get_children()
+	order.reverse()
+	# What is said comes before what is only heard.
+	order = order.filter(func(c: Node) -> bool: return c.get_meta("sound") == "") + order.filter(func(c: Node) -> bool: return c.get_meta("sound") != "")
+	for i in order.size():
+		var c := order[i] as RichTextLabel
 		var letters := UiStyle.px(UiStyle.SIZE_BODY)
-		if i == get_child_count() - 1:
+		if i == 0:
 			while _height(c, letters) > height and letters > SMALLEST:
 				letters -= 1
 		for k in ["normal_font_size", "bold_font_size"]:
 			if c.get_theme_font_size(k) != letters:
 				c.add_theme_font_size_override(k, letters)
 		total += _height(c, letters)
-		c.visible = total <= height or i == get_child_count() - 1
+		c.visible = total <= height or i == 0
 
 
 func _height(c: RichTextLabel, letters: int) -> float:

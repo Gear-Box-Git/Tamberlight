@@ -11,7 +11,7 @@ class FakeGame:
 		return sent.size()
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
-	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
+	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "weather": "No storms", "crew": ["Moss"], "wick": {"cost": 30.0, "trouble": ""}}}
 
 
 func _link() -> UiGameLink:
@@ -210,6 +210,7 @@ func test_the_course_and_trips_reach_the_map() -> void:
 	same(l.state.places["oru"]["trip_min"], 3.6, "minutes to a place")
 	check(str(l.state.places["sill"]["note"]) != "", "and why there is no way")
 	same(l.state.places["sill"]["wick"]["cost"], 30.0, "a crossing may still go there")
+	same([l.state.places["sill"]["weather"], l.state.places["sill"]["crew"]], ["No storms", ["Moss"]], "and the rest is known of it all the same")
 	l.game.now = {"connected": true, "context": "pilot", "burn": {}, "wick": {"to": "Oru", "state": "align"}}
 	l.pull()
 	same(l.state.route, "oru", "a crossing is a course too")

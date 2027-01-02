@@ -77,6 +77,11 @@ pub(crate) fn is_shop(market: &str) -> bool {
     ports().iter().any(|p| p.market == market && p.is_its_own())
 }
 
+/// The places of the market whose prices somebody can walk up to and see, in a town or at an outpost that shares them.
+fn priced() -> impl Iterator<Item = &'static str> {
+    ports().iter().filter(|p| p.is_there()).map(|p| p.market).collect::<BTreeSet<_>>().into_iter()
+}
+
 /// What trade needs to know about the rest of the game.
 pub trait Town {
     /// The port this person is at, on foot or aboard a ship standing there.
@@ -346,6 +351,7 @@ impl Deals {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
             // The world has a part in these: see `yard`.
             DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
+            DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
@@ -647,7 +653,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), outpost: (!port.is_its_own()).then(|| port.station.into()), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), outpost: (!port.is_its_own()).then(|| port.station.into()), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, ports: priced().map(String::from).collect(), seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -661,7 +667,7 @@ impl Deals {
             let good = match &info.kind {
                 ItemKind::Crate { good, .. } => good,
                 ItemKind::Gear { design, .. } => design,
-                ItemKind::Ship { .. } => return None,
+                ItemKind::Ship { .. } | ItemKind::Rover { .. } => return None,
             };
             Some(ListingCard { id, good: good.clone(), condition: info.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who, gear: town.gear(l.item) })
         });
@@ -764,7 +770,7 @@ impl Deals {
                 },
             }
         });
-        let sites = PORTS.iter().filter(|p| Some(p.station) != here).map(|p| p.freight.to_owned());
+        let sites = PORTS.iter().filter(|p| p.is_there() && Some(p.station) != here).map(|p| p.freight.to_owned());
         let news = DealNews::Contracts { open: open.collect(), sites: sites.collect(), wanted: self.wanted(town, who) };
         self.out.push((who, news));
         Ok(())
@@ -867,6 +873,10 @@ impl Port {
     /// Sites are named `place.spot`, and places in jobs data go by the station's or the market's name.
     fn has(&self, site: &str) -> bool {
         site.split('.').next().is_some_and(|p| p == self.station || p == self.market && self.is_its_own())
+    }
+    /// Whether this world has it. Sill Camp is a town, but there only where the outposts are.
+    fn is_there(&self) -> bool {
+        tl_world::outposts_open() || tl_jobs::outposts::named(self.station).is_none()
     }
     /// Whether the stock here is this place's own, and not that of a town it gets its goods from.
     pub(crate) fn is_its_own(&self) -> bool {
