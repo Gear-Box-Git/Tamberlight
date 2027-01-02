@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{FlightMode, PilotInput}, FrameId, Pose, Tick};
 use tl_flight::{ShipSpec, ShipState};
-use tl_sim::{balls, cabin::ship_spec, dock_target, pad_fits, pad_target, pads, ports, room_round, scene, step_ship, AllDoors, Other};
+use tl_sim::{balls, cabin::ship_spec, dock_target, fits, pad_fits, pad_target, pads, ports, pad_list, room_round, scene, step_ship, AllDoors, Other};
 use tl_world::{body, data::Kind, World};
 
 /// Landings on the moons.
@@ -48,7 +48,8 @@ fn nothing_at_corrin_is_touched_on_the_way_in() {
             for n in (part..48).step_by(4) {
                 let spec = ship_spec(["tern", "wren", "magpie", "evensong"][n / 4 % 4]).unwrap();
                 assert!(pad_fits(body::CORRIN, spec));
-                let hangar = n % 4;
+                let all: Vec<_> = (0..pads(body::CORRIN).len()).filter(|p| fits(body::CORRIN, *p as u16, spec)).collect();
+                let hangar = all[n % all.len()];
                 let home = pads(body::CORRIN)[hangar];
                 let mut doors = AllDoors::default();
                 doors.0[hangar].put(&scene()[hangar].place, "door_main_1", true);
@@ -64,7 +65,8 @@ fn nothing_at_corrin_is_touched_on_the_way_in() {
                     step_ship(&mut s, &autopilot(), spec, world, &doors, Tick(t));
                     // The doorway itself is narrow.
                     let off = home.rot.inverse() * (s.pose.pos - home.pos);
-                    if off.z < -(75.0 + spec.size.x / 2.0) || off.x.abs() > 8.0 || off.z > 0.0 {
+                    let door = s.landing.unwrap().door + 40.0;
+                    if off.z < -(door + spec.size.x / 2.0) || off.x.abs() > 8.0 || off.z > 0.0 {
                         if t % 5 == 0 {
                             least = least.min(room_round(world, &doors, &s.pose, spec, 50.0, Tick(t)));
                         }
@@ -329,7 +331,8 @@ fn a_ship_in_the_way_to_a_docking_port_is_passed() {
 #[test]
 fn a_full_port_costs_no_more_fuel() {
     let world = open();
-    let count = pads(body::VANTRY).len() as u16;
+    // The open pads. The rest are in hangars, each with walls of its own.
+    let count = pad_list(body::VANTRY).iter().filter(|p| p.bay.is_none()).count() as u16;
     // One alone uses about 0.4 of a tank from up there.
     let high = DVec3::new(0.0, 90_000.0, 15_000.0);
     let runs: Vec<(&str, Vec<DVec3>)> = vec![
@@ -358,6 +361,47 @@ fn a_full_port_costs_no_more_fuel() {
             })
         })).collect();
         runs.into_iter().filter_map(|r| r.join().unwrap()).collect()
+    });
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A ship comes out of a burn any way up, and far out nothing but the autopilot turns it upright. Ones
+/// that stayed on their backs hung there, a few kilometres from the station, until the tank was dry.
+#[test]
+fn a_ship_that_ends_a_burn_upside_down_still_comes_home() {
+    let world = open();
+    let bad: Vec<String> = std::thread::scope(|all| {
+        let world = &world;
+        let runs: Vec<_> = (0..4).map(|part| all.spawn(move || {
+            let mut bad = Vec::new();
+            for n in (part..24).step_by(4) {
+                let spec = ship_spec(["wren", "stray", "tern", "relay"][n % 4]).unwrap();
+                let hangar = (0..pads(body::CORRIN).len()).find(|p| fits(body::CORRIN, *p as u16, spec)).unwrap();
+                let home = pads(body::CORRIN)[hangar];
+                let mut doors = AllDoors::default();
+                doors.0[pad_list(body::CORRIN)[hangar].bay.unwrap()].put(&scene()[pad_list(body::CORRIN)[hangar].bay.unwrap()].place, "door_main_1", true);
+                let start = DVec3::new(1_724.0, 1_551.0, 4_432.0);
+                // Exactly upside down each way round first, then every other way up.
+                let rot = match n / 4 {
+                    0 => DQuat::from_rotation_z(std::f64::consts::PI),
+                    1 => DQuat::from_rotation_x(std::f64::consts::PI),
+                    _ => DQuat::from_rotation_arc(DVec3::Y, round(n, 24)) * DQuat::from_rotation_y(n as f64),
+                };
+                let mut s = ShipState::new(Pose { pos: start, rot, ..home }, spec);
+                s.landing = pad_target(world, body::CORRIN, hangar as u16);
+                let mut t = 0;
+                while !(s.on_ground() && s.vel.linear.length() < 0.05) && t < 30 * 600 {
+                    t += 1;
+                    step_ship(&mut s, &autopilot(), spec, world, &doors, Tick(t));
+                }
+                let miss = s.pose.pos.distance(home.pos);
+                if !s.on_ground() || miss > spec.standing_height() + 2.0 || s.hull < 0.999 {
+                    bad.push(format!("{} start {n}: down {} after {} s, {miss:.1} off, hull {:.3}, fuel {:.0}", spec.name, s.on_ground(), t / 30, s.hull, s.fuel));
+                }
+            }
+            bad
+        })).collect();
+        runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
     });
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

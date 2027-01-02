@@ -235,6 +235,8 @@ func _in_the_world() -> void:
 	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
 	ok(Look.room_eyes(1.0, 0.0) > Look.ROOM_EXPOSURE * 1.5 and Look.room_eyes(1.0, 0.9) == Look.ROOM_EXPOSURE, "but not in a mine, where the suit's lamp is on")
 	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.15 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
+	ok(CaveView.thrown_back(1) > 2.5 and CaveView.thrown_back(3) < 1.3, "ice throws far more of it back than grey rock")
+	ok(CaveView.turned_down(0.7, 7.0, 4.0) < CaveView.turned_down(0.7, 7.0) * 0.35 and CaveView.turned_down(7.0, 7.0, 4.0) == 0.5, "so it turns down further there, most of all up close")
 	# At a loaded cave, the rock ahead is found the way the lamp points: straight down is the floor.
 	var cave: CaveView = load("res://world/cave.tscn").instantiate()
 	root.add_child(cave)

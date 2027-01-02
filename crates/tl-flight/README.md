@@ -85,6 +85,7 @@ All numbers in `data/ships` are chosen for play and tested only by computer so f
 
 - **Other ships and rocks.** The ship never closes on one faster than it can still stop, and goes round it if its pad is beyond. Two that meet head on both go right. On the wings, where it cannot stop, it passes over, under or to the right.
 - **A pad with a ship on it,** or a hangar with its door shut: it waits, 30 m clear or in front of the door.
+- **A hangar on the ground,** whose roof slides open: it waits and lines up 12 m above the highest part of it, and only comes down once the roof is fully open and no ship is inside.
 - **Land and roofs,** up to 20 seconds ahead: it climbs in time, and slows down if it has to.
 - **Stations.** On the way to a hangar it goes round the whole station, the turning rim of Corrin too, which has no boxes of its own.
 - **Long burns** bend round moons, stations and the belt: `Burn::bend`, worked out when the burn is plotted and again when the drive lights. A burn that starts right over the far side of a moon is still refused. When a drive lights, the server swings the route out a little if it would meet another ship under way (`tl_sim::part_burns`), and a burn ends just short of a ship that stands at its end.

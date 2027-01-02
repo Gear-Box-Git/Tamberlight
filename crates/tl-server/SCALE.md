@@ -30,7 +30,7 @@ Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every 
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
 
-With `--preview combat` and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.4 processors. Combat news comes to about 54 kbit/s and 74 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
+With ship combat on and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.4 processors. Combat news comes to about 54 kbit/s and 74 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
 
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds. The disk's part of it is done by a second thread (`tl_ledger::Behind`), so a disk that takes seconds holds nobody up: see `tests/cluster.rs` and, with the real program, `tests/online.rs`.
 

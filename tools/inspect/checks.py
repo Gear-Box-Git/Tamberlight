@@ -897,6 +897,8 @@ def parts(s, bodies=None):
         out.append(row("parts", f"flame of {x['engine']} strikes the ship", s, x["by"], x["at"], share=round(x["share"], 2), far=round(x["far"], 2), open=x["how"]))
     for x in holes.sunk(s):
         out.append(row("parts", f"{x['engine']} is sunk in the hull", s, x["by"], x["at"], share=round(x["share"], 2)))
+    for x in holes.buried(s, bodies):
+        out.append(row("parts", f"{x['engine']} is filled by something near its mouth", s, x["by"], x["at"], deep=round(x["deep"], 2)))
     for x in holes.pokes(s, bodies):
         what = "sticks out through its shut door" if x["kind"] == "shut" else "cuts through its own door"
         out.append(row("parts", f"{x['part'][4:]} {what}", s, x["by"], x["at"], deep=round(x["deep"], 3), open=x["open"]))

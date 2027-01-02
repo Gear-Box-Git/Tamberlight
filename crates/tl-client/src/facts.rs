@@ -48,8 +48,8 @@ pub fn weather(view: &View, trips: &mut Value) {
     for b in view.bodies() {
         match view.world().storm_tracks(b.id, tick).len() {
             0 => {}
-            1 => put(&nav::map_id(b.id, &b.name), "A dust storm".into(), ""),
-            n => put(&nav::map_id(b.id, &b.name), format!("{n} dust storms"), ""),
+            1 => put(&nav::map_id(&b.name), "A dust storm".into(), ""),
+            n => put(&nav::map_id(&b.name), format!("{n} dust storms"), ""),
         }
     }
     // The storms are out in the desert most of the time, so the city has its own line.

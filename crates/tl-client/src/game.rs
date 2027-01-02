@@ -308,7 +308,7 @@ impl Game {
     }
 
     /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
-    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs ship combat.
     #[func]
     fn test_jobs(&self) -> VarArray {
         self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
@@ -797,7 +797,7 @@ impl Game {
             // A trip ends over a moon, but you are going to the town on it.
             if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
                 for how in ["burn", "wick"] {
-                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(0, to) == chosen["at"]) {
+                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(to) == chosen["at"]) {
                         v[how]["to"] = chosen["name"].clone();
                     }
                 }
@@ -939,7 +939,7 @@ impl Game {
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
-                // Which of four alike hangars this is, the scenes tell by where it stands. A station covers
+                // Which of many alike hangars this is, the scenes tell by where it stands. A station covers
                 // a hundred metres between two pictures, so everything has to be where it is now.
                 if matches!(kind, tl_core::msg::EntityKind::Place { .. }) {
                     self.place_followers();
@@ -1015,6 +1015,7 @@ impl Game {
                     _ => None,
                 };
                 let mut told = speech.unwrap_or_else(|| wire::to_script(&e));
+                wire::annotate(&e, &mut told);
                 if let GameEvent::Fight(f) = &e {
                     let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                     let tick = Tick((self.view.now() / TICK_DT) as u64);

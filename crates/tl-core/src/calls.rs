@@ -22,6 +22,9 @@ pub enum ShipNews {
     Incoming { model: String, station: u16, fee: i64 },
     /// It stands on this pad, counted from 0.
     Here { model: String, station: u16, pad: u16 },
+    /// The dock hands have taken it below, because others needed the hangar and nobody was with it.
+    /// It can be called from the store for nothing.
+    Stored { model: String, station: u16 },
     /// It will not come after all, and nothing was paid.
     Off { model: String, why: NoCall },
 }
@@ -43,6 +46,8 @@ pub struct ShipCard {
 pub enum ShipAt {
     /// On a pad of this station.
     Pad { station: u16 },
+    /// In the store under this station, out of everyone's way and reach.
+    Store { station: u16 },
     /// Down, or flying low, near this place.
     Near { body: u16 },
     /// In open space, and this is the nearest body.
@@ -57,6 +62,8 @@ pub enum Call {
     Can { fee: i64, seconds: u32, mend: bool, unload: bool },
     /// Asked for: seconds until it is seen coming in.
     Waiting { seconds: u32 },
+    /// Every hangar that would do is taken: how many are before it, counting itself.
+    Queued { place: u16 },
     /// Flying in to land.
     Landing,
     Not(NoCall),

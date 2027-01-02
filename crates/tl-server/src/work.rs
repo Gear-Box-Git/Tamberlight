@@ -25,8 +25,8 @@ const TO_BAY: f64 = 2.0;
 const DROP: f64 = 3.0;
 /// Let go of higher than this over anything solid, a crate is lost, metres.
 const FALL: f64 = 50.0;
-/// Someone nearer than this to the middle of a hangar's floor is in it, metres.
-const INDOORS: f64 = 45.0;
+/// Someone nearer than this to a crate out in the open is with it, metres.
+const BESIDE: f64 = 45.0;
 /// No part of a base is further than this from its middle, metres.
 const BASE_REACH: f64 = 160.0;
 /// Half the width of a ship's foot, metres.
@@ -46,10 +46,18 @@ pub trait Around {
     fn hands_free(&self, who: AccountId) -> bool;
     /// Metres between two poses in any frames. Infinite if one is nowhere.
     fn apart(&self, a: &Pose, b: &Pose) -> f64;
+    /// A pose out of the ship it is in, if it is in one.
+    fn outside(&self, pose: &Pose) -> Pose {
+        *pose
+    }
     /// How far open a door or lift of the place standing at `origin` is, 0 to 1. `None` if unknown,
     /// and then it is taken to be out of the way.
     fn open(&self, _place: &str, _origin: &Pose, _point: &str) -> Option<f64> {
         None
+    }
+    /// Whether the world still has this frame. Outposts can be switched off again.
+    fn is_there(&self, _frame: FrameId) -> bool {
+        true
     }
     /// How high the pose is over a moon's ground, metres. Infinite where there is none, not above 0 in
     /// a cave, and 0 if unknown.
@@ -107,7 +115,7 @@ impl Hold {
     }
 }
 
-/// A built place, standing at `origin`. Corrin has four hangars built from one file.
+/// A built place, standing at `origin`. Most hangars are built from a few files.
 struct Built {
     place: Place,
     origin: Pose,
@@ -200,7 +208,7 @@ impl Work {
     pub fn new(content: &Content, places: Vec<(Place, Pose)>) -> Result<Self, String> {
         let built: Vec<Built> = places.into_iter().map(|(place, origin)| Built::new(place, origin)).collect();
         for (key, spot) in &content.spots {
-            for b in built.iter().filter(|b| b.place.name == spot.place) {
+            for (b, spot) in built.iter().filter_map(|b| Some((b, spot.all().find(|s| s.place == b.place.name)?))) {
                 for area in spot.area.iter().chain(&spot.drop) {
                     bounds(&b.place, area).ok_or_else(|| format!("{key}: {} has no volume {area:?}", spot.place))?;
                 }
@@ -222,28 +230,55 @@ impl Work {
         let mut loose: Vec<(EntityId, f64)> = loose.filter_map(|(id, c)| Some((*id, ground(&c.pose)?))).collect();
         loose.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (id, above) in loose {
-            let (was, edge, item) = (self.crates[&id].pose, self.crates[&id].edge, self.crates[&id].item);
-            let up = was.up();
-            let solids = self.solids_round(&was, above.max(DROP) + edge * 2.0, Some(id));
-            let free = |p: &Pose| solids.iter().all(|b| gap(b, middle(p, edge)) > edge * 0.45);
-            let raised = (0..60).map(|i| Pose { pos: was.pos + up * (f64::from(i) * 0.05), ..was }).find(free).unwrap_or(was);
-            let mut pose = raised;
-            // It looks down by a little at a time, so further falls take a few goes.
-            for _ in 0..8 {
-                let left = ground(&pose).unwrap_or(0.0);
-                if left < 0.05 {
-                    break;
-                }
-                let fall = falls(&solids, &pose, edge, DROP).unwrap_or(DROP).min(left);
-                pose.pos -= up * fall;
-                if fall < DROP - 0.03 {
-                    break;
+            self.rest(id, self.crates[&id].pose, above, &ground);
+        }
+    }
+
+    /// For a world that has changed since it was saved: loose crates in the land or in a wall come out of it,
+    /// and those left in the air come down. `now` gives a crate's place as people there measure it, and
+    /// `None` for one that is where it was. `ground` is as for `bases_are`.
+    pub fn land_changed(&mut self, around: &impl Around, now: impl Fn(&Pose) -> Option<Pose>, ground: impl Fn(&Pose) -> Option<f64>) {
+        let loose = self.crates.iter().filter(|(_, c)| c.held.is_none());
+        let mut loose: Vec<_> = loose.filter_map(|(id, c)| now(&c.pose).and_then(|p| Some((*id, p, ground(&p)?)))).collect();
+        loose.sort_by(|a, b| a.2.total_cmp(&b.2));
+        for (id, pose, above) in loose {
+            let (buried, above) = if above < -0.05 { (-above, 0.0) } else { (0.0, above) };
+            self.rest(id, Pose { pos: pose.pos + pose.up() * buried, ..pose }, above, &ground);
+            let (at, edge, item) = (self.crates[&id].pose, self.crates[&id].edge, self.crates[&id].item);
+            let free = self.solids_round(&at, edge * 2.0, Some(id)).iter().all(|b| gap(b, middle(&at, edge)) > edge * 0.45);
+            if !free {
+                if let Some(spot) = self.free_spot(around, &at, edge, |_| true) {
+                    self.rests(id, spot, false);
+                    self.fresh.insert(item);
                 }
             }
-            if pose.pos.distance(was.pos) > 0.03 {
-                self.crates.get_mut(&id).unwrap().pose = pose;
-                self.fresh.insert(item);
+        }
+    }
+
+    /// Lets a crate come to rest at `at`, `above` metres over the ground: up out of whatever it is in, then
+    /// down on to what is under it.
+    fn rest(&mut self, id: EntityId, at: Pose, above: f64, ground: impl Fn(&Pose) -> Option<f64>) {
+        let (was, edge, item) = (self.crates[&id].pose, self.crates[&id].edge, self.crates[&id].item);
+        let up = at.up();
+        let solids = self.solids_round(&at, above.max(DROP) + edge * 2.0, Some(id));
+        let free = |p: &Pose| solids.iter().all(|b| gap(b, middle(p, edge)) > edge * 0.45);
+        let raised = (0..60).map(|i| Pose { pos: at.pos + up * (f64::from(i) * 0.05), ..at }).find(free).unwrap_or(at);
+        let mut pose = raised;
+        // It looks down by a little at a time, so further falls take a few goes.
+        for _ in 0..8 {
+            let left = ground(&pose).unwrap_or(0.0);
+            if left < 0.05 {
+                break;
             }
+            let fall = falls(&solids, &pose, edge, DROP).unwrap_or(DROP).min(left);
+            pose.pos -= up * fall;
+            if fall < DROP - 0.03 {
+                break;
+            }
+        }
+        if pose.frame != was.frame || pose.pos.distance(was.pos) > 0.03 {
+            self.crates.get_mut(&id).unwrap().pose = pose;
+            self.fresh.insert(item);
         }
     }
 
@@ -478,25 +513,27 @@ impl Work {
         Ok(())
     }
 
-    /// Crates still waiting where their job begins come over to the hangar its leader is in, if it is
-    /// another one: whoever took the job outside had none yet, and no door joins the hangars. Not
+    /// Crates still waiting where their job begins come over to the hangar its leader is in, if they are
+    /// not there yet: whoever took the job in the hall had none yet, and no door joins the hangars. Not
     /// while someone of the crew is with them.
     pub fn follow<S: Storage>(&mut self, jobs: &Jobs<S>, around: &impl Around) {
         let waiting: Vec<_> = self.crates.iter().filter(|(_, c)| c.held.is_none()).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
         for (id, item, pose, edge) in waiting {
             let Some(ItemKind::Crate { job: Some(job), .. }) = jobs.item(item).map(|i| &i.kind) else { continue };
             let Some(job) = jobs.job(*job) else { continue };
-            let Some(place) = jobs.content().spots.get(&job.from).map(|s| s.place.clone()) else { continue };
+            let Some(site) = jobs.content().spots.get(&job.from) else { continue };
             if jobs.ledger().holder(item).is_none_or(|h| h.place != Held::Site(job.from.clone())) {
                 continue;
             }
             let house = |at: &Pose| {
-                let same = self.built.iter().enumerate().filter(|(_, b)| b.place.name == place);
-                same.map(|(i, b)| (i, around.apart(at, &b.origin))).filter(|b| b.1 < INDOORS).min_by(|a, b| a.1.total_cmp(&b.1)).map(|b| b.0)
+                let at = &around.outside(at);
+                let hangar = |b: &Built| b.place.volumes("interior").any(|v| b.local(at).is_some_and(|p| v.holds(p.pos + DVec3::Y * 0.1))) && b.place.point("door_main_1").is_some();
+                self.built.iter().position(|b| site.all().any(|s| s.place == b.place.name) && hangar(b))
             };
-            let (Some(leader), Some(here)) = (around.person(job.leader), house(&pose)) else { continue };
-            let with_it = |who: AccountId| around.person(who).is_some_and(|p| house(&p) == Some(here));
-            if house(&leader).is_none_or(|h| h == here) || job.crew.iter().any(|c| with_it(c.who)) {
+            let here = house(&pose);
+            let Some(leader) = around.person(job.leader) else { continue };
+            let with_it = |who: AccountId| around.person(who).is_some_and(|p| if here.is_some() { house(&p) == here } else { around.apart(&p, &pose) < BESIDE });
+            if house(&leader).is_none_or(|h| Some(h) == here) || job.crew.iter().any(|c| with_it(c.who)) {
                 continue;
             }
             if let Some(spot) = self.appear(jobs.content(), Some(&job.from), Some(leader), around, edge) {
@@ -510,13 +547,15 @@ impl Work {
     /// edge of most areas, hence the margin.
     fn at_site(&self, content: &Content, site: &str, pose: &Pose, what: Use) -> bool {
         let Some(spot) = content.spots.get(site) else { return false };
-        let areas: Vec<&Area> = match (&spot.drop, what) {
-            (Some(drop), Use::HandOver) => vec![drop],
-            (Some(drop), Use::Wait) => spot.area.iter().chain([drop]).collect(),
-            _ => spot.area.iter().collect(),
-        };
-        self.built.iter().filter(|b| b.place.name == spot.place).filter_map(|b| Some((b, b.local(pose)?))).any(|(b, p)| {
-            areas.iter().copied().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
+        spot.all().any(|spot| {
+            let areas: Vec<&Area> = match (&spot.drop, what) {
+                (Some(drop), Use::HandOver) => vec![drop],
+                (Some(drop), Use::Wait) => spot.area.iter().chain([drop]).collect(),
+                _ => spot.area.iter().collect(),
+            };
+            self.built.iter().filter(|b| b.place.name == spot.place).filter_map(|b| Some((b, b.local(pose)?))).any(|(b, p)| {
+                areas.iter().copied().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
+            })
         })
     }
     fn site_at(&self, content: &Content, pose: &Pose) -> Option<String> {
@@ -660,15 +699,18 @@ impl Work {
 
     // Room
 
-    /// A free spot on the floor of the site nearest to `near`. `None` for sites that are not built yet.
+    /// A free spot on the floor of the site nearest to `near`. `None` for sites that nobody has placed yet.
     /// Without a site, or for one that is not built, the first site that is.
     fn appear(&self, content: &Content, site: Option<&str>, near: Option<Pose>, around: &impl Around, edge: f64) -> Option<Pose> {
+        let built = |s: &str| content.spots.get(s).is_none_or(|s| self.built.iter().any(|b| b.place.name == s.place));
+        let site = site.filter(|s| built(s));
         let spot = match site {
             Some(s) => content.spots.get(s)?,
             None => content.spots.values().find(|s| self.built.iter().any(|b| b.place.name == s.place))?,
         };
         let far = |b: &&Built| near.map_or(0.0, |n| around.apart(&n, &b.origin));
-        let b = self.built.iter().filter(|b| b.place.name == spot.place).min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        let all = self.built.iter().filter_map(|b| Some((b, spot.all().find(|s| s.place == b.place.name)?)));
+        let (b, spot) = all.min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)))?;
         let mid = DVec3::from(spot.crates);
         let step = edge + 0.1;
         let at = |x: i32, y: i32, z: i32| {
@@ -860,7 +902,7 @@ fn restore(s: &Saved, around: &impl Around) -> Option<Pose> {
     let frame = match (s.aboard, s.pose.frame) {
         (Some(ship), _) => FrameId::Interior(around.ship(ship)?),
         (None, FrameId::Interior(_)) => return None,
-        (None, f) => f,
+        (None, f) => Some(f).filter(|f| around.is_there(*f))?,
     };
     sound.then(|| Pose { frame, pos: s.pose.pos, rot: s.pose.rot.normalize() })
 }

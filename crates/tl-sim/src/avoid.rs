@@ -4,15 +4,16 @@
 use crate::{
     hull::{balls, AllDoors},
     meet::Other,
+    pads::{pad_list, Pad},
     place::{Doors, Nearest},
     rough::rocks_at,
     scene::{nearby, Built},
 };
 use glam::{DQuat, DVec3};
-use tl_core::{FrameId, Tick, Velocity};
+use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{
     auto::door_gate,
-    clear::{around, Ahead, Around, Near, Via, LOOKS, MOST},
+    clear::{around, Ahead, Around, Near, Roof, Via, LOOKS, MOST},
     LandingTarget, ShipSpec, ShipState,
 };
 use tl_world::{body, data::Kind, Environment, World};
@@ -31,8 +32,8 @@ const SHAPES: f64 = 3.0;
 const STILL: f64 = 0.5;
 /// A ship this high over its moon's mean ground has no hill ahead of it, metres.
 const OVER_HILLS: f64 = 12_000.0;
-/// A ship this near to a hangar's pad is in the hangar, metres.
-const IN_HANGAR: f64 = 45.0;
+/// A ship this near to its pad on the ground looks whether the roof over it is open, metres.
+const ROOFS: f64 = 2_000.0;
 /// Seconds of flight ahead to look at the land, and the least and most metres.
 const LOOK: f64 = 20.0;
 const LOOK_FAR: (f64, f64) = (600.0, 6_000.0);
@@ -47,9 +48,11 @@ pub(crate) fn look(world: &World, doors: &AllDoors, ship: &ShipState, spec: &Shi
     let pad = ship.landing.filter(|p| p.door > 0.0 && ship.docking.is_none());
     let mut near: Vec<(f64, Near)> = ships(world, &doors.2, ship, spec, rest, tick);
     all.via = pad.and_then(|p| {
-        let taken = near.iter().any(|(_, n)| (ship.pose.pos + n.at).distance(p.pos) < IN_HANGAR);
-        via(doors, ship, spec, &p, taken)
+        let bay = bay_of(&p, ship.pose.frame)?;
+        let taken = near.iter().any(|(_, n)| bay.has_in_it(&Pose { pos: ship.pose.pos + n.at, ..ship.pose }));
+        via(doors, ship, spec, &p, bay, taken)
     });
+    all.roof = ship.landing.filter(|p| p.door <= 0.0).and_then(|p| roof(world, doors, ship, &p, &near, tick));
     near.extend(rocks(world, ship, spec, tick));
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut near = near.into_iter().take(MOST).map(|n| n.1);
@@ -218,8 +221,32 @@ fn land(world: &World, doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, tick
     Some(Ahead { step, tops })
 }
 
+/// The pad an autopilot has been shown, if it is in a hangar. Only stations in space have any it must go round.
+fn bay_of(to: &LandingTarget, frame: FrameId) -> Option<&'static Pad> {
+    let FrameId::Body(id) = frame else { return None };
+    pad_list(id).iter().filter(|p| p.bay.is_some()).min_by(|a, b| a.pose.pos.distance(to.pos).total_cmp(&b.pose.pos.distance(to.pos)))
+}
+
+/// The bay on the ground that a pad is in, and whether the way down into it is free.
+fn roof(world: &World, doors: &AllDoors, ship: &ShipState, pad: &LandingTarget, near: &[(f64, Near)], tick: Tick) -> Option<Roof> {
+    if ship.pose.pos.distance(pad.pos) > ROOFS {
+        return None;
+    }
+    let inside = |pos: DVec3, frame| world.change_frame(&Pose { pos, ..ship.pose }, &Velocity::default(), frame, tick).map(|p| p.0);
+    let (bay, home) = nearby(world, ship.pose, ROOFS, tick).filter(|(_, b)| b.bay.is_some()).find_map(|(_, b)| {
+        let FrameId::Body(id) = b.pose.frame else { return None };
+        let there = inside(pad.pos, b.pose.frame)?;
+        let bay = pad_list(id).iter().find(|p| p.bay.is_some() && p.pose.pos.distance(there.pos) < 2.0)?;
+        Some((bay, bay.bay?))
+    })?;
+    let (built, leaves) = doors.get(home)?;
+    let shut = built.place.point("door_main_1").is_some_and(|p| leaves.open(&p.name) < 0.99);
+    let taken = || near.iter().filter_map(|(_, n)| inside(ship.pose.pos + n.at, built.pose.frame)).any(|p| bay.has_in_it(&p));
+    Some(Roof { top: built.pose.pos.y + built.top - bay.pose.pos.y, shut: shut || taken() })
+}
+
 /// A corner to go round, if the front of the hangar cannot be reached straight from here.
-fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget, taken: bool) -> Option<Via> {
+fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget, bay: &Pad, taken: bool) -> Option<Via> {
     let pos = ship.pose.pos;
     let gate = door_gate(pad, spec);
     let off = pos - gate;
@@ -232,23 +259,19 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
     }
     if aside < 12.0 + out.max(0.0) * 0.15 && out > -half {
         // In front of it. Nobody flies into a door that is still shut, or a hangar with a ship in it.
-        let home = doors.buildings().filter(here).min_by(|a, b| a.0.pose.pos.distance(pad.pos).total_cmp(&b.0.pose.pos.distance(pad.pos)))?;
-        let shut = home.0.place.point("door_main_1").is_some_and(|p| home.1.open(&p.name) < 0.99);
+        let (home, leaves) = doors.buildings().nth(bay.bay?)?;
+        let shut = home.place.point("door_main_1").is_some_and(|p| leaves.open(&p.name) < 0.99);
         return (shut || taken).then_some(Via { to: gate, most: f64::INFINITY });
     }
     let own = spec.size.length() / 2.0;
     let station: Vec<_> = doors.buildings().filter(here).collect();
     let reach = station.iter().map(|(b, _)| b.pose.pos.length() + b.reach).fold(rim(ship.pose.frame), f64::max);
     let room = reach + own + STATION;
-    let free = |to: DVec3| is_free(&station, rim(ship.pose.frame), pos, to, own + 4.0);
     if pos.length() > room {
         let edge = (room * room - gate.reject_from_normalized(pad.heading).length_squared()).max(0.0).sqrt();
         let goal = gate + pad.heading * (edge - gate.dot(pad.heading) + 10.0).max(10.0);
         let way = around(DVec3::ZERO, room, pad.up, pos, goal);
         return Some(Via { to: pos + way, most: 8.0 + (pos.length() - room) * 0.2 });
-    }
-    if free(gate) {
-        return Some(Via { to: gate, most: 15.0 });
     }
     // Out from among the arms and hangars first, by the clearest way that leads towards the front.
     let front = (gate + pad.heading * room - pos).normalize_or(pad.heading);
@@ -260,11 +283,18 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
         DVec3::new(flat * c, y, flat * s)
     }).chain([pos.normalize_or(front)]).collect();
     ways.sort_by(|a, b| b.dot(best).total_cmp(&a.dot(best)));
-    let way = ways.into_iter().find(|w| {
-        let along = pos.dot(*w);
-        free(pos + *w * ((along * along + room * room - pos.length_squared()).sqrt() - along))
-    })?;
-    Some(Via { to: pos + way * room, most: 12.0 })
+    // With room to spare if it can be had. In a narrow place, slowly and with less.
+    [(own + 4.0, 1.0), (spec.size.max_element() / 2.0 + 1.0, 0.5)].into_iter().find_map(|(radius, slow)| {
+        let free = |to: DVec3| is_free(&station, rim(ship.pose.frame), pos, to, radius);
+        if free(gate) {
+            return Some(Via { to: gate, most: 15.0 * slow });
+        }
+        let way = ways.iter().find(|w| {
+            let along = pos.dot(**w);
+            free(pos + **w * ((along * along + room * room - pos.length_squared()).sqrt() - along))
+        })?;
+        Some(Via { to: pos + *way * room, most: 12.0 * slow })
+    })
 }
 
 /// How far the rim that turns round a station reaches. 0 for one without.
@@ -276,8 +306,11 @@ fn rim(station: FrameId) -> f64 {
 fn is_free(station: &[(&Built, &Doors)], rim: f64, from: DVec3, to: DVec3, radius: f64) -> bool {
     let way = to - from;
     let steps = (way.length() / (radius * 0.5)).ceil().max(1.0) as u32;
+    let off_rim = |at: DVec3| (at.y.abs() - RIM).max(at.x.hypot(at.z) - rim);
+    // One that is already close under the rim may leave it, but not go any nearer.
+    let least = radius.min(off_rim(from) - 0.1);
     (0..=steps).map(|i| from + way * (f64::from(i) / f64::from(steps))).all(|at| {
-        if at.y.abs() < RIM + radius && at.x.hypot(at.z) < rim + radius {
+        if rim > 0.0 && off_rim(at) < least {
             return false;
         }
         station.iter().all(|(b, _)| {
