@@ -1,0 +1,241 @@
+## Development only: writes where every part of armour goes on each of the game's people in the poses they are
+## seen in, as the game itself moves them (PersonRig, ShoulderCap, KneeCap, HoseSwing). art/gear/check_posed.py
+## reads it. godot --headless --path client -s res://gear/dev/posed.gd -- out.json [short]
+extends SceneTree
+
+const STEP := 1.0 / 60
+const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
+const POSES := ["stand", "walk_a", "walk_b", "run_a", "run_b", "crouch", "sit", "aim", "aim_up", "aim_down", "climb_a", "climb_b", "float"]
+## What the check that runs with every landing looks at.
+const SHORT_BODIES := ["body_m", "body_f2"]
+const SHORT_POSES := ["stand", "run_a", "crouch", "aim"]
+const SETS := ["harrow_light", "harrow_medium", "harrow_heavy", "ostrell_light", "ostrell_medium", "ostrell_heavy", "ostrell_powered",
+	"reefwright_light", "reefwright_medium", "reefwright_heavy", "calloway_light", "calloway_medium", "calloway_heavy",
+	"dray_light", "dray_medium", "dray_heavy"]
+
+var _short := false
+
+
+func _initialize() -> void:
+	await process_frame
+	var args := OS.get_cmdline_user_args()
+	_short = args.size() > 1
+	var widths := _pack_widths()
+	var out := {"widths": widths, "people": {}}
+	for body: String in (SHORT_BODIES if _short else BODIES):
+		out["people"][body] = await _person(body, widths)
+	FileAccess.open(args[0], FileAccess.WRITE).store_string(JSON.stringify(out))
+	quit()
+
+
+## How wide each pack is, as the game tells the arms (PackStow.width).
+func _pack_widths() -> Dictionary:
+	var out := {}
+	for set_name: String in SETS:
+		var piece := (load("res://assets/gear/armour/%s_pack.glb" % set_name) as PackedScene).instantiate() as Node3D
+		var node := piece.find_child("chest", true, false) as Node3D
+		var box := AABB()
+		for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false) + ([node] if node is MeshInstance3D else []):
+			var at := Transform3D()
+			var n: Node3D = m
+			while n != node:
+				at = n.transform * at
+				n = n.get_parent()
+			var b := at * m.get_aabb()
+			box = b if box.size == Vector3.ZERO else box.merge(b)
+		out[set_name] = snappedf(box.size.x, 0.02)
+		piece.free()
+	return out
+
+
+func _person(body: String, widths: Dictionary) -> Dictionary:
+	var rig := _rig(body)
+	var skeleton := rig.get_skeleton()
+	var out := {"place": {}, "poses": {}}
+	for slot: String in ["", "helmet", "pack"]:
+		out["place"][slot] = {}
+		for part: String in ArmourModel.BONES:
+			var bone := skeleton.find_bone(ArmourModel.BONES[part])
+			var name: String = ArmourModel.BONES[part]
+			if part.begins_with("shoulder"):
+				var size: float = BodyFit.PEOPLE[body]["upper_arm"][0]
+				out["place"][slot][part] = [part, _flat(Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO))]
+			elif part.begins_with("knee"):
+				out["place"][slot][part] = [part, _flat(Transform3D.IDENTITY)]
+			else:
+				out["place"][slot][part] = [name, _flat(skeleton.get_bone_global_rest(bone).affine_inverse() * ArmourModel.place(skeleton, ArmourModel.BONES, part, slot, body))]
+	rig.free()
+	await process_frame
+	var distinct: Array = [0.0]
+	for w: float in widths.values():
+		if not distinct.has(w):
+			distinct.append(w)
+	for pose: String in (SHORT_POSES if _short else POSES):
+		var one := await _pose(body, pose, 0.0)
+		# Only a run takes a pack's width into account (animator.rs).
+		one["wide"] = {}
+		if pose.begins_with("run"):
+			for w: float in distinct.slice(1):
+				var other := await _pose(body, pose, w)
+				var changed := {}
+				for name: String in other["bones"]:
+					if other["bones"][name] != one["bones"][name]:
+						changed[name] = other["bones"][name]
+				one["wide"][str(w)] = changed
+		out["poses"][pose] = one
+	return out
+
+
+func _rig(body: String) -> PersonRig:
+	var rig := PersonRig.new()
+	rig.auto_update = false
+	rig.always_animate = true
+	root.add_child(rig)
+	rig.set_ground_probe(func(from: Vector3, delta: Vector3) -> Dictionary:
+		return {"position": Vector3(from.x, 0, from.z), "normal": Vector3.UP} if from.y >= 0 and from.y + delta.y <= 0 else {})
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, true)
+	return rig
+
+
+## Puts a new person into one pose and reads them off.
+func _pose(body: String, pose: String, width: float) -> Dictionary:
+	var rig := _rig(body)
+	rig.set_pack_width(width)
+	var skeleton := rig.get_skeleton()
+	var forward := Vector3.FORWARD
+	var vel := Vector3.ZERO
+	var stance := 0
+	var pitch := 0.0
+	var pos := Vector3.ZERO
+	var frames := 90
+	match pose:
+		"walk_a", "walk_b": vel = forward * 1.5
+		"run_a", "run_b": vel = forward * 4.5
+		"crouch": stance = 1
+		"sit": stance = 6
+		"climb_a", "climb_b":
+			stance = 3
+			vel = Vector3.UP * 0.8
+			rig.set_ladder(Vector3(0, 0, -0.35), Vector3.UP, Vector3.BACK, 20.0)
+		"float": stance = 5
+		"aim_up": pitch = 1.1
+		"aim_down": pitch = -1.1
+	if pose.begins_with("aim"):
+		var gun := GunModel.new()
+		rig.tool_mount().add_child(gun)
+		gun.build("dray_no20")
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(true, true), 1.0, 1.0)
+	var gait := pose.ends_with("_a") or pose.ends_with("_b")
+	if gait:
+		frames = 150
+	var best := {}
+	var best_score := -INF
+	var at := pos
+	for i in frames:
+		at += vel * STEP
+		rig.set_motion(at, Basis.IDENTITY, vel, stance, 0.0, pitch)
+		rig.advance(STEP)
+		skeleton.force_update_all_bone_transforms()
+		# The two ends of a stride or a climb: where one thigh or hand is furthest, then the other.
+		if gait and i > 60:
+			var side := "r" if pose.ends_with("_a") else "l"
+			var score := 0.0
+			if pose.begins_with("climb"):
+				score = _origin(skeleton, "hand_" + side).y - _origin(skeleton, "pelvis").y
+			else:
+				score = -(_origin(skeleton, "calf_" + side).z - _origin(skeleton, "thigh_" + side).z)
+			if score > best_score:
+				best_score = score
+				best = _read(body, skeleton)
+	if best.is_empty():
+		best = _read(body, skeleton)
+	rig.free()
+	await process_frame
+	return best
+
+
+func _origin(skeleton: Skeleton3D, bone: String) -> Vector3:
+	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+## Every bone, the knee plates, the hoses' swing, and the shoulder plates of every set beside every helmet.
+func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
+	var bones := {}
+	for i in skeleton.get_bone_count():
+		bones[skeleton.get_bone_name(i)] = _flat(skeleton.get_bone_global_pose(i))
+	var out := {"bones": bones}
+	var hats := {}
+	var caps := {}
+	var plain := {}
+	for arms: String in SETS:
+		var held := _wear(skeleton, body, arms, "arms")
+		var own: Array[ShoulderCap] = []
+		for h in held:
+			if h.get_child(0) is ShoulderCap:
+				own.append(h.get_child(0))
+		var by := {}
+		for helmet: String in [""] + SETS:
+			var hat := _wear(skeleton, body, helmet, "helmet") if helmet else ([] as Array[Node3D])
+			for cap: ShoulderCap in own:
+				var side := "shoulder_r" if cap._skeleton.get_bone_name(cap._bone).ends_with("_r") else "shoulder_l"
+				cap._new = true
+				cap._rooms = []
+				cap.step(1.0)
+				var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(cap._bone))
+				var now := _flat(parent * cap.transform)
+				if helmet == "":
+					plain[side] = now
+				elif not _same(now, plain[side]):
+					if not by.has(helmet):
+						by[helmet] = {}
+					by[helmet][side] = now
+			for h in hat:
+				h.free()
+		caps[arms] = by
+		for h in held:
+			h.free()
+	out["plain"] = plain
+	out["caps"] = caps
+	var legs := _wear(skeleton, body, "dray_medium", "legs")
+	for h in legs:
+		if h.get_child(0) is KneeCap:
+			var cap := h.get_child(0) as KneeCap
+			cap._follow()
+			var side := "knee_r" if cap._skeleton.get_bone_name(cap._bone).ends_with("_r") else "knee_l"
+			var thigh := skeleton.get_bone_global_pose(skeleton.get_bone_parent(cap._bone))
+			bones[side] = _flat(thigh * cap.transform)
+	for h in legs:
+		h.free()
+	var pack := _wear(skeleton, body, "harrow_medium", "pack")
+	for h in pack:
+		for s: Node in h.find_children("*", "Node3D", true, false):
+			if s is HoseSwing:
+				var hose := s as HoseSwing
+				hose.step(1.0 / 60)
+				var look: ShaderMaterial = hose._looks[0]
+				var swing := {}
+				for name: String in ["swing_right", "swing_left", "aside_right", "aside_left"]:
+					var v: Vector3 = look.get_shader_parameter(name)
+					swing[name] = [v.x, v.y, v.z]
+				out["hose"] = swing
+	for h in pack:
+		h.free()
+	return out
+
+
+func _wear(skeleton: Skeleton3D, body: String, set_name: String, slot: String) -> Array[Node3D]:
+	var w := set_name.split("_")
+	return ArmourModel.wear(skeleton, ArmourModel.BONES, w[0], w[1], slot, [], 0.2, 0.05, body)
+
+
+func _same(a: Array, b: Array) -> bool:
+	for i in 12:
+		if absf(a[i] - b[i]) > 0.002:
+			return false
+	return true
+
+
+static func _flat(t: Transform3D) -> Array:
+	var b := t.basis
+	var out := [b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z]
+	return out.map(func(v: float) -> float: return snappedf(v, 0.0001))
