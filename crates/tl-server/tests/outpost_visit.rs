@@ -289,7 +289,7 @@ fn a_full_tank_is_enough_to_come_home_from_any_outpost() {
 /// Sill Camp has a doctor and eight beds, and Corrin Yards two: whoever is shot there wakes there.
 #[test]
 fn whoever_is_shot_at_a_town_wakes_in_its_clinic() {
-    for (town, by, clinic) in [("sill_camp", "term_jobs", "Noor's clinic at Sill Camp"), ("corrin_yards", "term_jobs_1", "the clinic at Corrin Yards")] {
+    for (town, by, clinic) in [("sill_camp", "term_jobs", "the clinic at Sill Camp"), ("corrin_yards", "term_jobs_1", "the clinic at Corrin Yards")] {
         assert_eq!(wakes_after_a_shot(town, by).as_deref(), Some(clinic));
     }
 }
