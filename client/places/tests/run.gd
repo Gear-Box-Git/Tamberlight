@@ -193,6 +193,15 @@ func _ring() -> void:
 		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(0, 1.7, back), Vector3(room.position.x + 2.0, room.end.y - 5.0, back - 4.0), Vector3(0, 5, room.position.z + 1.0)]:
 			check(shown.call(h.to_global(at)) == range(CorrinRing.BAYS).map(func(k: int) -> bool: return k == i), "from %s in bay %d only that bay is drawn" % [at, i + 1])
 		check(shown.call(h.to_global(Vector3(0, 5, room.position.z - 20.0)))[i], "bay %d can be seen from before its door" % (i + 1))
+		var far := h.to_global(Vector3(0, 30, -500.0))
+		check(not shown.call(far)[i], "bay %d's rooms are left out far off while its door is shut" % (i + 1))
+		h.set_point("door_main_1", 0.5, 0.0)
+		check(shown.call(far)[i], "bay %d's rooms show far off once its door opens" % (i + 1))
+		h.set_point("door_main_1", 0.0, 0.0)
+		for n: MeshInstance3D in h.find_children("door_main_*", "MeshInstance3D", true, false):
+			var plain := n.get_node_or_null("Far") as MeshInstance3D
+			check(plain and plain.mesh.get_surface_count() <= 2 and plain.visibility_range_begin == n.visibility_range_end, "%s of bay %d is one piece far off" % [n.name, i + 1])
+			check(plain and plain.mesh.get_aabb().is_equal_approx(n.mesh.get_aabb()), "and of the same shape")
 		check(not shown.call(h.to_global(Vector3(0, 10, room.end.z + 150.0)))[i], "bay %d is not drawn from behind it" % (i + 1))
 		check(h._lamps.all(func(l: Array) -> bool: return absf(ring.to_local(l[0].global_position).y) - Place._reach(l[0]) > 20.0 or ring.to_local(l[0].global_position).length() + Place._reach(l[0]) < 200.0), "bay %d's lamps end before the arrivals hall" % (i + 1))
 		h.show_inside(false)
