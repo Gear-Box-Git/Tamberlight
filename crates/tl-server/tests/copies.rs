@@ -178,7 +178,7 @@ fn shoot(h: &mut Hall, a: AccountId, b: AccountId, ticks: u32) {
         let d = (me.basis.inverse() * (at.pos + at.up() * 1.2 - me.pos - me.up() * (me.height - 0.12))).normalize();
         let (yaw, pitch) = ((-d.x).atan2(-d.z), d.y.asin());
         let aim = FootInput { yaw: me.last_input_yaw + yaw - me.look_yaw, pitch: me.last_input_pitch + pitch - me.look_pitch, gun: GunHold::Aiming, trigger: i > 25 && i % 8 < 4, ..Default::default() };
-        h.g.step(|w, _| if w == a { Control::Foot(aim.clone()) } else { Control::None });
+        h.g.step(|w, _| if w == a { Control::Foot(aim) } else { Control::None });
         h.listen();
     }
 }

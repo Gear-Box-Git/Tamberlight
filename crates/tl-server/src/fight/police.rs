@@ -6,7 +6,7 @@ use data::When;
 use npc::Of;
 use rand::RngCore;
 use std::collections::BTreeSet;
-use tl_core::{fight::{StopAnswer, StopEnd, StopWhy, WantedRow}, test::LawScene};
+use tl_core::{fight::{StopAnswer, StopEnd, StopWhy, WantedRow}, test::LawScene, Velocity};
 use tl_law::{
     chase::LEFT_ALONE,
     marshal::{Cause as StopCause, Rank},
@@ -85,6 +85,8 @@ pub struct Police {
     /// What each marshal was last told of those near them.
     suspects: BTreeMap<AccountId, BTreeMap<EntityId, StopWhy>>,
     list: Vec<WantedRow>,
+    /// Ships wrongly fired on, by whom and when.
+    blame: BTreeMap<EntityId, (AccountId, Tick)>,
     /// Goes up when the list changes.
     edition: u64,
     /// Whose goods are to be taken from them. The game sees to it.
@@ -118,10 +120,34 @@ impl Fight {
         self.post_the_list(h);
         self.police.alone.retain(|_, t| *t > h.now);
         self.police.scans.retain(|_, s| s.until > h.now);
+        let tick = h.tick().0;
+        self.police.blame.retain(|_, b| tick < b.1.0 + 3600 * SECOND);
     }
 
     pub(super) fn area_of(&self, h: &Here, who: AccountId) -> &'static str {
-        self.fighters.get(&who).map_or("open", |f| law::area(h.around.outside_frame(&outside(h.around, &f.foot.pose()))))
+        self.fighters.get(&who).map_or("open", |f| self.area_at(h, &f.foot.pose()))
+    }
+
+    /// Whose law holds here.
+    pub(super) fn area_at(&self, h: &Here, pose: &Pose) -> &'static str {
+        let out = outside(h.around, pose);
+        let near = law::area(h.around.outside_frame(&out));
+        if near != "open" {
+            return near;
+        }
+        let there = h.around.world.change_frame(&out, &Velocity::default(), FrameId::System, h.tick());
+        there.map_or("open", |(p, _)| law::beyond(h.around.world, p.pos, h.tick(), &self.law.book))
+    }
+
+    /// Outlaws in the world who are free, the area they are in and since when.
+    pub(super) fn police_at_large(&self) -> impl Iterator<Item = (AccountId, &'static str, i64)> + '_ {
+        self.police.at_large.iter().map(|(w, (area, since))| (*w, *area, *since))
+    }
+    pub(super) fn police_blame(&mut self, ship: EntityId, by: AccountId, tick: Tick) {
+        self.police.blame.insert(ship, (by, tick));
+    }
+    pub(super) fn police_blamed(&self, ship: EntityId) -> Option<(AccountId, Tick)> {
+        self.police.blame.get(&ship).copied()
     }
 
     /// The Kind of roll `tl-law` asks for.
@@ -132,17 +158,16 @@ impl Fight {
     // Guards
 
     fn find_outlaws(&mut self, h: &Here) {
-        let at_large = &mut self.police.at_large;
         let mut now = BTreeMap::new();
         for (who, f) in self.fighters.iter().filter(|(_, f)| !f.is_npc() && f.online && !f.body.is_dead()) {
             if !self.law.book.is_outlaw(*who) || self.law.prison.block(*who).is_some() {
                 continue;
             }
-            let area = law::area(h.around.outside_frame(&outside(h.around, &f.foot.pose())));
-            let since = at_large.get(who).filter(|a| a.0 == area).map_or(h.now, |a| a.1);
+            let area = self.area_at(h, &f.foot.pose());
+            let since = self.police.at_large.get(who).filter(|a| a.0 == area).map_or(h.now, |a| a.1);
             now.insert(*who, (area, since));
         }
-        *at_large = now;
+        self.police.at_large = now;
     }
 
     /// The outlaw that guards of this post would be sent for, and for how long they could have come.
@@ -401,7 +426,8 @@ impl Fight {
         self.stop_over(h, who, StopEnd::Ran);
         if let Some((_, crime)) = crime {
             self.alarm.insert(who, Tick(h.tick().0 + ALARM));
-            self.raise(h, crime, who, who, area);
+            let Some(at) = self.fighters.get(&who).map(|f| outside(h.around, &f.foot.pose())) else { return };
+            self.raise(h, crime, who, at, area);
         }
     }
 
@@ -439,9 +465,7 @@ impl Fight {
     }
 
     /// A crime has gone on record. Marshals on shift hear where.
-    pub(super) fn raise(&mut self, h: &Here, crime: Crime, by: AccountId, at: AccountId, area: &'static str) {
-        let Some(f) = self.fighters.get(&at) else { return };
-        let pose = outside(h.around, &f.foot.pose());
+    pub(super) fn raise(&mut self, h: &Here, crime: Crime, by: AccountId, pose: Pose, area: &'static str) {
         let name = self.law.names.get(&by).cloned().unwrap_or_default();
         self.police.last_call += 1;
         let call = Call { id: self.police.last_call, crime: format!("{crime:?}"), by, name, area, at: pose, since: h.now, answered: BTreeSet::new() };

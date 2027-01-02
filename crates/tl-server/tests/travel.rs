@@ -6,7 +6,7 @@ use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, ItemKind};
 use tl_ledger::{Ledger, MemoryStorage, Place};
-use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::Own;
 
 const ANN: AccountId = AccountId(1000);
@@ -162,7 +162,7 @@ fn nothing_that_every_world_has_keeps_anyone_from_moving() {
     for g in [&mut a, &mut b] {
         g.data = Some(data.clone());
         g.market = Some(tl_market::MarketSpec::standard());
-        Preview::OPEN.into_iter().for_each(|p| g.turn_on(p).unwrap());
+        Preview::open_in(Kind::Solo).for_each(|p| g.turn_on(p).unwrap());
         wait(g, 400);
     }
     let (hers, before) = (ship(&a, ANN), audit(&from) + audit(&to));

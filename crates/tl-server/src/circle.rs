@@ -1,5 +1,5 @@
-//! Friends, parties, companies and mentors in the running game. Switched on with `--preview social`; without
-//! it this does not exist.
+//! Friends, parties, companies and mentors in the running game. On in every world that is shared: see
+//! `Preview::open_in`. Played alone, this does not exist.
 //!
 //! The rules are in `tl-social`. This turns what players ask into calls to them, and tells each player
 //! what they may know: names of the people they deal with, but whether someone is online only to
@@ -177,6 +177,10 @@ impl Circles {
     }
     pub fn blocked(&self, a: AccountId, b: AccountId) -> bool {
         self.social.blocked(a, b)
+    }
+    /// What someone who asks to be called `name` is called, so that no two can be taken for each other.
+    pub fn name_for(&self, me: AccountId, name: &str) -> String {
+        self.social.called(me, name)
     }
     pub fn crew(&self, of: AccountId) -> Vec<AccountId> {
         self.social.crew_of(of)
@@ -713,7 +717,7 @@ impl Circles {
             company: CompanyTag { id, name: x.name.clone(), tag: x.tag.clone() },
             bank: jobs.ledger().credits(company_account(id)),
             ranks: x.ranks.iter().map(|r| RankCard { name: r.name.clone(), may: r.may.iter().copied().collect(), daily: r.daily }).collect(),
-            members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.is_on(*a) }).collect(),
+            members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.is_on(*a) && !self.social.blocked(me, *a) }).collect(),
         })
     }
 }

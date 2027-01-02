@@ -189,7 +189,7 @@ impl Host {
         let before = (0..).take_while(|n| save_file(&options.folder, *n).exists()).count();
         let shards = options.shards.max(before).max(1);
         let now = unix_now();
-        options.previews.extend(Preview::OPEN);
+        options.previews.extend(Preview::open_in(options.kind));
         if options.kind == Kind::Test {
             // Everything unfinished is there to be tried.
             options.previews = Preview::ALL.into();

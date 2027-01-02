@@ -9,7 +9,7 @@ use tl_combat::{decode, encode, Ask, Bill, Combat, Happened, RaiderData, ShipNow
 use tl_ledger::parcel::Parcel;
 
 /// What being fetched costs a crew whose ship blew up, credits. Never more than they have.
-const RESCUE: i64 = 400;
+pub(super) const RESCUE: i64 = 400;
 /// The least fuel a ship comes home with, as a part of its tanks.
 const TOPPED: f64 = 0.25;
 
@@ -100,7 +100,7 @@ impl<S: Storage> Game<S> {
         let bill = combat.ask(ship, me.id, ask)?;
         match ask {
             Ask::Order(tl_systems::Order::Vent { room, open: true }) => self.shut_off(ship, room),
-            Ask::Clamp => return self.clamp(ship),
+            Ask::Clamp => return self.arrest_ship(ship).unwrap_or_else(|| self.clamp(ship)),
             Ask::LetGo => return self.let_go(ship),
             _ => {}
         }
@@ -156,14 +156,14 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
-    fn charge(&mut self, who: AccountId, tx: TxId, price: i64, records: Vec<RecordChange>) -> Result<i64, Refusal> {
+    pub(super) fn charge(&mut self, who: AccountId, tx: TxId, price: i64, records: Vec<RecordChange>) -> Result<i64, Refusal> {
         let mut ctx = Ctx::new(tx, self.now);
         ctx.records = records;
         self.jobs.fine(ctx, who, price).map_err(|e| refusal("a combat bill", e))
     }
 
     /// Whole again in a hangar at Corrin, with everybody and everything still inside.
-    fn bring_home(&mut self, id: EntityId) {
+    pub(super) fn bring_home(&mut self, id: EntityId) {
         let Some(s) = self.ships.get(&id) else { return };
         let (item, was_at) = (s.item, s.at);
         if let Some(i) = was_at {
@@ -329,6 +329,7 @@ impl<S: Storage> Game<S> {
         if let Happened::Struck { by, victim, .. } = &what {
             self.in_trouble([*by, *victim]);
         }
+        self.law_hears(&what);
         if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
             // Nobody crosses away from a fight, on either side of it.
             w.hit(*by, self.tick);
@@ -355,6 +356,8 @@ impl<S: Storage> Game<S> {
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
+                let by = self.downed.remove(&ship);
+                self.outlaw_lost(ship, by);
                 self.bring_home(ship);
                 let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
@@ -374,11 +377,10 @@ impl<S: Storage> Game<S> {
             Happened::Hurt { who, damage, burnt } => {
                 self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
             }
-            Happened::Struck { by, victim, hull, .. } => {
-                let (Some(from), Some(on)) = (self.ships.get(&by), self.ships.get(&victim)) else { return }; // raiders have no record
-                let (from, owner, at) = (from.pilot.unwrap_or(from.owner), on.owner, on.state.pose);
-                if from != owner {
-                    self.fight(|f, h| f.ship_hit(h, from, owner, &at, hull > 0.0));
+            Happened::Struck { .. } => {}
+            Happened::Down { ship, by } => {
+                if let Some(by) = by.first() {
+                    self.downed.insert(ship, *by);
                 }
             }
         }
@@ -452,7 +454,7 @@ impl<S: Storage> Game<S> {
         let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into() }, s.pose));
         let missile = || c.missiles().find(|m| m.0 == id).map(|(_, model, p)| (EntityKind::Missile { model: model.into() }, p.pose));
         let spawn = npc.or_else(missile);
-        let contact = c.introduce(id).map(|t| encode(&t));
+        let contact = c.introduce(id).map(|t| encode(&self.side_for(who, t)));
         if let Some((kind, pose)) = spawn {
             self.send(who, ToClient::Spawn { id, item: None, kind, pose });
         }

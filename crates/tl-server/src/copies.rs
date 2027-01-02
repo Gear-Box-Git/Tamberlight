@@ -22,11 +22,14 @@ pub struct Copies {
     of: BTreeMap<AccountId, (Copy, Option<Tick>)>,
 }
 
-impl Copies {
-    pub fn new() -> Self {
+impl Default for Copies {
+    fn default() -> Self {
         let halls = tl_sim::ride::halls().map(|h| (h, Halls::new(MOST))).collect();
         Self { halls, of: BTreeMap::new() }
     }
+}
+
+impl Copies {
     /// Where someone is now. `None` outside the halls: whoever is there sees everybody.
     pub fn of(&self, who: AccountId) -> Option<Copy> {
         self.of.get(&who).filter(|o| o.1.is_none()).map(|o| o.0)
@@ -104,7 +107,7 @@ impl<S: Storage> Game<S> {
         (halls.choose(&group, &Known(self.circles.as_ref())), group)
     }
 
-    fn into_copy(&mut self, copy: Copy, group: &[AccountId], came: Option<AccountId>) {
+    fn bring_to(&mut self, copy: Copy, group: &[AccountId], came: Option<AccountId>) {
         self.copies.halls.get_mut(&copy.0).expect("one of the halls").put(copy.1, group);
         for a in group {
             let since = self.copies.of.get(a).and_then(|o| o.1).filter(|_| Some(*a) != came);
@@ -128,7 +131,7 @@ impl<S: Storage> Game<S> {
             let copies: HashSet<_> = group.iter().map(|a| self.copies.of[a].0).collect();
             if copies.len() > 1 && group.iter().all(|a| self.held(*a).is_none()) {
                 let copy = self.copies.halls[&hall].choose(&group, &Known(self.circles.as_ref()));
-                self.into_copy((hall, copy), &group, None);
+                self.bring_to((hall, copy), &group, None);
             }
         }
     }
@@ -157,7 +160,7 @@ impl<S: Storage> Game<S> {
                 self.copies.forget(who);
             }
             let (copy, group) = self.copy_for(who, hall);
-            self.into_copy((hall, copy), &group, Some(who));
+            self.bring_to((hall, copy), &group, Some(who));
         }
         if self.tick.0.is_multiple_of(SECOND) {
             self.join_up();

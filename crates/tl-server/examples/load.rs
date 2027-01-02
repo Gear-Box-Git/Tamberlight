@@ -47,8 +47,9 @@ fn open<S: Storage>(store: S) -> Game<S> {
     game.start = Start::Seat;
     game.market = Some(tl_market::MarketSpec::standard());
     game.data = Some(data());
+    game.social = Some(tl_social::Rules::load(&data()).unwrap());
     // What every world has.
-    Preview::OPEN.into_iter().for_each(|p| game.turn_on(p).unwrap());
+    Preview::OPEN.iter().for_each(|p| game.turn_on(*p).unwrap());
     game
 }
 

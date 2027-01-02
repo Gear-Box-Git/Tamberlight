@@ -15,6 +15,7 @@ mod made;
 pub mod moving;
 mod npc;
 mod police;
+pub mod ships;
 mod prison;
 mod range;
 mod shop;
@@ -658,6 +659,8 @@ impl Fight {
                 f.press.clear = true;
                 Ok(())
             }
+            // A pilot with a patrol behind them may pay from the seat.
+            A::PayFines => self.pay_fines(h, who, tx),
             _ if f.seated => Err(Refusal::NotAllowed),
             A::Range { target, point, gun } => self.enter_range(h, who, target, &point, gun),
             A::LeaveRange => self.leave_range(h, who),
@@ -688,7 +691,6 @@ impl Fight {
             A::Repack => self.repack(h, who, tx),
             A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
-            A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
             A::Shift { on } => {
                 self.law.unsaved = true;
@@ -1248,7 +1250,12 @@ impl Fight {
         }
         match then {
             Hurt::WentDown => self.falls(on),
-            Hurt::Died => self.dies(h, on),
+            Hurt::Died => {
+                if by.is_none() {
+                    self.killed_aboard(h, on);
+                }
+                self.dies(h, on);
+            }
             _ => {}
         }
     }
@@ -1283,15 +1290,20 @@ impl Fight {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
+        let called = died && self.to_blame(on, h.tick()) == Some(by);
+        let area = self.area_of(h, on);
         let Self { fighters, law, alarm, .. } = self;
         let Some(b) = fighters.get(&on) else { return };
         // Whoever left the game before their victim bled to death still answers for it.
         let a = fighters.get(&by).unwrap_or(b);
-        let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
         // One is enough, so who is quick to ask goes first: who was hurt, the cameras, then everyone near.
         let witnesses = || {
             if b.online && !died {
                 return vec![(Witness::Person, false)];
+            }
+            // The ship they died in called for help.
+            if called {
+                return vec![(Witness::DistressCall, false)];
             }
             if cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]) {
                 return vec![(Witness::Camera, false)];
@@ -1306,13 +1318,14 @@ impl Fight {
         };
         let ties = if b.is_npc() { law::Ties::default() } else { (h.ties)(by, on) };
         let on_duty = law.office.on_shift(by) && (law.book.sentence(on) > 0 || alarm.contains_key(&on));
-        let harm = law::Harm { by, on, died, lasting, outlaw, on_duty, ties };
+        let at = outside(h.around, &b.foot.pose());
+        let harm = law::Harm { by, on, died, lasting, stopped: false, outlaw, on_duty, ties };
         let (warn, crime) = law.harmed(&harm, area, witnesses, h.now);
-        self.accuse(h, &harm, area, warn, crime);
+        self.accuse(h, &harm, area, at, warn, crime);
     }
 
     /// Tells both sides what the law made of it, and the guards.
-    fn accuse(&mut self, h: &Here, harm: &law::Harm, area: &'static str, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
+    fn accuse(&mut self, h: &Here, harm: &law::Harm, area: &'static str, at: Pose, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
         let (by, on) = (harm.by, harm.on);
         if warn {
             self.me(by, FightEvent::Warning);
@@ -1324,7 +1337,7 @@ impl Fight {
             // What friends do to each other brings no guards, and no marshals.
             if !harm.ties.linked {
                 self.alarm.insert(by, Tick(h.tick().0 + ALARM));
-                self.raise(h, crime, by, on, area);
+                self.raise(h, crime, by, at, area);
                 if self.law.office.on_shift(by) {
                     self.law.office.strike(by, &mut self.law.book, h.now);
                 }
@@ -1332,42 +1345,6 @@ impl Fight {
             if crime == tl_law::Crime::Assault {
                 let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
-            }
-        }
-    }
-
-    /// One ship's fire landed on another. `hull` is false for what its shield took whole.
-    /// The ship that was hit reports it by itself, so no one else has to see.
-    pub fn ship_hit(&mut self, h: &mut Here, by: AccountId, on: AccountId, at: &Pose, hull: bool) {
-        let place = h.around.outside_frame(at);
-        self.ship_stopped(h, by, on, place, hull);
-    }
-
-    /// The same for a damper, which reaches so far that its caller says whose law it falls under. `hull`
-    /// is whether it cost them their crossing.
-    pub fn ship_stopped(&mut self, h: &mut Here, by: AccountId, on: AccountId, place: FrameId, hull: bool) {
-        let area = law::area(place);
-        let on_duty = self.law.office.on_shift(by) && self.law.book.sentence(on) > 0;
-        let harm = law::Harm { by, on, died: false, lasting: hull, outlaw: false, on_duty, ties: (h.ties)(by, on) };
-        let (warn, crime) = self.law.harmed(&harm, area, || vec![(Witness::Person, false)], h.now);
-        self.accuse(h, &harm, area, warn, crime);
-    }
-
-    /// Fire, blast or a hard knock hurt someone inside their ship, by nobody's hand that can be named.
-    pub fn hurt_aboard(&mut self, h: &mut Here, on: EntityId, damage: f64, burnt: bool) {
-        let Some(who) = self.fighters.iter().find(|(_, f)| f.id == on).map(|(a, _)| *a) else { return };
-        const LIMBS: [Limb; 6] = [Limb::Head, Limb::Chest, Limb::LeftArm, Limb::RightArm, Limb::LeftLeg, Limb::RightLeg];
-        if !burnt {
-            let limb = LIMBS[self.rng.random_range(0..LIMBS.len())];
-            return self.hurt(h, who, None, limb, damage, 0.0, Cause::Blast, false, true);
-        }
-        // Fire comes a little every tick and all over, so nobody is told of each lick of it.
-        let Some(f) = self.fighters.get_mut(&who).filter(|f| !f.body.is_dead()) else { return };
-        for limb in LIMBS {
-            match f.body.harm_by(&self.body, limb, damage / 6.0, 0.0, Cause::Burn) {
-                Hurt::WentDown => return self.falls(who),
-                Hurt::Died => return self.dies(h, who),
-                _ => {}
             }
         }
     }
