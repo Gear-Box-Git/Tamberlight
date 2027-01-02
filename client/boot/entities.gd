@@ -29,6 +29,8 @@ var players: Dictionary[int, bool] = {} # those of them who are not townspeople 
 var own_slate := Callable()
 var me := -1
 var crates: Dictionary[int, CargoCrate] = {}
+## Units out of a ship's bays, by the id that `carrying` has while somebody holds them: a node under their rig. EngineeringRoot keeps them.
+var units: Dictionary[int, Node3D] = {}
 ## Whose gear each pack on the ground is, by name.
 var packs: Dictionary[int, String] = {}
 ## What is in each crate, by the good's key.
@@ -313,7 +315,10 @@ func _dress(id: int, body: Dictionary) -> void:
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
 	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
-	if crate == null:
+	var unit: Variant = units.get(body["carrying"]) if body["carrying"] != null else null
+	if is_instance_valid(unit):
+		rig.set_hands(UnitLook.hand(unit, "left"), UnitLook.hand(unit, "right"))
+	elif crate == null:
 		rig.set_hands(null, null)
 	else:
 		var held := Transform3D(Basis(), IN_HANDS)

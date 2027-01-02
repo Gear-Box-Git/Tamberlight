@@ -30,9 +30,9 @@
         (part: Shield, room: 0, at: (-0.66, -0.3, 2.28), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (0.643, -0.18, 3.04), faces: (-1.0, 0.0, 0.0), wide: 0.4))),
         (part: LongDrive, room: 0, at: (0.66, -0.3, 2.28), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (0.69, 0.18, 1.763), faces: (0.0, 0.0, 1.0), wide: 0.4))),
         (part: AirPlant, room: 1, at: (-0.64, -0.27, -2.25), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (-1.086, -0.11, -1.36), faces: (1.0, 0.0, 0.0), wide: 0.5))),
-        (part: Scanner, room: 1, at: (-0.66, 0.5, -2.25), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (-0.713, 0.43, -2.36), faces: (1.0, 0.0, 0.0), wide: 0.5))),
+        (part: Scanner, room: 1, at: (-0.66, 0.5, -2.25), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (-0.713, 0.43, -2.36), faces: (1.0, 0.0, 0.0), wide: 0.5, deep: 0.31))),
         (part: Engines, room: 0, at: (0.0, 0.12, 4.06), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (0.01, 0.93, 4.45), faces: (0.0, 0.0, -1.0), wide: 0.5))),
-        (part: Tanks, room: 0, at: (-0.68, 0.44, 2.28), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (-0.793, 0.91, 2.31), faces: (1.0, 0.0, 0.0), wide: 0.5))),
+        (part: Tanks, room: 0, at: (-0.68, 0.44, 2.28), size: 1, fitted: (maker: Halloran, grade: C, size: 1), hatch: Some((at: (-0.793, 0.91, 2.31), faces: (1.0, 0.0, 0.0), wide: 0.5, deep: 0.28))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -9.5), hp: 20.0, stops: 0.15, mass: 22.0, drag: 2.1),

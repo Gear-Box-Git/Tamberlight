@@ -55,9 +55,9 @@
         (part: Shield, room: 9, at: (5.9, -9.7, 26.0), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (6.765, -9.27, 25.99), faces: (-1.0, 0.0, 0.0), wide: 0.7))),
         (part: LongDrive, room: 9, at: (5.9, -9.7, 23.0), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (6.774, -10.09, 22.56), faces: (-1.0, 0.0, 0.0), wide: 0.8))),
         (part: AirPlant, room: 9, at: (-5.9, -9.7, 32.0), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (-6.765, -9.27, 32.01), faces: (1.0, 0.0, 0.0), wide: 0.7))),
-        (part: Scanner, room: 28, at: (3.95, 3.3, -37.55), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (4.01, 3.09, -38.38), faces: (0.0, 1.0, 0.0), wide: 0.4))),
+        (part: Scanner, room: 28, at: (3.95, 3.3, -37.55), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (4.01, 3.09, -38.38), faces: (0.0, 1.0, 0.0), wide: 0.4, up: (0.0, 0.0, -1.0)))),
         (part: Engines, room: 9, at: (0.0, -9.92, 32.6), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (0.0, -9.81, 33.936), faces: (0.0, 0.0, -1.0), wide: 0.8))),
-        (part: Tanks, room: 9, at: (-5.9, -9.7, 27.8), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (-6.47, -9.79, 28.238), faces: (0.0, 0.0, -1.0), wide: 0.7))),
+        (part: Tanks, room: 9, at: (-5.9, -9.7, 27.8), size: 4, fitted: (maker: Dray, grade: C, size: 4), hatch: Some((at: (-6.47, -9.79, 28.238), faces: (0.0, 0.0, -1.0), wide: 0.7, deep: 0.4))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -60.0), hp: 1420.0, stops: 0.22, mass: 5250.0, drag: 46.8),

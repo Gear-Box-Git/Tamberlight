@@ -504,6 +504,34 @@ def hatches(ship, model, rows, scene=None):
     return {k: took[k][1:] for k in people if k in took}
 
 
+BACK, LEG = .38, 1.7             # of a hatch 0.6 m wide, how deep the unit in it lies; the longest foot under a housing
+
+
+def housing(ship, at, faces, wide):
+    """What holds a hatch that does not lie flat on something: how deep a box behind it has to be to meet what is there,
+    and how long a foot below that box, both in metres. 0 and 0 for one set flush into a flat side."""
+    at, n = np.asarray(at, float), np.asarray(faces, float)
+    r, v, _ = boxes((at, n, wide), 0, 0)[1]
+    tall = wide*(.375 if n[1] < .9 else .5)
+    g = np.stack(np.meshgrid(np.linspace(-.97, .97, 24), np.linspace(-.97, .97, 18)), -1).reshape(-1, 2)*[wide/2, wide*.375]
+    h, t = ship.cast(at+g[:, :1]*r+g[:, 1:]*v+n*.1, -n, 3)
+    gap = np.where(h >= 0, t-.1, 9)
+    near = gap[gap < DEEP]
+    if np.quantile(gap, .97) < FLUSH+.003 or not len(near):
+        return 0.0, 0.0
+    bare = 1-len(near)/len(gap)                                     # of it has nothing at all behind it
+    deep = np.quantile(near, .95)+.02
+    if bare > .15:                                                  # the unit must not stick out of a thin plate in mid-air
+        deep = max(deep, BACK*wide/.6)
+    deep = float(np.clip(deep, .03, DEEP))
+    if bare < .35 or n[1] > .9:
+        return round(deep, 2), 0.0
+    under = at-n*deep*.5-v*(tall+.005)
+    h, t = ship.cast(np.array([under+r*wide*a for a in (-.3, 0, .3)]), -UP, LEG)
+    foot = float(np.median(np.where(h >= 0, t, 0)))
+    return round(deep, 2), round(foot, 3) if foot > .03 else 0.0
+
+
 def check(ship, model, rows, have, scene=None):
     """What is wrong with the hatches in a file, and which of them stand proud of a machine that has no flat side."""
     wrong, proud = [], []

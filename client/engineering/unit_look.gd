@@ -40,6 +40,11 @@ const HOLLOW := preload("res://engineering/hollow.gdshader")
 const OPEN := 110.0
 ## How much of a unit lies behind the opening when it is home, and so how far it slides to come clear.
 const DEEP := 0.375
+## How round the edges of a housing are, and from the middle of a bar to the middle of the palm.
+const ROUND := 0.016
+const PALM := 0.02
+## What lies this far behind a unit's front is never seen while it is home.
+const CUT := 0.03
 const SOOT := Color("0d0c0b")
 
 static var _cache := {}
@@ -122,6 +127,42 @@ static func slide(made: Node3D, held: Node3D, out := 0.0) -> void:
 	(made.find_child("mouth", true, false) as MeshInstance3D).set_instance_shader_parameter(&"filled", maxf(DEEP - out, 0.0) if held else 0.0)
 
 
+## Leaves out what of a unit lies behind the opening, or brings it back. Home, nothing of that is to be seen from the front, but
+## many walls are thinner than a unit is deep, and it would come out on the other side. Cut meshes are shared like whole ones.
+static func tuck(unit: Node3D, home: bool) -> void:
+	if unit.get_meta(&"tucked", false) == home:
+		return
+	unit.set_meta(&"tucked", home)
+	for m: MeshInstance3D in unit.find_children("*", "MeshInstance3D", true, false):
+		if m.has_meta(&"whole"):
+			m.mesh = _front(m.get_meta(&"whole")) if home else m.get_meta(&"whole")
+		elif m.mesh.get_aabb().position.z < -CUT:
+			m.set_meta(&"whole", m.mesh)
+			m.mesh = _front(m.mesh)
+
+
+static func _front(whole: Mesh) -> ArrayMesh:
+	var key := ["front", whole]
+	if not _cache.has(key):
+		var cut := ArrayMesh.new()
+		for s in whole.get_surface_count():
+			var part := whole.surface_get_arrays(s)
+			var at: PackedVector3Array = part[Mesh.ARRAY_VERTEX]
+			var all: PackedInt32Array = part[Mesh.ARRAY_INDEX]
+			var some: PackedInt32Array = []
+			for t in range(0, all.size(), 3):
+				if maxf(at[all[t]].z, maxf(at[all[t + 1]].z, at[all[t + 2]].z)) > -CUT:
+					some.append_array(all.slice(t, t + 3))
+			for v in at.size(): # long sides end there too
+				at[v].z = maxf(at[v].z, -CUT)
+			part[Mesh.ARRAY_VERTEX] = at
+			part[Mesh.ARRAY_INDEX] = some if some.size() > 0 else PackedInt32Array([0, 0, 0]) # every look keeps its number
+			cut.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
+			cut.surface_set_material(s, whole.surface_get_material(s))
+		_cache[key] = cut
+	return _cache[key]
+
+
 ## Where a unit's origin sits when it is home.
 static func seat(made: Node3D) -> Vector3:
 	var mark := made.find_child("seat", true, false) as Node3D
@@ -131,6 +172,85 @@ static func seat(made: Node3D) -> Vector3:
 		at = up.transform * at
 		up = up.get_parent() as Node3D
 	return at
+
+
+## The cabinet that a hatch sits on where its fitting has no flat side, in metres: put it on the hatch's place without its scale.
+## With `foot` it stands on a leg of that length too.
+static func housing(maker: String, wide: float, tall: float, deep: float, foot := 0.0) -> Node3D:
+	var made := Node3D.new()
+	made.name = "housing"
+	var add := func(shape: Vector3, at: Transform3D, paint: String) -> void:
+		var m := MeshInstance3D.new()
+		m.mesh = _block(shape)
+		m.transform = at
+		m.material_override = _material(paint, maker, "", 0)
+		made.add_child(m)
+	# A little in from the frame, so that the frame is seen to lie on it.
+	add.call(Vector3(wide - 0.024, tall - 0.024, deep), Transform3D(), "paint_main")
+	if deep > 0.12: # the flange it is bolted on by
+		add.call(Vector3(wide - 0.004, tall - 0.004, 0.018), Transform3D(Basis(), Vector3(0, 0, 0.018 - deep)), "paint_second")
+	if foot > 0.0:
+		var down := Basis(Vector3.RIGHT, -PI / 2) # a block grows along -Z, and this turns that to -Y
+		var post := Vector3(wide * 0.52, deep * 0.62, foot + 0.012)
+		add.call(post, Transform3D(down, Vector3(0, 0.012 - tall / 2, -deep / 2)), "paint_second")
+		add.call(Vector3(wide * 0.70, deep * 0.86, 0.016), Transform3D(down, Vector3(0, -tall / 2 - foot + 0.016, -deep / 2)), "dark_steel")
+	return made
+
+
+## Where a hand takes hold of a unit's upright bar, in the space the unit stands in, which for a carried one is its carrier's: -Z along the fingers, -Y out of the palm, as
+## PersonRig.set_hands wants it. `side` is "left" or "right".
+static func hand(made: Node3D, side: String) -> Transform3D:
+	var at := (made.find_child("hand_" + side, true, false) as Node3D).position
+	var palm := Vector3.RIGHT * -signf(at.x)
+	var way := made.basis.orthonormalized()
+	return Transform3D(way * Basis(-palm.cross(Vector3.BACK), -palm, Vector3.BACK), made.transform * at - way * palm * PALM)
+
+
+## A block with rounded edges from z = 0 back to -shape.z, its middle on the axis. Alike ones are one mesh.
+static func _block(shape: Vector3) -> ArrayMesh:
+	shape = shape.snappedf(0.002)
+	var key := ["block", shape]
+	if _cache.has(key):
+		return _cache[key]
+	var turn := minf(ROUND, minf(shape.x, shape.y) * 0.3)
+	var edge := minf(turn * 0.5, shape.z * 0.4)
+	# Once round the block: where, and which way it faces.
+	var ring: Array[Vector2] = []
+	var out: Array[Vector2] = []
+	for corner in 4:
+		var mid := Vector2(shape.x / 2 - turn, shape.y / 2 - turn) * ([Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)][corner] as Vector2)
+		for step in 4:
+			var way := Vector2.from_angle((corner + step / 3.0) * PI / 2)
+			out.append(way)
+			ring.append(mid + way * turn)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Rows from front to back: how far in, how far back, and how much the surface faces along z there.
+	var rows := [[edge, 0.0, 1.0], [0.0, edge, 0.0], [0.0, shape.z - edge, 0.0], [edge, shape.z, -1.0]]
+	for row: Array in rows:
+		for i in ring.size():
+			var face: float = row[2]
+			tool.set_normal(Vector3(out[i].x, out[i].y, face).normalized())
+			tool.set_color(Color(0.55 if face else 0.2, 1.0 if row[1] < 0.02 else 0.8, 0.4)) # worn at the edges, and darker towards what it stands on
+			tool.add_vertex(Vector3(ring[i].x - out[i].x * row[0], ring[i].y - out[i].y * row[0], -row[1]))
+	var n := ring.size()
+	for r in 3:
+		for i in n:
+			var k := (i + 1) % n
+			for v: int in [i, k, i + n, k, k + n, i + n]: # clockwise from outside
+				tool.add_index(r * n + v)
+	for cap in 2:
+		var z := -shape.z * cap
+		var start := (4 + cap) * n
+		for i in n:
+			tool.set_normal(Vector3(0, 0, 1 - 2 * cap))
+			tool.set_color(Color(0.3, 1.0, 0.4))
+			tool.add_vertex(Vector3(ring[i].x - out[i].x * edge, ring[i].y - out[i].y * edge, z))
+		for i in range(1, n - 1):
+			for v: int in ([0, i + 1, i] if cap == 0 else [0, i, i + 1]):
+				tool.add_index(start + v)
+	_cache[key] = tool.commit()
+	return _cache[key]
 
 
 static func _dress(made: Node3D, maker: String, kind: String, soot: int) -> void:

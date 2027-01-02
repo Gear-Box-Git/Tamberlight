@@ -127,6 +127,12 @@ pub struct Hatch {
     /// How far back its own housing reaches, metres, where it stands proud of the fitting. 0 is set flush into it.
     #[serde(default)]
     pub deep: f64,
+    /// How long the foot under that housing is, metres, where nothing behind carries it. 0 is none.
+    #[serde(default)]
+    pub foot: f64,
+    /// Which way its upper edge lies, for a lid on a low top: away from whoever opens it. Zero for all others, which are upright.
+    #[serde(default)]
+    pub up: DVec3,
 }
 
 fn arm() -> f64 {

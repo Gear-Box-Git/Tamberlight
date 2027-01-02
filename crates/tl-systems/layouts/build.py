@@ -4,6 +4,7 @@
     python crates/tl-systems/layouts/build.py                 every ship below
     python crates/tl-systems/layouts/build.py conger fry      only these
     python crates/tl-systems/layouts/build.py --check         say which files are out of date, and which hatches are in a bad place
+    python crates/tl-systems/layouts/build.py --housing       leave every hatch where it is, and only work out its box again: seconds
     ... --models DIR                                          also look for <ship>.json in DIR
 
 Rooms, doors, seats and where each part sits come from client/assets/ships/<ship>/<ship>.json, so
@@ -167,13 +168,18 @@ BASE = dict(  # columns: guns, shield, engines, long drive, air, cooling
 )
 
 
-def hatch(places, kind):
+def hatch(ship, places, kind, scene):
     """What a bay's row says of its hatch."""
     if kind not in places:
         return ""
+    deep, foot = hatches.housing(scene, *places[kind])
     at, faces, wide = places[kind]
+    up = ""
+    if faces[1] > .9:
+        x, z = hatches.stands()[ship, kind]
+        up = f", up: {vec(hatches.frame(faces, (x, 0, z), at)[1])}"
     three = lambda v, n: "("+", ".join(repr(round(float(x), n)+0.0) for x in v)+")"
-    return f", hatch: Some((at: {three(at, 3)}, faces: {three(faces, 4)}, wide: {f(wide)}))"
+    return f", hatch: Some((at: {three(at, 3)}, faces: {three(faces, 4)}, wide: {f(wide)}{f', deep: {f(deep)}' if deep else ''}{f', foot: {foot}' if foot else ''}{up}))"
 
 
 def write(ship, model, scene):
@@ -206,7 +212,7 @@ def write(ship, model, scene):
     o.append("    bays: [")
     places = hatches.hatches(ship, model, [(*b, size, 1.6) for b in bays], scene)
     for kind, room, pos in bays:
-        o.append(f"        (part: {kind}, room: {room}, at: {vec(pos)}, size: {size}, fitted: (maker: {maker}, grade: C, size: {size}){hatch(places, kind)}),")
+        o.append(f"        (part: {kind}, room: {room}, at: {vec(pos)}, size: {size}, fitted: (maker: {maker}, grade: C, size: {size}){hatch(ship, places, kind, scene)}),")
     o += ["    ],", "    plates: ["]
     rows = max(2, round(L/25))
     hp, stops = round(hull*.115, -1), min(.45, .22*tough)
@@ -266,7 +272,7 @@ def refit(ship, model, text, scene):
     fitted = [re.sub(r", hatch: .*", "", x) for x in re.findall(r"(size: \d, fitted: \(maker: [^\n]*)\),\n", text)[:len(KINDS)]]
     places = hatches.hatches(ship, model, [(*b, *sizes(own)) for b, own in zip(bays, fitted)], scene)
     lines("rooms", room_rows(names, boxes))
-    lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}{hatch(places, k)})" for (k, r, p), own in zip(bays, fitted)])
+    lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}{hatch(ship, places, k, scene)})" for (k, r, p), own in zip(bays, fitted)])
     lines("seats", [f'(name: "{n}", role: {role}, room: {r})' for n, role, r in seats])
     for key, pairs in (("doors", doors), ("passages", passages)):
         text = re.sub(rf"    {key}: \[.*\],", f"    {key}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],", text)
@@ -345,14 +351,20 @@ def room_rows(names, boxes):
     return [f'(name: "{n}", at: {mid(*b)}, half: {half(*b)})' for n, b in zip(names, boxes)]
 
 
+def rehouse(ship, text, scene):
+    """The same file with the box behind each hatch measured again."""
+    _, have = read(text)
+    return re.sub(r"(part: (\w+), .*?), hatch: Some\(\(.*\)\)(\),)", lambda m: m[1]+hatch(ship, have, m[2], scene)+m[3], text)
+
+
 def main(args):
     extra = None
     if "--models" in args:
         i = args.index("--models")
         extra = pathlib.Path(args[i+1])
         del args[i:i+2]
-    check = "--check" in args
-    ships = [a for a in args if a != "--check"] or [*SHIPS, *BY_HAND]
+    check, only = "--check" in args, "--housing" in args
+    ships = [a for a in args if a not in ("--check", "--housing")] or [*SHIPS, *BY_HAND]
     stale, wrong, proud = [], [], []
     for ship in ships:
         files = [ROOT/f"client/assets/ships/{ship}/{ship}.json"] + ([extra/f"{ship}.json"] if extra else [])
@@ -362,6 +374,10 @@ def main(args):
             print(ship, "left alone: its model is not here")
             continue
         scene, old = hatches.Ship(ship, model), path.read_text()
+        if only:
+            path.write_text(rehouse(ship, old, scene))
+            print(ship, "housed")
+            continue
         text = refit(ship, model, old, scene) if ship in BY_HAND else write(ship, model, scene)
         if check:
             if old != text:
