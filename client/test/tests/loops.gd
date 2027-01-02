@@ -1390,6 +1390,56 @@ func play_law() -> void:
 	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
 
 
+## Stopped by a patrol ship in a Crackdown, once for every answer. The one that gets you shot at comes last.
+func play_checkpoint() -> void:
+	await _stopped(["stop_pay", "stop_talk", "stop_hide", "silence", "stop_run"])
+
+
+func play_checkpoint_flown_past() -> void:
+	await _stopped(["fly_on"])
+
+
+## Nobody who holds still is shot at, every stop ends, and the next one can come.
+func _stopped(ways: Array[String]) -> void:
+	var shots := {"at_us": 0}
+	game.combat.connect(func(e: Dictionary) -> void:
+		if e.get("ship") == ui.state.combat.get("ship") and e["type"] == "Hit":
+			shots["at_us"] += 1)
+	for way in ways:
+		await start("A checkpoint in space")
+		shots["at_us"] = 0
+		heard.clear()
+		ui.controls.flight_mode = "Work"
+		ui.controls.throttle = 0.0
+		await until(func() -> bool: return boot.guns.is_stopped(), 150)
+		if not say(boot.guns.is_stopped(), "%s: a patrol stops us. Heard %s" % [way, heard]):
+			note("contacts %s" % [ui.state.combat.get("contacts")])
+			return
+		var stop: Dictionary = boot.guns.stopped
+		note("%s: %s says %s, fine %s, answers %s" % [way, stop["ship"], stop["why"], stop["fine"], boot.guns.answers().map(func(a: Dictionary) -> String: return a["text"] + ("" if a["off"] == "" else " (%s)" % a["off"]))])
+		say(stop["ship"] != "" and boot.guns.can_answer(), "%s: it can be answered from the seat" % way)
+		await wait(1.0)
+		if way == "fly_on":
+			ui.controls.throttle = 1.0
+		elif way != "silence":
+			await press(way)
+		var asked_at := Time.get_ticks_msec()
+		await until(func() -> bool: return not boot.guns.is_stopped(), 150)
+		var speed: float = game.local_state()["ship"]["speed"]
+		var took := (Time.get_ticks_msec() - asked_at) / 1000.0
+		say(not boot.guns.is_stopped(), "%s: the stop ends after %.0f s, at %.0f m/s. Heard %s" % [way, took, speed, heard])
+		if way.begins_with("stop_"):
+			say(took < (5.0 if way == "stop_run" else 22.0), "%s: the key was heard, and nobody waited for the half minute of silence" % way)
+		if way in ["stop_run", "fly_on"]:
+			ui.controls.throttle = 1.0
+			await until(func() -> bool: return shots["at_us"] > 0, 90)
+			note("%s: hit %d times, hull %s, record %s" % [way, shots["at_us"], ui.state.combat.get("hull"), boot.guns.record])
+			ui.controls.throttle = 0.0
+		else:
+			await wait(8.0)
+			say(shots["at_us"] == 0, "%s: nobody shot at us, hull %s, record %s" % [way, ui.state.combat.get("hull"), boot.guns.record])
+
+
 ## From the foot of the lift through the old workings to the loose vent, bent low. Warders may catch it, as they
 ## do with players, and then it begins again.
 func play_escape() -> void:

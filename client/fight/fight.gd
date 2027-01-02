@@ -286,6 +286,7 @@ func _process(dt: float) -> void:
 	if not doing.is_empty():
 		doing["gone"] += dt
 	_count_down(dt)
+	ui.controls.answering = can_answer() and state["context"] != "foot"
 	if state["context"] == "foot":
 		_keys(state, dt)
 	elif can_answer() and not ui.controls.blocked:
