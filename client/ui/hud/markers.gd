@@ -10,6 +10,9 @@ var pitch := 0.0
 var heading := 0.0
 var camera: Camera3D
 var items: Array = []
+## The line down to the pad, nearest point first, and whether the ship comes down it well.
+var way := PackedVector3Array()
+var way_tone := ""
 ## Panels a label must not cover. The diamond still shows.
 var avoid: Array[Rect2] = []
 ## A panel that nothing at all is drawn over, such as the law's (FightHud).
@@ -28,6 +31,8 @@ static func make() -> UiMarkers:
 func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
 	# The first is where to go now, so its name is placed first.
 	items = (s.markers + s.calls).filter(func(m: Dictionary) -> bool: return wanted(m, s))
+	way = way_down(s)
+	way_tone = "attention" if str(s.landing.get("verdict", "")) != "" else "good"
 	camera = cam
 	fov = vertical_fov
 	heading = s.heading
@@ -40,6 +45,37 @@ func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
 static func wanted(m: Dictionary, s: UiState) -> bool:
 	return m.get("goal", false) or s.context != "pilot" or float(m.get("distance", 0.0)) < FAR or s.here == "" \
 		or s.ship.get("mode", "") == "Travel" or str(m.get("name", "")) == str(s.burn.get("to", "-"))
+
+
+## Only a pilot on the way in is shown the line.
+static func way_down(s: UiState) -> PackedVector3Array:
+	if s.context != "pilot" or s.landing.get("leaving", false):
+		return PackedVector3Array()
+	return PackedVector3Array(s.landing.get("way", []))
+
+
+## The stretches of the line that are in front of the eye, as pairs of places on the screen.
+func stretches() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if camera == null or not camera.is_inside_tree():
+		return out
+	var into := camera.global_transform.affine_inverse()
+	var per := size / camera.get_viewport().get_visible_rect().size
+	for i in way.size() - 1:
+		if (into * way[i]).z < -1.0 and (into * way[i + 1]).z < -1.0:
+			out.append_array([camera.unproject_position(way[i]) * per, camera.unproject_position(way[i + 1]) * per])
+	return out
+
+
+func _draw_way() -> void:
+	var on := stretches()
+	var screen := Rect2(Vector2.ZERO, size)
+	for i in range(0, on.size(), 2):
+		# A gap between them, so that it reads as a mark and not as a thing out there.
+		var to := on[i].lerp(on[i + 1], 0.6)
+		var hidden := func(r: Rect2) -> bool: return r.has_point(on[i]) or r.has_point(to)
+		if hidden.call(screen) and not hidden.call(cover) and not avoid.any(hidden):
+			UiHudDraw.stroke(self, PackedVector2Array([on[i], to]), Color(UiStyle.tone(way_tone), 0.75), 2.0)
 
 
 ## {"at": place, "seen": bool, "way": direction for the pointer}, or empty when unknown.
@@ -92,6 +128,7 @@ func _draw() -> void:
 	if dot and not cover.has_point(size / 2.0):
 		draw_circle(size / 2.0, 3.0, Color(0, 0, 0, 0.5), true, -1, true)
 		draw_circle(size / 2.0, 2.0, UiStyle.TEXT, true, -1, true)
+	_draw_way()
 	var used: Array[Rect2] = []
 	for m in items:
 		var p := place(m)

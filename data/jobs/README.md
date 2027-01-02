@@ -25,6 +25,8 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 - `score` tiers run from best to worst and the best is 100. `otherwise` applies when no tier is met.
 - `mishaps`: `loses` percent of the pay each time, or `ends: true` when the job is lost. The `warning` is shown before the player accepts.
 - `late_loses` needs `due_minutes`; `expires_minutes` must be longer than `due_minutes`.
+- A hint says what to do and where, not which key. Under every step that needs a head of the hand tool the game adds that the player carries it and which button it is on (`client/ui/model/ui_how.gd`). Where a button must be named in a hint, write its action in brackets, such as `{panels}` or `{tower}` (`client/ui/input/ui_actions.gd`): it becomes the player's own.
+- In a town +Z is north and +X is west, as on the compass.
 - Titles: at most 40 characters and used once in the whole game. Step titles 48, hints 110, warnings 110, summary 200.
 - Text is plain and friendly, in full sentences, with no dashes as punctuation, no arrows, semicolons or exclamation marks. No invented jargon.
 

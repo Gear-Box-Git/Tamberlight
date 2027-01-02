@@ -193,7 +193,7 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.held == b.held
         && match (&a.burn, &b.burn) {
             // Another course may have been set meanwhile.
-            (Some(a), Some(b)) => a.to.distance(b.to) < 100.0,
+            (Some(a), Some(b)) => a.to.distance(b.to) < 100.0 && a.elapsed.is_some() == b.elapsed.is_some(),
             (None, None) => true,
             _ => false,
         }

@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import numpy as np
 from .mesh import Mesh, T, detail
-from . import mats
+from . import mats, pressure_suit
 from .mats import TILE, PLAIN, Palette
 
 
@@ -77,7 +77,8 @@ class Ship:
                                    "max": [max(a, b) for a, b in zip(game(lo), game(hi))], "deck": deck})
 
     def shaft(self, joins, x, y, z):
-        """A way between two rooms too far apart for _openings to find, such as a stairwell through a thick deck.
+        """A way between two rooms too far apart for _openings to find, such as a stairwell through a thick deck,
+        or one it measures short because steps are in the way. It replaces what was found between the two.
         x, y: from and to. z: a height in the shaft; what is above goes with one room and what is below with the other."""
         lo, hi = game((x[0], y[1], z)), game((x[1], y[0], z))
         self.shafts.append({"joins": list(joins), "min": lo, "max": hi})
@@ -289,7 +290,8 @@ class Ship:
             m.v = [whole.v[k] for k in ids]
             m.f = [(tuple(new[k] for k in f[0]), *f[1:]) for f in heaps.get(r, [])]
             made.append(m)
-        self.data["openings"] = self._openings()+self.shafts
+        given = [set(s["joins"]) for s in self.shafts]
+        self.data["openings"] = [o for o in self._openings() if set(o["joins"]) not in given]+self.shafts
         return [q for p in parts for q in (made if p is whole else [p])]
 
     def _openings(self, cell=.04):
@@ -344,7 +346,9 @@ class Ship:
         return [whole]+[p for p in parts if p.name in keeps]
 
     def _tint(self, mat):
-        """What to multiply the picture's base colour by to get this one."""
+        """What to multiply the picture's base colour by to get this one. Of a suit, what it is dyed in."""
+        if mat.startswith("worn"):
+            return pressure_suit.tint(mat)
         if not mat.startswith("paint:"):
             return (1, 1, 1, 1)
         want, base = (np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4) for c in (mats.rgb(mat[6:]), mats.rgb(self.atlas.base)))
@@ -356,7 +360,7 @@ class Ship:
         mats_ = {}
 
         def slot(name):
-            key = "palette" if name.startswith("pal:") else "paint" if name.startswith("paint:") else name
+            key = "palette" if name.startswith("pal:") else "paint" if name.startswith("paint:") else "worn" if name.startswith("worn:") else name
             if key not in mats_:
                 mats_[key] = bpy.data.materials.new(key)
             return mats_[key]
@@ -389,7 +393,7 @@ class Ship:
                     uvs[k:k+n] = [(0, 0), (1, 0), (1, 1), (0, 1)][:n]
                 k += n
             uvl.data.foreach_set("uv", uvs.ravel())
-            if any(mat.startswith("paint:") for _, mat, *_ in p.f):       # colours cut into the mesh multiply the picture
+            if any(mat.startswith(("paint:", "worn")) for _, mat, *_ in p.f):       # colours cut into the mesh multiply the picture
                 tint = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
                 c = [q for i, mat, *_ in p.f for q in [self._tint(mat)]*len(i)]
                 tint.data.foreach_set("color", np.asarray(c, np.float32).ravel())
@@ -428,6 +432,8 @@ class Ship:
                 _material(bpy, m, mats.make_tile(key, tmp, 512 if lod == 0 else 128))
             elif key in PLAIN:
                 _plain(bpy, m, *PLAIN[key])
+            elif key == "worn":                                  # the game puts the suit's own pictures on: ShipModel
+                _plain(bpy, m, "#85857F", .9, 0, 0, 1)
             elif key == "print_shadow":                          # the game puts the real pictures on these two: PrintPaper
                 _plain(bpy, m, "#000000", 1, 0, 0, .4)
             elif key.startswith("print_"):

@@ -291,10 +291,10 @@
   {"name": "term_suit", "pos": [3.7, 0.3, -18.5], "use": "suit", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
   {"name": "term_galley", "pos": [4.0, 0.25, -21.6], "use": "kitchen", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
   {"name": "term_engines_start", "pos": [-0.39, 0.87, -28.85], "use": "start", "faces": [0.0, 1.0, 0.0], "reach": 1.2},
-  {"name": "term_gear", "pos": [-0.62, 0.53, -30.48], "use": "gear", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
-  {"name": "term_lights", "pos": [-0.52, 0.53, -30.48], "use": "lights", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
-  {"name": "term_mode", "pos": [0.52, 0.53, -30.48], "use": "mode", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
-  {"name": "term_panels", "pos": [0.62, 0.53, -30.48], "use": "panels", "faces": [0.0, 0.0, 1.0], "reach": 1.6}
+  {"name": "term_gear", "pos": [-0.508, 0.58, -30.48], "use": "gear", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
+  {"name": "term_lights", "pos": [-0.508, 0.48, -30.48], "use": "lights", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
+  {"name": "term_mode", "pos": [0.508, 0.58, -30.48], "use": "mode", "faces": [0.0, 0.0, 1.0], "reach": 1.6},
+  {"name": "term_panels", "pos": [0.508, 0.48, -30.48], "use": "panels", "faces": [0.0, 0.0, 1.0], "reach": 1.6}
  ],
  "lifts": [],
  "bays": [],
@@ -3206,8 +3206,8 @@
   {"name": "screen_engine", "part": "screen_engine", "size": [0.72, 0.42]},
   {"name": "screen_cabin", "part": "screen_cabin", "size": [1.6, 0.8]},
   {"name": "screen_main", "part": "screen_main", "size": [0.8, 0.4]},
-  {"name": "screen_map", "part": "screen_map", "size": [0.6, 0.36]},
-  {"name": "screen_load", "part": "screen_load", "size": [0.6, 0.36]},
+  {"name": "screen_map", "part": "screen_map", "size": [0.69, 0.414]},
+  {"name": "screen_load", "part": "screen_load", "size": [0.69, 0.414]},
   {"name": "screen_navigator", "part": "screen_navigator", "size": [0.7, 0.4]},
   {"name": "screen_scanner", "part": "screen_scanner", "size": [0.7, 0.4]}
  ],

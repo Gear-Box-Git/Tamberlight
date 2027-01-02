@@ -156,9 +156,10 @@ Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship comb
 - **Outlaws are fair game.** Every ship with one aboard is `Side::Wanted` to all who see her. Mark her, stop her and clamp on to bring them in alive for the whole bounty. Blowing her up pays two fifths, and they stay wanted.
 
 - **Rounds (`src/rounds.rs`):** every so often (`rounds` in `data/law/law.ron`: 20 minutes on average when it is calm, 4 in a Lockdown) a patrol comes past a ship in flight and scans her for 8 seconds. Hot engines and open crates show, hidden ones less. If something shows, or at any time in a Crackdown or worse, she is told to stop, and her pilot answers from the seat with the same four answers as on foot. They act on it once she has held still for 8 seconds. Who flies on for 45 seconds is running: that goes on record, and they fire until she stops or is away. Nobody is looked over near a port, within 30 seconds of a shot, or within ten minutes of the last search.
+- **Officers aboard (`src/fight/search.rs`):** at Lockdown a stop is settled only after two officers have been through the ship. The patrol seals its collar over her smallest outer door, so no air is lost. One officer looks into up to four rooms, the hold first of all, and the other stands by the pilot. Then what the pilot answered counts, and they leave the way they came. They give up after 90 seconds. A ship that flies off takes them with her, and they treat her pilot as what they now are: wanted. Nobody is seen crossing between the two ships, and goods they take are simply gone from the hold.
 - **Ships for marshals (`src/patrol_loans.rs`):** on shift and at a port a marshal can borrow a Stoat, and from the rank of officer a Mastiff. They are `lent`: never saved, no cargo, no Wick. They go back when the shift ends and nobody is aboard, or after standing empty for 15 minutes.
 
-Known limits: whoever comes aboard at the end of a stop or a chase is not seen doing it. Stolen crates that a patrol finds in a hold stay there, and only the fine is paid.
+Known limits: below Lockdown, and at the end of a chase, whoever searches a ship is not seen doing it. Stolen crates that a patrol finds in a hold stay there, and only the fine is paid.
 
 ## Desks at the outposts
 
@@ -177,6 +178,8 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 - Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company. Somebody who blocked them always looks away, also in the company's list and in the news of who came (`Game::tell_who_is_here`).
 - No two people have one name. Who joins under a name that somebody has, or one that looks like it, gets a number behind it (`Social::called`), and the people screen tells them what others call them. Names are known from the first time someone joins with this on.
 - Somebody who goes on flying a ship that is not lent to them any more has ten minutes to land. Then it is towed to a port, and they pay (`src/loans.rs`). A ship that a borrower left far from its owner can be had back with `/tow`.
+
+Friends can share a long burn (`src/shell.rs`): one ship leads, the others get her route beside hers and light when she does. Anything else that gives a ship a course of its own, or takes one away, calls `part_from`.
 
 Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so. Company wars, and a company's hangar, paint and station, have rules in `tl-social` but are not joined to the server, and no screen offers them.
 

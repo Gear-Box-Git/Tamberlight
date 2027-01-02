@@ -48,6 +48,7 @@ var _in_hand: Node  # the model being taken apart
 var data := {"instances": [], "points": [], "lights": [], "probes": [], "colliders": [], "spawns": []}
 var is_built := false
 var residents: Residents  ## The people here, if it has any.
+var suit_stands: SuitStands  ## Suits on display in its shops, if it has any.
 var hull: ShipModel  ## The ship this place is made of, if it is one: a wreck that people walk about in.
 var _movers: Dictionary = {}
 var _early: Dictionary = {}  # points moved before they were built: name -> how far open
@@ -114,6 +115,11 @@ func build() -> void:
 		residents.visible = _inside_shown
 		add_child(residents)
 		_inside.append(residents)
+	if data.has("suits"):
+		suit_stands = SuitStands.new(self)
+		suit_stands.visible = _inside_shown
+		add_child(suit_stands)
+		_inside.append(suit_stands)
 	if with_collision:
 		_solids()
 	if ResourceLoader.exists(QUALITY):
@@ -214,6 +220,8 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	if residents and residents.visible:
 		residents.run_to(seconds, eye)
 	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
+	if suit_stands and suit_stands.visible:
+		suit_stands.look_from(here)
 	if hull:
 		var within := hull.data.room_at(here, 0.3) != ""
 		if within != _hull_entered:

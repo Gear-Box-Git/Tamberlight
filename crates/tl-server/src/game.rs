@@ -24,9 +24,14 @@ use crate::{
 /// Ship combat, on in every game. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Parts and guns bought and fitted. It changes money and ships together, so it lives in here too.
+#[path = "refit.rs"]
+mod refit;
 /// Ships that jobs bring along. Next to combat, for the same reason.
 #[path = "dampers.rs"]
 mod dampers;
+#[path = "shell.rs"]
+mod shell;
 #[path = "hired.rs"]
 mod hired;
 /// Bodyguards hired by the minute.
@@ -301,6 +306,7 @@ pub struct Game<S> {
     /// Wick drives. `None` until switched on.
     wicks: Option<Wicks>,
     dampers: dampers::Dampers,
+    shells: shell::Shells,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
@@ -443,6 +449,10 @@ struct Ship {
     /// What to plot when the burn under way has taken it round a moon: where to, over which spot there, and
     /// where this burn ends.
     onward: Option<(u16, Option<DVec3>, (u16, DVec3))>,
+    /// The course as it was last plotted. Not known after a restart.
+    course: Option<shell::Plotted>,
+    /// The ship beside which it burns, or waits to. See `shell.rs`.
+    along: Option<ItemId>,
 }
 
 /// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
@@ -831,6 +841,7 @@ impl<S: Storage> Game<S> {
             sight: Sight::default(),
             wicks: None,
             dampers: Default::default(),
+            shells: Default::default(),
             out: Vec::new(),
             combat: None,
             tales: None,
@@ -1451,6 +1462,7 @@ impl<S: Storage> Game<S> {
         let full = saved.is_none() && parked.is_none() && self.stations[0].takes(spec);
         let stowed = saved.as_ref().and_then(|s| s.stowed).or(full.then_some(self.stations[0].id));
         let lane = saved.as_ref().and_then(|s| s.lane);
+        let (along, onward) = saved.as_ref().map_or((None, None), |s| (s.along, s.onward));
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
@@ -1459,7 +1471,7 @@ impl<S: Storage> Game<S> {
         let shelved = stowed.and_then(|port| self.stations.iter().position(|s| s.id == port));
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, prize: false, lane, bound: None, onward: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, prize: false, lane, bound: None, onward, course: None, along },
         );
         if let Some(i) = shelved {
             self.put_away(id, i);
@@ -1564,6 +1576,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.repeat_clearance(who);
+        self.shells.forget(who);
         self.pass_on_notices();
         let ctx = tl_social::Ctx::new(TxId(rand::random()), self.now);
         if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
@@ -1767,7 +1780,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Gone);
         }
         let ctx = Ctx::new(tx, self.now);
-        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
+        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::FlyAlong { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
         if hands && self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) {
             return Err(Refusal::NotAllowed);
         }
@@ -1781,6 +1794,7 @@ impl<S: Storage> Game<S> {
             Action::Fight(tl_core::fight::FightAction::Borrow { model }) => self.borrow_patrol(who, &model),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
+            Action::FlyAlong { with } => self.fly_along(who, with),
             Action::PlotWick { to } => self.plot_wick(who, to),
             Action::Damp { on } => self.set_damper(who, on),
             Action::Interact { target, point } if self.rovers.as_ref().is_some_and(|r| r.has(target)) => self.use_rover(who, target, &point),
@@ -1831,6 +1845,7 @@ impl<S: Storage> Game<S> {
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),
             Action::PickUp { .. } | Action::Place { .. } if self.crates_lost => Err(Refusal::Busy),
+            Action::PickUp { .. } if self.part_in_hands(who).is_some() => Err(Refusal::Busy),
             Action::PickUp { item } => self.with_crates(|w, jobs, near, _| w.pick_up(jobs, near, ctx, who, item)).map_err(|e| refusal("pick up", e)),
             Action::Place { pose, strap } => {
                 let beds = self.beds_for(who);
@@ -1888,7 +1903,7 @@ impl<S: Storage> Game<S> {
         if !Cabin::in_reach(person.foot.pos, place) {
             return Err(Refusal::TooFar);
         }
-        if self.work.carried_by(who).is_some() {
+        if self.hands_full(who) {
             return Err(Refusal::Busy);
         }
         let from = (person.foot.stance != Stance::Float).then_some(person.foot.pos);
@@ -2000,6 +2015,7 @@ impl<S: Storage> Game<S> {
         let Some(to) = to else {
             clear_burn(&mut s.state);
             s.bound = None;
+            self.part_from(ship);
             return Ok(());
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
@@ -2012,11 +2028,15 @@ impl<S: Storage> Game<S> {
         if let Some(s) = self.ships.get_mut(&ship) {
             s.bound = None;
         }
+        self.part_from(ship);
         Ok(())
     }
 
     /// The second burn of a course that goes round a moon, as soon as the first is over.
     fn go_round(&mut self, ship: EntityId) {
+        if self.goes_round_beside(ship) {
+            return;
+        }
         let Some(s) = self.ships.get_mut(&ship).filter(|s| s.onward.is_some() && s.state.burn.is_none()) else { return };
         let Some((to, over, round)) = s.onward.take() else { return };
         if is_round(&self.world, &s.state, round, self.tick) {
@@ -2024,12 +2044,22 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// The places over `to` that other ships have been given.
+    fn lanes_taken(&self, ship: EntityId, to: u16) -> Vec<u64> {
+        let now = self.tick.0;
+        self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect()
+    }
+
     fn plot_ship(&mut self, ship: EntityId, to: u16, over: Option<DVec3>) -> Result<(), Refusal> {
         let now = self.tick.0;
-        let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
+        let taken = self.lanes_taken(ship, to);
         let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
+        // Those who go along set the pace too.
+        let speed = self.pace(ship);
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
-        let course = plot_course(&self.world, &mut s.state, &self.specs[&s.model], to, over, lane, self.tick).map_err(|e| match e {
+        let mut spec = self.specs[&s.model].clone();
+        spec.drive.speed = speed;
+        let course = plot_course(&self.world, &mut s.state, &spec, to, over, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
@@ -2037,9 +2067,11 @@ impl<S: Storage> Game<S> {
         s.onward = course.round.map(|r| (to, over, r));
         let takes = course.seconds + LANE_CLEAR;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        s.course = Some(shell::Plotted { to, over, seconds: course.seconds, across: course.across, speed });
         if self.keep_clear_of_nets(ship) {
             self.tells.push((tl_combat::To::Crew(ship), tl_combat::Tell::RoundNet { ship }));
         }
+        self.regroup(ship);
         Ok(())
     }
 
@@ -2064,6 +2096,7 @@ impl<S: Storage> Game<S> {
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
         })?;
         s.state.landing = None; // it is off somewhere else
+        self.part_from(ship);
         self.damper_off(ship);
         Ok(())
     }
@@ -2094,6 +2127,11 @@ impl<S: Storage> Game<S> {
             // Nobody is wanted until the law is switched on.
             let wanted = self.fight.as_ref().is_some_and(|f| f.is_wanted(s.pilot.unwrap_or(s.owner)));
             w.leave_ember(id, ember, s.owner, wanted, tick);
+        }
+        // It does for a job what a long burn does.
+        let item = s.item;
+        if news == WickNews::Crossed {
+            self.report(Fact::Burning { ship: item });
         }
     }
 
@@ -2244,7 +2282,10 @@ impl<S: Storage> Game<S> {
         let (item, model, was_at) = (s.item, s.model.clone(), s.at);
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
-        let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
+        // Further out she goes on to where her job does, if home is further.
+        let far = |i: usize| self.stations[i].nearest(&self.world, &s.state.pose, self.tick).map_or(f64::MAX, |n| n.1);
+        let bound = self.jobs.bound_for(item).filter_map(|key| self.stations.iter().position(|s| s.key == key)).find(|i| far(*i) < far(0));
+        let spot = near.into_iter().chain(bound).chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
         if spot.is_none() && s.in_store() {
             return Err(Refusal::NoSpace); // it is safe where it is
         }
@@ -2285,9 +2326,7 @@ impl<S: Storage> Game<S> {
             self.stations[station].park(item, pad);
             self.main_door(station, pad, false);
             self.tower_says(station, id, TowerLine::Landed);
-            if was_at != Some(station) {
-                self.report(Fact::Landed { ship: item, station: self.stations[station].key });
-            }
+            self.report(Fact::Landed { ship: item, station: self.stations[station].key });
         }
         Ok(())
     }
@@ -2402,7 +2441,7 @@ impl<S: Storage> Game<S> {
         };
         let old = self.fleet.as_ref().and_then(|f| f.0.get(&who)).copied();
         let aboard = |p: &Person| old.is_some_and(|o| p.foot.frame == FrameId::Interior(o));
-        if self.work.carried_by(who).is_some() || self.people.iter().any(|(a, p)| *a != who && aboard(p)) {
+        if self.hands_full(who) || self.people.iter().any(|(a, p)| *a != who && aboard(p)) {
             return Err(Refusal::Busy);
         }
         let others = self.ships.iter().filter(|(id, s)| Some(**id) != old && !s.in_store());
@@ -2439,6 +2478,8 @@ impl<S: Storage> Game<S> {
             lane: None,
             bound: None,
             onward: None,
+            course: None,
+            along: None,
             excused: true,
             lent: true,
             prize: false,
@@ -2786,7 +2827,7 @@ impl<S: Storage> Game<S> {
     fn report(&mut self, fact: Fact<'_>) {
         let ship = match fact {
             Fact::Entered { .. } => None,
-            Fact::Sat { ship, .. } | Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } => Some(ship),
+            Fact::Sat { ship, .. } | Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } | Fact::Near { ship, .. } => Some(ship),
         };
         if (self.fleet.is_some() || !self.prizes.is_empty()) && self.ships.values().any(|s| s.lent && Some(s.item) == ship) {
             return;
@@ -2949,6 +2990,7 @@ impl<S: Storage> Game<S> {
         }
         let (mut knocks, news) = self.fly_ships(&flown);
         part_burns(self.ships.values_mut().map(|s| &mut s.state));
+        self.step_shells();
         knocks.extend(self.part_ships());
         knocks.extend(self.step_traffic());
         self.hold_prizes();
@@ -3418,7 +3460,7 @@ impl<S: Storage> Game<S> {
         for (who, foot, outside, (pressure, foul), puffing, homing, lost) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
-            let held = held.map(|(id, _)| id);
+            let (held, mass) = held.map(|(id, _)| (id, mass)).or_else(|| self.part_in_hands(who)).unzip();
             let Some(p) = self.people.get_mut(&who) else { continue };
             told.extend(p.suit.step(pressure, foul, puffing).map(|news| (who, news)));
             p.homing = homing.then(|| p.homing.unwrap_or(self.tick));
@@ -3436,7 +3478,7 @@ impl<S: Storage> Game<S> {
             (p.foot, p.outside) = (foot, outside);
             if p.foot.carrying != held {
                 match held {
-                    Some(id) => tl_foot::pick_up(&mut p.foot, id, mass),
+                    Some(id) => tl_foot::pick_up(&mut p.foot, id, mass.unwrap_or(0.0)),
                     None => drop(tl_foot::put_down(&mut p.foot)),
                 }
             }
@@ -3473,6 +3515,11 @@ impl<S: Storage> Game<S> {
             if let Some(b) = self.world.nearest_body(sys, self.tick).and_then(|b| self.world.body(b)) {
                 let name = b.name.to_lowercase();
                 self.report(Fact::InAir { ship: item, body: &name });
+            }
+        }
+        if at.is_none() && !burning && self.tick.0.is_multiple_of(30) {
+            if let Some((i, _)) = self.nearest_port(&pose).filter(|n| n.1 < TOW_NEAR) {
+                self.report(Fact::Near { ship: item, station: self.stations[i].key });
             }
         }
         if let Some(i) = at {
@@ -3537,7 +3584,10 @@ impl<S: Storage> Game<S> {
         }
         for (id, s) in &mut self.ships {
             let load = loads.get(id).copied().unwrap_or_default();
-            s.state.cargo = Load { mass: load.mass, at: load.at / load.mass.max(1.0) };
+            // Lighter parts than she was built with, or empty bays, count as less than nothing.
+            let parts = self.combat.as_ref().map_or(0.0, |c| c.extra_mass(*id));
+            let mass = load.mass + parts;
+            s.state.cargo = Load { mass, at: if mass.abs() > 1.0 { load.at / mass } else { DVec3::ZERO } };
         }
     }
 
@@ -3598,6 +3648,7 @@ impl<S: Storage> Game<S> {
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
         saved.lane = s.lane;
+        (saved.along, saved.onward) = (s.along, s.onward);
         saved.borrower = s.pilot.filter(|p| *p != s.owner);
         saved.air = airlock::missing(s);
         saved
@@ -3655,7 +3706,7 @@ impl<S: Storage> Game<S> {
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
             let helmet = p.suit.helmet || self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
-            let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
+            let person = PersonVisible { carrying: held.get(who).copied().or_else(|| self.part_in_hands(*who).map(|u| u.0)), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
             all.add_in(self.copies.of(*who), Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }
@@ -3666,8 +3717,8 @@ impl<S: Storage> Game<S> {
         }
         for (id, _, pose, foot) in self.fight.iter().flat_map(|f| f.others()) {
             let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
-            let vel = foot.map_or(Velocity::default(), |f| f.velocity());
-            all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
+            let vel = foot.map_or(Velocity::default(), |(f, _)| f.velocity());
+            all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|(f, helmet)| f.visible(helmet)) });
         }
         for (id, r) in self.rovers.iter().flat_map(|r| r.states()) {
             all.add(Kind::Rover, EntityState { id, pose: r.pose, vel: r.vel, ship: None, person: None });

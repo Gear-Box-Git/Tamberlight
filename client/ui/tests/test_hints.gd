@@ -242,3 +242,46 @@ func test_any_controller_turns_the_figure() -> void:
 	var stage: GearStage = s.stage
 	same(stage.push, 0.9, "the second or third pad counts too")
 	_shut(s)
+
+
+## What the step in hand is done with, and the button for it, whatever is held and however it is set.
+func test_a_step_says_where_its_tool_is_and_which_button_it_wants() -> void:
+	var me := {"context": "foot", "person": {"carrying": null}, "marks": [], "jobs": [{"goal": "Seam", "wants": ["Sample", "lampstone", 1], "tool": "Drill"}]}
+	same(UiHow.said(UiHow.of(me), "keys"), "You carry the drill already: it is a head of your hand tool. T takes it out, and holding Left mouse works it.", "the drill")
+	var pad := UiHow.said(UiHow.of(me), "pad")
+	check(UiBindings.shared().glyph("tool_head", "pad") in pad and not "T takes" in pad, "on a controller: %s" % pad)
+	var was := UiBindings.shared().get_binding("tool_head", "keys")
+	UiBindings.shared().bind("tool_head", "keys", "key:Y")
+	check("Y takes it out" in UiHow.said(UiHow.of(me), "keys"), "set by the player: %s" % UiHow.said(UiHow.of(me), "keys"))
+	UiBindings.shared().bind("tool_head", "keys", was)
+	me["person"]["carrying"] = 7
+	check(UiHow.of(me).begins_with("Your hands are full."), "why it does not come out")
+	me["person"]["carrying"] = null
+	me["jobs"][0]["wants"][0] = "Crack"
+	check("both already" in UiHow.of(me), "warmed with one and cracked with the other")
+	# A point of a job or story says which head. A story comes before the job in hand.
+	me["marks"] = [{"next": true, "tool": "Patch"}]
+	check("the sealer" in UiHow.of(me), "the sealer")
+	me["marks"] = []
+	me["errand"] = {"aboard": false}
+	same(UiHow.of(me), "", "the job can wait")
+	same(UiHow.of({"context": "pilot", "jobs": [{"goal": "Clearance"}]}), "{tower} calls the tower.", "from the seat")
+	same(UiHow.of({"context": "pilot", "jobs": []}), "", "no job")
+
+
+## Words in a hint stand for buttons as {action}, so that they are right on a controller too.
+func test_hints_name_buttons_by_what_they_do() -> void:
+	var said := RegEx.create_from_string("(?:hint|way|text): \"([^\"]*)\"")
+	var slot := RegEx.create_from_string("\\{(\\w+)\\}")
+	var bare := RegEx.create_from_string("([Pp]ress|[Hh]old|with|,) (Ctrl|Shift|Space|Tab|[B-HJ-Z])\\b(?! ?\\w+ (is|has))")
+	var seen := 0
+	for folder in ["jobs/board", "jobs/work", "stories", "stories/stage"]:
+		var at := ProjectSettings.globalize_path("res://").path_join("../data").path_join(folder)
+		for file in DirAccess.get_files_at(at):
+			for m in said.search_all(FileAccess.get_file_as_string(at.path_join(file))):
+				var words := m.get_string(1)
+				seen += 1
+				for s in slot.search_all(words):
+					check(UiActions.ALL.has(s.get_string(1)), "%s: no such button in: %s" % [file, words])
+				check(bare.search(words) == null, "%s: a key that the player may have changed: %s" % [file, words])
+	check(seen > 300, "found the hints: %d" % seen)

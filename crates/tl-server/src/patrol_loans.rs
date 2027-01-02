@@ -61,7 +61,7 @@ impl<S: Storage> Game<S> {
             air: airlock::filled(model, &[]),
             lane: None,
             bound: None,
-            onward: None,
+            onward: None, course: None, along: None,
             excused: false,
             lent: true,
             prize: false,

@@ -554,15 +554,6 @@ def figure(color="#5E4630"):
     return m
 
 
-def mannequin():
-    """A shop's dummy, 1.75 m, facing -Z with its arms held out, as the armour's parts are drawn. Dark, with no face."""
-    m = Mesh()
-    for s in Model("assets/character/body_m_lod1.glb").surfaces():
-        if s["node"] in ("suit_skin", "skin_hands", "skin_head"):
-            m.add("plastic", s["pos"], s["nrm"], s["uv"], s["idx"], "#2B2D30")
-    return m
-
-
 def arrow(m, mat, size, at, rot, turn):
     """Straight arrow in a square of `size`, pointing up before `turn` degrees anticlockwise."""
     k = size / 2

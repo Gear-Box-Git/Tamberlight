@@ -368,6 +368,7 @@ def wheelhouse(ship, sh, hole):
         ins.join(W.boards(x1-x0, s_1-s_0, .014, "x", int(s_0), .15).at((x0+x1)/2, y((s_0+s_1)/2), F+.001))
     d._slab(-X, X, y(s0), y(s1), F-.06, [(hole[2], hole[3], y(hole[0]), y(hole[1]))], "floor")
     ship.room("cockpit", "Wheelhouse", (-1.4, y(s0), F), (1.4, y(s1), CABTOP), 1)
+    ship.shaft(("lobby", "cockpit"), (hole[2], hole[3]), (min(ya, yb), max(ya, yb)), 1.1)   # all of it: the top steps hide the far end from the kit
     roof = [(sg*(TOP[i][0]-.05), y(TOP[i][1])+(.05 if i == 0 else 0), CABTOP) for sg, i in ((1, 0), (1, 2), (1, 3), (-1, 3), (-1, 2), (-1, 0))]
     ins.add(roof, [tuple(range(6))[::-1]], "ribbed")
     for sg in (-1, 1):                                       # lining below the windows

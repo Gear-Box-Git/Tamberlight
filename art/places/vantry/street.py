@@ -10,7 +10,7 @@ import numpy as np
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kit.seen import keep_seen
 from ..kits import vantry as V
-from . import gear  # noqa: F401  adds the gunsmith and the outfitter to the trades
+from . import gear  # also adds the gunsmith and the outfitter to the trades
 from . import goods as VG
 
 Y = 0.3       # walking level
@@ -176,6 +176,10 @@ def shops(p, blocks):
         stock[f"{s}{int(x0)}"] = Mesh()
         L = V.shopfront(front[int(x0 >= 60)], w, name, seed, at, r, GH, stock_mesh=stock[f"{s}{int(x0)}"], **k)
         lamps.append((x0, np.mean(L, 0), w))
+        if k.get("stock") == "suits":
+            turn = math.degrees(math.atan2(r[0, 2], r[2, 2]))
+            for kind, spot, yaw in gear.suit_places(w - 0.34, 2.6):
+                p.suit(kind, np.asarray(at, float) + r @ np.array(spot), yaw + turn)
 
     def shut(s, x0, w, seed, **k):
         h = next(h for h in HOUSES if h[0] == s and h[1] <= x0 + 0.1 and x0 < h[1] + h[2] * 3 - 0.1)

@@ -24,6 +24,8 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 | Air mode with speed | Stick pulls and banks. Centred, it holds the path. Pulling back on `translate.z` opens the air brakes |
 | Lift engines on, fast | The wings carry what they can and the engines fill in the rest |
 
+Changing mode takes `limits.mode_time`: 2.5 to 4 s in small and medium ships, 8 s in large ones. Travel mode also waits for the heat panels (`limits.panel_time`: 5 s, or 10 s in large ships), and air mode until they are shut. In air they stay shut and travel mode is refused.
+
 Easy settings also protect the ship: `limit_g` eases the throttle when air at speed has heated the hull near its limit, because the main engine alone can melt it on the way up.
 
 With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall, over-pull and drift freely.
@@ -32,9 +34,17 @@ With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall
 
 A ship answers within half a second and still has weight. For a Tern with full tanks and half a hold: nine tenths of full turn rate in 0.4 s, a 65 degree turn, stopped, in about 2 s, 100 m/s in under 5 s, and a stop from there in under 9 s on thrusters. Bigger ships take longer. `tests/feel.rs` holds these figures; change them there when a person who has flown it asks for something else. With legs down and the landing assist on, turning is gentler, but only within 60 m of the ground.
 
+Each maker answers in its own way. `limits.answer` is how fast the flight computer chases the stick, and the wings' `control`, the hull's `weathercock` and its `damping` go with it: Halloran Volt 11, Ostrell 10, Dray & Sons 8, Calloway & Finch 7, Reefwright and Patchwork 6, Harrow 5. These were chosen from measurements; nobody has flown them yet.
+
+The computer is not told how the load is stowed. A heavy tail lifts the nose and a heavy nose drops it until the stick holds it or the crates are moved; with the drift assist on, a heavy side does not roll her. "Land for me" makes up for all of it.
+
+On the emergency tank the landing assist lets a ship fall and burns only when it must. `telemetry.reserve_in` counts down to the moment at which the lift engines must be on.
+
+`tests/handling.rs` measures all of this on the real air of Oru, Sill and Hale. `cargo run -p tl-flight --example handling` prints a table of every ship.
+
 ## The fleet
 
-`data/ships` has one file per ship: the 21 on the roster and the crewed Stoat. Only the Tern is in use. Nothing loads the others yet, so they are switched off until a server or client asks for them with `ShipSpec::from_ron`. File names match `data/systems`.
+`data/ships` has one file per ship: the 21 on the roster and the crewed Stoat. File names match `data/systems`.
 
 `tests/fleet.rs` flies every one: turning and coasting in space, standing and hovering with a full hold, cruising on wings, a fast re-entry in gusty wind, a dive that burns up, autoland from 100 km, and landing with dead engines. `SHIP=conger cargo test -p tl-flight --test fleet -- --nocapture` runs one ship.
 

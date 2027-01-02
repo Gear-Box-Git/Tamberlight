@@ -160,6 +160,8 @@ func _person(i: Dictionary, layer: int) -> Node3D:
 	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[i["wear"]] + body + ".glb", false):
 		push_warning("story: " + rig.get_error())
 	rig.set_light_layer(layer)
+	if i["wear"] == "dray":
+		SuitCollar.wear(rig)
 	if i["how"] == "Stand":
 		rig.set_meta("busy", i["busy"])
 		Manners.equip(rig, Manners.BUSY[i["busy"]])

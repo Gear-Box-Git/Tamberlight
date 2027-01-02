@@ -46,6 +46,14 @@ func _button(screen: UiDealScreen, starts: String) -> Button:
 	return Button.new()
 
 
+func _choose(screen: UiDealScreen, key: String) -> void:
+	for c in screen._rows.get_children():
+		if str(c.get_meta("key", "")) == key:
+			c.grab_focus()
+			return
+	check(false, "no row " + key)
+
+
 func _set_amount(screen: UiDealScreen, words: String, to: int) -> void:
 	for c in screen._foot.get_children():
 		if c is UiAmount and c.get_meta("key") == "amount:" + words:
@@ -72,6 +80,45 @@ func test_buy_names_the_price_it_asks_for() -> void:
 	same(g.asked.size(), before, "nothing is asked twice by itself")
 	check(_button(s, "Buy").disabled, "and with 100 credits left three are too many")
 	_shut(s)
+
+
+func test_a_trip_is_worked_out_and_planned() -> void:
+	var s := UiTradeScreen.new()
+	await _deal(s)
+	var said := func() -> String: return " ".join(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	var row: Dictionary = UiDemo.deals()["shop"]["shelves"][0]
+	s.state.take({"money": 200, "places": {"oru": {"trip_min": 6.0, "fuel": 0.14}}})
+	same(s.best_trip(row)["crates"], 3, "no more than 200 credits buy")
+	s.state.take({"money": 100000, "ship": {"cargo": {"crates": 20, "room": 24}}})
+	var t := s.best_trip(row)
+	same([t["crates"], t["cost"], t["gain"]], [4, row["buy"][3], row["trip"]["takes"][3] - row["buy"][3]], "no more than the ship has room for")
+	s.state.take({"ship": {"cargo": {"crates": 24, "room": 24}}})
+	same(s.best_trip(row), {}, "a full ship takes nothing along")
+	s.state.take({"ship": {}})
+	s.refresh()
+	check("crates at Corrin Ring" in said.call() and "Sell at Vantry" in said.call(), "both ends: %s" % said.call())
+	check("14%" in said.call() and "before fuel" in said.call(), "what it takes to get there")
+	check("pays the most" in said.call() and "costs the least" in said.call(), "told in words as well as in colour")
+	check("Between 58 and 72 in the last 12 hours" in said.call(), "the line in words")
+	var to := []
+	s.planned.connect(func(place: String) -> void: to.append(place))
+	_button(s, "Plan this trip").pressed.emit()
+	same(to, ["vantry"], "the map opens there")
+	for id: String in UiTradeScreen.ON_MAP.values():
+		check(UiMapView.PLACES.has(id), "%s is on the map" % id)
+	_choose(s, "drinking_water")
+	check("crates at Vantry" in said.call() and "Sell at Corrin Ring" in said.call(), "or the other way round: %s" % said.call())
+	_choose(s, "hull_plate")
+	check(not "You would make" in said.call() and not "Price here" in said.call(), "nothing is made up where nothing is known")
+	_shut(s)
+
+
+func test_the_map_opens_at_a_planned_trip() -> void:
+	var m := UiMapScreen.new()
+	m.look_at_first = "sill"
+	await _with_menus(func(t: UiTest) -> void: await t._open(m))
+	same(m.view.current, "sill", "the place that was asked for")
+	_shut(m)
 
 
 func test_a_moved_price_is_looked_up_again() -> void:
@@ -560,7 +607,9 @@ func test_four_places_are_compared_with_the_age_of_each_price() -> void:
 	await _deal(s, d)
 	var rows := s._detail.get_children().filter(func(c: Node) -> bool: return c is HBoxContainer).map(func(h: Node) -> Array:
 		return h.get_children().map(func(l: Label) -> String: return l.text))
-	same(rows, [["Sill camp", "3 days ago", "131 a tonne"], ["Corrin Yards", "3 hours ago", "126 a tonne"], ["Vantry", "12 min ago", "88 a tonne"], ["Corrin Ring", "Now", "61 a tonne"]], "four places")
+	same(rows, [["Sill camp", "131 a tonne"], ["Corrin Yards", "126 a tonne"], ["Corrin Ring", "61 a tonne"], ["Harrow refinery", "50 a tonne"]], "four places, the cheapest among them")
+	for about: String in ["Seen 3 days ago", "Seen 3 hours ago", "Now,", "Seen 5 min ago"]:
+		check(about in _words(s._detail), "%s: %s" % [about, _words(s._detail)])
 	_shut(s)
 
 

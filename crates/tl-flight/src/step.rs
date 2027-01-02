@@ -68,6 +68,13 @@ pub fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpe
     t.warnings.stall = on_wings && spec.wing.as_ref().is_some_and(|w| {
         flow.q > 100.0 && flow.mach < 1.5 && flow.attack.abs() > w.stall * 0.95 && state.visible.mode == FlightMode::Air
     });
+    t.stall_near = match &spec.wing {
+        Some(w) if on_wings && flow.q > 100.0 && flow.mach < 1.5 => (flow.attack.abs() / w.stall).min(1.0),
+        _ => 0.0,
+    };
+    let reserve_in = auto::reserve_in(state, env, spec);
+    let t = &mut state.telemetry;
+    t.reserve_in = reserve_in;
     t.warnings.overheat = state.visible.skin_temp as f64 > spec.heat.limit * 0.92;
     t.warnings.gear_speed = out && flow.felt_speed() > spec.gear.max_speed;
     t.warnings.sink_rate = env.ground.is_some_and(|g| {
@@ -173,6 +180,20 @@ fn tumble(spin: DVec3, inertia: DVec3, h: f64) -> DVec3 {
     if gain > 1.0 { after / gain.sqrt() } else { after }
 }
 
+/// Force and torque, ship axes, of legs left out faster than they are made for: they flutter, harder and
+/// harder until they tear off. It goes by the way flown, not by a clock, so client and server shake alike.
+fn buffet(state: &ShipState, flow: &Flow, spec: &ShipSpec, mass: f64, inertia: DVec3) -> (DVec3, DVec3) {
+    let over = (flow.felt_speed() / spec.gear.max_speed - 1.0) / 0.5;
+    if over <= 0.0 || state.visible.gear <= 0.05 || state.faults.gear_lost {
+        return Default::default();
+    }
+    let hard = over.min(1.0) * state.visible.gear as f64;
+    // About one flutter in 20 metres.
+    let at = state.pose.pos.dot(state.vel.linear.normalize_or_zero()) * 0.3;
+    let (a, b) = (at.sin(), (at * 1.37 + 1.0).sin());
+    (DVec3::new(0.8 * b, 2.5 * a, 0.0) * mass * hard, DVec3::new(0.5 * b, 0.15 * a, 0.5 * a) * inertia * hard)
+}
+
 fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, start: DVec3, h: f64, moved: &mut Moved) {
     let mass = state.mass(spec);
     let inertia = spec.gyration * spec.gyration * mass;
@@ -247,13 +268,26 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     // Everything that pushes at the empty ship's centre turns the ship when cargo moves the balance.
     let balance = state.balance(spec);
     let engines = DVec3::new(0.0, lift * lift_thrust, -throttle * main_thrust) + push;
-    let outside = air.torque - balance.cross(air.force + engines);
-    let steer = control::steer(&plant, c.rate, outside, inertia);
+    let load = -balance.cross(air.force + engines);
+    let shake = buffet(state, &flow, spec, mass, inertia);
+    let outside = air.torque + load + shake.1;
+    // The computer is not told how the load was stowed. The pilot feels a heavy tail lift the nose, and holds
+    // it with the stick or moves the crates; the drift assist only keeps a heavy side from rolling her over.
+    let help = &input.assists;
+    let known = air.torque
+        + if help.autoland {
+            load
+        } else if help.hold_velocity {
+            load.with_x(0.0)
+        } else {
+            DVec3::ZERO
+        };
+    let steer = control::steer(&plant, c.rate, known, inertia);
 
     let height = env.ground.map_or(f64::INFINITY, |g| g.height + (state.pose.pos - start).dot(g.normal));
     let hit = contact::forces(state, env, spec, height, input.throttle < 0.02);
 
-    let push_world = rot * (air.force + engines) + hit.force;
+    let push_world = rot * (air.force + engines + shake.0) + hit.force;
     let mut accel = push_world / mass;
     moved.felt += inv * accel;
     accel += env.gravity - 2.0 * env.frame_spin.cross(state.vel.linear);

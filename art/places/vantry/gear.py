@@ -168,38 +168,23 @@ def gunsmith(m, cw, depth, oh, rng):
 SUITS = ["dray_light", "harrow_medium", "ostrell_medium", "calloway_medium"]
 
 
-def under(m):
-    """The dark suit that the plates are worn over, so that they do not hang in the air."""
-    c, W = "#35383B", "cloth"
-    for s in (-1, 1):
-        limb = lambda pts, r: m.tube(W, [(s * x, y, z) for x, y, z in pts], r, 10, c)
-        limb([(0.16, 1.43, 0.012), (0.19, 1.4, 0.012), (0.225, 1.3, 0.01), (0.256, 1.18, 0.007)], 0.05)
-        limb([(0.25, 1.2, 0.007), (0.28, 1.06, -0.01), (0.305, 0.93, -0.028)], 0.041)
-        limb([(0.307, 0.94, -0.028), (0.318, 0.86, -0.035), (0.322, 0.8, -0.045)], 0.036)
-        limb([(0.095, 0.98, 0.03), (0.125, 0.8, 0.022), (0.155, 0.52, 0.0)], 0.078)
-        limb([(0.155, 0.54, 0.0), (0.172, 0.34, 0.012), (0.195, 0.08, 0.017)], 0.055)
-    b = Mesh().lathe(W, [(0.0, 0.86), (0.1, 0.87), (0.135, 0.95), (0.118, 1.08), (0.135, 1.25), (0.14, 1.38), (0.1, 1.47), (0.06, 1.5), (0.055, 1.6), (0, 1.62)], seg=18, color=c, crease=80)
-    m.merge(b, (0, 0, 0.03), scale=(1.3, 1, 0.8))
+def suit_places(cw, depth):
+    """Where the outfitter's suits stand, in the shop's own axes: kind, spot and yaw. street.py hands them to Place.suit."""
+    return [(k, ((i - 1.5) * (cw - 0.7) / 4, 0.335, -depth + 0.5), 180 + 7 * (1.5 - i)) for i, k in enumerate(SUITS)]
 
 
-def suit(m, kind, at, rot, cell=0.016):
-    """A whole suit, helmet to boots, hung on a steel stand."""
-    b = Mesh()
-    for part in ("legs", "boots", "chest", "arms", "pack", "helmet"):
-        b.merge(model(f"armour/{kind}_{part}", cell))
-    b.lathe("steel_dark", [(0, 0), (0.24, 0), (0.24, 0.015), (0.02, 0.03), (0.02, 0.5)], (0, -0.05, 0.02), seg=18)
-    b.rod("steel_dark", (0, 0.4, 0.02), (0, 0.9, 0.02), 0.02, 8)
-    under(b)
-    m.merge(b, np.add(at, (0, 0.05, 0)), rot)
+def suit_stand(m, at):
+    """Foot and post of a stand. The post ends inside the suit."""
+    m.lathe("steel_dark", [(0, 0), (0.27, 0), (0.27, 0.01), (0.24, 0.015), (0, 0.015)], at, seg=28)
+    m.rod("steel_dark", np.add(at, (0, 0.01, 0.0)), np.add(at, (0, 0.9, 0.0)), 0.016, 10)
 
 
 def outfitter(m, cw, depth, oh, rng):
     """Four whole suits on stands behind the counter; helmets and boots on the side shelves."""
     X = cw / 2
     m.box("timber_dark", (cw - 0.1, oh - 0.1, 0.03), (0, oh / 2, -depth + 0.02), bevel=0.003)
-    for i, k in enumerate(SUITS):
-        x = (i - 1.5) * (cw - 0.7) / 4
-        suit(m, k, (x, 0.32, -depth + 0.5), ry(180 + 7 * (1.5 - i)))
+    for i, (_, (x, _, z), _) in enumerate(suit_places(cw, depth)):
+        suit_stand(m, (x, 0.32, z))
         tag(m, (x + 0.02, 0.345, -depth + 0.98), str(60 + 45 * i), 0)
     m.box("timber", (cw - 0.1, 0.32, 0.95), (0, 0.16, -depth + 0.5), bevel=0.012)
     for s in (-1, 1):

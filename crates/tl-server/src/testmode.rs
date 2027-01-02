@@ -4,7 +4,7 @@
 //! `Game::test` is `None` and all of it is refused.
 
 use super::*;
-use tl_core::test::{Hour, LawScene, TestAsk};
+use tl_core::test::{Hour, LawScene, TestAsk, Trouble};
 use tl_jobs::Goal;
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
@@ -84,6 +84,29 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Trouble(what) => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
+                // With ship combat on, flaps and tiles are the ship systems' own.
+                let systems = self.combat.as_mut().and_then(|c| c.systems_mut(id));
+                match what {
+                    Trouble::NoFuel => s.state.fuel = 0.0,
+                    Trouble::JammedFlap if self.specs[&s.model].wing.is_none() => return Err(Refusal::Invalid),
+                    Trouble::JammedFlap => {
+                        s.state.faults.flap_jam[1] = Some(STUCK);
+                        if let Some(sys) = systems {
+                            sys.flap_jam[1] = Some(STUCK);
+                        }
+                    }
+                    Trouble::LostTiles => {
+                        s.state.condition.tiles_lost = 0.5;
+                        if let Some(sys) = systems {
+                            sys.tiles_lost = 0.5;
+                        }
+                    }
+                }
+                Ok(())
+            }
             TestAsk::Rover { model, load } => {
                 self.bring_rover(who, ctx, &model)?;
                 load.map_or(Ok(()), |good| self.load_rover(who, &good))
@@ -95,7 +118,7 @@ impl<S: Storage> Game<S> {
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
             TestAsk::Law(scene) => {
-                if scene == LawScene::Checkpoint {
+                if matches!(scene, LawScene::Checkpoint | LawScene::Lockdown) {
                     self.round_now(who);
                 }
                 // They may have been moved here in this very tick.
@@ -262,7 +285,7 @@ impl<S: Storage> Game<S> {
     /// To wherever the story in hand goes on.
     fn go_on(&mut self, who: AccountId) -> Result<(), Refusal> {
         let from = self.visitor(who, &[]).ok_or(Refusal::Gone)?.feet;
-        let full = self.work.carried_by(who).is_some();
+        let full = self.hands_full(who);
         let next = self.tales.as_ref().and_then(|t| t.next(&self.work, &self.world, self.tick, who, &from, full)).ok_or(Refusal::Invalid)?;
         let (at, within, person) = match next {
             tales::Next::Walk { at, within, person } => (at, within, person),
@@ -461,6 +484,9 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 }
+
+/// How far a flap of a test sticks up, radians.
+const STUCK: f64 = 0.25;
 
 fn mend(s: &mut ShipState, spec: &ShipSpec) {
     let new = ShipState::new(s.pose, spec);

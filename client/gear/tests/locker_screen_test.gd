@@ -15,7 +15,13 @@ func _initialize() -> void:
 	root.size = Vector2i(1440, 810)
 	await _suit()
 	await _bench()
+	for scale: float in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		await _names_on_every_gun(scale)
+		await _figure_fits(scale)
+	UiSettings.shared().reset()
 	_words()
+	_change_words()
 	print("locker screens: %d wrong" % _wrong)
 	quit(1 if _wrong else 0)
 
@@ -134,12 +140,6 @@ func _bench() -> void:
 	var s := WorkbenchScreen.new()
 	await _open(s)
 	_check(s.list.get_child_count() == 1 + GearBook.bench("ostrell_p9", [], 0, 500, "", "")["slots"].size(), "a line for the gun and for every place on it")
-	for w in [1440.0, 700.0]:
-		s.stage.size.x = w
-		var end := -INF
-		for l: Array in s._labels.laid_out():
-			_check(l[2] >= end, "label '%s' lies over the one before" % l[0])
-			end = l[2] + s._labels._wide(l[0])
 	_check(not s._buy.visible and not s._reset.visible, "nothing to pay before anything is changed")
 	# A part of theirs costs nothing, one from the counter costs its price, and nothing is asked before they pay.
 	await _press(s, "slot:sight")
@@ -209,3 +209,79 @@ func _bench() -> void:
 func _words() -> void:
 	for w: Array in [["kg", -4.25, false, "−4.3 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
 		_check(GearLines.words(w[0], w[1], w[2]) == w[3], "%s written as '%s'" % [w, GearLines.words(w[0], w[1], w[2])])
+
+
+## Every gun there is, bare and with a part in every place that takes one: each name on its own, inside the picture,
+## clear of the title and the purse, and the whole gun in sight. Turned a little too, as a player may.
+func _names_on_every_gun(scale: float) -> void:
+	WorkbenchScreen.start_with({})
+	var s := WorkbenchScreen.new()
+	await _open(s)
+	var guns := Array(DirAccess.get_files_at("res://assets/gear/guns")).filter(func(f: String) -> bool: return f.ends_with(".glb.import"))
+	_check(guns.size() > 20, "found the guns: %d" % guns.size())
+	for file: String in guns:
+		var id := file.trim_suffix(".glb.import")
+		var full := {}
+		for part: String in GearBook.parts_for(id):
+			full[GearBook.part(part)["slot"]] = part
+		for parts: Array in [[], full.values()]:
+			WorkbenchScreen.kept = {}
+			s.from = {}
+			s.show_guns([{"id": id, "parts": parts, "seed": 3, "condition": 1.0}], [], [], 0)
+			await _wait()
+			for turned: float in [0.0, 0.8, 2.4]:
+				s.stage.turn(turned - s.stage.turned())
+				var picture := Rect2(Vector2.ZERO, s.stage.size)
+				var what := "%s with %d parts, text %s, turned %s" % [id, parts.size(), scale, turned]
+				var plates: Array = s._labels.laid_out().map(func(l: Array) -> Rect2: return l[2])
+				_check(plates.size() == GearBook.bench(id, PackedStringArray(parts), 3, 500, "", "")["slots"].filter(
+						func(p: Dictionary) -> bool: return (s.stage.turntable.get_child(0) as GunModel).point(WorkbenchScreen.MARKS.get(p["slot"], "mount_" + p["slot"])) != null).size(), "a name for every place: " + what)
+				for i in plates.size():
+					_check(plates[i].size != Vector2.ZERO and picture.grow(0.5).encloses(plates[i]), "a name is off the picture: %s %s" % [what, plates[i]])
+					for c: Control in s._labels.keep_off:
+						if c.is_visible_in_tree():
+							_check(not plates[i].intersects(Rect2(c.global_position - s.stage.global_position, c.size)), "a name lies on the words above: " + what)
+					for j in i:
+						_check(not plates[i].intersects(plates[j]), "two names lie over each other: " + what)
+				_check(picture.encloses(s._labels.gun_rect()), "the gun does not fit: %s %s in %s" % [what, s._labels.gun_rect(), s.stage.size])
+	s.free()
+
+
+## A light suit and the heaviest ones, from head to foot and side to side, and filling most of the height.
+func _figure_fits(scale: float) -> void:
+	var s := SuitLockerScreen.new()
+	await _open(s)
+	for set_name: String in ["dray_light", "harrow_heavy", "ostrell_heavy", "reefwright_heavy", "calloway_heavy", "ostrell_powered"]:
+		var worn: Array = ["dray_light_skin", "ostrell_light_pressure"]
+		for slot in ArmourModel.SLOTS:
+			if not GearBook.piece("%s_%s" % [set_name, slot], null).is_empty():
+				worn.append("%s_%s" % [set_name, slot])
+		s.show_kit(worn.map(func(id: String) -> Dictionary: return {"id": id, "sides": [1.0, 1.0, 1.0, 1.0]}), [], [], 0.0)
+		await _wait()
+		var seen := Rect2()
+		for m: MeshInstance3D in s.stage.turntable.find_children("*", "MeshInstance3D", true, false):
+			if not m.is_visible_in_tree():
+				continue
+			var box := m.get_aabb()
+			for i in 8:
+				var at := s.stage.camera.unproject_position(m.global_transform * box.get_endpoint(i))
+				seen = Rect2(at, Vector2.ZERO) if seen == Rect2() else seen.expand(at)
+		var what := "%s, text %s: %s in %s" % [set_name, scale, seen, s.stage.size]
+		_check(Rect2(Vector2.ZERO, s.stage.size).encloses(seen), "the figure is cut off: " + what)
+		_check(seen.size.y > s.stage.size.y * 0.7 and s.stage.size.y > root.size.y * 0.65, "the figure is small: " + what)
+	s.free()
+
+
+## What changed is said in words, so that the colour is not needed.
+func _change_words() -> void:
+	for w: Array in [["plain", 2.0, 1.62, true, "Down 19%, better"], ["share", 0.2, 0.25, true, "Up 5%, better"], ["kg", 37.4, 41.6, false, "Up 4.2 kg, worse"],
+			["seconds", 0.35, 0.39, false, "Up 0.04 s, worse"], ["metres", 180.0, 60.0, true, "Down 120 m, better"], ["share", 0.2, 0.2, true, ""]]:
+		var got := GearLines.change_words(w[0], {"before": w[1], "after": w[2], "better": w[3]})
+		_check(got == w[4], "%s said as '%s'" % [w, got])
+	var lines := GearLines.new()
+	root.add_child(lines)
+	lines.fill([{"name": "Kick", "before": 2.0, "after": 1.0, "better": true}, {"name": "Noise", "before": 180.0, "after": 180.0, "better": null}])
+	_check(lines.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Down 50%, better"), "the line says which way and whether it is good")
+	var bars := lines.find_children("*", "UiBar", true, false)
+	_check(bars.size() == 2 and bars.all(func(b: UiBar) -> bool: return b.mark >= 0), "every bar is marked with how it was")
+	lines.free()

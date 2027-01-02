@@ -863,6 +863,8 @@ fn a_prize_does_not_follow_anybody_to_another_server() {
     p.put(BOB, FrameId::Interior(id), seat);
     p.press(BOB, id, PILOT).unwrap();
     p.combat(ANN, Ask::LetGo).unwrap();
+    // Or she may burn until she blows up, and the crate with her.
+    p.game.combat_mut().unwrap().systems_mut(id).unwrap().rooms.iter_mut().for_each(|r| r.fire = 0.0);
     p.ask(BOB, Action::LeaveSeat).unwrap();
     // She stands on the ground, and he is back in the hall.
     let pad = tl_sim::pads(body::VANTRY)[0];

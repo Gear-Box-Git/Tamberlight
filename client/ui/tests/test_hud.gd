@@ -26,7 +26,7 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_shell", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]
@@ -165,6 +165,15 @@ func test_warnings_in_words() -> void:
 	s.ship = {"mode": "Air", "stalling": true, "fuel": 0.1, "panels": 1.0}
 	var got := UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
 	same(got, ["Stalling. Put the nose down", "Shut the heat panels", "Fuel low, 10%"], "worst first")
+	s.ship = {"mode": "Air", "stalling": false, "stall_near": 0.9, "tiles_lost": 0.3}
+	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same(got, ["Close to stalling", "Heat tiles missing, 30%. Go down slowly"], "before it is too late")
+	var c := UiControls.new()
+	for left in [[30.0, []], [7.2, ["Engines dead. Lift engines on in 8 s"]], [0.0, ["Lift engines on now"]]]:
+		s.ship = {"mode": "Air", "burn_in": left[0]}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]), left[1], "the emergency burn in %s" % left[0])
+		same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["lift_engines"], "and its key")
+	c.free()
 	s.ship = {"mode": "Air", "gear": 0.0, "height": 120.0, "climb": -30.0}
 	s.landing = {"state": "cleared"}
 	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
@@ -240,6 +249,40 @@ func test_a_crossing_says_what_to_do() -> void:
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")
+
+
+func test_a_burn_with_a_friend_says_who_and_when() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	s.wick = {}
+	s.combat = {}
+	s.landing = {}
+	s.burn = {}
+	s.shell = {"with": [], "leads": false, "offers": [{"ship": 7, "name": "Ann", "to": "Vantry"}]}
+	var rows := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> String: return r[1])
+	same([UiTripPanel.content(s)["title"], rows.call()], ["Ann is leaving for Vantry", ["To fly along, choose it on the full map"]], "somebody to go along with")
+	s.shell = {"with": ["Ann"], "leads": false, "offers": []}
+	s.burn = {"to": "Oru", "state": "align", "off_line": 4.0, "waits": true}
+	same(rows.call().slice(0, 2), ["Flying along with Ann", "Line up, 4.0° off"], "before")
+	s.burn["state"] = "ready"
+	same(rows.call(), ["Flying along with Ann", "Ready. You go when Ann goes"], "waiting")
+	var c := UiControls.new()
+	c.flight_mode = "Travel"
+	c.panels_open = true
+	c.throttle = 0.0
+	same(UiFlightHints.of(s, c), [], "and no key that would do nothing")
+	c.flight_mode = "Work"
+	same(UiFlightHints.of(s, c)[0]["action"], "flight_mode", "but travel mode is needed")
+	c.free()
+	s.burn = {"to": "Oru", "state": "burning", "left_s": 60.0, "total_s": 240.0, "waits": true}
+	same(rows.call(), ["Flying along with Ann"], "under way")
+	s.shell = {"with": ["Bob", "Cat"], "leads": true, "offers": []}
+	s.burn = {"to": "Oru", "state": "ready"}
+	same(rows.call(), ["Flying with you: Bob, Cat", "Ready to burn"], "the one that leads")
+	same(UiWords.shell(["Now", {}]), [], "nothing to read out")
+	for why: String in UiWords.SHELL_END:
+		check(UiWords.shell(["Left", {"who": null, "why": why}])[0].length() > 20, "%s has words" % why)
+	same(UiWords.shell(["Left", {"who": "Bob", "why": "Fuel"}])[0], "Bob was left behind, short of fuel", "and a name")
 
 
 func test_the_flame_says_how_it_goes() -> void:
@@ -390,7 +433,31 @@ func test_markers() -> void:
 	var back := m.place({"position": Vector3(5, 0, 10)})
 	check(not back["seen"] and back["way"].x > 0.0, "behind and right points right: %s" % back)
 	same(h.compass.offset_of(h.state.heading - 10.0), -82.5, "compass offset")
+	m.way = PackedVector3Array([Vector3(0, -5, 10), Vector3(0, -5, -20), Vector3(0, -8, -60), Vector3(0, -10, -90)])
+	var line := m.stretches()
+	same(line.size(), 4, "the line down is drawn only in front of the eye")
+	check(line[0].y > line[3].y and line[3].y > h.size.y / 2.0, "from near to far, below the middle: %s" % line)
 	made[0].free()
+
+
+func test_the_line_down_is_for_who_is_landing() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	s.ship = {"mode": "Air"}
+	s.landing = {"state": "cleared", "way": [Vector3.ZERO, Vector3.ONE], "verdict": "steep"}
+	var says := func() -> Array: return UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same([UiMarkers.way_down(s).size(), says.call()], [2, ["Coming in too steep. Raise the nose"]], "on the way in")
+	s.landing.merge({"height": 3000.0, "side": 2500.0, "off_line": 2172.0})
+	var facts: Dictionary = UiTripPanel.content(s)
+	same([facts["side"], facts["rows"].map(func(r: Array) -> String: return r[1])], [null, ["Cleared to land", "2.2 km above the line down", "3,000 m above the pad"]], "the panel leads to the line")
+	same([UiTripPanel.line_words(-40.0), UiTripPanel.line_words(-450.0)], ["On the line down", "450 m below the line down"], "near it and under it")
+	s.landing["verdict"] = "shallow"
+	same(says.call(), ["Coming in too shallow. Lower the nose"], "the other way")
+	s.landing_itself = true
+	same([UiMarkers.way_down(s).size(), says.call()], [2, []], "the computer needs no telling")
+	s.landing_itself = false
+	s.landing["leaving"] = true
+	same([UiMarkers.way_down(s).size(), says.call()], [0, []], "nor does somebody leaving")
 
 
 func test_hints_follow_state() -> void:

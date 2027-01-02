@@ -5,12 +5,14 @@ extends RefCounted
 
 ## Those that do something so far, in the order the button goes through them.
 const HEADS := ["Cutter", "Drill"]
-const NAMES := {"Cutter": "cutter", "Drill": "drill", "Scan": "scanner", "Patch": "sealer", "Med": "medical head"}
+const NAMES := UiHow.TOOLS
 ## What each does at a point of a job.
 const DEEDS := {"Cutter": "Cut it", "Drill": "Take a sample", "Scan": "Scan it", "Patch": "Seal it", "Med": "Treat them"}
 ## As in crates/tl-server/src/mining.rs.
 const REACH := 2.6
 const ACROSS := 0.7
+## The tool that a job or story wants is offered from this far off, metres, so that it is out on arrival.
+const NEAR := 200.0
 ## Above this, rock that is not ready is too hot rather than too cold.
 const HOT := 0.75
 ## Rock can be cracked from 0.65, but it cools while you change tools and drill. Hot enough is a little more.
@@ -38,19 +40,22 @@ func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Inpu
 
 func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 	_work_here = false
+	var asked := _asked(me, seams, camera.origin)
 	if not _can_hold(me):
+		if asked != "" and me.get("context") == "foot" and me["person"].get("carrying") != null:
+			return [{"action": "tool_head", "text": _name(asked), "off": "put down what you carry first"}]
 		return []
 	var rock := _aimed_at(seams, camera)
 	var out := []
 	var wanted := _wanted_at(me, camera)
-	_work_here = rock != null or wanted != ""
+	_work_here = rock != null or wanted != "" or asked != ""
 	if wanted != "" and head == wanted:
 		out = [_use(DEEDS[head])]
 	elif rock != null and head in HEADS:
 		out = _work(rock)
 	elif wild and head == "Scan":
 		out = [_use("Scan an animal")]
-	if rock != null or wanted != "" or head != "":
+	if _work_here or head != "":
 		var after := _next(me)
 		out.append({"action": "tool_head", "text": _name(after)})
 	return out
@@ -110,13 +115,24 @@ func _next(me: Dictionary) -> String:
 ## The head that a job asks for comes first. The others that are of no use are left out.
 func _heads(me: Dictionary) -> Array:
 	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
-	for m: Dictionary in me.get("marks", []):
-		if m["next"] and m["tool"] != null:
-			heads.erase(m["tool"])
-			heads.push_front(m["tool"])
+	var asked := UiHow.tool(me)
+	if asked != "":
+		heads.erase(asked)
+		heads.push_front(asked)
 	if wild and "Scan" not in heads:
 		heads.append("Scan")
 	return heads
+
+
+## The tool for the next step, if the place for it is not far.
+static func _asked(me: Dictionary, seams: Array, from: Vector3) -> String:
+	var asked := UiHow.tool(me)
+	if asked == "":
+		return ""
+	var at: Array = me.get("marks", []).filter(func(m: Dictionary) -> bool: return m["next"] and m["tool"] == asked).map(func(m: Dictionary) -> Vector3: return m["position"])
+	if at.is_empty():
+		at = seams.filter(func(s: SeamRock) -> bool: return not s.state["gone"]).map(func(s: SeamRock) -> Vector3: return s.global_position)
+	return asked if at.any(func(p: Vector3) -> bool: return p.distance_to(from) < NEAR) else ""
 
 
 ## The tool for the next point of a job, if that is in front of the camera and near enough. As in

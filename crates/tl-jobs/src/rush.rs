@@ -108,10 +108,10 @@ impl Forms {
             from: from.site.clone(),
             to: to.site.clone(),
             steps: vec![
-                step(Goal::Do(Verb::Buy, good.into(), kg), format!("Buy {tonnes} tonnes of {low}"), "Open the shop at the port and have it put in your ship."),
+                step(Goal::Do(Verb::Buy, good.into(), kg), format!("Buy {tonnes} tonnes of {low}"), "At the job board press Buy and sell, and have it put in your ship."),
                 step(Goal::Leave(port(from)), format!("Leave {}", from.name), "Call the tower, then lift off."),
                 step(Goal::Land(port(to)), format!("Land at {}", to.name), "Call the tower for a pad and put the gear down."),
-                step(Goal::Do(Verb::Sell, good.into(), kg), format!("Sell it at {}", to.name), "Open the shop, choose What you have and sell it."),
+                step(Goal::Do(Verb::Sell, good.into(), kg), format!("Sell it at {}", to.name), "At the job board press Buy and sell, then choose What you have."),
             ],
             ..plain(at, Work::Trading, f.pay)
         })

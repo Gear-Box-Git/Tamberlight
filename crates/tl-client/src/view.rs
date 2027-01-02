@@ -24,6 +24,8 @@ const LONGEST: f64 = 2.0;
 const EASE: f64 = 0.2;
 /// Further than any engine could have taken it: a crossing, which is shown as a jump, metres.
 const CROSSED: f64 = 100_000.0;
+/// Ships in one long burn are no further apart than this, metres.
+const SHELL: f64 = 10_000.0;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
@@ -57,11 +59,13 @@ pub struct View {
     origin: (FrameId, DVec3),
     /// How far off a long guess turned out to be, and when that was found.
     off: HashMap<EntityId, (FrameId, DVec3, f64)>,
+    /// The ship this player flies, while it is in a long burn.
+    burning: Option<EntityId>,
 }
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), riding: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), riding: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new(), burning: None }
     }
 }
 
@@ -147,6 +151,25 @@ impl View {
         };
     }
 
+    /// Says that the player's own ship is in a long burn, or none is.
+    pub fn in_burn(&mut self, ship: Option<EntityId>) {
+        self.burning = ship;
+    }
+
+    /// A ship in the same shell as the player's own. It is drawn where it was beside ours when the server last
+    /// told of both: at that speed the time between what we foresee and what we hear of is thousands of kilometres.
+    fn in_shell(&self, id: EntityId) -> Option<Pose> {
+        let own = self.burning.filter(|own| *own != id)?;
+        let here = self.predicted.get(&own)?;
+        let (ours, theirs) = (self.entities.get(&own)?, self.entities.get(&id)?);
+        let (at, them) = theirs.iter().rev().find(|(t, _)| ours.iter().any(|(o, _)| o == t))?;
+        let (_, us) = ours.iter().find(|(t, _)| t == at)?;
+        them.ship?;
+        let apart = them.vel.linear.distance(us.vel.linear);
+        let beside = us.pose.frame == them.pose.frame && us.pose.frame == here.frame && us.pose.pos.distance(them.pose.pos) < SHELL && apart < 50.0 + us.vel.linear.length() * 0.01;
+        beside.then(|| Pose { pos: here.pos + them.pose.pos - us.pose.pos, ..them.pose })
+    }
+
     /// Like `predict`, for a person.
     pub fn predict_person(&mut self, id: EntityId, person: Option<(Pose, Stepping)>) {
         self.predict(id, person.map(|p| p.0));
@@ -214,6 +237,9 @@ impl View {
         }
         if let Some(p) = self.predicted.get(&id) {
             return Some(*p);
+        }
+        if let Some(p) = self.in_shell(id) {
+            return Some(p);
         }
         if let Some(who) = self.carrier(id) {
             let p = self.pose(who)?;
@@ -540,6 +566,30 @@ mod tests {
     }
 
     /// Sent once a second, as far ships in a crowd are, while the server is heard 15 times a second.
+    /// Both at a thousandth of the speed of light: a friend's ship stays beside ours however far ahead ours is drawn.
+    #[test]
+    fn a_ship_in_the_same_burn_is_drawn_beside_ours() {
+        let mut view = View::default();
+        let fast = DVec3::X * 3.0e5;
+        let ship = |id, pos, vel| EntityState { ship: Some(Default::default()), ..state(id, FrameId::System, pos, vel) };
+        let off = DVec3::new(0.0, 300.0, 40.0);
+        view.spawn(ship(1, DVec3::ZERO, fast), Tick(10));
+        view.spawn(ship(2, off, fast), Tick(10));
+        view.spawn(ship(3, off * 2.0, DVec3::ZERO), Tick(10));
+        view.now = 10.0 * TICK_DT;
+        let ahead = Pose { frame: FrameId::System, pos: fast * 0.2, rot: DQuat::IDENTITY };
+        view.predict(EntityId(1), Some(ahead));
+        let gap = |v: &View, id| v.pose(EntityId(id)).unwrap().pos - ahead.pos;
+        assert!(gap(&view, 2).length() > 50_000.0, "left behind without this");
+        view.in_burn(Some(EntityId(1)));
+        assert_eq!(gap(&view, 2), off);
+        // Newer news of hers alone is not measured against old news of ours.
+        view.update(&ship(2, off + fast * 2.0 * TICK_DT, fast), Tick(12));
+        assert_eq!(gap(&view, 2), off);
+        assert!(gap(&view, 3).length() > 50_000.0, "one that stays behind is left behind");
+        assert_eq!(view.pose(EntityId(1)).unwrap(), ahead);
+    }
+
     #[test]
     fn rarely_sent_ships_neither_stop_nor_jump() {
         let mut view = View::default();

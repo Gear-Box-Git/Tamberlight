@@ -6,6 +6,7 @@ signal course_chosen(place: String)
 signal crossing_chosen(place: String) ## with the Wick drive; empty gives it up
 
 var view: UiMapView
+var look_at_first := "" ## the place that is chosen when the map opens, if anybody asked for one
 var town := {} ## one of `UiState.sites` chosen from the list on the card, or {} for the place itself
 var _card: PanelContainer
 var _facts: VBoxContainer
@@ -14,6 +15,8 @@ var _titles: VBoxContainer
 var _legend_box: VBoxContainer
 var _go: Button
 var _cross: Button
+var _along: Array[Button] = [] ## to fly along with a friend near by, or not after all
+var _shell := {} ## what those were made for
 var _plotted := "" # how the course is set: "burn", "wick" or ""
 var _lost := false ## where we are was not known when the card was filled
 var _sub: Label
@@ -28,6 +31,8 @@ func _init() -> void:
 
 func build() -> void:
 	view = UiMapView.make(state)
+	if look_at_first != "":
+		view.current = look_at_first
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(view)
 	move_child(view, 0)
@@ -100,7 +105,7 @@ func first_focus() -> void:
 
 func _process(_dt: float) -> void:
 	link.look_up_trips()
-	if _how() != _plotted or _lost != (state.place == ""):
+	if state.shell != _shell or _how() != _plotted or _lost != (state.place == ""):
 		_fill()
 	var where := "You are at %s" % state.place
 	if state.place == "": where = "Your position is not known"
@@ -161,6 +166,7 @@ func _fit() -> void:
 
 func _fill() -> void:
 	var had := _go != null and _go.has_focus()
+	var had_along := _along.any(func(b: Button) -> bool: return is_instance_valid(b) and b.has_focus())
 	var had_cross := _cross != null and _cross.has_focus()
 	UiKit.clear(_facts)
 	var id := view.current
@@ -220,6 +226,7 @@ func _fill() -> void:
 			_cross.disabled = str(live["wick"].get("trouble", "")) != ""
 			_reason(buttons, _no_crossing(str(live["wick"].get("trouble", ""))))
 		buttons.add_child(_cross)
+	_fly_along(buttons)
 	if _hint_cross != null:
 		_hint_cross.visible = _can_cross() and (controls == null or controls.device != "stick")
 	if town.is_empty() and UiMapView.is_here(state, id):
@@ -234,12 +241,28 @@ func _fill() -> void:
 		_go.grab_focus()
 	elif had_cross and _cross != null and not _cross.disabled:
 		_cross.grab_focus()
-	elif had or had_cross:
+	elif had or had_cross or had_along:
 		view.grab_focus()
 	# Wrapped lines only know their height once they have a width.
 	_fit.call_deferred()
 	if is_inside_tree() and not get_tree().process_frame.is_connected(_fit):
 		get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)
+
+
+## A friend's ship near by is about to burn and ours could go along, or waits to.
+func _fly_along(buttons: Control) -> void:
+	_along.clear()
+	_shell = state.shell.duplicate(true)
+	if state.context != "pilot":
+		return
+	for o: Dictionary in _shell.get("offers", []):
+		_along.append(UiKit.button("Fly along with %s to %s" % [o["name"], o["to"]], func() -> void:
+			link.request({"type": "FlyAlong", "with": o["ship"]}, UiWords.FLY_ALONG)))
+	if state.burn.get("waits", false) and state.burn.get("state", "") != "burning" and not _shell.get("with", []).is_empty():
+		_along.append(UiKit.button("Do not fly along with %s" % _shell["with"][0], func() -> void: link.set_course("", "set_course")))
+	for b in _along:
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # names can be long
+		buttons.add_child(b)
 
 
 static func _reason(to: Control, words: String) -> void:

@@ -24,13 +24,13 @@
     hull: (
         drag_front: 6.365, drag_side: 200.0, drag_belly: 419.0,
         drag_gear: 11.2, drag_panels: 38.0, drag_brake: 35.5,
-        weathercock: 0.05, damping: 0.5,
+        weathercock: 0.06, damping: 0.6,
     ),
     heat: (intake: 10.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
     gear: (
         feet: [(0.0, -4.28, -13.3), (2.73, -4.28, 9.46), (-2.73, -4.28, 9.46)],
         stroke: 0.645, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
     ),
-    limits: (turn_rate: (0.63, 0.49, 1.0), g: 3.0, panel_time: 5.0, mode_time: 4.0),
+    limits: (turn_rate: (0.63, 0.49, 1.0), g: 3.0, answer: 7.0, panel_time: 5.0, mode_time: 4.0),
     drive: (speed: 1.0, fuel_rate: 14.0),
 )

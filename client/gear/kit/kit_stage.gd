@@ -40,6 +40,7 @@ func show_outfit(body: String, outfit: Variant) -> void:
 	if _worn_look.is_empty() or _worn_look[0] != body:
 		_dressed.call("set_look", "res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 		_dressed.call("set_motion", Vector3.ZERO, Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+		SuitCollar.wear(_dressed)
 	_worn_look = now
 	if own_look.get("body") == body:
 		PersonLook.wear(_dressed as PersonRig, own_look)

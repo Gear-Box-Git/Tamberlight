@@ -48,7 +48,7 @@ func _run() -> void:
 	for c in screen._foot.get_children():
 		if c is UiAmount:
 			c.set_to(3)
-	_press("Buy 3 crates for %d" % good["buy"][2])
+	_press("Buy 3 crates for %s" % UiWords.credits(good["buy"][2]))
 	await _until(func() -> bool: return not screen.waiting)
 	_say(shop.call()["crates"].size() == 3 and shop.call()["crates"].all(func(c: Dictionary) -> bool: return c["aboard"]), "three crates in the ship. %s" % screen.answer)
 	_say(ui.state.money == money - good["buy"][2], "cost %d" % (money - ui.state.money))
@@ -62,7 +62,7 @@ func _run() -> void:
 			c.set_to(3)
 	money = ui.state.money
 	var brings: int = shop.call()["shelves"].filter(func(s: Dictionary) -> bool: return s["good"] == good["good"])[0]["bring"][2]
-	_press("Sell 3 crates for %d" % brings)
+	_press("Sell 3 crates for %s" % UiWords.credits(brings))
 	await _until(func() -> bool: return not screen.waiting)
 	_say(shop.call()["crates"].is_empty() and ui.state.money == money + brings, "sold for %d. %s" % [ui.state.money - money, screen.answer])
 
@@ -86,15 +86,15 @@ func _run() -> void:
 	await _until(func() -> bool: return not ui.screen.waiting)
 	_say(ui.state.deals["contracts"]["open"].is_empty() and ui.state.money == purse, "taken down, with %d back" % (ui.state.money - purse + 300))
 
-	# A job with points to visit: the first one is marked, with the tool it needs.
+	# A job at another port: that port is marked until you are there.
 	var offers: Array = ui.state.offers.filter(func(o: Dictionary) -> bool: return o["title"] == "What is in the wall")
 	_say(offers.size() == 1, "the survey is on the board")
 	if offers.size() == 1:
 		var game := root.get_node("Game")
 		game.request({"type": "AcceptJob", "offer": offers[0]["id"]})
 		var first := func() -> Dictionary: return game.local_state()["markers"][0] if game.local_state()["markers"].size() > 0 else {}
-		await _until(func() -> bool: return first.call().get("name", "") == "1 of 5")
-		_say(first.call().get("name", "") == "1 of 5" and first.call()["distance"] > 1.0e6, "a marker leads there: %s" % first.call())
+		await _until(func() -> bool: return first.call().get("name", "") == "Vantry")
+		_say(first.call().get("name", "") == "Vantry" and first.call()["distance"] > 1.0e6, "a marker leads there: %s" % first.call())
 		_say(game.local_state()["marks"].is_empty(), "and nothing is drawn so far away")
 	OS.kill(server)
 	print("LIVE TRADE OK" if ok else "LIVE TRADE FAILED")

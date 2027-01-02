@@ -26,6 +26,7 @@ The origin is the centre of mass of the empty ship. `ground` is the height of th
 | `parts.py` | Fittings made for arm's length: wheels, legs with torque links and hoses, bay doors with frames and arms, thruster clusters, air probe, big hinges, engine bells, and lettering as real shapes. Prefer these to the plain ones in `prims.py` |
 | `rooms.py` | Rooms, floors and partitions cut to the hull, with sliding doors and the boxes people bump into |
 | `Atlas` (`paint.py`) | One painted picture per ship: panels, seams, rivets, bands, lettering, heat tiles, dirt, chips |
+| `pressure_suit.py` | Empty suits and helmets for lockers and racks, made from the suit that people wear. Never model one by hand |
 | `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together. `bone`, `grown`, `resin`, `copperskin` and `lightcool` suit grown ceramic interiors |
 | `Ship` | Parts, motions, engines, seats, doors and export |
 

@@ -108,16 +108,16 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
     inside(find("harrow_garage"), "Outposts on Oru", &[("term_shop", "Harrow garage, the shop"), ("term_repair", "Harrow garage, repairs")]);
     inside(find("ostrell_dust_clinic"), "Outposts on Oru", &[("bed_med_1", "Leeward, the clinic")]);
-    for (building, name) in [
-        ("harrow_refinery", "Harrow refinery, the ship hall"),
-        ("lantern_drum_two", "Lantern Gardens, the ship hall"),
-        ("ostrell_bastion", "Ostrell Bastion, the ship hall"),
-        ("odd_lot", "Patchwork's Odd Lot, the ship hall"),
-        ("reefwright_shell", "Reefwright shell, the ship hall"),
-        ("stackhouse", "Stackhouse, the ship hall"),
-        ("burrow", "Burrow, the ship hall"),
+    for (place, name) in [
+        ("harrow_refinery", "Harrow refinery, ship hall"),
+        ("ostrell_bastion", "Ostrell Bastion, ship hall"),
+        ("stackhouse", "Stackhouse, ship hall"),
+        ("lantern_drum_two", "Lantern Gardens, ship hall"),
+        ("reefwright_shell", "Reefwright shell, ship hall"),
+        ("odd_lot", "Odd Lot, ship hall"),
+        ("burrow", "Burrow, ship hall"),
     ] {
-        inside(find(building), "Stations in space", &[("term_call_1", name)]);
+        inside(find(place), "Stations in space", &[("arrive_1", name)]);
     }
     for (station, group) in [(body::CORRIN, RING), (body::VANTRY, VANTRY)] {
         for (pad, p) in pad_list(station).iter().enumerate() {
@@ -134,6 +134,8 @@ pub fn spots(world: &World) -> Vec<Spot> {
         ("between", "Half way to Oru", Berth::Between(0.5)),
         ("vantry", "Coming in over Vantry", Berth::Over { town: body::VANTRY, up: 3_000.0, speed: 160.0 }),
         ("entry", "Falling into Oru's air", Berth::High { body: body::ORU, lat: 8.0, lon: 0.0, up: 92_000.0, speed: 900.0, mode: FlightMode::Work }),
+        // Flat ground to put down on whatever has gone wrong, 24 km north-east of Vantry: see `tl_world::ground`.
+        ("salt", "Over a salt flat near Vantry", air(body::ORU, 16.65, 5.69, 3_000.0, 90.0)),
         ("storm", "Over Oru's dust storm", Berth::Storm { body: body::ORU, up: 4_000.0 }),
         ("ice_storm", "In Sill's ice storm", Berth::Storm { body: body::SILL, up: 1_500.0 }),
         ("metal_storm", "In Hale's metal storm", Berth::Storm { body: body::HALE, up: 600.0 }),

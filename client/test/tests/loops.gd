@@ -769,6 +769,36 @@ func play_contracts() -> void:
 	ui.close_all()
 
 
+## A miner's first step, from the landing pad: where the drill is, which button brings it out, and the way there.
+func play_first_seam() -> void:
+	for a: Array in [["ship", "pad/7/0"], ["foot", "vantry/term_jobs_vantry"]]:
+		game.request(TryList.ask(a))
+	await wait(3.0)
+	var offer := func() -> Array: return ui.state.offers.filter(func(o: Dictionary) -> bool: return o.get("title", "") == "Three from the cutting")
+	game.request({"type": "ListJobs"})
+	await until(func() -> bool: return not offer.call().is_empty(), 10)
+	if not say(not offer.call().is_empty(), "the job is on the board"):
+		return
+	game.request({"type": "AcceptJob", "offer": offer.call()[0]["id"]})
+	await until(func() -> bool: return goal() == "Seam", 10)
+	await wait(1.0)
+	var cap: String = UiBindings.shared().glyph("tool_head", ui.controls.device)
+	say("You carry the drill already" in ui.state.objective.get("how", ""), "told: %s" % ui.state.objective)
+	say("Take out the drill" in words(), "offered at once: %s, on %s" % [words(), cap])
+	var seams: Array = ui.state.markers.filter(func(m: Dictionary) -> bool: return m.get("name", "") == "Seam")
+	if not say(not seams.is_empty(), "the way to a seam is marked"):
+		return
+	for i in 40:
+		look_at(seams[0]["position"])
+		await wait(0.03)
+	note("compass: %d, the seam is %.0f m off" % [ui.state.heading, seams[0]["distance"]])
+	await picture("first_seam_pad")
+	await press("tool_head")
+	await wait(0.5)
+	say(boot.tools.head == "Drill", "one press brings out the %s" % boot.tools.head)
+	await picture("first_seam_drill")
+
+
 func play_mining() -> void:
 	await start("Mining")
 	var rock: Node3D = boot.entities.seams.values().reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if a.global_position.distance_to(boot.camera.global_position) < b.global_position.distance_to(boot.camera.global_position) else b)
@@ -1388,6 +1418,80 @@ func play_law() -> void:
 		await wait(0.5)
 	await wait(3.0)
 	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
+
+
+## Stopped by a patrol ship in a Crackdown, once for every answer. The one that gets you shot at comes last.
+func play_checkpoint() -> void:
+	await _stopped(["stop_pay", "stop_talk", "stop_hide", "silence", "stop_run"])
+
+
+func play_checkpoint_flown_past() -> void:
+	await _stopped(["fly_on"])
+
+
+## The server behind a game on this computer is killed while somebody flies. It is started again by itself, and the
+## game goes on with the same ship, money and place. Needs pkill.
+func play_server_dies() -> void:
+	await start("A checkpoint in space")
+	ui.controls.throttle = 0.0
+	await wait(35.0)  # one that dies as soon as it has started is left alone
+	var money: Variant = ui.state.money
+	var was: Array = game.true_place(boot.camera.global_position)
+	var began := Time.get_ticks_msec()
+	OS.execute("pkill", ["-9", "-P", str(OS.get_process_id()), "-f", "tamberlight-server"])
+	if not say(await until(func() -> bool: return ui.state.retrying, 20), "the game says that the connection is gone, %.0f s later" % ((Time.get_ticks_msec() - began) / 1000.0)):
+		return
+	if not say(await until(func() -> bool: return ui.state.connected and not ui.state.retrying, 60), "and is back after %.0f s" % ((Time.get_ticks_msec() - began) / 1000.0)):
+		return
+	await wait(3.0)
+	var now: Array = game.true_place(boot.camera.global_position)
+	var off := Vector3(now[1] - was[1], now[2] - was[2], now[3] - was[3]).length()
+	say(ui.state.context == "pilot" and now[0] == was[0] and off < 200.0, "at the controls of the ship, %.0f m from where it was: %s, %s" % [off, was, now])
+	say(ui.state.money == money, "with the same money: %s, %s" % [money, ui.state.money])
+	ui.controls.flight_mode = "Work"
+	ui.controls.throttle = 0.5
+	say(await until(func() -> bool: return game.local_state()["ship"]["speed"] > 5.0, 20), "and the ship still flies, at %.0f m/s" % game.local_state()["ship"]["speed"])
+
+
+## Nobody who holds still is shot at, every stop ends, and the next one can come.
+func _stopped(ways: Array[String]) -> void:
+	var shots := {"at_us": 0}
+	game.combat.connect(func(e: Dictionary) -> void:
+		if e.get("ship") == ui.state.combat.get("ship") and e["type"] == "Hit":
+			shots["at_us"] += 1)
+	for way in ways:
+		await start("A checkpoint in space")
+		shots["at_us"] = 0
+		heard.clear()
+		ui.controls.flight_mode = "Work"
+		ui.controls.throttle = 0.0
+		await until(func() -> bool: return boot.guns.is_stopped(), 150)
+		if not say(boot.guns.is_stopped(), "%s: a patrol stops us. Heard %s" % [way, heard]):
+			note("contacts %s" % [ui.state.combat.get("contacts")])
+			return
+		var stop: Dictionary = boot.guns.stopped
+		note("%s: %s says %s, fine %s, answers %s" % [way, stop["ship"], stop["why"], stop["fine"], boot.guns.answers().map(func(a: Dictionary) -> String: return a["text"] + ("" if a["off"] == "" else " (%s)" % a["off"]))])
+		say(stop["ship"] != "" and boot.guns.can_answer(), "%s: it can be answered from the seat" % way)
+		await wait(1.0)
+		if way == "fly_on":
+			ui.controls.throttle = 1.0
+		elif way != "silence":
+			await press(way)
+		var asked_at := Time.get_ticks_msec()
+		await until(func() -> bool: return not boot.guns.is_stopped(), 150)
+		var speed: float = game.local_state()["ship"]["speed"]
+		var took := (Time.get_ticks_msec() - asked_at) / 1000.0
+		say(not boot.guns.is_stopped(), "%s: the stop ends after %.0f s, at %.0f m/s. Heard %s" % [way, took, speed, heard])
+		if way.begins_with("stop_"):
+			say(took < (5.0 if way == "stop_run" else 22.0), "%s: the key was heard, and nobody waited for the half minute of silence" % way)
+		if way in ["stop_run", "fly_on"]:
+			ui.controls.throttle = 1.0
+			await until(func() -> bool: return shots["at_us"] > 0, 90)
+			note("%s: hit %d times, hull %s, record %s" % [way, shots["at_us"], ui.state.combat.get("hull"), boot.guns.record])
+			ui.controls.throttle = 0.0
+		else:
+			await wait(8.0)
+			say(shots["at_us"] == 0, "%s: nobody shot at us, hull %s, record %s" % [way, ui.state.combat.get("hull"), boot.guns.record])
 
 
 ## From the foot of the lift through the old workings to the loose vent, bent low. Warders may catch it, as they

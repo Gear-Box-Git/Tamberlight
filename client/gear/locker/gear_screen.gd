@@ -15,6 +15,7 @@ var stage: GearStage
 var lines: GearLines
 var list: VBoxContainer
 var note: Label
+var top: HBoxContainer ## the title and the purse, which a subclass may put elsewhere
 var _title: Label
 var _purse: Label
 
@@ -23,7 +24,7 @@ func build() -> void:
 	cover = 0.9
 	var v := UiKit.vbox(14)
 	body.add_child(v)
-	var top := UiKit.hbox()
+	top = UiKit.hbox()
 	v.add_child(top)
 	_title = UiKit.label("", "Title")
 	top.add_child(_title)

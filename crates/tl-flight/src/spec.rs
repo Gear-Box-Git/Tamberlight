@@ -147,10 +147,18 @@ pub struct Limits {
     pub turn_rate: DVec3,
     /// Earth g the "limit G" assist allows.
     pub g: f64,
+    /// How quickly the flight computer chases the stick: the share of what is missing that it asks for, per
+    /// second. Racers snap to it and heavy haulers lean into it.
+    #[serde(default = "usual_answer")]
+    pub answer: f64,
     /// Seconds to swing the heat panels.
     pub panel_time: f64,
     /// Seconds to change between work, travel and air mode.
     pub mode_time: f64,
+}
+
+fn usual_answer() -> f64 {
+    8.0
 }
 
 /// The engine for the long burn between places.
@@ -188,6 +196,10 @@ impl ShipSpec {
         }
         if self.lift.as_ref().is_some_and(|l| l.nozzles.is_empty() || l.engine.exhaust <= 0.0) {
             return bad("lift engines need nozzles and an exhaust speed");
+        }
+        // Much more than this and one slice of time overshoots; much less and the autopilot wallows.
+        if !(3.0..=20.0).contains(&self.limits.answer) {
+            return bad("answer must be between 3 and 20");
         }
         if self.gear.feet.len() < 3 {
             return bad("needs at least three feet");

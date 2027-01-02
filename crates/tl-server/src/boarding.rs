@@ -193,7 +193,7 @@ impl<S: Storage> Game<S> {
             waiting: None,
             queued: None,
             stowed: None,
-            lane: None, bound: None, onward: None,
+            lane: None, bound: None, onward: None, course: None, along: None,
         };
         let item = lent.item;
         self.ships.insert(target, lent);
@@ -688,7 +688,7 @@ impl<S: Storage> Game<S> {
                 waiting: None,
                 queued: None,
                 stowed: None,
-                lane: None, bound: None, onward: None,
+                lane: None, bound: None, onward: None, course: None, along: None,
             };
             let lies = ship.state.pose;
             self.ships.insert(id, ship);

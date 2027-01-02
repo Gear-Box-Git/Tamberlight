@@ -44,6 +44,10 @@ pub struct Burn {
     /// How far the route swings out in the middle, to go round what is in the way.
     #[serde(default)]
     pub bend: DVec3,
+    /// Flown beside another ship, inside her shell. Its own drive never lights it: whoever flies the two
+    /// does, when hers lights (`tl_sim::burn::join_burn`).
+    #[serde(default)]
+    pub waits: bool,
 }
 
 /// A body the route must not pass through.
@@ -86,7 +90,7 @@ impl Burn {
             return Err(PlotError::TooClose);
         }
         let mut burn =
-            Burn { from, from_vel, to, to_vel, duration: duration(distance, spec.drive.speed), elapsed: None, start: DQuat::IDENTITY, bend: DVec3::ZERO };
+            Burn { from, from_vel, to, to_vel, duration: duration(distance, spec.drive.speed), elapsed: None, start: DQuat::IDENTITY, bend: DVec3::ZERO, waits: false };
         if burn.fuel(spec) > fuel {
             return Err(PlotError::NotEnoughFuel);
         }
@@ -202,7 +206,8 @@ pub fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
 /// While lining up, a centred stick lets the computer turn the ship onto the route. The drive lights
 /// when the ship is in travel mode with its panels open, lined up, and the throttle is past half.
 /// Leaving travel mode, losing fuel, engines or panels, or meeting any air drops the ship out. The
-/// drive will not light in air, however thin. Close to a station it neither turns nor lights.
+/// drive will not light in air, however thin. Close to a station it neither turns nor lights. One that
+/// waits for another ship only lines up.
 pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec: &ShipSpec, dt: f64) -> bool {
     let Some(mut burn) = state.burn else { return false };
     let broken = state.faults.engines_dead || state.fuel <= 0.0 || state.faults.panels_lost || !state.condition.drive_ready;
@@ -221,7 +226,7 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
             return false;
         }
         let off = off_line(state, burn.first_mark());
-        if ready && !env.crowded && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
+        if !burn.waits && ready && !env.crowded && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
             burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;
             burn.start = state.pose.rot;

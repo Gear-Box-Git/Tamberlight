@@ -15,8 +15,10 @@ mod made;
 pub mod moving;
 mod npc;
 mod police;
+mod search;
 pub mod ships;
 pub use police::ShipStop;
+pub use search::Searching;
 mod prison;
 mod range;
 mod shop;
@@ -237,6 +239,8 @@ pub struct Fight {
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
     police: police::Police,
+    /// Officers aboard ships, by the ship.
+    searches: BTreeMap<EntityId, search::Search>,
     /// What the scanner of the marshal who asks now has found on whoever they stop.
     hot: Option<tl_law::stop::Load>,
     /// Players who brought in another alive since this was last read: who, and whom.
@@ -357,6 +361,7 @@ impl Fight {
             beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
             police: police::Police::default(),
+            searches: BTreeMap::new(),
             hot: None,
             brought_in: Vec::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
@@ -539,9 +544,10 @@ impl Fight {
         self.fighters.get(&who).is_some_and(|f| f.outside != Outside::Safe && f.kit.worn.get(PieceSlot::Helmet).is_some())
     }
 
-    /// People and packs that only this module knows: what they are, where, and how they move.
-    pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some(&f.foot)));
+    /// People and packs that only this module knows: what they are, where, and how they move and
+    /// whether their helmet is on.
+    pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<(&FootState, bool)>)> {
+        let people = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(who, f)| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some((&f.foot, self.helmet_on(*who) || self.comes_aboard(*who)))));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }

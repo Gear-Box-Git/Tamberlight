@@ -633,6 +633,7 @@ def upper(ship):
     if fine():
         # stairwell between the decks, and the rail round its top
         x0, y0, x1, y1 = -XL, 2.1, -2.2, 5.4
+        ship.shaft(("ramp_bay", "lobby"), (x0, x1), (y0, y1), (LOW_TOP+UP)/2)   # all of it: the top steps hide the far end from the kit
         q = [(x, y, z) for z in (LOW_TOP, UP) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
         ins.join(Mesh().add(q, [(k, (k+1) % 4, 4+(k+1) % 4, 4+k)[::-1] for k in range(4)], "harrow_grey"))
         ins.add([(-X, y0-.15, UP-.003), (x0, y0-.15, UP-.003), (x0, y1+.15, UP-.003), (-X, y1+.15, UP-.003)], [(0, 1, 2, 3)], "grate")
@@ -851,16 +852,16 @@ def cab(ship):
     for x in (-1.6, -.4, .4, 1.6):                               # legs and stays under the desk
         ins.join(P.box(.06, .10, -UP+dz-.42, YELLOW, .008, (x, 12.98, (UP+dz-.42)/2))).join(P.box(.11, .16, .012, CAST, .003, (x, 12.98, UP+.006))).join(P.rod((x, 13.0, UP+.2), (x, 13.5, UP+.02), .02, YELLOW, 12))
     ins.join(P.box(5.24, .05, .05, YELLOW, .01, (0, 12.88, dz+.08)))
-    for x, n in ((-1.55, "course"), (-1.0, "load"), (-.45, "systems"), (.72, "radar"), (1.28, "flight")):
+    for x, n in ((-1.55, "course"), (-1.0, "load"), (-.45, "systems"), (.08, "radar"), (1.28, "flight")):
         H.screen(ship, f"screen_{n}", (x, 12.80, dz-.12), .42, .315, 28, 0)
-        ins.join(P.box(.20, .12, .10, CAST, 0, (x, 12.88, dz-.12)))
-    for x, n in ((-2.2, 3), (.14, 2), (2.0, 3)):
+        ins.join(P.box(.20, .11, .08, CAST).turned("x", -28).at(x, 12.888, dz-.167))     # bracket, all of it behind the glass
+    for x, n in ((-2.2, 3), (.72, 2), (2.0, 3)):
         ins.join(H.gauges(n, .065).moved(chain(T(x, 12.82, dz-.06), rot("x", 66))))
         ins.join(H.switches(6, 3, .06, 5+n+int(x)).moved(chain(T(x, 12.78, dz-.27), rot("x", 66))))
         for z, y in ((-.06, 12.87), (-.27, 12.859)):             # brackets behind them
             ins.join(P.box(.20, .16, .05, CAST, 0, (x, y, dz+z-.02)))
     # centre console: one lever for each main rocket
-    block(ship, 0, 12.0, UP, .56, 1.5, .58)
+    block(ship, 0, 11.90, UP, .56, 1.30, .58)                      # stops short of the screens' lower edges
     for s in (-1, 1):
         ins.join(H.on_side(H.louvre(.5, .24), s).at(s*.28, 11.7, UP+.28)).join(H.on_side(P.box(.6, .36, .008, H.PLATE, .002, (0, 0, .004)).join(H.screws(.55, .31, .008)), s).at(s*.28, 12.35, UP+.28))
     ins.join(H.switches(6, 8, .065, 11).at(0, 11.6, UP+.579))

@@ -15,7 +15,7 @@ use tl_core::{
 };
 use tl_flight::ShipSpec;
 use tl_foot::{
-    anim::{bodies, AnimInput, Animator, Bone, Posed, Rig, BONES},
+    anim::{Lag, bodies, AnimInput, Animator, Bone, Posed, Rig, BONES},
     testworld::{Gravity, Solid, TestWorld},
     Collision, FootState,
 };
@@ -112,7 +112,7 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
     let mut a = Animator::new(rig.clone());
     let mut out = vec![];
     // The drawn body eases over small jumps, as `PersonRig` does.
-    let (mut lag, mut last) = (DVec3::ZERO, None::<DVec3>);
+    let mut lag = Lag::default();
     for w in walk.windows(2) {
         let (p, q) = (&w[0].0, &w[1].0);
         let near = floors(q, &w[1].1, open);
@@ -125,12 +125,9 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
             let t = i as f64 / DRAWN as f64;
             let (vis, vel): (_, Velocity) = (q.visible(false), q.velocity());
             let at = p.pos.lerp(q.pos, t);
-            if let Some(last) = last {
-                lag = (lag + last + vel.linear * DT - at) * (-DT / 0.09_f64).exp();
-            }
-            last = Some(at);
+            lag.step(at, vel.linear, q.up(), DT as f32);
             let input = AnimInput {
-                pos: at + lag,
+                pos: at + lag.off,
                 rot: p.pose().rot.slerp(q.pose().rot, t),
                 vel: vel.linear,
                 floor_vel: q.floor_vel,

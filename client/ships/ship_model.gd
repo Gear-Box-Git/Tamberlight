@@ -72,6 +72,7 @@ const PANEL_FILL := 0.4                          # what is left of the point, fo
 const QUALITY := "res://ui/settings/quality.gd"
 const LAMP_SHADER := preload("lamp.gdshader")
 const THROAT_SHADER := preload("throat.gdshader")
+const WORN_SUIT := preload("worn_suit.tres")     # empty suits in lockers wear the pictures of the suit people wear
 const MAX_LAMPS := 96
 const MAX_ENGINES := 48
 
@@ -660,6 +661,14 @@ func _look_round() -> void:
 ## Light the rooms in sight of a point in ship coordinates: its own, and those through doors that are not shut.
 func see_rooms_from(point: Vector3) -> void:
 	_see(_plan.seen_from(point, _ajar))
+
+
+## Light them all: for a picture of the whole ship cut open.
+func see_every_room() -> void:
+	var all := PackedByteArray()
+	all.resize(data.rooms.size())
+	all.fill(1)
+	_see(all)
 
 
 func _ajar(door: StringName) -> bool:
@@ -1299,7 +1308,9 @@ func _build_surfaces() -> void:
 			var m := mi.mesh.surface_get_material(i)
 			if m == null:
 				continue
-			if m.resource_name in ShipFiles.GLASS:
+			if m.resource_name == ShipFiles.SUIT:
+				mi.set_surface_override_material(i, WORN_SUIT)
+			elif m.resource_name in ShipFiles.GLASS:
 				if m is ShaderMaterial:
 					_panes.append(mi)
 			elif m.resource_name == "throat":

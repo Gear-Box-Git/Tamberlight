@@ -105,10 +105,8 @@ def outfitter(p, i):
     m.box("steel_bright", (0.006, 1.8, 0.6), (BACK - 0.053, 1.15, 0.75), bevel=0)
     bay(p, "stock_outfitter", m, i, far=45, shadow=False)
     q = Mesh()
-    for k, (z, kind) in enumerate(((-1.85, "dray_light"), (-0.55, "reefwright_medium"))):  # suits on stands in the window
-        q.merge(cc.mannequin(), (9.15, 0.24, z), ry(90), col=False)
-        for part in ("chest", "helmet", "arms", "legs"):
-            q.merge(gear(f"armour/{kind}_{part}"), (9.15, 0.24, z), ry(90), col=False)
+    for z, kind in ((-1.85, "dray_light"), (-0.55, "reefwright_medium")):  # suits on stands in the window
+        p.suit(kind, spot(mid(i) + z, 9.15, 0.24), 90, near=True)
         q.cyl("white_panel", 0.42, 0.24, (9.15, 0.0, z), seg=36, bevel=0.01)
         q.collide((0.6, 1.9, 0.6), (9.15, 0.95, z))
     bay(p, "suits_outfitter", q, i, far=28, shadow=False)

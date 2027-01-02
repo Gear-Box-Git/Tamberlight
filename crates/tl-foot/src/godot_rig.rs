@@ -6,6 +6,7 @@
 
 use crate::{
     anim::{
+        Lag,
         self, AnimInput, Animator, Blink, Bone, Doing, Down, Grasp, Grip, Gun, Hold, Hurt, Manner, Loading, Rig, Shells, Sleeve, ToolPose,
         BONES,
     },
@@ -28,10 +29,6 @@ const LOD_FROM: [f32; 2] = [8.0, 25.0];
 const SHADOW_LOD_FROM: [f32; 2] = [3.0, 10.0];
 /// Animated less often beyond this.
 const FAR: f32 = 25.0;
-/// Time constant for hiding small jumps: stairs, prediction corrections, getting into a seat.
-const SMOOTH: f32 = 0.09;
-/// A jump longer than this is a teleport, and is shown as one.
-const TELEPORT: f32 = 2.0;
 
 struct Joint {
     parent: Option<usize>,
@@ -117,10 +114,9 @@ pub struct PersonRig {
     first_person: bool,
     #[init(val = Motion { pos: Vector3::ZERO, rot: Quaternion::IDENTITY, vel: Vector3::ZERO, stance: Stance::Stand, look_yaw: 0.0, look_pitch: 0.0 })]
     motion: Motion,
-    /// Where `motion.pos` was last frame, once there has been one.
-    last_pos: Option<Vector3>,
-    /// Shown position minus true position. Fades out.
-    lag: Vector3,
+    /// From `motion.pos` to where they are drawn.
+    #[init(val = Lag::default())]
+    lag: Lag,
     ladder: Option<Ladder>,
     #[init(val = 0.45)]
     seat_height: f32,
@@ -374,9 +370,8 @@ impl PersonRig {
         let place = |p: Vector3| turn * p + shift;
         let m = &mut self.motion;
         (m.pos, m.vel, m.rot) = (place(m.pos), turn * m.vel, (turn * m.rot).normalized());
-        self.last_pos = self.last_pos.map(place);
-        self.lag = turn * self.lag;
         let (dturn, dshift) = (dq(turn), d3(shift));
+        self.lag.rebase(|p| dturn * p, dshift);
         if let Some(l) = &mut self.ladder {
             (l.bottom, l.up, l.out) = (dturn * l.bottom + dshift, dturn * l.up, dturn * l.out);
         }
@@ -594,18 +589,12 @@ impl PersonRig {
     #[func]
     pub fn advance(&mut self, dt: f64) {
         let dt = dt as f32;
-        let expected = self.last_pos.map(|p| p + self.motion.vel * dt);
-        self.lag += expected.map_or(Vector3::ZERO, |e| e - self.motion.pos);
-        self.lag = if self.lag.length() > TELEPORT {
-            Vector3::ZERO
-        } else {
-            self.lag * (-dt / SMOOTH).exp()
-        };
-        if let (None, Some(b)) = (expected, &mut self.body) {
+        let m = self.motion;
+        let first = self.lag.step(d3(m.pos), d3(m.vel), dq(m.rot) * DVec3::Y, dt);
+        if let (true, Some(b)) = (first, &mut self.body) {
             // Shown until now wherever it was made, before anyone said where it goes.
             b.animator.reset();
         }
-        self.last_pos = Some(self.motion.pos);
         self.place_node();
         self.pick_shadows();
 
@@ -635,7 +624,7 @@ impl PersonRig {
     fn place_node(&mut self) {
         let t = Transform3D::new(
             Basis::from_quaternion(self.motion.rot),
-            self.motion.pos + self.lag,
+            self.motion.pos + g3d(self.lag.off),
         );
         self.base_mut().set_transform(t);
     }
@@ -723,7 +712,7 @@ impl PersonRig {
                 ..self.manner
             },
         };
-        let shown = d3(m.pos + self.lag);
+        let shown = d3(m.pos) + self.lag.off;
         let ground = self.ground();
         if self.holding && m.stance == Stance::Float {
             let found = self.hold.step(shown, input.rot, &*ground, dt);

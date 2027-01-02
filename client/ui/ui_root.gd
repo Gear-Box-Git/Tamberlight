@@ -42,6 +42,7 @@ const SCREENS := {
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"fitting": preload("res://engineering/fitting_screen.gd"),
 	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
 	"workbench": preload("res://gear/locker/workbench.gd"),
 	"range": preload("res://gear/locker/range_screen.gd"),
@@ -260,6 +261,8 @@ func _watch_burn() -> void:
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
+		elif _burn.get("waits", false):
+			pass # it was the other ship's course, and the server says what became of it
 		elif state.ship.get("burn_ended", "") == "strayed" and not state.destination.is_empty() and str(state.wick.get("to", "")) == "":
 			link.set_course(str(state.destination["body"]), "set_course") # from here, without bothering the pilot
 		elif not _gave_up:
@@ -519,6 +522,8 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "map" and UiMapView.PLACES.has(page):
+		screen.look_at_first = page
 	if name == "outfitter":
 		screen.at_shop = true
 		screen.suits.connect(func(there: Dictionary) -> void: suits_asked.emit(there))
@@ -544,6 +549,8 @@ func _show(name: String, page: String) -> void:
 			creator.closed.connect(func() -> void:
 				if creator.first and creator.chosen:
 					look_done.emit())
+		"trade":
+			screen.planned.connect(func(place: String) -> void: open("map", place))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):

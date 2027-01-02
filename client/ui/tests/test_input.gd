@@ -276,6 +276,36 @@ func test_held_pairs() -> void:
 	c.free()
 
 
+## The keys that answer a patrol were those of walking alone, so nobody at the controls of a ship could answer.
+func test_a_patrol_is_answered_from_every_seat() -> void:
+	for layout: String in ["", "left", "right"]:
+		if layout != "": UiBindings.shared().reset("keys", layout)
+		for context: String in ["pilot", "gunner", "station"]:
+			var c := _controls(context)
+			for id: String in ["stop_pay", "stop_talk", "stop_hide", "stop_run"]:
+				var b := UiBindings.shared().get_binding(id, "keys")
+				var code := UiBindings.key_code(b.trim_prefix("key:"))
+				var others: Array = UiActions.ALL.keys().filter(func(o: String) -> bool: return UiActions.ALL[o][0] in ["any", context] and UiBindings.shared().get_binding(o, "keys") == b)
+				var at := "%s %s, %s" % [layout, context, id]
+				c.answering = true
+				c.feed(key(code))
+				c.poll()
+				same(c.strength(id), 1.0, at + " works")
+				for o: String in others: same(c.strength(o), 0.0, "%s, and %s waits" % [at, o])
+				c.answering = false
+				c.poll()
+				for o: String in others: same(c.strength(o), 0.0, "%s is over, and the same press does not %s" % [at, o])
+				c.feed(key(code, false))
+				c.poll()
+				c.feed(key(code))
+				c.poll()
+				same(c.strength(id), 0.0, at + " does nothing when nobody asks")
+				for o: String in others: same(c.strength(o), 1.0, "%s, and the next press does %s" % [at, o])
+				c.feed(key(code, false))
+				c.poll()
+			c.free()
+
+
 func test_switches_and_throttle() -> void:
 	var c := _controls("pilot")
 	c.feed(key(KEY_G))

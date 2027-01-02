@@ -44,6 +44,8 @@ pub enum Of {
     Post(usize),
     /// The crew of a ship, whom nobody replaces.
     Ship { ship: EntityId, n: usize },
+    /// A patrol's officers, aboard for a search. `search.rs` tells them where to go.
+    Search { ship: EntityId },
 }
 
 pub struct Mind {
@@ -169,11 +171,12 @@ impl Fight {
             self.take_heart(h);
         }
         self.watch(h);
+        let between = self.move_officers(h);
         if tick.0.is_multiple_of(LOOK_UP) {
             self.rest_or_rouse(h);
         }
         let theirs: Vec<_> = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(a, f)| (*a, f.id)).collect();
-        for (who, id) in theirs {
+        for (who, id) in theirs.into_iter().filter(|(who, _)| !between.contains(who)) {
             let warder = self.fighters[&who].mind.as_ref().is_some_and(|m| m.kind == warder::KIND);
             // They stand where they were, on ground that does not move under them.
             if self.fighters[&who].mind.as_ref().is_some_and(|m| m.rests) {
@@ -354,6 +357,11 @@ impl Fight {
             }
             return;
         }
+        if matches!(m.of, Of::Search { .. }) {
+            let to = self.errand(who);
+            self.fighters.get_mut(&who).and_then(|f| f.mind.as_mut()).expect("just seen").goal = to;
+            return;
+        }
         // Nothing going on: a few steps round their post now and then.
         if tick >= m.next {
             let r = |n: u32| f64::from(n % 1000) / 1000.0;
@@ -452,8 +460,8 @@ impl Fight {
         let foot = &me.foot;
         let mut stuck = m.stuck;
         let mut got_to = if foot.pos.distance(m.got_to.0) > 0.3 { (foot.pos, tick) } else { m.got_to };
-        let mut open = None;
-        if let (Of::Ship { ship, .. }, Some(g)) = (m.of, goal.and_then(|g| h.around.pose_in(&g, foot.frame))) {
+        let (mut open, mut by_door) = (None, false);
+        if let (Of::Ship { ship, .. } | Of::Search { ship }, Some(g)) = (m.of, goal.and_then(|g| h.around.pose_in(&g, foot.frame))) {
             match aboard::next_door(h.around, ship, foot.pos, g.pos) {
                 aboard::Next::Here => {}
                 aboard::Next::NoWay => goal = None,
@@ -461,6 +469,7 @@ impl Fight {
                     if shut && foot.pos.distance(there) < 1.8 {
                         open = Some((ship, name.to_owned()));
                     }
+                    by_door = true;
                     goal = (!shut || foot.pos.distance(at) > 0.4).then_some(Pose { frame: foot.frame, pos: at, rot: g.rot });
                     look = look.or(Some((there - foot.pos).reject_from_normalized(foot.up())));
                 }
@@ -477,7 +486,7 @@ impl Fight {
         }
         corners = corners.filter(|c| !c.1.is_empty());
         let mut search = m.search.clone().filter(|_| corners.is_none() && goal.is_some() && free);
-        if search.is_none() && corners.is_none() && stuck == 21 && free && matches!(m.of, Of::Post(_)) {
+        if search.is_none() && corners.is_none() && stuck == 21 && free && !matches!(m.of, Of::Ship { .. }) {
             let to = goal.and_then(|g| h.around.pose_in(&g, foot.frame)).map(|p| p.pos).filter(|p| p.distance(foot.pos) > 3.0);
             search = to.map(|to| detour::Search::new(foot.frame, foot.pos, to, foot.up()));
         }
@@ -491,7 +500,8 @@ impl Fight {
         goal = corners.as_ref().map(|c| Pose { frame: c.0, pos: c.1[0], rot: foot.basis }).or(goal);
         if let Some(to) = goal.and_then(|g| h.around.pose_in(&g, foot.frame)) {
             let way = (to.pos - foot.pos).reject_from_normalized(foot.up());
-            let near = if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
+            // Nearer than they need to line up with a door, or they stand before it for good.
+            let near = if by_door { 0.15 } else if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
             if way.length() > near {
                 let mut way = way.normalize();
                 if stuck > 20 {
@@ -505,7 +515,8 @@ impl Fight {
                 input.move_dir.y = 0.0;
                 if m.foe.is_none() {
                     // A stroll about their post, and brisker to somebody who waits for them.
-                    input.move_dir *= if m.goal.is_some_and(|g| apart(h.around, &g, &m.home) > 4.0) { 0.9 } else { 0.55 };
+                    let brisk = matches!(m.of, Of::Search { .. });
+                    input.move_dir *= if brisk || m.goal.is_some_and(|g| apart(h.around, &g, &m.home) > 4.0) { 0.9 } else { 0.55 };
                 }
                 look = look.or(Some(way));
             } else {
@@ -518,7 +529,7 @@ impl Fight {
         if look.is_none() && m.foe.is_none() && spec.side == Side::Law && !busy {
             // Whoever they have stopped has their eye. Otherwise they look ahead and over each shoulder in
             // turn, so that nobody stands behind a guard for long without being seen.
-            let held = self.stopped_by(who).and_then(|on| self.fighters.get(&on));
+            let held = self.stopped_by(who).or_else(|| self.watched_by(who)).and_then(|on| self.fighters.get(&on));
             let to = held.and_then(|f| h.around.pose_in(&f.foot.pose(), foot.frame)).map(|p| (p.pos - foot.pos).reject_from_normalized(foot.up()));
             look = to.or_else(|| {
                 let turn = [0.0, 2.0, 0.0, -2.0][((tick.0 + me.id.0 * 37) / (3 * SECOND) % 4) as usize];

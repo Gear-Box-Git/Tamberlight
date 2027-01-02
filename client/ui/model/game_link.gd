@@ -45,7 +45,8 @@ const DOOR_SECONDS := {"Corrin Ring": 14.0}
 const LEFT := 3000.0
 ## Money that comes or goes this soon after a job ends, or after we asked for something, is for that. ms
 const SAME_THING := 3000
-const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story"}
+const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story",
+	"Refit": "Parts for the ship", "Repair": "Dock repair", "Tow": "Tow"}
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
@@ -250,8 +251,12 @@ func translate(d: Dictionary) -> Dictionary:
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
 	# Down at the place, what comes next is on foot, and markers on foot do not show from the seat.
 	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
-			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
+			and (d["jobs"][0].get("goal", "") in ON_FOOT or UiHow.tool(d) != "") and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
 		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
+	if out.get("objective") is Dictionary and not out["objective"].is_empty():
+		var how := UiHow.SEATED if out["objective"].get("hint", "") == LEAVE_SEAT else UiHow.of(d)
+		if how != "":
+			out["objective"] = out["objective"].merged({"how": how}, true)
 	# With nothing on, say what the test menu asked, or where work is. Boards are in Corrin's hall and its lodgings.
 	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
 	if not idle: # the one you had goes a moment after the task begins
@@ -275,6 +280,8 @@ func translate(d: Dictionary) -> Dictionary:
 		out["wick"] = {} # this ship has no such drive
 	if not d.get("damper") is Dictionary:
 		out["damper"] = {}
+	if not d.get("shell") is Dictionary:
+		out["shell"] = {}
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -311,7 +318,10 @@ func translate(d: Dictionary) -> Dictionary:
 	if not d.has("heading_known"):
 		out["heading_known"] = turn != null or d.has("heading")
 	if turn != null and not d.has("heading"):
-		out["heading"] = turn["heading"]
+		# On foot the eyes turn first and the body follows late, by up to 60 degrees.
+		var person: Variant = d.get("person")
+		var eyes: float = person.get("look_yaw", 0.0) if d.get("context") == "foot" and person is Dictionary else 0.0
+		out["heading"] = fposmod(turn["heading"] - rad_to_deg(eyes), 360.0)
 	return out
 
 
@@ -469,6 +479,21 @@ func request(action: Dictionary, why := {}) -> int:
 		if not why.is_empty():
 			_why[seq] = why
 		return int(seq) if seq != null else 0
+	else:
+		state.notice.emit("You are not connected to a game.", "attention")
+	return -1
+
+
+## The same for the guns and systems of the ship we are in: an `Ask` from crates/tl-combat.
+func ship_order(ask: Dictionary, why := {}) -> int:
+	if state.retrying:
+		state.notice.emit("Wait until the connection is back.", "attention")
+	elif game != null and game.has_method("ship_order"):
+		_note_cost(ask)
+		var seq := int(game.call("ship_order", ask))
+		if seq >= 0 and not why.is_empty():
+			_why[seq] = why
+		return seq
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 	return -1
@@ -690,6 +715,10 @@ func on_event(e: Variant) -> void:
 		"Damping":
 			if b["on"] != null:
 				_held = int(b["on"]) # kept when our nose slips off her: her news is ours still
+		"Shell":
+			var words := UiWords.shell(variant(b["value"]))
+			if not words.is_empty():
+				state.notice.emit(words[0], words[1])
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":

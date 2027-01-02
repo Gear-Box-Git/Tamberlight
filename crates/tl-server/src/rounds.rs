@@ -4,7 +4,7 @@
 //! ship that runs is shot at until she is caught or away. `patrols.rs` is for ships with an outlaw aboard.
 
 use super::{patrols::{light, ABOARD, LOST, STILL}, *};
-use crate::fight::{ships::Chased, ShipStop};
+use crate::fight::{ships::Chased, Searching, ShipStop};
 use tl_core::fight::{StopEnd, StopWhy};
 use tl_law::{stop::Load, Level};
 use tl_systems::Status;
@@ -23,6 +23,8 @@ const CAUGHT: u32 = 15;
 const DEAD: u32 = 5;
 /// They chase nobody for longer than this over what may be in a hold, seconds.
 const CHASE: u32 = 420;
+/// They wait no longer than this for their officers, seconds.
+const WAITS: u32 = 100;
 /// Nobody is looked over within this long of a shot, seconds.
 const PEACE: f64 = 30.0;
 /// A ship that cannot be looked over when her turn comes is tried again after this long, seconds.
@@ -34,6 +36,8 @@ pub(super) struct Rounds {
     /// When a patrol next comes by, Unix seconds.
     due: BTreeMap<EntityId, i64>,
     pub out: BTreeMap<EntityId, Round>,
+    /// Ships with a patrol's collar on an outer door, which keeps their air in: her item, and the door.
+    pub collars: BTreeMap<EntityId, (ItemId, String)>,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +49,8 @@ pub(super) struct Round {
     gone: u32,
     still: u32,
     dead: u32,
+    /// Officers have been sent aboard.
+    boarded: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,12 +58,15 @@ enum Stage {
     /// On the way, and then scanning for this many seconds.
     Scans(u32),
     Stopped,
+    /// It is over, and they wait for their officers.
+    Leaves,
     Runs,
 }
 
 impl<S: Storage> Game<S> {
     /// Once a second, after the patrols that are after somebody.
     pub(super) fn step_rounds(&mut self) {
+        self.step_collars();
         if self.fight.is_none() || self.combat.is_none() {
             return;
         }
@@ -102,7 +111,7 @@ impl<S: Storage> Game<S> {
         let tag = self.patrols.new_tag();
         let sent = self.dispatch(c, tag, light(c.patrol));
         if sent {
-            self.rounds.out.insert(c.ship, Round { tag, what: *c, stage: Stage::Scans(0), gone: 0, still: 0, dead: 0 });
+            self.rounds.out.insert(c.ship, Round { tag, what: *c, stage: Stage::Scans(0), gone: 0, still: 0, dead: 0, boarded: false });
         }
         sent
     }
@@ -169,12 +178,17 @@ impl<S: Storage> Game<S> {
                         (r.stage, r.gone, r.still) = (Stage::Runs, 0, 0);
                     }
                     ShipStop::Over(how) => {
-                        return self.round_over(ship, match how {
+                        let word = match how {
                             StopEnd::Waved => Some("All in order. Sorry to hold you up."),
                             StopEnd::Fined => Some("Paid, and we take the goods. Nothing goes on record."),
                             StopEnd::Caught => Some("We take what we found, and it goes on your record."),
                             _ => None,
-                        });
+                        };
+                        if fight.searching(ship, self.tick) == Searching::No {
+                            return self.round_over(ship, word);
+                        }
+                        word.into_iter().for_each(|w| self.patrol_says(first, w));
+                        (r.stage, r.gone) = (Stage::Leaves, 0);
                     }
                     // Flying on, or landing with it, is an answer too.
                     _ if away || down || r.gone > TO_SLOW && r.still == 0 => {
@@ -182,11 +196,23 @@ impl<S: Storage> Game<S> {
                     }
                     ShipStop::Board if far < ABOARD && r.still == ALONGSIDE / 2 => self.patrol_says(first, "Stay just like that. We are coming alongside."),
                     ShipStop::Board if far < ABOARD && r.still > ALONGSIDE => {
-                        self.fight(|f, h| f.board_ship(h, ship));
+                        let locked = self.fight(|f, h| f.round(h, ship, &at)).flatten().is_some_and(|l| l.2 >= Level::Lockdown);
+                        match self.fight.as_ref().map_or(Searching::No, |f| f.searching(ship, self.tick)) {
+                            Searching::Looks => {}
+                            Searching::No if locked && !r.boarded && self.fight(|f, h| f.search_ship(h, ship)) == Some(true) => {
+                                r.boarded = true;
+                                self.patrol_says(first, "Two of ours are coming aboard. Keep her still while they look round.");
+                            }
+                            _ => {
+                                self.fight(|f, h| f.board_ship(h, ship));
+                            }
+                        }
                     }
                     _ => {}
                 }
             }
+            Stage::Leaves if away || down || r.gone > WAITS || fight.searching(ship, self.tick) == Searching::No => return self.round_over(ship, None),
+            Stage::Leaves => {}
             Stage::Runs if away || down || r.gone > CHASE => return self.round_over(ship, Some("She is away. Her name is on the list.")),
             Stage::Runs => {
                 let caught = far < ABOARD && (r.dead >= DEAD || r.still >= CAUGHT && q.fired > PEACE.min(3.0));

@@ -7,7 +7,7 @@ import functools
 import itertools
 import math
 import numpy as np
-from shipkit import Mesh, borrow, fine, prims as P, rooms, things, workshop as W
+from shipkit import Mesh, borrow, fine, pressure_suit, prims as P, rooms, things, workshop as W
 from shipkit.print import paper_colour, printed, size as paper_size, spine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from shipkit.things import boots, bottle, bracket, coat, gauge, lift_handle, peg, plant, pot, stool, toolbox, towel  # noqa: F401  used as I.name
@@ -436,26 +436,7 @@ def paper_roll(mat=WHITE):
 
 def helmet(shell=WHITE):
     """Space helmet standing on z = 0, visor to -Y."""
-    r = .165
-    a = np.linspace(-1.05, 1.57, 11)
-    m = P.lathe([(max(0, r*math.cos(t)), .155+r*math.sin(t)) for t in a], shell, 28, cap0=True)
-    gold = pal("#6E4A22", .12, .8)
-    def at(i, j, q):                                         # a point on the visor's own bigger ball, i and j from 0 to 1
-        th, ph = math.radians(-57+114*i), math.radians(-29+68*j)
-        th *= 1-.10*(2*j-1)**2
-        return (q*math.sin(th)*math.cos(ph), -q*math.cos(th)*math.cos(ph), .155+q*math.sin(ph))
-    nx, nz = 12, 8
-    v = [at(i/nx, j/nz, r+.013) for j in range(nz+1) for i in range(nx+1)]
-    m.join(Mesh().add(v, [(j*(nx+1)+i, j*(nx+1)+i+1, (j+1)*(nx+1)+i+1, (j+1)*(nx+1)+i) for j in range(nz) for i in range(nx)], gold, smooth=True))
-    rim = [(i/8, 0) for i in range(8)]+[(1, j/5) for j in range(5)]+[(1-i/8, 1) for i in range(8)]+[(0, 1-j/5) for j in range(6)]
-    m.join(P.tube([at(i, j, r+.009) for i, j in rim], .0075, DARK, 7))
-    m.join(P.lathe([(.120, 0), (.136, .004), (.138, .018), (.130, .022), (.130, .030), (.138, .034), (.136, .046), (.120, .050)], STEEL, 28, cap0=True))
-    for s in (-1, 1):
-        m.join(P.lathe([(.040, 0), (.040, .016), (.034, .024), (.018, .026), (0, .026)], GREY, 18).turned("y", 90*s).at(s*(r-.010), 0, .15))
-        m.join(P.box(.006, .010, .050, RED, .002, (s*(r+.018), -.004, .150)))
-    if fine():                                               # lamp on the crown
-        m.join(P.box(.060, .040, .022, GREY, .005, (0, -.075, .305)).join(P.box(.046, .003, .012, "bare", 0, (0, -.0955, .306))))
-    return m
+    return pressure_suit.helmet(None if shell in (WHITE, CREAM) else shell)
 
 
 def glove(mat, side=1):
@@ -469,30 +450,8 @@ def glove(mat, side=1):
 
 
 def suit(stripe=ORANGE):
-    """Empty suit hung on a rack, facing -Y, boots on z = 0, 1.8 m tall."""
-    body, soft = pal("#DDD8CC", .8), pal("#C7C1B3", .9)
-    m = Mesh()
-    ell = np.diag([1, .72, 1, 1.0])
-    m.join(P.lathe([(.17, .80), (.2, .86), (.19, .98), (.205, 1.12), (.225, 1.3), (.2, 1.42), (.13, 1.48), (.1, 1.5)], body, 26, True, True).moved(ell))
-    m.join(P.lathe([(.205, .95), (.212, .96), (.212, 1.0), (.205, 1.01)], DARK, 26).moved(ell))
-    for s in (-1, 1):
-        m.join(P.lathe([(.075, .1), (.085, .2), (.078, .42), (.09, .47), (.078, .52), (.1, .7), (.105, .86)], body, 18, True, True).at(s*.105, 0, 0))
-        shoe = things._boot(GREY, 5, laces=False).moved(np.diag([1.45, 1.22, .92, 1.0]))
-        m.join((shoe if s > 0 else shoe.mirrored()).turned("z", 6*s).at(s*.105, -.040, 0))
-        m.join(P.lathe([(.088, .45), (.096, .47), (.088, .5)], stripe, 12).at(s*.105, 0, 0))
-        arm = [(s*.2, 0, 1.38), (s*.29, -.01, 1.2), (s*.30, -.04, 1.02), (s*.28, -.12, .82)]
-        m.join(P.tube(arm, .062, body, 14, .1))
-        m.join(P.lathe([(.075*math.cos(t), .075*math.sin(t)) for t in np.linspace(-1.5, 1.5, 7)], body, 12).at(s*.195, 0, 1.365))
-        m.join(P.tube([(s*.292, -.012, 1.19), (s*.298, -.026, 1.12)], .068, stripe, 10))
-        m.join(P.lathe([(.055, 0), (.055, .03)], STEEL, 10, True, True).at(s*.28, -.12, .80))
-        m.join(glove(soft, s).turned("z", 90*s).at(s*.28, -.12, .805))
-    m.join(P.box(.26, .08, .2, GREY, .02, (0, -.165, 1.2)))
-    for k, c in enumerate((RED, GREEN, YELLOW)):
-        m.join(P.cyl(.013, .012, c, 8).turned("x", 90).at(-.07+.05*k, -.205, 1.24))
-    m.join(P.box(.12, .006, .05, INK, 0, (.03, -.207, 1.16)))
-    m.join(P.tube([(.09, -.2, 1.15), (.19, -.24, 1.05), (.2, -.05, 1.3), (.13, .085, 1.35)], .014, DARK, 8, .08))
-    m.join(P.box(.36, .17, .56, pal("#CFCABD", .6), .04, (0, .21, 1.2)))
-    return m.join(helmet(body).at(0, 0, 1.48))
+    """Empty suit on a rack, facing -Y, boots on z = 0, 1.87 m tall. One has its plates in the stripe's colour, so that two are told apart."""
+    return pressure_suit.suit(hard=None if stripe == GREEN else stripe, wall=True)
 
 
 def jump_seat():
