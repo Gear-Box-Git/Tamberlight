@@ -15020,6 +15020,11 @@
       "name": "Saleroom pieces",
       "value": 100
     },
+    "snare_net": {
+      "crate_kg": 60.0,
+      "name": "Snare net",
+      "value": 1800
+    },
     "spirits": {
       "crate_kg": 50.0,
       "name": "Spirits",

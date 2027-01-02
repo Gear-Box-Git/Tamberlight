@@ -64,6 +64,21 @@ static func ships_own(root: Node) -> void:
 	s.refresh()
 
 
+static func ships_rover(root: Node) -> void:
+	_rover(root, UiYardScreen.SALE, "cob")
+
+
+static func ships_rover_away(root: Node) -> void:
+	_rover(root, UiYardScreen.YOURS, "402")
+
+
+static func _rover(root: Node, group: String, key: String) -> void:
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(group)
+	s._pick(key)
+	s.refresh()
+
+
 static func works_melt(root: Node) -> void:
 	_open(root, UiWorksScreen.new(), UiDemo.deals().merged({"works": UiDemo.works()}))
 

@@ -232,6 +232,8 @@ pub enum ItemKind {
     Ship { model: String },
     /// Key into `data/goods`.
     Crate { good: String, job: Option<u64> },
+    /// A ground vehicle. Key into `data/vehicles`.
+    Rover { model: String },
     /// Something a player made, by its design and what it is worth as it is. Only while it is
     /// for sale: otherwise `tl-craft` alone knows it.
     Gear { design: String, worth: i64 },

@@ -480,7 +480,8 @@ fn from_the_crime_to_the_way_home() {
     p.rest(1.0);
     assert_eq!(left(&mut p), None);
     assert!(p.heard(ANN).any(|e| matches!(e, FightEvent::Freed { place } if place.contains("Corrin"))));
-    assert_eq!(at(&p).frame, floor(0.0).frame, "home at Corrin");
+    let hall = &scene()[tl_sim::ride::hall(tl_world::body::CORRIN).unwrap()];
+    assert!(at(&p).frame == hall.pose.frame && at(&p).pos.distance(hall.pose.pos) < 150.0, "in Corrin's arrivals hall");
     let r = p.record(ANN);
     assert_eq!((r.crimes.len(), r.wanted, r.fines, r.sentence), (0, false, 0, 0), "a clean start");
     // And she may even become a marshal.

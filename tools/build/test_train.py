@@ -193,6 +193,20 @@ class Merging(unittest.TestCase):
         self.joined(["land"], ["land"], ["land"], pushed=3)
         self.assertIn(("issues/1/labels", "-f", "labels[]=first"), self.asked)
 
+    def test_what_is_merged_by_hand_meanwhile(self):
+        """The installer was merged while a group of three was checked, and they had to go round again for it."""
+        for by_hand, lands in ((".github/workflows/installer.yml", True), ("crates/tl-update/src/work.rs", True), ("docs/a.md", True), ("crates/tl-sim/src/a.rs", False)):
+            with self.subTest(by_hand):
+                self.git("checkout", "-q", "-B", "side", "main")
+                self.commit({"group": by_hand})
+                self.git("update-ref", "refs/remotes/origin/train/1", "HEAD")
+                self.git("checkout", "-q", "-B", "other", "main")
+                self.commit({by_hand: "1\n"})
+                self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+                self.assertEqual(train.with_main("train/1"), "HEAD" if lands else "origin/train/1")
+        users = [p.parent.name for p in (Path(train.__file__).resolve().parents[2] / "crates").glob("*/Cargo.toml") if "tl-update" in p.read_text("utf-8")]
+        self.assertEqual(users, ["tl-update"])  # or it would be part of the game
+
     def test_sweeps_up_after_cancelled_runs(self):
         for name in ("train/1", "train/2", "other"):
             self.git("branch", name)

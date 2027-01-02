@@ -351,6 +351,7 @@ impl Deals {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
             // The world has a part in these: see `yard`.
             DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
+            DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
@@ -691,7 +692,7 @@ impl Deals {
             let good = match &info.kind {
                 ItemKind::Crate { good, .. } => good,
                 ItemKind::Gear { design, .. } => design,
-                ItemKind::Ship { .. } => return None,
+                ItemKind::Ship { .. } | ItemKind::Rover { .. } => return None,
             };
             Some(ListingCard { id, good: good.clone(), condition: info.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who, gear: town.gear(l.item) })
         });

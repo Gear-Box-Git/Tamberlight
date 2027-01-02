@@ -8,6 +8,7 @@ New chambers grow at the mouth, so the harbour is the newest room ("new_chamber"
 and people sleep further in ("old_chambers").
 A short cut joins the market to the rib passage, where the two turns of the shell touch.
 Weight comes from powered floor plates, as in the home hangar.
+The lifts and ship desks for the hangars stand in the harbour, and the stack they serve hangs behind the shell on grown stems.
 """
 import math
 
@@ -15,6 +16,8 @@ import numpy as np
 
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
+from ..kits import array
+from ..kits import concourse as cc
 from ..kits import reefwright as rf
 from ..kits.reefwright_rooms import Across
 from . import reefwright_shell_rooms as rooms
@@ -29,6 +32,7 @@ LAST = 27          # first sealed step
 TURNS = 48         # steps drawn in all
 CUT = (5, 21)      # market and passage steps joined by the short cut
 CUT_W, CUT_H = 2.2, 2.6
+STACK = (-32.0, -26.0, -88.0)      # the hangars: behind the shell, away from the mouth
 DOORS = {}         # wall between two rooms: (angle, width, height, thickness, seed)
 TABLES = ((111, -3.4), (113, 3.6), (135, 3.2), (136.5, -3.4))      # market tables: (angle, metres out)
 BERTH, BERTH_YAW = 29, 202  # where a Tern stands, and the heading that takes it straight out clear of the walls
@@ -158,15 +162,15 @@ def furnish(p):
     p.put("rf_pad_ring", spot(BERTH, 0, 0.004), BERTH_YAW)
     for d, x in ((10, 14.8), (47, 13.0), (17, -14.4), (50, -13.0)):
         put("rf_arm", d, x, "in", scale=1.0)
-    for i, d in enumerate((62, 68, 74)):
+    for i, d in enumerate((56, 61.3, 86.3)):      # either side of the lifts
         put("rf_gourd", d, half(d) - 2.6, "in", scale=1.15 - 0.08 * i)
-    put("rf_screen_fuel", 57.5, half(58) - 3.2, "in")
-    use("term_fuel", "terminal", 57.5, half(58) - 4.2, "Fuel")
-    put("rf_screen_ship", 64, -half(64) + 2.4, "in")
-    use("term_ship", "terminal", 64, -half(64) + 3.4, "Ship")
-    for d, x, c, y in ((71, -10.5, "white", 0), (71, -12, "teal", 0), (74.5, -11, "white", 0), (71, -11.2, "white", 1.25), (78, -12, "teal", 0), (82, 9.5, "white", 0)):
+    put("rf_screen_fuel", 65.3, half(65.3) - 3.2, "in")
+    use("term_fuel", "terminal", 65.3, half(65.3) - 4.2, "Fuel")
+    put("rf_screen_ship", 57, -half(57) + 2.4, "in")
+    use("term_ship", "terminal", 57, -half(57) + 3.4, "Ship")
+    for d, x, c, y in ((42, -11, "white", 0), (42, -12.5, "teal", 0), (45.5, -11.5, "white", 0), (42, -11.7, "white", 1.25), (53, -12.6, "teal", 0), (45, -13.2, "white", 0)):
         p.put(f"pr_crate_{c}", spot(d, x, y), d + 7 * x)
-    put("rf_scale_stack", 80, 12, "in")
+    put("rf_scale_stack", 52, -9.5, "in")
 
     # market
     goods = [("term_shop", 101.25, 8.4, "Shop"), ("term_outfitter", 146.25, 7.6, "Suits and clothes"), ("term_tea", 101.25, -8.4, "Tea and food"),
@@ -259,6 +263,114 @@ def furnish(p):
     return beds
 
 
+def along(deg, side, off):
+    """(floor point, yaw into the room) `off` metres in from where the harbour floor meets its wall, side 1 outside, -1 inside.
+    The wall is a spiral, so the yaw follows it and not the circle."""
+    a, b = (spot(d, side * (half(d) - off)) for d in (deg - 1, deg + 1))
+    t = b - a
+    n = np.array([t[2], 0.0, -t[0]]) / np.linalg.norm(t)
+    if n @ (spot(deg) - spot(deg, side * half(deg))) < 0:
+        n = -n
+    return spot(deg, side * (half(deg) - off)), math.degrees(math.atan2(n[0], n[2]))
+
+
+def stem(m, pts, fat, thin, seg, windows=0, solid=True):
+    """A grown way through the points of a Bezier curve: swollen where it leaves the shell and where it takes hold, ringed as it grew."""
+    t = np.linspace(0, 1, 49)[:, None]
+    a, b, c, d = (np.asarray(q, float) for q in pts)
+    path = (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d
+    u = t[:, 0]
+    size = thin + (fat - thin) * np.abs(2 * u - 1) ** 2.4
+    rings = 1 + 0.09 * np.clip(np.sin(u * math.pi * 18), 0, 1) ** 6
+    rf.vine(m, rf.SHELL, path, size * rings, seg, (0.80, 0.78, 0.72), exact=True)
+    for k in (9, 21, 33, 45):      # collars of darker growth
+        rf.vine(m, rf.SHELL, path[k - 1:k + 2], size[k - 1:k + 2] * np.array([1.08, 1.2, 1.08]), seg, rf.BONE_DIM, exact=True)
+    turn = np.linspace(0, 2.4, len(u))
+    for s in (0, math.pi):      # two sinews wound round it
+        tan = np.gradient(path, axis=0)
+        tan /= np.linalg.norm(tan, axis=1, keepdims=True)
+        x = np.cross(tan, [0, 1.0, 0])
+        x /= np.linalg.norm(x, axis=1, keepdims=True)
+        y = np.cross(x, tan)
+        off = x * np.cos(turn + s)[:, None] + y * np.sin(turn + s)[:, None]
+        rf.vine(m, "steel_dark", path + off * (size * 1.08)[:, None], 0.09 * thin, 6, exact=True)
+    for k in range(windows):      # amber lights down both flanks
+        i = int(8 + 32 * (k + 0.5) / windows)
+        x = np.cross(path[i + 1] - path[i - 1], [0, 1.0, 0])
+        x /= np.linalg.norm(x)
+        for s in (-1, 1):
+            q = path[i] + x * s * size[i] * 0.96
+            m.sphere(rf.SHELL, 0.24 * thin, q, 14, 8, color=rf.BONE)
+            m.sphere("lamp_amber", 0.18 * thin, q + x * s * 0.1 * thin, 12, 7)
+    if solid:
+        for i in range(0, 48, 4):
+            v = path[i + 4] - path[i]
+            z = v / np.linalg.norm(v)
+            x = np.cross([0, 1.0, 0], z)
+            x /= np.linalg.norm(x)
+            wide = 1.6 * float(size[i:i + 5].max())
+            m.collide((wide, wide, np.linalg.norm(v) + 0.3), (path[i] + path[i + 4]) / 2, np.column_stack([x, np.cross(z, x), z]))
+
+
+def hangars(p):
+    """The stack of hangars behind the shell, the stems that hold it, and the lifts and ship desks for it in the harbour."""
+    array.stack(p, STACK, 0)
+    x0, y0, z0 = STACK
+    back = z0 + array.BACK
+
+    def skin(deg, y):      # a point just inside the outside of the shell, and the way out of it
+        R, r = radius(deg)
+        ph = math.asin(y / r - LIFT)
+        n = ry(deg) @ [math.cos(ph), math.sin(ph), 0]
+        return spot(deg, r * math.cos(ph), y), n
+
+    m = Mesh()
+    for deg, y, px, py, fat, thin, win in ((72, 6, 48, 32, 4.6, 2.7, 5), (99, 6, 16, 32, 4.4, 2.6, 5),
+                                            (74, 19, 48, 68, 2.4, 1.1, 0), (101, 18, 16, 68, 2.4, 1.1, 0),
+                                            (76, -6, 48, -5, 2.2, 1.0, 0), (96, -6, 16, -5, 2.2, 1.0, 0)):
+        a, n = skin(deg, y)
+        end = np.array([x0 + px, y0 + py, back])
+        reach = 0.45 * np.linalg.norm(end - a)
+        stem(m, (a, a + n * reach, end + [0, 0, reach], end), fat, thin, 22 if win else 12, win)
+        m.sphere(rf.SHELL, fat * 1.05, end + [0, 0, 0.4], 20, 12, color=rf.BONE_DIM)
+    p.own_mesh("stack_stems", m, far=0.0)
+
+    # the lifts, against the outer wall, with ribs grown up between the cars and over them into the wall
+    at, yaw = along(76, 1, array.DEEP + 0.5)
+    array.lifts(p, at, yaw, n=4)
+    X, Z = ry(yaw)[:, 0], ry(yaw)[:, 2]
+    m = Mesh()
+    for k in range(5):
+        x = (k - 2) * array.PITCH
+        foot = at + X * x + Z * 0.16
+        over = [foot, foot + [0, 2.5, 0], foot + [0, 3.25, 0] - Z * 0.4, foot + [0, 3.55, 0] - Z * 2.0, foot + [0, 3.2, 0] - Z * 4.4]
+        rf.vine(m, rf.SHELL, over, [0.15, 0.11, 0.13, 0.17, 0.28], 12, rf.BONE)
+        m.sphere("lamp_amber", 0.09, foot + [0, 2.62, 0] + Z * 0.12, 12, 8)
+        m.collide((0.26, 2.9, 0.26), foot + [0, 1.45, 0], ry(yaw))
+    brow = [at + X * x + Z * 0.12 + [0, 3.08 + 0.28 * abs(math.sin(x / array.PITCH * math.pi)), 0] for x in np.linspace(-6, 6, 33)]
+    rf.vine(m, rf.SHELL, brow, 0.13, 12, rf.BONE, exact=True)
+    rf.vine(m, "screen_lit", [q - [0, 0.16, 0] for q in brow], 0.022, 6, exact=True)
+    for x in (-6.0, 0.0, 6.0):
+        p.light(at + X * x * 0.7 + Z * 1.6 + [0, 3.4, 0], "#FFD9A6", 3.0, 7.5, far=60)
+
+    # the ship desks along the inner wall, each in a niche of two stems
+    for n in range(6):
+        d = 64.2 + 4.1 * n
+        q, w = along(d, -1, 1.1)
+        array.desk(p, n + 1, q, w)
+        X, Z = ry(w)[:, 0], ry(w)[:, 2]
+        for s in (-1, 1):
+            foot = q + X * s * 0.80 + Z * 0.12
+            rf.vine(m, rf.SHELL, [foot, foot + [0, 1.5, 0], foot + [0, 2.45, 0] + Z * 0.08, foot + [0, 2.72, 0] + Z * 0.3 - X * s * 0.45, foot + [0, 2.6, 0] + Z * 0.5 - X * s * 0.78],
+                    [0.11, 0.08, 0.07, 0.055, 0.04], 9, rf.BONE)
+        m.sphere("lamp_amber", 0.07, q + Z * 0.62 + [0, 2.56, 0], 12, 8)
+        if n % 2 == 0:
+            p.light(q + Z * 1.3 + [0, 2.9, 0], "#FFD9A6", 1.6, 5.0, far=50)
+    p.own_mesh("stack_hall", m, far=150)
+
+    array.arrive(p, [(*spot(d, x), d + 180) for d in (78.0, 80.6) for x in (-3.0, -1.8, -0.6, 0.6, 1.8, 3.0)])
+
+
 def light(p):
     for i, d in enumerate((-2, 20, 44, 72)):
         r = radius(d)[1]
@@ -280,13 +392,14 @@ def light(p):
 
 
 def build():
-    p = Place("reefwright_shell", [rf.KIT, STATION])
+    p = Place("reefwright_shell", [rf.KIT, STATION, array.KIT, cc.KIT])
     shell(p)
     doors(p)
     short_cut(p)
     rooms.furnish_all(p, DOORS, furnish(p))
-    light(p)
     p.spawn("new_chamber", spot(66, -4), 66)
+    hangars(p)
+    light(p)
     p.spawn("ship_tern", spot(BERTH), BERTH_YAW)
     p.spawn("market", spot(97, 0), 97)
     p.spawn("old_chambers", spot(326, 0), 326)
@@ -305,6 +418,8 @@ def build():
     p.view("outside", (30, 92, 78), (4, -2, -4), 58)
     p.view("top", (-60, 80, -50), (2, 0, 0), 58)
     p.view("mouth", (60, 20, 52), (33, 5, -18), 65)
+    v("lifts", 71, -6, 1.65, 78, 11, 1.5, 82)
+    p.view("stack", (150, 55, 70), (-25, 0, -110), 60)
     v("harbour", 84, -4, 1.7, 30, 2, 5)
     v("market", 93.5, 0, 1.7, 124, 1, 2.6)
     v("mending", 160, 0, 1.7, 186, 1, 2)

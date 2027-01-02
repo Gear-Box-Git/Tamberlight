@@ -320,7 +320,7 @@ func radio(line: String) -> void:
 ## The recorded line for a TowerLine, named as in data/dialogue/tower.ron.
 static func tower_line(station: int, line: Variant) -> String:
 	var kind := str(line.get("type", "")) if line is Dictionary else str(line)
-	var start := "tower_%s_" % TOWERS.get(station, "corrin")
+	var start := "tower_%s_" % TOWERS.get(station, "port")
 	match kind:
 		"Cleared": return start + "cleared_%d" % (int(line["pad"]) + 1)  # pads count from 0, their signs and the words from 1
 		"Queue": return start + "queue_%d" % int(line["place"])

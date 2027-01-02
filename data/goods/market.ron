@@ -73,6 +73,15 @@
         safe_knock: 5.0,
         ruin_knock: 18.0,
     ),
+    // Spread outside by hand, it stops ships on a long burn: crates/tl-server/src/nets.rs.
+    "snare_net": (
+        name: "Snare net",
+        crate_mass_kg: 60.0,
+        crate_edge_m: 0.6,
+        value: 1800,
+        safe_knock: 6.0,
+        ruin_knock: 20.0,
+    ),
     "spirits": (
         name: "Spirits",
         crate_mass_kg: 50.0,

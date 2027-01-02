@@ -13,6 +13,7 @@ use crate::{
     disk,
     feed::{Feed, FileRow, Piece, Sha, NOTE},
     http::{Release, Site},
+    patience::{note, patient, Stop, LONG, SHORT},
     Error, Product, Result,
 };
 use rayon::prelude::*;
@@ -23,8 +24,8 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
-        Mutex,
+        atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed},
+        Arc, Mutex,
     },
     thread,
     time::Duration,
@@ -49,12 +50,28 @@ pub enum Step {
 }
 
 /// What the window shows while `update` runs, and how it is told to stop.
-#[derive(Default)]
 pub struct Progress {
     step: AtomicU8,
     pub done: AtomicU64,
     pub total: AtomicU64,
     pub stop: AtomicBool,
+    /// How many files another program holds just now.
+    pub waiting: AtomicU32,
+    /// The longest to wait for one, in milliseconds.
+    pub patience: AtomicU64,
+}
+
+impl Default for Progress {
+    fn default() -> Self {
+        Self {
+            step: Default::default(),
+            done: Default::default(),
+            total: Default::default(),
+            stop: Default::default(),
+            waiting: Default::default(),
+            patience: LONG.into(),
+        }
+    }
 }
 
 impl Progress {
@@ -66,6 +83,7 @@ impl Progress {
         self.done.store(0, Relaxed);
         self.total.store(total, Relaxed);
         self.step.store(step as u8, Relaxed);
+        note(&format!("{step:?}, {total} bytes"));
     }
 
     fn go_on(&self) -> Result<()> {
@@ -111,7 +129,8 @@ impl Home {
     pub fn lock(&self) -> Result<Lock> {
         fs::create_dir_all(&self.root).map_err(disk(&self.root))?;
         let path = self.root.join("lock");
-        let file = OpenOptions::new().write(true).create(true).truncate(false).open(&path).map_err(disk(&path))?;
+        let open = || OpenOptions::new().write(true).create(true).truncate(false).open(&path);
+        let file = patient(&Progress::default(), &path, SHORT, Stop::Heed, open)?;
         match file.try_lock() {
             Ok(()) => Ok(Lock(file)),
             Err(TryLockError::WouldBlock) => Err(Error::AlreadyUpdating),
@@ -143,7 +162,7 @@ impl Home {
     }
 
     /// Finishes a swap that was cut short. Call with the lock, before looking at what is installed.
-    pub fn recover(&self, _: &Lock) -> Result<()> {
+    pub fn recover(&self, _: &Lock, progress: &Progress) -> Result<()> {
         let (current, next, old) = (self.current(), self.next(), self.old());
         if !old.exists() {
             return Ok(());
@@ -151,33 +170,38 @@ impl Home {
         if !current.exists() {
             // The note is written last, so with it `next` is whole.
             let from = if read_note(&next).is_some() { &next } else { &old };
-            rename(from, &current)?;
+            rename(from, &current, progress, Stop::Heed)?;
         }
         if old.exists() {
-            self.clear_old()?;
+            self.clear_old(progress, LONG)?;
         }
         Ok(())
     }
 
     /// Moves what we did not put in `old` to the folder that took its place, and deletes the rest.
-    fn clear_old(&self) -> Result<()> {
+    fn clear_old(&self, progress: &Progress, most: u64) -> Result<()> {
         let (current, old) = (self.current(), self.old());
         let mut ours = HashSet::from([NOTE.to_string()]);
         for folder in [&current, &old] {
             ours.extend(read_note(folder).into_iter().flat_map(|n| n.feed.files).map(|f| f.path));
         }
-        if carry(&old, &current, "", &ours)? {
-            return fs::remove_dir_all(&old).map_err(disk(&old));
+        if carry(&old, &current, "", &ours, progress)? {
+            return patient(progress, &old, most, Stop::Ignore, || fs::remove_dir_all(&old));
         }
         // Something of the player's is in both folders. Keep the old one under a name of its own.
         let kept = (1..).map(|n| self.root.join(format!("{}-kept-{n}", self.product.folder()))).find(|p| !p.exists());
-        rename(&old, &kept.expect("a free number"))
+        rename(&old, &kept.expect("a free number"), progress, Stop::Ignore)
+    }
+
+    /// The releases to choose from. Somebody who can play already does not want to wait long for a dead line.
+    pub fn releases(&self, site: &Site, progress: &Progress) -> Result<Vec<Release>> {
+        again(progress, if self.installed().is_some() { 1 } else { TRIES }, || site.releases(self.product))
     }
 
     /// Fetches the description of a release.
     pub fn feed(&self, site: &Site, release: &Release) -> Result<Feed> {
         let name = self.product.feed_name();
-        let data = again(&Progress::default(), || {
+        let data = again(&Progress::default(), TRIES, || {
             let data = site.file(&release.tag, &name, LARGEST_FEED)?;
             if release.sha.is_some_and(|sha| sha != Sha::of(&data)) {
                 return Err(Error::Damaged(name.clone()));
@@ -192,7 +216,7 @@ impl Home {
         let (current, next) = (self.current(), self.next());
         let had = read_note(&current);
         fs::create_dir_all(&next).map_err(disk(&next))?;
-        clean(&next, "", &feed.files.iter().map(|f| f.path.clone()).collect())?;
+        clean(&next, "", &feed.files.iter().map(|f| f.path.clone()).collect(), progress)?;
         progress.begin(Step::Comparing, feed.size());
 
         // Where each piece can be had without downloading it.
@@ -224,21 +248,21 @@ impl Home {
                 if hash(&path, progress)? == (f.size, f.sha) {
                     return Ok(());
                 }
-                fs::remove_file(&path).map_err(disk(&path))?;
+                patient(progress, &path, LONG, Stop::Heed, || fs::remove_file(&path))?;
             }
             if let Some(from) = same.get(&f.sha) {
                 if hash(from, progress).is_ok_and(|h| h == (f.size, f.sha)) {
                     // A second name for the same file costs no room. Nothing writes to it under either name.
                     if fs::hard_link(from, &path).is_err() {
-                        fs::copy(from, &path).map_err(disk(&path))?;
+                        patient(progress, &path, LONG, Stop::Heed, || fs::copy(from, &path))?;
                     }
                     return set_run(&path, f.run);
                 }
                 progress.go_on()?;
             }
             let path = part(&next, f);
-            let out = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path).map_err(disk(&path))?;
-            out.set_len(f.size).map_err(disk(&path))?;
+            let out = Arc::new(Part::open(path.clone(), progress)?);
+            out.file.set_len(f.size).map_err(disk(&path))?;
             let mut at = 0;
             let places: Vec<(u32, u64)> = f
                 .pieces
@@ -254,10 +278,10 @@ impl Home {
                 let have = |path: &Path, at: u64| read_at(path, at, p.size).ok().filter(|d| Sha::of(d) == p.sha);
                 if have(&path, at).is_none() {
                     match here.get(&p.sha).and_then(|(path, at)| have(path, *at)) {
-                        Some(data) => write_at(&path, at, &data)?,
+                        Some(data) => out.write(at, &data)?,
                         None => {
                             let mut wanted = wanted.lock().unwrap_or_else(|e| e.into_inner());
-                            wanted.entry((p.pack, p.at)).or_insert((i, Vec::new())).1.push((path.clone(), at));
+                            wanted.entry((p.pack, p.at)).or_insert((i, Vec::new())).1.push((out.clone(), at));
                         }
                     }
                 }
@@ -269,6 +293,7 @@ impl Home {
         let wanted: Vec<(&Piece, Vec<Place>)> =
             wanted.into_inner().unwrap_or_else(|e| e.into_inner()).into_values().map(|(i, places)| (&feed.pieces[i as usize], places)).collect();
         download(site, &release.tag, feed, &wanted, progress)?;
+        drop(wanted);
 
         progress.begin(Step::Checking, feed.size());
         feed.files.par_iter().try_for_each(|f| {
@@ -277,44 +302,52 @@ impl Home {
                 progress.done.fetch_add(f.size, Relaxed);
                 return Ok(());
             }
-            if hash(&from, progress)? != (f.size, f.sha) {
-                let _ = fs::remove_file(&from);
+            // We wrote it a moment ago, so if it is gone, somebody took it.
+            if !from.exists() {
+                return Err(Error::Refused(crate::patience::name(&to)));
+            }
+            // Opened once for both: each time that a changed file closes, a virus scanner looks at it again.
+            let whole = Part::open(from.clone(), progress)?;
+            if sum(&whole.file, &from, progress)? != (f.size, f.sha) {
+                drop(whole);
+                let _ = patient(progress, &from, SHORT, Stop::Heed, || fs::remove_file(&from));
                 return Err(Error::Damaged(f.path.clone()));
             }
             set_run(&from, f.run)?;
-            OpenOptions::new().write(true).open(&from).and_then(|f| f.sync_all()).map_err(disk(&from))?;
-            rename(&from, &to)
+            whole.file.sync_all().map_err(disk(&from))?;
+            drop(whole);
+            rename(&from, &to, progress, Stop::Heed)
         })?;
         progress.go_on()?;
         progress.begin(Step::Swapping, 0);
         if let Some(had) = &had {
-            in_use(&current, &had.feed)?;
+            in_use(&current, &had.feed, progress)?;
         }
         let note = next.join(NOTE);
         let text = serde_json::to_vec(&Installed { release: release.clone(), feed: feed.clone() }).expect("plain data");
         let half = self.root.join(format!("{NOTE}.part"));
-        File::create(&half).and_then(|mut f| f.write_all(&text).and_then(|()| f.sync_all())).map_err(disk(&half))?;
-        rename(&half, &note)?;
+        patient(progress, &half, LONG, Stop::Heed, || File::create(&half).and_then(|mut f| f.write_all(&text).and_then(|()| f.sync_all())))?;
+        rename(&half, &note, progress, Stop::Heed)?;
         sync_folder(&next);
-        self.swap()
+        self.swap(progress)
     }
 
-    fn swap(&self) -> Result<()> {
+    fn swap(&self, progress: &Progress) -> Result<()> {
         let (current, next, old) = (self.current(), self.next(), self.old());
         if current.exists() {
-            // Windows refuses this while a program in it runs.
-            rename(&current, &old).map_err(|_| Error::Busy)?;
+            // Windows refuses this while any file in it is open.
+            rename(&current, &old, progress, Stop::Heed)?;
         }
-        if let Err(e) = rename(&next, &current) {
+        if let Err(e) = rename(&next, &current, progress, Stop::Ignore) {
             if old.exists() {
-                rename(&old, &current)?;
+                rename(&old, &current, progress, Stop::Ignore)?;
             }
             return Err(e);
         }
         sync_folder(&self.root);
         if old.exists() {
             // The new one is in place. If a file of the old one cannot go yet, the next start tries again.
-            let _ = self.clear_old();
+            let _ = self.clear_old(progress, SHORT);
         }
         Ok(())
     }
@@ -326,43 +359,47 @@ impl Home {
             return Ok(false);
         }
         let new = to.with_extension("new");
-        File::create(&new).and_then(|f| f.set_len(row.size)).map_err(disk(&new))?;
+        let _ = patient(progress, &new, SHORT, Stop::Heed, || fs::remove_file(&new));
+        let out = Arc::new(Part::open(new.clone(), progress)?);
+        out.file.set_len(row.size).map_err(disk(&new))?;
         let (mut at, mut wanted) = (0, BTreeMap::new());
         for p in row.pieces.iter().map(|&i| &feed.pieces[i as usize]) {
-            wanted.entry((p.pack, p.at)).or_insert((p, Vec::new())).1.push((new.clone(), at));
+            wanted.entry((p.pack, p.at)).or_insert((p, Vec::new())).1.push((out.clone(), at));
             at += u64::from(p.size);
         }
         let wanted: Vec<_> = wanted.into_values().collect();
         let fetched = download(site, &release.tag, feed, &wanted, progress).and_then(|()| {
-            if hash(&new, progress)? != (row.size, row.sha) {
+            if sum(&out.file, &new, progress)? != (row.size, row.sha) {
                 return Err(Error::Damaged(row.path.clone()));
             }
             set_run(&new, true)?;
-            File::open(&new).and_then(|f| if cfg!(windows) { Ok(()) } else { f.sync_all() }).map_err(disk(&new))
+            out.file.sync_all().map_err(disk(&new))
         });
+        drop((out, wanted));
         if let Err(e) = fetched {
             let _ = fs::remove_file(&new);
             return Err(e);
         }
-        replace_program(&new, to)?;
+        replace_program(&new, to, progress)?;
         Ok(true)
     }
 
     /// Deletes what we installed, and leaves what the player put there. Saves and settings are elsewhere.
-    pub fn uninstall(&self, lock: &Lock) -> Result<()> {
-        self.recover(lock)?;
+    pub fn uninstall(&self, lock: &Lock, progress: &Progress) -> Result<()> {
+        self.recover(lock, progress)?;
         let (current, next) = (self.current(), self.next());
         if let Some(note) = read_note(&current) {
-            in_use(&current, &note.feed)?;
+            in_use(&current, &note.feed, progress)?;
             // Programs first: if one still runs, nothing else has gone yet.
             let (programs, rest): (Vec<_>, Vec<_>) = note.feed.files.iter().partition(|f| program(f));
             for f in programs.into_iter().chain(rest) {
                 let path = current.join(&f.path);
-                match fs::remove_file(&path) {
-                    Err(e) if e.kind() == io::ErrorKind::PermissionDenied && program(f) => return Err(Error::Busy),
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(disk(&path)(e)),
-                    _ => {}
-                }
+                let most = if program(f) { SHORT } else { LONG };
+                let gone = patient(progress, &path, most, Stop::Ignore, || match fs::remove_file(&path) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                    other => other,
+                });
+                gone.map_err(|e| if program(f) && matches!(e, Error::Held(_)) { Error::Busy } else { e })?;
             }
             for log in ["frame-rate.txt", "look-cost.txt", "speed-test.txt", NOTE] {
                 let _ = fs::remove_file(current.join(log));
@@ -370,14 +407,47 @@ impl Home {
         }
         remove_empty(&current);
         if next.exists() {
-            fs::remove_dir_all(&next).map_err(disk(&next))?;
+            patient(progress, &next, LONG, Stop::Ignore, || fs::remove_dir_all(&next))?;
         }
         Ok(())
     }
 }
 
+/// A file that is being filled. It stays open until it is, because a virus scanner looks at a changed file each time
+/// that it closes, and holds it meanwhile.
+struct Part {
+    path: PathBuf,
+    file: File,
+}
+
+impl Part {
+    fn open(path: PathBuf, progress: &Progress) -> Result<Self> {
+        let open = || OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path);
+        let file = patient(progress, &path, LONG, Stop::Heed, open)?;
+        Ok(Self { path, file })
+    }
+
+    /// Several threads write to one file, each at its own place.
+    fn write(&self, at: u64, data: &[u8]) -> Result<()> {
+        #[cfg(unix)]
+        let done = std::os::unix::fs::FileExt::write_all_at(&self.file, data, at);
+        #[cfg(windows)]
+        let done = (|| {
+            let mut n = 0;
+            while n < data.len() {
+                match std::os::windows::fs::FileExt::seek_write(&self.file, &data[n..], at + n as u64)? {
+                    0 => return Err(io::ErrorKind::WriteZero.into()),
+                    some => n += some,
+                }
+            }
+            Ok(())
+        })();
+        done.map_err(disk(&self.path))
+    }
+}
+
 /// A file, and where in it a piece goes.
-type Place = (PathBuf, u64);
+type Place = (Arc<Part>, u64);
 /// Which pack a piece is in, and where.
 type InPack = (u16, u64);
 
@@ -408,7 +478,7 @@ fn download(site: &Site, tag: &str, feed: &Feed, wanted: &[(&Piece, Vec<Place>)]
                     }
                     // What has arrived stays, and the next try asks for the rest.
                     let mut rest = *range;
-                    if let Err(e) = again(progress, || fetch(site, tag, feed, &mut rest, progress)) {
+                    if let Err(e) = again(progress, TRIES, || fetch(site, tag, feed, &mut rest, progress)) {
                         failed.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(e);
                         return;
                     }
@@ -437,8 +507,8 @@ fn fetch(site: &Site, tag: &str, feed: &Feed, rest: &mut &[(&Piece, Vec<Place>)]
                 break;
             }
             let data = unpack(p, &have[begin..end])?;
-            for (path, at) in places {
-                write_at(path, *at, &data)?;
+            for (file, at) in places {
+                file.write(*at, &data)?;
             }
             have.drain(..end);
             start += end as u64;
@@ -458,11 +528,12 @@ fn unpack(p: &Piece, data: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Tries again after what may pass: a bad line, or a piece damaged on its way.
-fn again<T>(progress: &Progress, mut what: impl FnMut() -> Result<T>) -> Result<T> {
+fn again<T>(progress: &Progress, most: u32, mut what: impl FnMut() -> Result<T>) -> Result<T> {
     let mut tries = 0;
     loop {
         match what() {
-            Err(Error::Offline(_) | Error::Damaged(_)) if tries + 1 < TRIES => {
+            Err(e @ (Error::Offline(_) | Error::Damaged(_))) if tries + 1 < most => {
+                note(&format!("try {}: {e}", tries + 1));
                 let wait = if cfg!(debug_assertions) { 10 } else { 500 << tries };
                 for _ in 0..wait / 10 {
                     progress.go_on()?;
@@ -476,7 +547,9 @@ fn again<T>(progress: &Progress, mut what: impl FnMut() -> Result<T>) -> Result<
 }
 
 fn read_note(folder: &Path) -> Option<Installed> {
-    let note: Installed = serde_json::from_slice(&fs::read(folder.join(NOTE)).ok()?).ok()?;
+    let path = folder.join(NOTE);
+    let text = patient(&Progress::default(), &path, SHORT, Stop::Heed, || fs::read(&path)).ok()?;
+    let note: Installed = serde_json::from_slice(&text).ok()?;
     note.feed.check().ok()?;
     Some(note)
 }
@@ -487,7 +560,13 @@ fn part(next: &Path, f: &FileRow) -> PathBuf {
 
 /// Size and SHA-256.
 fn hash(path: &Path, progress: &Progress) -> Result<(u64, Sha)> {
-    let mut f = File::open(path).map_err(disk(path))?;
+    let f = patient(progress, path, LONG, Stop::Heed, || File::open(path))?;
+    sum(&f, path, progress)
+}
+
+/// The same for a file that is open. Reads it from the start.
+fn sum(mut f: &File, path: &Path, progress: &Progress) -> Result<(u64, Sha)> {
+    f.seek(SeekFrom::Start(0)).map_err(disk(path))?;
     let (mut sum, mut size, mut some) = (ring::digest::Context::new(&ring::digest::SHA256), 0, vec![0; 1 << 20]);
     loop {
         progress.go_on()?;
@@ -509,11 +588,6 @@ fn read_at(path: &Path, at: u64, size: u32) -> io::Result<Vec<u8>> {
     Ok(data)
 }
 
-fn write_at(path: &Path, at: u64, data: &[u8]) -> Result<()> {
-    let mut f = OpenOptions::new().write(true).open(path).map_err(disk(path))?;
-    f.seek(SeekFrom::Start(at)).and_then(|_| f.write_all(data)).map_err(disk(path))
-}
-
 /// Room a half filled file really takes.
 #[cfg(unix)]
 fn used(m: &fs::Metadata) -> u64 {
@@ -525,16 +599,8 @@ fn used(m: &fs::Metadata) -> u64 {
     m.len()
 }
 
-/// Windows lets virus scanners hold a new file for a moment.
-fn rename(from: &Path, to: &Path) -> Result<()> {
-    let tries = if cfg!(windows) { 30 } else { 1 };
-    for _ in 1..tries {
-        if fs::rename(from, to).is_ok() {
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-    fs::rename(from, to).map_err(disk(from))
+fn rename(from: &Path, to: &Path, progress: &Progress, stop: Stop) -> Result<()> {
+    patient(progress, from, LONG, stop, || fs::rename(from, to))
 }
 
 fn sync_folder(path: &Path) {
@@ -559,13 +625,17 @@ fn program(f: &FileRow) -> bool {
 }
 
 /// Both systems refuse to open a program for writing while it runs.
-fn in_use(folder: &Path, feed: &Feed) -> Result<()> {
+fn in_use(folder: &Path, feed: &Feed, progress: &Progress) -> Result<()> {
     for f in feed.files.iter().filter(|f| program(f)) {
-        match OpenOptions::new().append(true).open(folder.join(&f.path)) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) if [io::ErrorKind::ExecutableFileBusy, io::ErrorKind::PermissionDenied].contains(&e.kind()) || e.raw_os_error() == Some(32) => {
-                return Err(Error::Busy);
-            }
+        let path = folder.join(&f.path);
+        let busy = patient(progress, &path, SHORT, Stop::Heed, || match OpenOptions::new().append(true).open(&path) {
+            Err(e) if [io::ErrorKind::ExecutableFileBusy, io::ErrorKind::PermissionDenied].contains(&e.kind()) && !cfg!(windows) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            other => other.map(|_| false),
+        });
+        match busy {
+            Ok(true) | Err(Error::Held(_)) => return Err(Error::Busy),
+            Err(Error::Stopped) => return Err(Error::Stopped),
             _ => {}
         }
     }
@@ -573,23 +643,23 @@ fn in_use(folder: &Path, feed: &Feed) -> Result<()> {
 }
 
 /// A program that runs can be renamed on both systems, but not replaced on Windows.
-fn replace_program(new: &Path, to: &Path) -> Result<()> {
+fn replace_program(new: &Path, to: &Path, progress: &Progress) -> Result<()> {
     let old = to.with_extension("old");
     let _ = fs::remove_file(&old);
     if cfg!(windows) && to.exists() {
-        rename(to, &old)?;
-        if let Err(e) = rename(new, to) {
-            rename(&old, to)?;
+        rename(to, &old, progress, Stop::Heed)?;
+        if let Err(e) = rename(new, to, progress, Stop::Ignore) {
+            rename(&old, to, progress, Stop::Ignore)?;
             return Err(e);
         }
         let _ = fs::remove_file(&old);
         return Ok(());
     }
-    rename(new, to)
+    rename(new, to, progress, Stop::Heed)
 }
 
 /// Deletes what is in `next` but not in the feed, such as what is left of an older update.
-fn clean(folder: &Path, under: &str, ours: &HashSet<String>) -> Result<()> {
+fn clean(folder: &Path, under: &str, ours: &HashSet<String>, progress: &Progress) -> Result<()> {
     let here = folder.join(under);
     for e in fs::read_dir(&here).map_err(disk(&here))? {
         let e = e.map_err(disk(&here))?;
@@ -597,17 +667,17 @@ fn clean(folder: &Path, under: &str, ours: &HashSet<String>) -> Result<()> {
         let path = if under.is_empty() { name } else { format!("{under}/{name}") };
         let is_folder = e.file_type().map_err(disk(&here))?.is_dir();
         if is_folder {
-            clean(folder, &path, ours)?;
+            clean(folder, &path, ours, progress)?;
             let _ = fs::remove_dir(e.path());
         } else if !ours.contains(path.strip_suffix(".part").unwrap_or(&path)) {
-            fs::remove_file(e.path()).map_err(disk(&e.path()))?;
+            patient(progress, &e.path(), LONG, Stop::Heed, || fs::remove_file(e.path()))?;
         }
     }
     Ok(())
 }
 
 /// Moves what is not ours from one folder to the other. False if something had to stay, because its place is taken.
-fn carry(from: &Path, to: &Path, under: &str, ours: &HashSet<String>) -> Result<bool> {
+fn carry(from: &Path, to: &Path, under: &str, ours: &HashSet<String>, progress: &Progress) -> Result<bool> {
     let (here, mut all) = (from.join(under), true);
     for e in fs::read_dir(&here).map_err(disk(&here))? {
         let e = e.map_err(disk(&here))?;
@@ -621,14 +691,14 @@ fn carry(from: &Path, to: &Path, under: &str, ours: &HashSet<String>) -> Result<
         }
         let (folder, goal) = (format!("{path}/"), to.join(&path));
         if e.file_type().map_err(disk(&here))?.is_dir() && ours.iter().any(|o| o.starts_with(&folder)) {
-            all &= carry(from, to, &path, ours)?;
+            all &= carry(from, to, &path, ours, progress)?;
         } else if goal.symlink_metadata().is_ok() {
             all = false;
         } else {
             if let Some(parent) = goal.parent() {
                 fs::create_dir_all(parent).map_err(disk(parent))?;
             }
-            rename(&e.path(), &goal)?;
+            rename(&e.path(), &goal, progress, Stop::Ignore)?;
         }
     }
     Ok(all)
