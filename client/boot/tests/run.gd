@@ -868,7 +868,7 @@ func _outposts() -> void:
 	var refinery: Place = scenery.open("harrow_refinery", 49, false)
 	while not refinery.is_built:
 		await process_frame
-	scenery.run_to(10.0, refinery.global_position)
+	scenery.run_to(10.0, 10.0, refinery.global_position)
 	expect(refinery.residents._who.all(func(w: Dictionary) -> bool: return w.has("pose")), true)
 
 
