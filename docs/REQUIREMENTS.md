@@ -192,7 +192,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-002** Oru 400 km, Sill 250 km, Hale 180 km across, day and night. _Accept:_ Full circumnavigation without a load; sun angle advances. (step 5; P02; brief world)
 - [ ] **WLD-003** **[STEP 1]** Oru approach and Vantry pad area at full scale for step 1. _Accept:_ Descent from orbit to pad is continuous. (step 1; #order)
 - [ ] **WLD-004** Vantry city, Corrin Yards town, Sill ice camp with bar, clinic, strip. _Accept:_ All services usable. (step 5; P03)
-- [ ] **WLD-005** Vantry cable tram with four stops, plus taxis. _Accept:_ Rideable and missable; no player falls through in 1,000 bot rides. (step 5; P04; brief world)
+- [x] **WLD-005** Vantry cable tram with four stops, plus taxis. _Accept:_ Rideable and missable; no player falls through in 1,000 bot rides. (step 5; P04; brief world) _Evidence:_ 500 bots each in `crates/tl-sim/tests/tram.rs` (`whoever_waits_at_a_platform_gets_in_and_out_again_and_never_falls`) and `crates/tl-sim/tests/taxi.rs` (`whoever_waits_at_a_stand_gets_in_and_out_again_and_never_falls`), who wait at a shut gate for the next one. `crates/tl-server/tests/taxis.rs` for calling, paying and riding together in the running game
 - [ ] **WLD-006** Eight station builders, each distinct, same basics. _Accept:_ Pad, bed, fuel, repair, shop, job board at each; clinic where stated. (step 5; P05; #stations; brief world)
 - [ ] **WLD-007** Stations built from one shared modular kit. _Accept:_ Kit pieces validated for size, collision and pivots. (step 5; #stations)
 - [ ] **WLD-008** Harrow refinery with a walkable furnace floor. _Accept:_ Rushed batch costs and wastes more. (step 3; P06; #stations)

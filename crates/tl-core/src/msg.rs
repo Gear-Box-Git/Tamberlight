@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 52;
+pub const PROTOCOL: u32 = 53;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -269,6 +269,9 @@ pub enum GameEvent {
     /// Sent once, when a door or lift starts to move. `open` is where it is heading, 0 or 1.
     /// The client moves it there over the point's `seconds` from the places file.
     PointChanged { target: EntityId, point: String, open: f32 },
+    /// One of Vantry's taxis leaves one bay for another at a moment still to come, or did, for whoever
+    /// has just come. Both are the same while it has not flown yet.
+    Taxi { cab: u8, from: u8, to: u8, at: Tick },
     Seated { who: EntityId, ship: EntityId, seat: String },
     LeftSeat { who: EntityId, ship: EntityId, seat: String },
     Said { who: EntityId, channel: Channel, text: String },

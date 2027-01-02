@@ -707,6 +707,25 @@ impl Game {
         base.and_then(|b| tl_sim::base::depth(self.view.world(), &b.pose, x, z)).unwrap_or(1.5)
     }
 
+    /// Vantry's taxis and the gates of their stands, for `client/places/taxis.gd` to draw.
+    #[func]
+    fn taxis(&self) -> VarDictionary {
+        crate::trams::taxis(&self.view)
+    }
+
+    /// Where the taxi flies to that the player is in: `[{"at": Vector3, "name", "point", "fare"}]`. Empty
+    /// anywhere else and under way. `at` is the line of the list inside, as it is drawn.
+    #[func]
+    fn taxi_list(&self) -> VarArray {
+        self.you.map_or_else(VarArray::new, |you| crate::trams::taxi_list(&self.view, you))
+    }
+
+    /// Seconds until a taxi stands at a stand, counted from 1. 0 if one is there, -1 if none is coming.
+    #[func]
+    fn taxi_due(&self, stand: i64) -> i64 {
+        crate::trams::taxi_due(&self.view, stand)
+    }
+
     /// Ship the player is inside, or -1.
     #[func]
     fn ship_of(&self, id: i64) -> i64 {
@@ -1226,7 +1245,7 @@ impl Game {
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
-        self.view.set_tram_time((next.0 as f64 - 1.0 + part) * TICK_DT);
+        self.view.set_trams((next.0 as f64 - 1.0 + part) * TICK_DT, self.buildings.doors.3);
         let seated = self.seat().is_some();
         let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };

@@ -9,9 +9,7 @@ use crate::place::Block;
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::sync::OnceLock;
-use tl_core::{FrameId, Pose, Tick, TICK_DT};
-use tl_foot::FootState;
-use tl_world::body::VANTRY;
+use tl_core::{Pose, Tick, TICK_DT};
 
 #[derive(Debug, Deserialize)]
 pub struct Line {
@@ -35,15 +33,15 @@ pub struct Stop {
     /// Degrees.
     pub yaw: f64,
 }
-/// A car, measured from its grip on the cable. +X is ahead, and the doorway is on the -Z side.
-#[derive(Debug, Deserialize)]
-struct Size {
+/// A car, measured from its grip on the cable, or a taxi, from the middle of its floor. +X is ahead, and the doorway is on the -Z side.
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct Size {
     floor: f64,
     /// Half its length inside, its height, and half its width.
     room: [f64; 3],
     /// Half the width of the doorway, and of the gates.
     doorway: f64,
-    gate: f64,
+    pub(crate) gate: f64,
     /// Half the thickness of a wall.
     wall: f64,
     /// Half its length, its height, and half its depth.
@@ -66,19 +64,20 @@ pub struct Car {
     pub offset: f64,
 }
 
-/// Where the grip on the cable is, and which way the car points.
+/// Where the grip on the cable or the floor of a cab is, and which way the car points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct At {
     pub pos: DVec3,
     pub rot: DQuat,
+    pub(crate) size: &'static Size,
 }
 
 /// Doors shut this long before a car moves, and open this long after it stands.
-const SHUT: f64 = 1.5;
+pub(crate) const SHUT: f64 = 1.5;
 /// How long a door takes to slide.
-const SLIDES: f64 = 0.7;
+pub(crate) const SLIDES: f64 = 0.7;
 
-fn secs(tick: Tick) -> f64 {
+pub(crate) fn secs(tick: Tick) -> f64 {
     tick.0 as f64 * TICK_DT
 }
 
@@ -113,7 +112,7 @@ impl Line {
     pub fn at(&self, t: f64) -> At {
         let (i, since) = self.leg(t);
         let leg = &self.legs[i];
-        let turned = |pos, yaw| At { pos, rot: DQuat::from_rotation_y(yaw) };
+        let turned = |pos, yaw| At { pos, rot: DQuat::from_rotation_y(yaw), size: &line().car };
         if let Some(w) = self.round(i, since) {
             let x = w * w * (3.0 - 2.0 * w) * (leg.turn.len() - 1) as f64;
             let k = (x as usize).min(leg.turn.len() - 2);
@@ -175,6 +174,13 @@ impl Line {
         self.calls(n, secs(tick)).is_some()
     }
 
+    /// On the platform of the stop nearest to someone.
+    pub(crate) fn nearest(&self, pose: &Pose) -> Pose {
+        let far = |s: &&Stop| DVec3::from(s.at).distance(pose.pos);
+        let stop = self.stops.iter().min_by(|a, b| far(a).total_cmp(&far(b))).expect("a tram stops somewhere");
+        Pose { pos: DVec3::from(stop.at) + DQuat::from_rotation_y(stop.yaw.to_radians()) * DVec3::new(0.0, 0.0, 1.2), ..*pose }
+    }
+
     /// The gate of a platform that has no car behind it, in the town's axes.
     fn gate(&self, stop: usize, out: bool) -> Block {
         let s = &self.stops[stop];
@@ -190,16 +196,16 @@ impl At {
     }
     /// Whether feet at `p`, in the town's axes, are inside.
     pub fn holds(&self, p: DVec3) -> bool {
-        let (p, c) = (self.local(p), &line().car);
+        let (p, c) = (self.local(p), self.size);
         p.x.abs() < c.room[0] && p.z.abs() < c.room[2] + c.wall && (c.floor - 0.3..c.floor + c.room[1]).contains(&p.y)
     }
     /// Where a spot of the floor is, in the town's axes.
     pub fn floor(&self, x: f64, z: f64) -> DVec3 {
-        self.pos + self.rot * DVec3::new(x, line().car.floor, z)
+        self.pos + self.rot * DVec3::new(x, self.size.floor, z)
     }
     /// The solid parts, in the town's axes.
-    fn blocks(&self, open: bool) -> Vec<Block> {
-        let c = &line().car;
+    pub(crate) fn blocks(&self, open: bool) -> Vec<Block> {
+        let c = self.size;
         let [long, high, wide] = c.room;
         let b = |at: [f64; 3], half: [f64; 3]| Block { at: self.pos + self.rot * DVec3::from(at), half: half.into(), rot: self.rot, point: None };
         let (mid, half, out) = (c.floor + high / 2.0, high / 2.0, wide + c.wall);
@@ -219,37 +225,6 @@ impl At {
         }
         all
     }
-}
-
-/// Takes someone along who was in a car a tick ago. Says which car.
-pub(crate) fn carry(s: &mut FootState, tick: Tick) -> Option<usize> {
-    ride(s, Tick(tick.0.saturating_sub(1)), tick)
-}
-
-/// Takes someone along who was in a car at one tick to where it is at another, as they stood.
-/// For a game that stalled and leaves ticks out.
-pub fn ride(s: &mut FootState, from: Tick, to: Tick) -> Option<usize> {
-    if s.frame != FrameId::Body(VANTRY) {
-        return None;
-    }
-    let (n, was) = line().riding(s.pos, secs(from))?;
-    let is = line().car(n, to);
-    s.pos = is.pos + is.rot * was.local(s.pos);
-    let turn = is.rot * was.rot.inverse();
-    s.basis = (turn * s.basis).normalize();
-    (s.vel, s.floor_vel) = (turn * s.vel, DVec3::ZERO);
-    Some(n)
-}
-
-/// The platform of the nearest stop, for someone who leaves the game in a car. It will be somewhere else
-/// when they are back, and they would be left high over the canyon.
-pub fn ashore(pose: &Pose, tick: Tick) -> Option<Pose> {
-    if pose.frame != FrameId::Body(VANTRY) {
-        return None;
-    }
-    line().riding(pose.pos, secs(tick))?;
-    let stop = line().stops.iter().min_by(|a, b| DVec3::from(a.at).distance(pose.pos).total_cmp(&DVec3::from(b.at).distance(pose.pos)))?;
-    Some(Pose { pos: DVec3::from(stop.at) + DQuat::from_rotation_y(stop.yaw.to_radians()) * DVec3::new(0.0, 0.0, 1.2), ..*pose })
 }
 
 /// What is solid of the cars and the gates near a spot of the town.

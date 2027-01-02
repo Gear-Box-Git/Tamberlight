@@ -8,7 +8,7 @@ use godot::prelude::*;
 use std::collections::HashMap;
 use tl_core::{EntityId, FrameId, Pose};
 use tl_foot::PersonRig;
-use tl_sim::tram::line;
+use tl_sim::taxi::{floor, riding};
 use tl_world::body::VANTRY;
 
 /// On open ground a person is measured from a point near them. It moves along when they are this
@@ -19,7 +19,7 @@ struct Drawn {
     floor: InstanceId,
     rig: InstanceId,
     from: Option<Pose>,
-    /// The tram that is the floor under them.
+    /// The tram or taxi that is the floor under them.
     car: Option<usize>,
 }
 
@@ -59,9 +59,9 @@ impl Drawn {
             return false;
         };
         let (Some(pose), Some(steps)) = (view.pose(id), view.stepping(id)) else { return true };
-        let on = |n| tram(n, view.tram_time());
+        let on = |n| under_way(n, view);
         let old = self.car.map_or(self.from, |n| Some(on(n)));
-        let car = (pose.frame == FrameId::Body(VANTRY)).then(|| line().riding(pose.pos, view.tram_time())).flatten().map(|c| c.0);
+        let car = (pose.frame == FrameId::Body(VANTRY)).then(|| riding(view.cabs(), pose.pos, view.tram_time())).flatten().map(|c| c.0);
         let from = car.map_or_else(|| floor_for(self.from.filter(|_| self.car.is_none()), pose), on);
         let Some(at) = view.draw_pose(from) else { return true };
         floor.set_global_transform(transform(at));
@@ -78,9 +78,9 @@ impl Drawn {
     }
 }
 
-/// A car of Vantry's tram, as something to stand on.
-fn tram(n: usize, seconds: f64) -> Pose {
-    let at = line().car_at(n, seconds);
+/// A tram or a taxi of Vantry's, as something to stand on.
+fn under_way(n: usize, view: &View) -> Pose {
+    let at = floor(view.cabs(), n, view.tram_time());
     Pose { frame: FrameId::Body(VANTRY), pos: at.pos, rot: at.rot }
 }
 

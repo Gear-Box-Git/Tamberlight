@@ -27,6 +27,8 @@ const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
+const TAXI_AIM := 0.7
+const TAXI_POST := "taxi_call_"
 const DRAWER_AIM := 0.95
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
@@ -162,6 +164,9 @@ static func _station(c: Dictionary) -> Array:
 
 
 func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
+	use = _taxi(camera)
+	if not use.is_empty():
+		return [{"action": "use", "text": use["text"]}]
 	var best := INF
 	for t: Dictionary in _things(ship, feet, hands_free):
 		var to: Vector3 = t["at"] - feet
@@ -186,6 +191,26 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 
 static func _facing(to: Vector3, ahead: Vector3) -> float:
 	return 1.0 if to.length() < 0.4 or ahead.length() < 0.1 else to.normalized().dot(ahead.normalized())
+
+
+## The line of the list in a taxi that the eyes are nearest to, or {} anywhere else.
+func _taxi(camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := TAXI_AIM
+	for t: Dictionary in Game.taxi_list():
+		var aim := camera.origin.direction_to(t["at"]).dot(-camera.basis.z)
+		if aim > best:
+			best = aim
+			out = {"text": "Fly to %s, %d credits" % [t["name"], t["fare"]], "action": _interact(_vantry(), t["point"]),
+				"why": {"Busy": "Another taxi is in the way there. Try again in a moment."}}
+	return out
+
+
+func _vantry() -> int:
+	for id: int in entities.places:
+		if entities.places[id].get("place") == "vantry":
+			return id
+	return -1
 
 
 ## The drawer the eyes are on, or {}. Doors, seats and crates come first.
@@ -236,11 +261,13 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["pump"] = _interact(id, p["name"])
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
+			elif p["kind"] == "terminal" and not p["name"].begins_with(TAXI_POST) and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
-				if p["name"] == "door_dock":
+				if p["name"].begins_with(TAXI_POST):
+					t["why"] = {"Busy": "Every taxi is in use. Try again in a minute, or take the tram."}
+				elif p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
 				elif _is_pump(p["name"]):
 					t["why"] = {"TooFar": "Your ship has to stand near the pump."}
@@ -334,6 +361,9 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
+		"terminal" when p["name"].begins_with(TAXI_POST):
+			var due: int = Game.taxi_due(int(p["name"]))
+			return "" if due == 0 else "Call a taxi" if due < 0 else "A taxi lands in %d s" % due
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):

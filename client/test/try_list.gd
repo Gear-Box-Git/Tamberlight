@@ -53,6 +53,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Sell the tea at the desk, then ask people in the street what they think."},
 	{"title": "The tram", "about": "On the tram's platform above Vantry's port.", "asks": [["foot", "vantry/tram_1"]],
 		"then": "Wait for a car, walk in when the gate and the doors open, and get off at Old Town, East Wall or The Towers."},
+	{"title": "A taxi", "about": "On the taxi stand at the end of the tram platform in Old Town.", "asks": [["money", 50000], ["foot", "vantry/taxi_2"]],
+		"then": "Get in when the gate is open, look at the list on the front wall and choose where to fly. If no taxi is there, call one at the yellow post."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
 		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},

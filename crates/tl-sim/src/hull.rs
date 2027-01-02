@@ -6,6 +6,7 @@ use crate::{
     place::{Block, Doors, Nearest},
     rough::{boulders_at, rocks_at, Rough},
     scene::{nearby, scene, Built},
+    taxi::Cabs,
 };
 use glam::{DQuat, DVec3};
 use std::sync::Arc;
@@ -14,10 +15,10 @@ use tl_flight::{ShipSpec, ShipState};
 use tl_world::{body, World};
 
 /// Everything that ships meet and that changes: the doors of every building in [`scene`], in the same
-/// order; whatever players have built; and the ships about, as they were at the end of the last tick,
-/// for those that fly themselves to keep clear of.
+/// order; whatever players have built; the ships about, as they were at the end of the last tick,
+/// for those that fly themselves to keep clear of; and Vantry's taxis.
 #[derive(Clone, Debug)]
-pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>, pub Vec<Other>);
+pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>, pub Vec<Other>, pub Cabs);
 
 /// A base standing in the world.
 #[derive(Clone, Debug)]
@@ -29,7 +30,7 @@ pub struct Standing {
 
 impl Default for AllDoors {
     fn default() -> Self {
-        Self(vec![Doors::default(); scene().len()], Vec::new(), Vec::new())
+        Self(vec![Doors::default(); scene().len()], Vec::new(), Vec::new(), Cabs::default())
     }
 }
 

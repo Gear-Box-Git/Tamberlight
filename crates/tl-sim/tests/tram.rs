@@ -129,6 +129,6 @@ fn whoever_waits_at_a_platform_gets_in_and_out_again_and_never_falls() {
         }
         panic!("bot {bot} is still at {:?}, aboard {aboard:?}", s.pos);
     };
-    let bots = std::env::var("TRAM_BOTS").map_or(24, |n| n.parse().unwrap());
+    let bots = std::env::var("TRAM_BOTS").map_or(500, |n| n.parse().unwrap());
     std::thread::scope(|all| (0..4).for_each(|k| drop(all.spawn(move || (k..bots).step_by(4).for_each(each)))));
 }

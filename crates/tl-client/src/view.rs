@@ -6,7 +6,7 @@ use tl_core::msg::EntityState;
 use tl_core::person::Stance;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_net::ViewClock;
-use tl_sim::tram::line;
+use tl_sim::taxi::{floor, riding, Cabs};
 use tl_world::{
     body::VANTRY,
     data::{Body, Kind},
@@ -50,6 +50,7 @@ pub struct View {
     /// The moment being drawn, in server seconds.
     now: f64,
     trams: Option<f64>,
+    cabs: Cabs,
     newest: Tick,
     origin: (FrameId, DVec3),
     /// How far off a long guess turned out to be, and when that was found.
@@ -58,7 +59,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, cabs: Cabs::default(), newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -200,19 +201,22 @@ impl View {
         ((buf[n - 1].0 - buf[n - 2].0) * WAITS).clamp(MAX_GUESS, LONGEST)
     }
 
-    /// When the trams are drawn: as far on as the player's own steps, so that they stand still in a car.
+    /// When the trams and taxis are drawn: as far on as the player's own steps, so that they stand still in a car.
     pub fn tram_time(&self) -> f64 {
         self.trams.unwrap_or(self.now)
     }
-    pub fn set_tram_time(&mut self, seconds: f64) {
-        self.trams = Some(seconds);
+    pub fn set_trams(&mut self, seconds: f64, cabs: Cabs) {
+        (self.trams, self.cabs) = (Some(seconds), cabs);
+    }
+    pub fn cabs(&self) -> &Cabs {
+        &self.cabs
     }
 
     fn smoothed(&self, id: EntityId) -> Option<Pose> {
         self.in_a_tram(id).or_else(|| self.slid(id))
     }
 
-    /// Someone in a tram goes with it as it is drawn, and is eased only in how they walk about in it.
+    /// Someone in a tram or a taxi goes with it as it is drawn, and is eased only in how they walk about in it.
     fn in_a_tram(&self, id: EntityId) -> Option<Pose> {
         let buf = self.entities.get(&id)?;
         if buf.back()?.1.person.is_none() || buf.back()?.1.pose.frame != FrameId::Body(VANTRY) {
@@ -221,15 +225,15 @@ impl View {
         let i = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len() - 1);
         let (t1, b) = &buf[i];
         let (t0, a) = &buf[i.saturating_sub(1)];
-        let (n, now) = line().riding(b.pose.pos, *t1)?;
-        let (m, then) = line().riding(a.pose.pos, *t0)?;
+        let (n, now) = riding(&self.cabs, b.pose.pos, *t1)?;
+        let (m, then) = riding(&self.cabs, a.pose.pos, *t0)?;
         if n != m || a.pose.frame != b.pose.frame {
             return None;
         }
         let k = if t1 > t0 { ((self.now - t0) / (t1 - t0)).clamp(0.0, 1.0) } else { 1.0 };
         let pos = then.local(a.pose.pos).lerp(now.local(b.pose.pos), k);
         let rot = (then.rot.inverse() * a.pose.rot).slerp(now.rot.inverse() * b.pose.rot, k);
-        let car = line().car_at(n, self.tram_time());
+        let car = floor(&self.cabs, n, self.tram_time());
         Some(Pose { pos: car.pos + car.rot * pos, rot: (car.rot * rot).normalize(), ..b.pose })
     }
 
@@ -419,7 +423,7 @@ mod tests {
         }
         for step in 0..100 {
             v.now = (1502.0 + step as f64 * 0.5) * TICK_DT;
-            v.set_tram_time(v.now + 0.2);
+            v.set_trams(v.now + 0.2, Cabs::default());
             let (car, (x, z)) = (line().car_at(0, v.now + 0.2), walk(v.now));
             let drawn = v.pose(id).unwrap();
             assert!(drawn.pos.distance(car.floor(x, z)) < 0.01, "{:?} in the car at step {step}", car.local(drawn.pos));
@@ -454,6 +458,7 @@ mod tests {
         assert!((50.0..500.0).contains(&height.unwrap()), "{height:?}");
     }
 
+    use tl_sim::tram::line;
     use super::*;
     use tl_core::Velocity;
 

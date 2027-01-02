@@ -823,6 +823,16 @@
   "radius": 5,
   "seconds": 3.58
  },
+ "vantry/taxi": {
+  "bus": "World",
+  "files": [
+   "vantry/taxi.ogg"
+  ],
+  "gain": -4,
+  "loop": true,
+  "radius": 9,
+  "seconds": 12.0
+ },
  "vantry/tram": {
   "bus": "World",
   "files": [

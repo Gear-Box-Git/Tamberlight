@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn foam_fills_a_doorway_but_only_lumps_up_in_a_wide_one() {
-        let (world, doors) = (World::tamber(), AllDoors(Vec::new(), Vec::new(), Vec::new()));
+        let (world, doors) = (World::tamber(), AllDoors(Vec::new(), Vec::new(), Vec::new(), Default::default()));
         let frame = FrameId::System;
         let block = |at, half| (frame, Block { at, half, rot: DQuat::IDENTITY, point: None });
         for (wide, plugs) in [(1.4, true), (2.4, false)] {

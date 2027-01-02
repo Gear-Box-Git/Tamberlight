@@ -7,7 +7,7 @@ import numpy as np
 
 from ..kit.mesh import I3, Mesh, align_y, catenary, ry, smooth_path
 from ..kit.place import OUT
-from ..kits.canyon import CABLE, CAR, KIT, TRACK, craft
+from ..kits.canyon import BAY, CAB, CABLE, CAR, KIT, TAXI_GATE, TAXI_PANEL, TAXI_POST, TAXI_ROW, TRACK, craft
 from .bays import taken
 from .port import SIDE_X, flood
 
@@ -164,8 +164,9 @@ def tram(p):
         d /= np.linalg.norm(d)
         stops.append({"name": name, "at": at[i], "way": d, "yaw": math.degrees(math.atan2(-d[2], d[0]))})
         p.put("cy_tram_stop", at[i], yaw=stops[-1]["yaw"])
-        for piece in ("cy_tram_rails", "cy_tram_end" if i else "cy_tram_stair"):
-            p.put(piece, at[i], yaw=stops[-1]["yaw"])
+        for piece in ("cy_tram_rails", "cy_tram_end" if i in (1, 2) else None if i else "cy_tram_stair"):
+            if piece:
+                p.put(piece, at[i], yaw=stops[-1]["yaw"])
         side = ry(stops[-1]["yaw"]) @ np.array([0.0, 0.0, 1.35 if i < 3 else -1.35])  # where the next car on comes in
         if not i:  # one light mast of the pad beside it would stand where the cars turn: that light hangs on this roof
             turn = ry(stops[-1]["yaw"])
@@ -242,6 +243,89 @@ def tram(p):
     os.makedirs(OUT, exist_ok=True)
     with open(f"{OUT}/vantry_tram.json", "w") as f:
         json.dump(doc, f, separators=(",", ":"))
+    taxis(p, stops)
+
+
+# ---------------------------------------------------------------- taxis
+# A stand on one end of each tram platform, and a way through the air from each to each, in vantry_taxi.json.
+# crates/tl-sim/src/taxi.rs flies the cabs along them and client/places/taxis.gd draws them.
+HIGH = 146.0  # over the bridges and under the highest lane of the traffic; each pair of stands has its own height
+APART = 2.2
+LANE = 7.0  # there and back keep this far to the right
+UP = 15.0  # straight up from a bay, clear of the cables beside it
+CRUISE, PUSH, LEAN = 34.0, 3.2, 4.5  # metres a second, and a second squared along the way and across it
+TICKS = 0.5  # seconds between two points of a way
+
+
+def taxis(p, stops):
+    doc = {"size": CAB, "step": TICKS, "home": [0, 1, 3], "panel": list(TAXI_PANEL), "row": TAXI_ROW, "bays": [], "ways": []}
+    for i, s in enumerate(stops):
+        yaw = s["yaw"] + (180 if i == 3 else 0)  # the last platform has the wheel of the cable past its +X end
+        if i == 3:
+            p.put("cy_tram_end", s["at"], yaw=yaw)
+        r = lambda x, y, z: s["at"] + ry(yaw) @ np.array([x, y, z], float)
+        p.put("cy_taxi_stand", s["at"], yaw=yaw)
+        p.point(f"taxi_call_{i + 1}", "terminal", r(TAXI_POST[0] - 0.1, 1.3, TAXI_POST[1]), 1.9, yaw=yaw + 90)
+        p.spawn(f"taxi_{i + 1}", r(BAY[0], 0, -1.2), yaw=yaw + 180)
+        doc["bays"].append({"name": s["name"], "at": np.round(r(BAY[0], 0, BAY[1]), 4).tolist(), "yaw": round(yaw, 4),
+                            "gate": np.round(r(TAXI_GATE[0], 0, TAXI_GATE[1]), 4).tolist(), "stand": np.round(r(BAY[0], 0, -1.2), 4).tolist()})
+    pairs = [(a, b) for a in range(4) for b in range(a + 1, 4)]
+    for a in range(4):
+        for b in range(4):
+            if a != b:
+                way = fly(*(np.array([*doc["bays"][n]["at"], doc["bays"][n]["yaw"]]) for n in (a, b)), HIGH + APART * pairs.index((min(a, b), max(a, b))))
+                far = np.linalg.norm(np.subtract(doc["bays"][a]["at"], doc["bays"][b]["at"])[[0, 2]])
+                doc["ways"].append({"from": a, "to": b, "fare": int(20 + 5 * round(far / 100)), "path": np.round(way, 3).tolist()})
+    with open(f"{OUT}/vantry_taxi.json", "w") as f:
+        json.dump(doc, f, separators=(",", ":"))
+
+
+def fly(a, b, high):
+    """A way from bay to bay: straight up, over everything and straight down. Points evenly in time: x, y, z, degrees."""
+    a0, b0 = a[:3], b[:3]
+    way = (b0 - a0) * (1, 0, 1)
+    far = np.linalg.norm(way)
+    way = way / far
+    right = np.cross(way, (0, 1, 0)) * LANE
+    level = lambda q, s: (q + way * s * min(0.4 * far, (high - q[1] - UP) * 1.15) + right) * (1, 0, 1) + (0, high, 0)
+    pts = [a0, a0 + (0, UP, 0), level(a0, 1), level(b0, -1), b0 + (0, UP, 0), b0]
+    line = [pts[0]]
+    for k in range(1, 5):  # round each corner; the straight parts at the ends stay straight to UP - 6
+        before, here, after = pts[k - 1:k + 2]
+        u, v = here - before, after - here
+        lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+        cut = min(40.0, 0.45 * lu, 0.45 * lv)
+        cu, cv = (6.0, min(30.0, 0.45 * lv)) if k == 1 else (min(30.0, 0.45 * lu), 6.0) if k == 4 else (cut, cut)
+        p0, p2 = here - u / lu * cu, here + v / lv * cv
+        for t in np.linspace(0, 1, 40):
+            line.append(p0 * (1 - t) ** 2 + 2 * here * t * (1 - t) + p2 * t * t)
+    line = evenly(np.vstack([line, b0]), 0.25)
+    d = np.linalg.norm(np.diff(line, axis=0), axis=1)
+    t = np.diff(line, axis=0) / d[:, None]
+    bend = np.r_[0, np.linalg.norm(np.diff(t, axis=0), axis=1) / d[1:], 0]
+    bend = np.convolve(np.pad(bend, 12, "edge"), np.ones(25) / 25, "valid")
+    v = np.minimum(CRUISE, np.sqrt(LEAN / np.maximum(bend, 1e-6)))
+    v[0] = v[-1] = 0.0
+    for k in range(1, len(v)):
+        v[k] = min(v[k], math.sqrt(v[k - 1] ** 2 + 2 * PUSH * d[k - 1]))
+    for k in range(len(v) - 2, -1, -1):
+        v[k] = min(v[k], math.sqrt(v[k + 1] ** 2 + 2 * PUSH * 0.7 * d[k]))
+    clock = np.r_[0, np.cumsum(2 * d / (v[1:] + v[:-1]))]
+    n = math.ceil(clock[-1] / TICKS) + 1
+    at = np.linspace(0, clock[-1], n)
+    pos = np.stack([np.interp(at, clock, line[:, k]) for k in range(3)], axis=1)
+    # it turns on the spot over its bay and then looks where it goes
+    flat = np.gradient(pos, axis=0)[:, [0, 2]] / TICKS
+    speed = np.linalg.norm(flat, axis=1)
+    aim = np.where(speed > 2, np.degrees(np.arctan2(-flat[:, 1], flat[:, 0])), np.nan)
+    soft = np.hanning(13)[1:-1]  # 5 seconds
+    half = len(soft) // 2
+    first, last = (np.flatnonzero((pos[:, 1] > q[1] + 7.6) & (speed > 2))[k] for q, k in ((a, 0), (b, -1)))  # over the cables before it turns
+    first, last = first + half, last - half
+    aim[:first], aim[last + 1:] = a[3], b[3]
+    aim = np.degrees(np.unwrap(np.radians(aim)))
+    aim = np.convolve(np.pad(aim, half, "edge"), soft / soft.sum(), "valid")
+    return np.column_stack([pos, aim])
 
 
 def rounded(line, corner, reach):

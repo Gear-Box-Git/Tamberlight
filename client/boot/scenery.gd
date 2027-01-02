@@ -18,6 +18,7 @@ var vantry := Place.new()
 var port := VantryPort.new()
 var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
+var _taxis := Taxis.new()
 var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
 var rare: Dictionary[String, Place] = {}
@@ -36,6 +37,7 @@ func _ready() -> void:
 	add_child(vantry)
 	vantry.add_child(port)
 	vantry.add_child(_tram)
+	vantry.add_child(_taxis)
 	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
 	ring.turns = false
@@ -58,6 +60,7 @@ func run_to(seconds: float, tram_seconds: float, eye: Vector3) -> void:
 		ring.hall.run_to(seconds, eye)
 	if vantry.visible:
 		_tram.run_to(tram_seconds)
+		_taxis.show_all(Game.taxis(), eye, get_process_delta_time())
 		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
 		port.look_from(eye)
