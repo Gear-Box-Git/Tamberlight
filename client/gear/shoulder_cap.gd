@@ -12,6 +12,8 @@ const MOST_SLIDE := 0.09
 const TRIES := 7
 ## Seconds in which it does most of that, so that it never jumps.
 const EASE := 0.035
+## Seconds in which it would fall back to its own place, if nothing kept it out.
+const BACK := 0.12
 ## Metres from the camera within which anyone could see it.
 const NEAR := 25.0
 const CORNERS := 14
@@ -61,20 +63,26 @@ func step(dt: float) -> void:
 		_slide_goal = Vector3.ZERO
 		transform = at
 		return
-	var to := _make_way(at)
+	# It starts from where it was, because from its own place the way out can be to another side a frame later.
+	var kept := 0.0 if _new or dt > 0.25 else exp(-dt / BACK)
+	var to := _make_way(at, _turn_goal * kept, _slide_goal * kept)
 	var q := (to.basis * at.basis.inverse()).orthonormalized().get_rotation_quaternion()
 	if q.w < 0.0:
 		q = -q
-	var turn := q.get_axis() * q.get_angle() if q.get_angle() > 0.0001 else Vector3.ZERO
+	var turn := q.get_axis() * minf(q.get_angle(), MOST_ROCK) if q.get_angle() > 0.0001 else Vector3.ZERO
 	# Seen for the first time, or again after a while, it is there already.
 	var share := 1.0 if _new or dt > 0.25 else 1.0 - exp(-dt / EASE)
 	_new = false
 	# Twice over, so that its speed does not jump either.
 	_turn_goal = _turn_goal.lerp(turn, share)
-	_slide_goal = _slide_goal.lerp(to.origin - at.origin, share)
+	_slide_goal = _slide_goal.lerp((to.origin - at.origin).limit_length(MOST_SLIDE), share)
 	_turn = _turn.lerp(_turn_goal, share)
 	_slide = _slide.lerp(_slide_goal, share)
-	transform = Transform3D((Basis(_turn.normalized(), _turn.length()) if _turn.length() > 0.0001 else Basis.IDENTITY) * at.basis, at.origin + _slide)
+	transform = Transform3D(_turned(_turn) * at.basis, at.origin + _slide)
+
+
+static func _turned(by: Vector3) -> Basis:
+	return Basis(by.normalized(), by.length()) if by.length() > 0.0001 else Basis.IDENTITY
 
 
 ## The helmet may be put on after the arms, or taken off.
@@ -95,10 +103,9 @@ func _look_round() -> void:
 		_allowed[room] = each
 
 
-func _make_way(at: Transform3D) -> Transform3D:
+func _make_way(at: Transform3D, turned: Vector3, slid: Vector3) -> Transform3D:
 	var parent := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_bone))
-	var was := parent * at
-	var now := was
+	var now := parent * Transform3D(_turned(turned) * at.basis, at.origin + slid)
 	for i_try in TRIES:
 		var push := Vector3.ZERO
 		var lever := Vector3.ZERO

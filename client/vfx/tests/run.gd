@@ -564,6 +564,21 @@ func _wind() -> void:
 	for i in 200:
 		w.blow(0.05, Vector3(5000, 0, 0), null, Vector3.UP, Vector3.ZERO, 0.0, Color.WHITE)
 	ok(not w.visible, "and are gone when the wind drops")
+
+	# In a storm. Nothing of it may hang on the graphics settings, because it hides people.
+	for i in 100:
+		w.blow(0.05, Vector3.ZERO, Vector3(0, -1.6, 0), Vector3.UP, Vector3(10, 0, 0), 0.1, Color.WHITE)
+	ok(w.visible and not w._fronts.visible, "a windy day has no gust fronts")
+	for i in 100:
+		w.blow(0.05, Vector3.ZERO, Vector3(0, -1.6, 0), Vector3.UP, Vector3(30, 0, 0), 1.0, Color.WHITE, 1.0, Vector3(0.1, 0.1, 0.1), Vector3(-0.2, 1.0, 0.0).normalized())
+	ok(w._fronts.visible, "a storm has")
+	ok(w.find_children("*", "GeometryInstance3D", true, false).size() == 3, "all of it is three things to draw")
+	for m in w.materials():
+		ok(m.get_shader_parameter("sparks") == 1.0 and m.get_shader_parameter("lit") == Vector3(0.1, 0.1, 0.1), "metal dust glints, in the light of the storm")
+		ok((m.get_shader_parameter("slope") as Vector2).is_finite() and m.get_shader_parameter("slope") != Vector2.ZERO, "and it follows a slope")
+	w.blow(0.05, Vector3.ZERO, Vector3(0, -1.6, 0), Vector3.UP, Vector3(30, 0, 0), 1.0, Color.WHITE)
+	for m in w.materials():
+		ok(m.get_shader_parameter("slope") == Vector2.ZERO, "without word of the ground it takes it as level")
 	w.free()
 
 
@@ -631,6 +646,11 @@ func _breaking() -> void:
 	s.world.surroundings.dust = 0.8
 	var storm := fx.haze_between(Vector3.ZERO, Vector3(1000, 0, 0))
 	ok(near * 50.0 < 0.01 and far * 3000.0 > 0.2 and storm * 1000.0 > 1.0, "haze hides far effects, and a storm nearly all")
+	s.world.surroundings.dust = 1.0
+	for kind in World.STORMS.size():
+		s.world.surroundings.storm_kind = kind
+		ok(fx.haze_between(Vector3.ZERO, Vector3(1000, 0, 0)) * 1000.0 > 3.0, "in the middle of every kind nothing shows a kilometre off: %d" % kind)
+	s.world.surroundings.dust = 0.8
 	ok(fx._daylight(Vector3.UP) < 0.05 and fx._daylight(Vector3.DOWN) == 1.0, "dust in the airstream does not glow at night")
 
 	var m := fx._moves[1]
