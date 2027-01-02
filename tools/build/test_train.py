@@ -65,9 +65,9 @@ class Merging(unittest.TestCase):
         self.branch("changed", {"f.py": start.replace("pass", "return 5") + end})
         self.branch("other", {"f.py": start.replace("pass", "return 6") + end})
         self.assertIsNone(self.merge("one"))
+        self.git("sparse-checkout", "set", "crates")  # as train.yml does: most files are not written out
         self.assertIsNone(self.merge("two"))
-        with open("f.py") as f:
-            self.assertEqual(f.read(), start + one + two + end)
+        self.assertEqual(self.git("show", "HEAD:f.py"), start + one + two + end)
         self.assertEqual(train.version_at("HEAD"), 3)
         self.assertEqual(self.merge("again"), ["f.py"])  # two ways of doing the same thing
         self.assertIsNone(self.merge("changed"))
