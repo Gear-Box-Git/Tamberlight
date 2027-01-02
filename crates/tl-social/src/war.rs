@@ -52,6 +52,9 @@ pub struct Side {
     pub score: u64,
     /// Where each staked thing stood, so that it goes back there.
     pub held: Vec<(ItemId, String)>,
+    /// The same for what came out of a store, such as a ship that nobody had out.
+    #[serde(default)]
+    pub shelved: Vec<(ItemId, String)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +71,9 @@ pub struct War {
     pub phase: Phase,
     /// For `TakeStation`: which side has the place, and since when.
     pub holder: Option<(u8, u64)>,
+    /// When that side was last seen there, once anyone has looked: it has not won by a time when nobody did.
+    #[serde(default)]
+    pub seen: Option<u64>,
 }
 
 impl War {
@@ -81,7 +87,12 @@ impl War {
     fn begun(&self, now: u64) -> bool {
         matches!(self.phase, Phase::Signed { starts, .. } if now >= starts)
     }
-    fn signed(&self) -> bool {
+    /// The side that has kept the place for long enough.
+    fn kept(&self, now: u64) -> Option<usize> {
+        let (Goal::TakeStation { hours, .. }, Some((i, since)), Phase::Signed { ends, .. }) = (&self.terms.goal, self.holder, self.phase) else { return None };
+        (self.seen.unwrap_or(now).min(now).min(ends) >= since + hours * 3600).then_some(usize::from(i))
+    }
+    pub fn signed(&self) -> bool {
         matches!(self.phase, Phase::Signed { .. })
     }
 }
@@ -120,12 +131,26 @@ impl Social {
         s.allies.get(&who).is_some_and(|left| left.is_none_or(|until| now < until)) || s.quit.get(&who).is_some_and(|until| now < *until) || self.companies.get(&s.company).is_some_and(|c| c.members.contains_key(&who))
     }
 
+    /// The side someone fights for, as a member or an ally. Not those who have left.
+    pub fn fights_for(&self, w: &War, who: AccountId) -> Option<usize> {
+        (0..2).find(|i| w.sides[*i].allies.get(&who) == Some(&None) || self.companies.get(&w.sides[*i].company).is_some_and(|c| c.members.contains_key(&who)))
+    }
+    /// The running wars that let these two fire on each other, and the side of the first in each.
+    pub fn wars_between(&self, a: AccountId, b: AccountId, now: u64) -> impl Iterator<Item = (u64, &War, usize)> + '_ {
+        self.wars.iter().filter(move |(_, w)| w.runs(now)).filter_map(move |(id, w)| {
+            (0..2).find(|i| self.stands(w, *i, a, now) && self.stands(w, 1 - i, b, now)).map(|i| (*id, w, i))
+        })
+    }
+    pub fn wars(&self) -> impl Iterator<Item = (u64, &War)> + '_ {
+        self.wars.iter().map(|(id, w)| (*id, w))
+    }
+
     pub(crate) fn at_war(&self, company: u64) -> bool {
         self.wars_of(company).any(|(_, w)| w.signed())
     }
 
     /// True if `who` may put up this stake for their company. Only the head can risk what it owns.
-    fn may_stake(&self, company: u64, who: AccountId, stake: &Stake) -> bool {
+    pub fn may_stake(&self, company: u64, who: AccountId, stake: &Stake) -> bool {
         self.companies.get(&company).is_some_and(|x| x.may(who, Right::War) && (stake.is_empty() || x.head() == Some(who)))
     }
 
@@ -145,9 +170,9 @@ impl Social {
                 return Err(Refusal::Busy);
             }
             s.check_terms(&terms)?;
-            let side = |company| Side { company, allies: BTreeMap::new(), asked: BTreeSet::new(), quit: BTreeMap::new(), score: 0, held: Vec::new() };
+            let side = |company| Side { company, allies: BTreeMap::new(), asked: BTreeSet::new(), quit: BTreeMap::new(), score: 0, held: Vec::new(), shelved: Vec::new() };
             let phase = Phase::Offered { to: 1, by, lapses: ctx.now + s.rules.war.offer_hours * 3600 };
-            c.wars.insert(ctx.id(), Some(War { sides: [side(mine), side(against)], terms, phase, holder: None }));
+            c.wars.insert(ctx.id(), Some(War { sides: [side(mine), side(against)], terms, phase, holder: None, seen: None }));
             c.notices.push(Notice::WarChanged { war: ctx.id() });
             Ok(())
         })
@@ -221,17 +246,21 @@ impl Social {
                 let account = company_account(w.sides[i].company);
                 let stake = &w.terms.stakes[i];
                 if l.credits(account) < stake.credits {
-                    return Err(Refusal::NotEnoughMoney);
+                    // What the other side has is theirs to tell.
+                    return Err(if i == mine { Refusal::NotEnoughMoney } else { Refusal::Gone });
                 }
                 c.entries.extend(Entry::credits(Holder::wallet(account), Holder::new(account, Place::Escrow(war)), stake.credits));
                 for item in stake.items.clone() {
                     let at = l.holder(item).filter(|h| h.owner == account).ok_or(Refusal::Gone)?;
-                    // Parked, and with nothing aboard that would go with it.
-                    let Place::Site(site) = &at.place else { return Err(Refusal::Busy) };
                     if l.items_at(&Place::Ship(item)).next().is_some() {
                         return Err(Refusal::Busy);
                     }
-                    w.sides[i].held.push((item, site.clone()));
+                    // Parked or put away, and with nothing aboard that would go with it.
+                    match &at.place {
+                        Place::Site(site) => w.sides[i].held.push((item, site.clone())),
+                        Place::Store(s) if !s.starts_with("war.") => w.sides[i].shelved.push((item, s.clone())),
+                        _ => return Err(Refusal::Busy),
+                    }
                     c.entries.extend(Entry::item(at.clone(), Holder::new(account, store(war)), item));
                     c.notices.push(Notice::ItemMoved { item });
                 }
@@ -266,8 +295,11 @@ impl Social {
             if !w.signed() || s.stands(&w, 0, who, ctx.now) || s.stands(&w, 1, who, ctx.now) {
                 return Err(Refusal::Invalid);
             }
-            if s.blocked(by, who) {
+            if s.has_blocked(by, who) {
                 return Err(Refusal::NotAllowed);
+            }
+            if s.has_blocked(who, by) {
+                return Ok(()); // as if they never answered
             }
             if w.sides[i].hired(ctx.now) >= w.terms.allies {
                 return Err(Refusal::NoSpace);
@@ -301,11 +333,17 @@ impl Social {
         })
     }
 
-    /// An ally goes home, and stays a target for a while if the war has begun.
+    /// An ally goes home, and stays a target for a while if the war has begun. Or someone who was asked says no.
     pub fn leave_war<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, war: u64) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
             let mut w = s.wars.get(&war).cloned().ok_or(Refusal::Gone)?;
             let begun = w.begun(ctx.now);
+            let fought = w.sides.iter().any(|x| x.allies.contains_key(&who));
+            if !fought && w.sides.iter_mut().fold(false, |any, x| x.asked.remove(&who) || any) {
+                c.wars.insert(war, Some(w));
+                c.notices.push(Notice::WarChanged { war });
+                return Ok(());
+            }
             let side = w.sides.iter_mut().find(|x| x.allies.get(&who) == Some(&None)).ok_or(Refusal::Gone)?;
             side.allies.remove(&who);
             if begun {
@@ -325,6 +363,7 @@ impl Social {
                 w.sides[i].quit.insert(who, now + self.rules.war.quitter_hours * 3600);
             }
             c.wars.insert(id, Some(w));
+            c.notices.push(Notice::WarChanged { war: id });
         }
     }
 
@@ -352,10 +391,12 @@ impl Social {
             if ctx.now >= ends {
                 return Err(Refusal::Gone);
             }
-            let Goal::TakeStation { hours, .. } = w.terms.goal else { return Err(Refusal::Invalid) };
+            if !matches!(w.terms.goal, Goal::TakeStation { .. }) {
+                return Err(Refusal::Invalid);
+            }
             // It may have been won since the last update.
-            if let Some((i, _)) = w.holder.filter(|h| ctx.now >= h.1 + hours * 3600) {
-                settle(war, &w, Some(usize::from(i)), c);
+            if let Some(i) = w.kept(ctx.now) {
+                settle(war, &w, Some(i), c);
                 return Ok(());
             }
             let now = match company {
@@ -364,7 +405,22 @@ impl Social {
             };
             if w.holder.map(|h| h.0) != now {
                 w.holder = now.map(|i| (i, ctx.now.max(starts)));
+                w.seen = None;
             }
+            c.wars.insert(war, Some(w));
+            c.notices.push(Notice::WarChanged { war });
+            Ok(())
+        })
+    }
+
+    /// Whoever has the place is still there. `away` is how many seconds of the time since they were last seen
+    /// do not count, because the server stood still.
+    pub fn station_seen<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, war: u64, away: u64) -> Result<Outcome, SocialError> {
+        self.act(l, ctx.tx, |s, _, c| {
+            let mut w = s.wars.get(&war).cloned().filter(|w| w.signed()).ok_or(Refusal::Gone)?;
+            let (_, since) = w.holder.as_mut().ok_or(Refusal::Gone)?;
+            *since = since.saturating_add(away).min(ctx.now.max(*since));
+            w.seen = Some(ctx.now);
             c.wars.insert(war, Some(w));
             c.notices.push(Notice::WarChanged { war });
             Ok(())
@@ -378,10 +434,7 @@ impl Social {
             .filter_map(|(id, w)| match w.phase {
                 Phase::Offered { lapses, .. } => (now >= lapses).then_some((*id, None)),
                 Phase::Signed { ends, .. } => {
-                    let won = match (&w.terms.goal, w.holder) {
-                        (Goal::TakeStation { hours, .. }, Some((i, since))) if now.min(ends) >= since + hours * 3600 => Some(usize::from(i)),
-                        _ => None,
-                    };
+                    let won = w.kept(now);
                     let [a, b] = [w.sides[0].score, w.sides[1].score];
                     let ahead = if a == b { None } else { Some(usize::from(b > a)) };
                     match won {
@@ -434,8 +487,10 @@ fn settle(war: u64, w: &War, winner: Option<usize>, c: &mut Change) {
         let from = company_account(side.company);
         let to = company_account(w.sides[winner.unwrap_or(i)].company);
         c.entries.extend(Entry::credits(Holder::new(from, Place::Escrow(war)), Holder::wallet(to), w.terms.stakes[i].credits));
-        for (item, site) in &side.held {
-            c.entries.extend(Entry::item(Holder::new(from, store(war)), Holder::new(to, Place::Site(site.clone())), *item));
+        let parked = side.held.iter().map(|(item, site)| (item, Place::Site(site.clone())));
+        let put_away = side.shelved.iter().map(|(item, name)| (item, Place::Store(name.clone())));
+        for (item, place) in parked.chain(put_away) {
+            c.entries.extend(Entry::item(Holder::new(from, store(war)), Holder::new(to, place), *item));
             c.notices.push(Notice::ItemMoved { item: *item });
         }
     }

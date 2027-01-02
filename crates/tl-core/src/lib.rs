@@ -19,6 +19,7 @@ pub mod ship;
 pub mod test;
 pub mod social;
 pub mod story;
+pub mod war;
 
 pub use frame::{FrameId, Pose, Velocity};
 pub use id::{AccountId, EntityId, ItemId, TxId};

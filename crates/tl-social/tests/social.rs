@@ -990,3 +990,67 @@ fn an_invitation_can_be_refused() {
     assert!(s.party(id("i")).is_none(), "nobody left to wait for");
     assert_eq!(refused(s.join(l, at("late", T0), BOB, id("i"))), Refusal::Gone);
 }
+
+#[test]
+fn a_ship_from_the_store_is_staked_won_and_taken_out() {
+    let (_, mut w) = world();
+    let (shelf, bank) = (Place::Store("ships".into()), company_account(id("Grey Heron")));
+    w.company("Grey Heron", "GH", ANN, &[BOB]).unwrap();
+    let b = w.company("Long Night", "LN", DAN, &[EVE]).unwrap();
+    assert_eq!(refused(w.s.give_from_store(&mut w.l, at("0", T0), ANN, SHIP, "ships")), Refusal::Busy, "it is out");
+    w.l.apply(TxId(60), &Entry::item(Holder::new(ANN, yard()), Holder::new(ANN, shelf.clone()), SHIP)).unwrap();
+    assert_eq!(refused(w.s.give_from_store(&mut w.l, at("1", T0), BOB, SHIP, "ships")), Refusal::NotAllowed, "not his");
+    w.s.give_from_store(&mut w.l, at("2", T0), ANN, SHIP, "ships").unwrap();
+    assert_eq!(w.l.holder(SHIP), Some(&Holder::new(bank, shelf.clone())));
+    assert_eq!(refused(w.s.take_to_store(&mut w.l, at("3", T0), BOB, SHIP, "ships")), Refusal::NotAllowed, "his rank");
+
+    let t = terms(Goal::SinkCargo);
+    w.s.offer_war(&mut w.l, at("war", T0), ANN, b, t.clone()).unwrap();
+    w.s.sign_war(&mut w.l, at("sign", T0), DAN, id("war"), &t).unwrap();
+    assert_eq!(refused(w.s.take_to_store(&mut w.l, at("4", T0), ANN, SHIP, "ships")), Refusal::Busy, "at stake");
+    w.s.surrender(&mut w.l, at("up", T0 + HOUR), ANN, id("war")).unwrap();
+    assert_eq!(w.l.holder(SHIP), Some(&Holder::new(company_account(b), shelf.clone())));
+    w.s.take_to_store(&mut w.l, at("5", T0 + HOUR), DAN, SHIP, "ships").unwrap();
+    assert_eq!(w.l.holder(SHIP), Some(&Holder::new(DAN, shelf)));
+    w.l.audit().unwrap();
+}
+
+#[test]
+fn time_when_nobody_looked_wins_no_station() {
+    let (disk, mut w) = world();
+    let war = war(&mut w, Goal::TakeStation { site: "wheel".into(), hours: 2 }).unwrap();
+    let (b, t) = (id("Long Night"), T0 + HOUR);
+    w.s.station_held(&mut w.l, at("1", t), war, Some(b)).unwrap();
+    w.s.station_seen(&mut w.l, at("2", t + 600), war, 0).unwrap();
+    // The server was down for five hours.
+    let mut w = open(&disk).unwrap();
+    let back = t + 600 + 5 * HOUR;
+    w.s.update(&mut w.l, back).unwrap();
+    assert!(w.s.war(war).is_some());
+    w.s.station_seen(&mut w.l, at("3", back), war, 5 * HOUR).unwrap();
+    w.s.station_seen(&mut w.l, at("4", back + 2 * HOUR - 601), war, 0).unwrap();
+    w.s.update(&mut w.l, back + 2 * HOUR - 601).unwrap();
+    assert!(w.s.war(war).is_some(), "ten minutes from before, and not yet two hours");
+    w.s.station_seen(&mut w.l, at("5", back + 2 * HOUR - 600), war, 0).unwrap();
+    w.s.update(&mut w.l, back + 2 * HOUR - 600).unwrap();
+    assert!(w.s.take_notices().contains(&Notice::WarOver { war, winner: Some(b) }));
+}
+
+#[test]
+fn what_the_other_side_has_and_whom_they_blocked_is_not_told() {
+    let (_, mut w) = world();
+    w.company("Grey Heron", "GH", ANN, &[]).unwrap();
+    let b = w.company("Long Night", "LN", DAN, &[]).unwrap();
+    let rich = |mine: i64, theirs: i64| Terms { stakes: [Stake { credits: mine, items: vec![] }, Stake { credits: theirs, items: vec![] }], ..terms(Goal::SinkCargo) };
+    w.s.offer_war(&mut w.l, at("war", T0), ANN, b, rich(9_000, 1)).unwrap();
+    assert_eq!(refused(w.s.sign_war(&mut w.l, at("1", T0), DAN, id("war"), &rich(9_000, 1))), Refusal::Gone);
+    w.s.change_terms(&mut w.l, at("2", T0), DAN, id("war"), rich(1, 1)).unwrap();
+    w.s.sign_war(&mut w.l, at("3", T0), ANN, id("war"), &rich(1, 1)).unwrap();
+    w.s.block(&mut w.l, at("4", T0), CAT, ANN, true).unwrap();
+    w.s.ask_ally(&mut w.l, at("5", T0), ANN, id("war"), CAT).unwrap();
+    assert!(w.s.war(id("war")).unwrap().sides[0].asked.is_empty());
+    // And whoever is asked can say no.
+    w.s.ask_ally(&mut w.l, at("6", T0), ANN, id("war"), FAY).unwrap();
+    w.s.leave_war(&mut w.l, at("7", T0), FAY, id("war")).unwrap();
+    assert!(w.s.war(id("war")).unwrap().sides[0].asked.is_empty());
+}
