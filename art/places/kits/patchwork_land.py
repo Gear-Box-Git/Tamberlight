@@ -269,7 +269,7 @@ def floor_plates(m, y, xs, zs, skip=(), seed=1, color=0.6):
 
 def pad(p, m, name, x, z, r=9.0, size=(26, 24, 26), y=0.0):
     """Painted landing circle, its lamps and the volume ships use."""
-    ring = lambda q: [(q * math.cos(t), q * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)]
+    ring = lambda q: [(q * math.cos(t), q * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
     m.prism("paint_white", ring(r), 0.004, (x, y + 0.006, z), holes=[ring(r - 0.4)], bottom=False, color=0.75)
     for a in range(4):
         m.box("yellow", (0.35, 0.004, 2.2), np.array([x, y + 0.008, z]) + ry(90 * a) @ np.array([0, 0, r - 1.8]), ry(90 * a), bevel=0)

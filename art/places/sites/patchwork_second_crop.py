@@ -29,7 +29,7 @@ def build():
     pl.pad(p, g, "pad_1", 0, -36, 10)
     tongues(g, (-13, 13, -47, -24), 5, 82, **lie(p, SAND))
     # raked paths
-    ring = lambda r: [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 40, endpoint=False)]
+    ring = lambda r: [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 96, endpoint=False)]
     g.prism("concrete", ring(8.6), 0.0, (0, 0.012, 0), holes=[ring(6.2)], bottom=False, color=0.9)
     g.prism("concrete", [(-1.6, -23), (1.6, -23), (1.6, -8.4), (-1.6, -8.4)], 0.0, (0, 0.018, 0), bottom=False, color=0.9)
     p.own_mesh("ground", g)
