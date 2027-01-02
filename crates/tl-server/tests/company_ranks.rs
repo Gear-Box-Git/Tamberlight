@@ -29,6 +29,7 @@ const FAY: AccountId = AccountId(1_005);
 const ALL: [(AccountId, &str); 6] = [(ANN, "Ann"), (BOB, "Bob"), (CAT, "Cat"), (DAN, "Dan"), (EVE, "Eve"), (FAY, "Fay")];
 const T0: u64 = 1_000_000;
 const DAY: u64 = 86_400;
+const MOST_ASKED: usize = 12;
 const RIGHTS: [Right; 9] = [Right::Invite, Right::Dismiss, Right::Ranks, Right::Spend, Right::Use, Right::Remove, Right::Paint, Right::Station, Right::War];
 
 fn data() -> &'static Path {
@@ -74,11 +75,13 @@ struct Play {
     surveys: HashMap<AccountId, SurveyView>,
     landed: Vec<(AccountId, String)>,
     loans: Vec<(AccountId, LoanNews)>,
+    /// Requests of each since the last quiet minute. The server takes only so many in one.
+    asked: HashMap<AccountId, usize>,
 }
 
 fn open(disk: &MemoryStorage, now: u64) -> Play {
     let game = world(disk.clone(), now);
-    let mut p = Play { game, disk: disk.clone(), now, ids: HashMap::new(), circles: HashMap::new(), cards: HashMap::new(), fleets: HashMap::new(), surveys: HashMap::new(), landed: vec![], loans: vec![] };
+    let mut p = Play { game, disk: disk.clone(), now, ids: HashMap::new(), circles: HashMap::new(), cards: HashMap::new(), fleets: HashMap::new(), surveys: HashMap::new(), landed: vec![], loans: vec![], asked: HashMap::new() };
     for (i, (who, name)) in ALL.into_iter().enumerate() {
         p.ids.insert(who, p.game.join(who, name).unwrap());
         p.home(who, i as f64 * 0.7);
@@ -108,9 +111,14 @@ fn heron_with(new: &[AccountId]) -> Play {
     for (who, name) in [(BOB, "Bob"), (CAT, "Cat"), (DAN, "Dan")] {
         p.recruit(who, name);
     }
-    p.social(ANN, SocialAsk::EditRank { rank: None, to: RankCard { name: "Low".into(), may: vec![], daily: 0 } }).unwrap();
-    let dan = p.who(DAN);
-    p.social(ANN, SocialAsk::SetRank { who: dan, rank: 2 }).unwrap();
+    // A new rank goes in above the lowest, which everyone else is in until they are moved.
+    for (rank, name) in [(None, "Tested"), (Some(2), "Low")] {
+        p.social(ANN, SocialAsk::EditRank { rank, to: RankCard { name: name.into(), may: vec![], daily: 0 } }).unwrap();
+    }
+    for who in [BOB, CAT] {
+        let who = p.who(who);
+        p.social(ANN, SocialAsk::SetRank { who, rank: 1 }).unwrap();
+    }
     p.rights(&[]);
     p.secs(1);
     p
@@ -162,6 +170,13 @@ impl Play {
         open(&disk, now)
     }
     fn act_as(&mut self, who: AccountId, tx: u128, a: Action) -> Result<(), Refusal> {
+        let n = self.asked.entry(who).or_default();
+        *n += 1;
+        if *n > MOST_ASKED {
+            self.asked.clear();
+            self.secs(61);
+            self.asked.insert(who, 1);
+        }
         let r = self.game.request(who, TxId(tx), a);
         self.listen();
         r
@@ -281,10 +296,15 @@ impl Play {
     fn only_by(&mut self, right: Right, what: &str, ask: impl Fn(&mut Play, AccountId) -> Result<(), Refusal>, bob: AccountId) {
         let others: Vec<_> = RIGHTS.into_iter().filter(|r| *r != right).collect();
         self.rights(&RIGHTS);
-        for outsider in [EVE, FAY] {
-            let no = ask(self, outsider);
-            assert!(no.is_err(), "{what}: somebody outside the company did it");
-        }
+        assert!(ask(self, FAY).is_err(), "{what}: somebody in no company did it");
+        // Eve may do it in her own company, and not in this one.
+        let all = |p: &Play| {
+            let (id, heron) = (p.company(ANN), p.heron());
+            (format!("{:?}", p.game.friends().unwrap().company(id)), p.money(heron), p.game.jobs().ships_of(heron), p.bases().into_iter().filter(|b| b.1 == Owner::Company(id)).count())
+        };
+        let before = all(self);
+        let _ = ask(self, EVE);
+        assert_eq!(all(self), before, "{what}: the head of another company did it");
         self.rights(&others);
         assert_eq!(ask(self, bob), Err(Refusal::NotAllowed), "{what}: every right but {right:?}");
         self.rights(&[right]);
@@ -298,17 +318,17 @@ impl Play {
 fn each_right_opens_its_own_requests_and_no_others() {
     let mut p = heron();
     let (ann, bob, cat, dan) = (p.who(ANN), p.who(BOB), p.who(CAT), p.who(DAN));
-    let (fay, eve) = (p.who(FAY), p.who(EVE));
-    let _ = (ann, eve);
+    let fay = p.who(FAY);
     let low = |name: &str| RankCard { name: name.into(), may: vec![], daily: 0 };
     let heron = p.heron();
 
     p.only(Right::Ranks, "editing a rank", |p, w| p.social(w, SocialAsk::EditRank { rank: Some(2), to: low("Hand") }));
     p.only(Right::Ranks, "adding a rank", |p, w| p.social(w, SocialAsk::EditRank { rank: None, to: low("New") }));
-    p.only(Right::Ranks, "moving somebody", |p, w| p.social(w, SocialAsk::SetRank { who: dan, rank: 3 }));
+    p.only(Right::Ranks, "moving somebody", |p, w| p.social(w, SocialAsk::SetRank { who: dan, rank: 2 }));
     let (bank, had) = (p.money(heron), p.money(BOB));
     p.only(Right::Spend, "taking money", |p, w| p.social(w, SocialAsk::PayOut { to: bob, amount: 100 }));
-    assert_eq!((p.money(heron), p.money(BOB)), (bank - 100, had + 100), "once, and only by the right rank");
+    // Eve's own company pays him as well.
+    assert_eq!((p.money(heron), p.money(BOB)), (bank - 100, had + 200), "once, and only by the right rank");
     p.only(Right::Spend, "paying somebody", |p, w| p.social(w, SocialAsk::PayOut { to: dan, amount: 100 }));
     p.only(Right::Paint, "choosing the paint", |p, w| p.social(w, SocialAsk::SetPaint(Some("amber_bands".into()))));
     assert_eq!(p.page(DAN).paint.as_deref(), Some("amber_bands"), "everyone sees it");
@@ -337,7 +357,7 @@ fn each_right_opens_its_own_requests_and_no_others() {
     assert!(p.game.friends().unwrap().company_of(DAN).is_none());
     // Inviting: an outsider with a company of their own invites to that one, so they are not in this row.
     p.rights(&RIGHTS.into_iter().filter(|r| *r != Right::Invite).collect::<Vec<_>>());
-    assert_eq!(p.social(BOB, SocialAsk::Recruit(Whom::Known(fay))), Err(Refusal::Gone), "only people they know");
+    assert_eq!(p.social(BOB, SocialAsk::Recruit(Whom::Known(fay))), Err(Refusal::NotAllowed));
     assert_eq!(p.social(BOB, SocialAsk::Recruit(Whom::Named("Fay".into()))), Err(Refusal::NotAllowed));
     p.rights(&[Right::Invite]);
     p.social(BOB, SocialAsk::Recruit(Whom::Named("Fay".into()))).unwrap();
@@ -412,7 +432,8 @@ fn a_company_ship_is_used_by_those_who_may_and_stays_the_companys() {
     p.sit(BOB, ship).unwrap();
     p.game.ship_mut(ship).unwrap().fuel *= 0.5;
     let fuel = p.game.ship(ship).unwrap().1.fuel;
-    p.game.ship_mut(ship).unwrap().hull = 0.8;
+    let id = p.game.ship(ship).unwrap().0;
+    p.game.combat_mut().unwrap().systems_mut(id).unwrap().hull *= 0.8;
     assert_eq!(p.ships(BOB, ShipAsk::PutAway { ship }), Err(Refusal::Busy), "not with him in it");
     p.home(BOB, 0.0);
     p.secs(1);
@@ -469,6 +490,39 @@ fn only_the_remove_right_takes_a_ship_out_and_anyone_in_it_may_give_one() {
     assert!(p.page(ANN).ships.is_empty());
 }
 
+/// Each request that moves money or property, sent twice, and a third time after a crash.
+#[test]
+fn a_repeated_request_moves_money_and_property_once() {
+    let mut p = heron();
+    p.rights(&[Right::Spend, Right::Station]);
+    let spot = oru();
+    p.on_oru(BOB, spot, 0.0);
+    p.secs(1);
+    let (bob, heron) = (p.who(BOB), p.heron());
+    let asks = [
+        (BOB, 1_001, Action::Social(SocialAsk::PayIn(700))),
+        (BOB, 1_002, Action::Social(SocialAsk::PayOut { to: bob, amount: 300 })),
+        (BOB, 1_003, Action::Make(MakeAsk::Claim { name: "Lamp House".into(), heading: 0.0, company: true })),
+        (BOB, 1_004, Action::Make(MakeAsk::Abandon)),
+        (ANN, 1_005, Action::Social(SocialAsk::Disband)),
+    ];
+    for (who, tx, a) in asks {
+        let all = |p: &Play| (p.money(heron), p.money(ANN), p.money(BOB), p.bases());
+        let before = all(&p);
+        p.act_as(who, tx, a.clone()).unwrap();
+        let once = all(&p);
+        assert_ne!(once, before, "{a:?}");
+        p.act_as(who, tx, a.clone()).unwrap();
+        assert_eq!(all(&p), once, "{a:?} twice");
+        p.game.save();
+        p = p.crash();
+        p.on_oru(BOB, spot, 0.0);
+        p.secs(1);
+        let _ = p.act_as(who, tx, a.clone());
+        assert_eq!(all(&p), once, "{a:?} after a crash");
+    }
+}
+
 /// Killed at many moments on the way, it is one ship, the company's, and paid for at most once.
 #[test]
 fn a_crash_while_a_company_ship_is_called_loses_and_doubles_nothing() {
@@ -477,13 +531,15 @@ fn a_crash_while_a_company_ship_is_called_loses_and_doubles_nothing() {
     let ship = p.given(900, "wren");
     p.game.save();
     for (n, wait) in [0, 20, 39, 41, 45, 60, 100].into_iter().enumerate() {
-        // It stands at Vantry, with everything as it was after the last crash.
-        let at = p.game.jobs().ledger().holder(ship).unwrap().clone();
-        p.game.give(TxId(8_000 + n as u128), &Entry::item(at.clone(), Holder::new(at.owner, Place::Site("vantry_port".into())), ship));
-        p = p.crash();
+        // It stands at Vantry, and the rest is as it was after the last crash.
+        p.game.take_out_of_store(ship);
+        let s = p.game.ship_mut(ship).unwrap();
+        (s.pose, s.vel) = (tl_sim::berths(body::VANTRY)[0], Default::default());
+        p.secs(3);
+        p.game.save();
         let had = p.money(BOB);
         let Call::Can { fee, .. } = p.fleet_card(BOB, ship).unwrap().call else { panic!("after crash {n}: {:?}", p.fleet_card(BOB, ship)) };
-        assert!(fee > 0);
+        assert!(fee > 0, "{:?}", p.fleet_card(BOB, ship));
         p.call(BOB, ship).unwrap();
         p.call(BOB, ship).unwrap();
         p.secs(wait);
@@ -572,7 +628,7 @@ fn what_others_left_in_a_company_ship_stays_theirs() {
     p.rights(&[Right::Use]);
     p.fetch(BOB, ship);
     let tx = TxId(77_000);
-    p.game.request(BOB, tx, Action::Deal(DealAsk::Buy { good: "tea_and_coffee_tonne".into(), crates: 1, at_most: 100_000, aboard: false })).unwrap();
+    p.game.request(BOB, tx, Action::Deal(DealAsk::Buy { good: "tea_and_coffee".into(), crates: 1, at_most: 100_000, aboard: false })).unwrap();
     let tea = p.game.jobs().ledger().items().find(|(i, h)| h.owner == BOB && matches!(p.game.jobs().item(*i).map(|i| &i.kind), Some(tl_jobs::ItemKind::Crate { good, .. }) if good.contains("tea"))).unwrap().0;
     let at = p.game.jobs().ledger().holder(tea).unwrap().clone();
     p.game.give(TxId(77_001), &Entry::item(at, Holder::new(BOB, Place::Ship(ship)), tea));
@@ -623,6 +679,8 @@ fn a_mentor_gets_nothing_out_of_their_students_company() {
     p.claim(CAT, 600).unwrap();
     assert_eq!(p.make(BOB, MakeAsk::Abandon), Err(Refusal::NotAllowed));
     assert_eq!(p.make(BOB, MakeAsk::Pack { crate_of: "copper_wire".into(), aboard: false }), Err(Refusal::NotAllowed));
+    p.social(BOB, SocialAsk::EndLesson).unwrap();
+    assert_eq!(p.call(BOB, ship), Err(Refusal::Gone), "nor in the week after");
     p.skip(8 * DAY);
     p.home(BOB, 0.0);
     p.secs(1);

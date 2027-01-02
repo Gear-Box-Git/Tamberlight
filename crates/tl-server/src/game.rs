@@ -2796,7 +2796,8 @@ impl<S: Storage> Game<S> {
         knocks.extend(self.step_traffic());
         self.hold_prizes();
         if let Some(c) = &mut self.combat {
-            for (id, s) in &mut self.ships {
+            // One in the store has not flown, and would be hurt again by what hurt her before.
+            for (id, s) in self.ships.iter_mut().filter(|s| !s.1.in_store()) {
                 c.after_flight(*id, &mut s.state);
             }
         }

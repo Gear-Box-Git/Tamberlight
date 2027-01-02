@@ -351,6 +351,10 @@ impl<S: Storage> Game<S> {
                 st.tower.left(item);
             }
         }
+        if !mend && self.ships[&id].in_store() {
+            // The insides of a ship in the store are only in the books.
+            self.as_it_was(item, &spec);
+        }
         let pose = if rises {
             on
         } else {
