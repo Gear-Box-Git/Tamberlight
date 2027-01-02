@@ -1,5 +1,5 @@
 //! Ships that jobs bring along. Starts each job's fight at its step, says where it is, and turns how it
-//! goes into deeds of the job. Needs trade and combat. Nothing is saved: after a restart, the fight of a
+//! goes into deeds of the job. Needs trade, and combat, which is always on. Nothing is saved: after a restart, the fight of a
 //! step still open starts again.
 
 use super::*;

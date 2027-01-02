@@ -2,6 +2,7 @@
 
 use crate::{
     aero::{self, smooth, Flow, Shape},
+    heat,
     Env, ShipSpec, ShipState,
 };
 use glam::{DQuat, DVec3};
@@ -15,6 +16,9 @@ pub const EARTH_G: f64 = 9.80665;
 pub const HOVER_SPEED: f64 = 30.0;
 /// Fastest climb or drop under the landing assist, m/s.
 pub const HOVER_CLIMB: f64 = 12.0;
+
+/// How far ahead the engine's limiter looks at the heat of the hull, seconds.
+const HEAT_AHEAD: f64 = 6.0;
 
 /// What full stick means to the autopilot, which has to fall a long way fast, m/s.
 pub const AUTO_CLIMB: f64 = 2000.0;
@@ -396,7 +400,10 @@ impl Plant<'_> {
             c.throttle = c.throttle.min(self.spec.limits.g * EARTH_G * self.mass / self.main_thrust);
             // The engine can push a ship through air fast enough to melt it, so ease off in time.
             if self.flow.q > 100.0 {
-                let hot = self.state.visible.skin_temp as f64 / self.spec.heat.limit;
+                // The hull goes on heating for a while after that, so look ahead.
+                let now = self.state.visible.skin_temp as f64;
+                let soon = heat::hull(now, self.flow, self.env, self.spec, self.state.condition.tiles_lost, HEAT_AHEAD);
+                let hot = now.max(soon) / self.spec.heat.limit;
                 c.throttle *= 1.0 - smooth((hot - 0.75) / 0.17);
             }
         }

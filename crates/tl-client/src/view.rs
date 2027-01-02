@@ -63,6 +63,14 @@ impl Default for View {
 }
 
 impl View {
+    /// How fast one moves as seen from the other, m/s. Nothing if they are measured from different things.
+    pub fn drift(&self, from: EntityId, of: EntityId) -> DVec3 {
+        match (self.latest(from), self.latest(of)) {
+            (Some(a), Some(b)) if a.pose.frame == b.pose.frame => b.vel.linear - a.vel.linear,
+            _ => DVec3::ZERO,
+        }
+    }
+
     pub fn spawn(&mut self, state: EntityState, tick: Tick) {
         self.entities.insert(state.id, VecDeque::from([(secs(tick), state)]));
     }
@@ -345,7 +353,7 @@ impl View {
         if let Ok(id) = place.parse() {
             return self.world.body(id).map(|b| b.id);
         }
-        let named = |b: &&Body| crate::nav::map_id(0, &b.name) == place;
+        let named = |b: &&Body| crate::nav::map_id(&b.name) == place;
         self.world.bodies().iter().filter(named).min_by_key(|b| b.kind == Kind::Site).map(|b| b.id)
     }
 

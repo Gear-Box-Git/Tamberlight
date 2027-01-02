@@ -68,7 +68,7 @@ A mouth has to open in a slope, make one clean hole, and fit inside one finest g
 
 ## Sites
 
-`sites.ron` places 42 outposts on the moons and 16 stations in space, one per scene in `client/assets/places`. **They are off in the shipped game:** `World::tamber()` never reads the file.
+`sites.ron` places 42 outposts on the moons and 16 stations in space, one per scene in `client/assets/places`. They are on in every world the server program opens, because `outposts` is in `Preview::OPEN`. A test has them only if it asks: `World::tamber()` never reads the file.
 
 - `World::with_sites()` (server, bots) and `$World/Ground.open_sites()` (client) switch them on. Each site is then a frame like Vantry: `world.site("ostrell_high_watch")` gives its id for `FrameId::Body`, `body_pose`, `change_frame` and `place_of`.
 - The frame's origin is the scene's origin, +Y up. At heading 0, -Z faces north; 90 turns it to face east.

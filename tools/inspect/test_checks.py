@@ -147,6 +147,12 @@ class Parts(unittest.TestCase):
         self.assertEqual(self.thruster(.06, 3), ["jet is sunk in the hull"])
         self.assertEqual(self.thruster(0, .5), ["flame of jet strikes the ship"])
 
+    def test_buried_engine(self):
+        for plug, found in ((-.05, ["lift is filled by something near its mouth"]), (-3, [])):
+            s = Space(np.concatenate([box((1, 1, .1), (0, 0, -.9)), box((2, 2, .1), (0, 0, plug))]), np.repeat("out:hull", 24), np.repeat(["throat", "paint"], 12),
+                      {"engines": [{"name": "lift", "kind": "lift", "pos": [0, 0, 0], "fires": [0, 0, 1], "radius": .5}]}, "ship")
+            self.assertEqual([x["what"] for x in checks.parts(s, [])], found)
+
     def test_wheel_through_door(self):
         round_it = [box((.1, 2, 1), (x, -1.5, 0)) for x in (-.3, .3)] + [box((1, 2, .1), (0, -1.5, z)) for z in (-.3, .3)]      # a door that reaches round its wheel, as the Wren's
         for high, more, found in ((-.4, [], ["wheel sticks out through its shut door"]), (.02, [], []), (-.4, round_it, [])):

@@ -74,6 +74,15 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Whether a ship lies still at an outpost, as close as the moon it is on turns. Most have no tower, and
+    /// not all have a pump, so one that is stuck there or short of fuel has only the tow.
+    pub(super) fn by_an_outpost(&self, s: &ShipState) -> bool {
+        s.burn.is_none() && tl_sim::scene().iter().filter(|b| b.is_outpost()).any(|b| {
+            let there = self.world.change_frame(&s.pose, &s.vel, b.pose.frame, self.tick);
+            there.is_some_and(|(p, v)| p.pos.length() < TOW_STUCK && v.linear.length() < STILL)
+        })
+    }
+
     /// Fills the tank of the nearest ship of theirs that stands within reach of a pump.
     pub(super) fn fill_up(&mut self, who: AccountId, target: EntityId, name: &str) -> Result<(), Refusal> {
         let i = self.building(target).ok_or(Refusal::Invalid)?;
@@ -112,4 +121,13 @@ impl<S: Storage> Game<S> {
 /// Whether a terminal is a fuel pump. The hangar's own desk for the ship is one too.
 pub(super) fn is_pump(name: &str) -> bool {
     name.starts_with("term_fuel") || name == "term_ship"
+}
+
+/// Sets a ship down somewhere as it is, at rest.
+pub(super) fn put(s: &mut Ship, pose: Pose) {
+    s.state.pose = pose;
+    s.state.vel = Velocity::default();
+    (s.state.landing, s.waiting) = (None, None);
+    clear_burn(&mut s.state);
+    s.levers = PilotInput { mode: s.state.visible.mode, gear_down: true, ..PilotInput::default() };
 }

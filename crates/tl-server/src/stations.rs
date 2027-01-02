@@ -21,6 +21,8 @@ pub struct Station {
 
 /// A ship this close to a pad is on it.
 const ON_PAD: f64 = 25.0;
+/// Near enough to the middle of a pad in a hangar for the door to shut behind a ship, metres.
+const IN_MIDDLE: f64 = 10.0;
 /// A ship this far from every pad has left.
 const LEFT: f64 = 400.0;
 
@@ -50,6 +52,11 @@ impl Station {
     }
     pub fn pad_under(&self, world: &World, ship: &Pose, tick: Tick) -> Option<u16> {
         self.nearest(world, ship, tick).filter(|n| n.1 < ON_PAD).map(|n| n.0)
+    }
+    /// Whether a ship that touches the floor here is down. In a hangar, one that is still on its way in
+    /// from the door is not, until it stops: the door would shut on its nose.
+    pub fn down_at_once(&self, world: &World, ship: &Pose, tick: Tick) -> bool {
+        self.nearest(world, ship, tick).is_some_and(|n| n.1 < IN_MIDDLE || self.target(n.0).is_none_or(|t| t.door <= 0.0))
     }
     pub fn is_away(&self, world: &World, ship: &Pose, tick: Tick) -> bool {
         self.nearest(world, ship, tick).is_none_or(|n| n.1 > LEFT)

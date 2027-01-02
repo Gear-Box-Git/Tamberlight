@@ -305,6 +305,29 @@ def sunk(s):
             out.append(worst)
     return out
 
+def buried(s, bodies):
+    """Big engines whose bell something else fills: looking straight in, one meets it near the mouth and never sees the throat."""
+    moved, out, k = np.zeros(s.count, bool), [], np.arange(60) + .5
+    for b in bodies:
+        moved[list(b.own)] = True
+    still, a = Still(s, moved), np.pi * (1 + 5 ** .5) * k
+    disc = np.c_[np.sqrt(k / 60) * np.cos(a), np.sqrt(k / 60) * np.sin(a)] * .75
+    for e in s.data.get("engines", []):
+        if e["kind"] == "small":
+            continue
+        way, r = np.array(e["fires"], float), e["radius"]
+        way /= np.linalg.norm(way)
+        u = np.cross(way, (1, 0, 0) if abs(way[0]) < .8 else (0, 1, 0))
+        u /= np.linalg.norm(u)
+        o = np.array(e["pos"]) + (disc[:, :1] * u + disc[:, 1:] * np.cross(way, u)) * r + way * r * .6
+        h, t = still.cast(o, np.tile(-way, (60, 1)), np.full(60, 6 * r))
+        deep = float(np.median(t) / r - .6)
+        if ((h >= 0) & (s.mats[np.maximum(h, 0)] == "throat")).mean() < .3 and deep < .5:
+            n = int(np.argsort(t)[29])
+            out.append({"engine": e["name"], "deep": deep * r, "by": int(s.piece[h[n]]), "at": o[n] - way * t[n]})
+    return out
+
+
 FAN = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)], float)
 FAN /= np.maximum(np.linalg.norm(FAN, axis=1), 1)[:, None]
 

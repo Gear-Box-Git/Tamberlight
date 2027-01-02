@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{deal::*, msg::*, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_core::{deal::*, msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{ship_id, Content, MOST_SHIPS};
 use tl_ledger::{derive_id, Entry, Fault, Holder, MemoryStorage, Place, MINT};
@@ -65,35 +65,76 @@ fn aside(g: &mut G, who: AccountId) {
     g.move_person(who, tl_sim::scene()[0].out(DVec3::new(25.0, 0.1, 3.0), DQuat::IDENTITY));
 }
 
-#[test]
-fn every_ship_for_sale_can_be_bought_brought_out_and_flown_from_its_seat() {
+/// Buys one, brings it out, sits down in it and flies it out through the hangar's door.
+fn try_out(model: &str, price: i64) {
     let mut g = open(&MemoryStorage::new());
     join(&mut g, ANN, true);
     aside(&mut g, ANN);
-    for s in ships() {
-        let before = money(&g, ANN);
-        ask(&mut g, ANN, &s.model, buy(&s.model)).unwrap();
-        ask(&mut g, ANN, &s.model, buy(&s.model)).unwrap(); // the reply was lost
-        assert_eq!(before - money(&g, ANN), s.price);
-        let ship = ship_id(tx(&s.model));
-        assert!(g.ship(ship).is_none(), "in store");
-        ask(&mut g, ANN, &format!("bring {}", s.model), DealAsk::BringShip { ship }).unwrap_or_else(|e| panic!("{}: {e:?}", s.model));
-        wait(&mut g, 60);
-        let out: Vec<_> = mine(&mut g, ANN).into_iter().filter(|s| !s.in_store).map(|s| s.ship).collect();
-        assert_eq!(out, [ship], "one out at a time");
-        let (id, state) = g.ship(ship).unwrap();
-        assert!(state.on_ground(), "{} stands", s.model);
-        let cabin = tl_sim::cabin::cabin(&s.model).unwrap();
-        let seat = cabin.seats.iter().find(|s| s.name == "seat_pilot").unwrap().pos;
-        g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
-        g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap_or_else(|e| panic!("{}: {e:?}", s.model));
-        // Nobody can put her away while someone is in her.
-        let tern = first(&g, ANN);
-        assert_eq!(ask(&mut g, ANN, &format!("too soon {}", s.model), DealAsk::BringShip { ship: tern }), Err(Refusal::Busy));
-        g.request(ANN, TxId(rand::random()), Action::LeaveSeat).unwrap();
-        aside(&mut g, ANN);
-        wait(&mut g, 2);
+    let before = money(&g, ANN);
+    ask(&mut g, ANN, model, buy(model)).unwrap();
+    ask(&mut g, ANN, model, buy(model)).unwrap(); // the reply was lost
+    assert_eq!(before - money(&g, ANN), price);
+    let ship = ship_id(tx(model));
+    assert!(g.ship(ship).is_none(), "in store");
+    ask(&mut g, ANN, "bring", DealAsk::BringShip { ship }).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+    wait(&mut g, 60);
+    let out: Vec<_> = mine(&mut g, ANN).into_iter().filter(|s| !s.in_store).map(|s| s.ship).collect();
+    assert_eq!(out, [ship], "one out at a time");
+    let (id, state) = g.ship(ship).unwrap();
+    assert!(state.on_ground(), "{model} stands");
+    let from = state.pose;
+    let cabin = tl_sim::cabin::cabin(model).unwrap();
+    let seat = cabin.seats.iter().find(|s| s.name == "seat_pilot").unwrap().pos;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+    let sit = |g: &mut G| g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() });
+    sit(&mut g).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+    // Nobody can put her away while someone is in her.
+    let tern = first(&g, ANN);
+    assert_eq!(ask(&mut g, ANN, "too soon", DealAsk::BringShip { ship: tern }), Err(Refusal::Busy));
+
+    g.request(ANN, TxId(rand::random()), Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
+    let steer = |g: &mut G, translate| {
+        let input = PilotInput { gear_down: true, lift_engines: translate != DVec3::ZERO, translate, ..Default::default() };
+        g.step(|_, _| Control::Pilot(input));
+    };
+    (0..22 * 30).for_each(|_| steer(&mut g, DVec3::ZERO));
+    let mut ahead = 0.0;
+    for tick in 0..90 * 30 {
+        let s = g.ship(ship).unwrap().1;
+        let (off, speed) = (from.rot.inverse() * (s.pose.pos - from.pos), from.rot.inverse() * s.vel.linear);
+        ahead = -off.z;
+        if ahead > 90.0 {
+            break;
+        }
+        // The Drudge has a metre to spare, over and under together.
+        let up = (0.5 - off.y) * 0.4 - speed.y * 0.5;
+        let on = if tick > 90 { (4.0 + speed.z) * 0.2 } else { 0.0 };
+        steer(&mut g, DVec3::new(0.0, up, -on).clamp(DVec3::splat(-0.5), DVec3::splat(0.5)));
     }
+    let hull = g.ship(ship).unwrap().1.hull;
+    assert!(ahead > 90.0 && hull > 0.99, "{model}: {ahead:.0} m out, hull {hull:.2}");
+}
+
+#[test]
+fn every_ship_for_sale_can_be_bought_brought_out_and_flown_out_of_the_hangar() {
+    let all = ships();
+    std::thread::scope(|s| {
+        let tries: Vec<_> = all.iter().map(|r| (&r.model, s.spawn(|| try_out(&r.model, r.price)))).collect();
+        let bad: Vec<_> = tries.into_iter().filter_map(|(m, t)| t.join().is_err().then_some(m)).collect();
+        assert!(bad.is_empty(), "{bad:?}");
+    });
+}
+
+#[test]
+fn a_ship_like_the_first_one_is_sold_back_but_the_first_never() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "tern", buy("tern")).unwrap();
+    let (old, new) = (first(&g, ANN), ship_id(tx("tern")));
+    let own = mine(&mut g, ANN);
+    let back = |i| own.iter().find(|s| s.ship == i).unwrap().back;
+    assert_eq!((back(old), back(new)), (None, Some(66_000)));
 }
 
 #[test]

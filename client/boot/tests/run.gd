@@ -362,6 +362,7 @@ func _run() -> void:
 	entities._bring(22, fry)
 	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
 	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities.prizes[20] = {"locked": true}  # as the clamps note it, while she is still being loaded
 	entities._remove(21)
 	expect(entities.ships.size(), 0)
 	for i in 2000:
@@ -371,6 +372,7 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	expect(entities.prizes, {20: {"locked": true}})
 	# Wing lights from the start, landing lights only on the lift engines with the legs out.
 	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
 		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
@@ -704,6 +706,7 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")
 	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 9.0e6}], story)[0]["name"], "Pilot's seat")
 
+	_outpost_words()
 	await _outposts()
 	await _warm_up()
 	await _freeze_line()
@@ -781,6 +784,35 @@ func _speed_test() -> void:
 	expect(log.place.is_custom(), false)
 	test.free()
 	expect(log._place().begins_with("between scenes"), true)
+
+
+## With only what is on in normal play, nothing at an outpost offers what it would then refuse.
+func _outpost_words() -> void:
+	var hands: RefCounted = (load("res://boot/hands.gd") as GDScript).new(null)
+	hands._trade = true
+	var said := {}
+	var re := RegEx.create_from_string("name: \"([^\"]+)\", kind: \"(terminal|bed|seat|ladder|board|counter)\"")
+	for site: PackedStringArray in _scenes("res://../data/world/sites.ron"):
+		var place := Place.new()
+		place.place = site[0]
+		for m in re.search_all(FileAccess.get_file_as_string("res://assets/places/%s.ron" % site[0])):
+			var words: String = hands._point_words({"name": m.get_string(1), "kind": m.get_string(2)}, place)
+			if words != "":
+				said[words] = true
+		place.free()
+	var all := said.keys()
+	all.sort()
+	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board", "Look at the map", "See to your ships"])
+	# An outfitter's counter is for clothes only where somebody sells them.
+	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
+	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))
+
+
+func _scenes(list: String) -> Array:
+	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(list.trim_prefix("res://../")))
+	var found := RegEx.create_from_string("scene: \"([^\"]+)\"").search_all(text)
+	expect(found.size(), 58)
+	return found.map(func(m: RegExMatch) -> PackedStringArray: return PackedStringArray([m.get_string(1)]))
 
 
 func _outposts() -> void:

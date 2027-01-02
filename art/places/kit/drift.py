@@ -113,6 +113,31 @@ def field(m, x0, x1, z0, z1, mat, color, cell=1.5, seed=3):
                    color=lambda u, v: shade(u, 1 - v), both=False)
 
 
+def tongues(m, rect, n, seed=1, clear=(), **kind):
+    """What the wind has left lying on a yard of (x0, x1, z0, z1): `n` long thin patches, none within r of a place (x, z, r) in `clear`."""
+    g = np.random.default_rng(seed)
+    x0, x1, z0, z1 = rect
+    done = []
+    for _ in range(60 * n):
+        if len(done) == n:
+            break
+        long, wide = g.uniform(4, 11), g.uniform(1.0, 2.6)
+        long = min(long, 0.5 * (x1 - x0))
+        x, z = g.uniform(x0 + 0.62 * long, x1 - 0.62 * long), g.uniform(z0 + wide, z1 - wide)
+        near = lambda a, b: math.hypot(max(abs(a - x) - 0.6 * long, 0), b - z) - 0.8 * wide
+        if any(near(a, b) < r for a, b, r in clear) or any(near(a, b) < 3 for a, b in done):
+            continue
+        done.append((x, z))
+        ph = g.random(4) * 6.28
+
+        def f(u, v):
+            t = -2 * math.pi * u
+            r = v * (1 + 0.16 * math.sin(2 * t + ph[0]) + 0.13 * math.sin(3 * t + ph[1]) + 0.1 * math.sin(5 * t + ph[2]) + 0.03 * math.sin(7 * t + ph[3]))
+            return x + long / 2 * r * math.cos(t), 0.05 * (1 - v * v) - 0.006 * v, z + wide / 2 * r * math.sin(t) * (1 - 0.35 * math.cos(t))
+        m.merge(lay(Mesh().sheet(kind["mat"], f, 72, 5, color=kind["color"], both=False), kind.get("turn", 0.0)))
+    return m
+
+
 def round_yards(m, rects, seed=1, gaps=(), clear=(), **k):
     """`blown` round yards of (x0, x1, z0, z1) that touch, but not where they meet each other or the rectangles in `clear`."""
     for i, (x0, x1, z0, z1) in enumerate(rects):
