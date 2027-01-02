@@ -392,9 +392,12 @@ class Places(unittest.TestCase):
         """Two floors at one height flicker, or one shows through the other."""
         from . import overlaps
         for place in ("vantry", "harrow_breakers", "harrow_depot", "harrow_garage", "harrow_ice_rig", "harrow_pithead", "harrow_refinery",
-                      "harrow_relay_nineteen", "harrow_storm_shelter"):
+                      "harrow_relay_nineteen", "harrow_storm_shelter", "corrin_hall", "stackhouse", "lantern_drum_two"):
             for area, at, a, b in overlaps.find(place):
                 self.assertFalse(area > 0.5 and -30 < at[1] < 3, f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
+        for place in ("ostrell_bastion", "reefwright_shell", "odd_lot", "burrow"):  # the floor of a lift car over the floor of its hall
+            for area, at, a, b in overlaps.find(place):
+                self.assertFalse(area > 0.5 and "cc_car" in (a[1], b[1]), f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
 
     def test_vantrys_hangars_have_open_sky_and_stand_clear(self):
         """Ships go straight up out of them for 300 m: no bridge, house, wire or flying traffic over any, and nothing in its walls."""

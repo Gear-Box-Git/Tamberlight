@@ -20,7 +20,8 @@ var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _taxis := Taxis.new()
 var _traffic := Traffic.new()
-var _outposts: Dictionary[String, Place] = {}
+## By the file of the outpost itself.
+var _outposts: Dictionary[String, StationPort] = {}
 var rare: Dictionary[String, Place] = {}
 var guides := GuideLamps.new()
 
@@ -65,6 +66,11 @@ func run_to(seconds: float, tram_seconds: float, eye: Vector3) -> void:
 		vantry.run_to(seconds, eye)
 		port.look_from(eye)
 		port.run_to(seconds, eye)
+	for p: Place in rare.values():
+		p.run_to(seconds, eye)
+	for p: StationPort in _outposts.values():
+		p.look_from(eye)
+		p.run_to(seconds, eye)
 
 
 ## Shows the lights that a tower told this player's ship to follow. `number` is `lamps` of Game.local_state().
@@ -78,24 +84,28 @@ func light_way(number: int, seconds: float) -> void:
 
 
 ## Starts building an outpost. `body` is the frame it stands in; one on the ground
-## of a moon does without the rough ground its builder drew for pictures.
-func open(file: String, body: int, on_ground: bool) -> Place:
-	if not _outposts.has(file):
-		var p := Place.new()
-		p.place = file
-		p.slowly = true
-		p.show_group("standin_terrain", not on_ground)
-		add_child(p)
-		Game.follow_body(body, p)
-		_outposts[file] = p
-	return _outposts[file]
+## of a moon does without the rough ground its builder drew for pictures. The server names its hangars one by one, in
+## any order. The first of them brings all of it, and the one called `file` nearest to `at` is given back.
+func open(file: String, body: int, on_ground: bool, at := Vector3.ZERO, whole: Dictionary = Game.port_of(body)) -> Place:
+	var name: String = whole.file if whole.marks.any(func(m: Dictionary) -> bool: return Bays.file_of(m.name) == file) else file
+	if not _outposts.has(name):
+		var p := StationPort.new(name, whole.marks if name == whole.file else [])
+		p.hub.show_group("standin_terrain", not on_ground)
+		add_child(p.hub)
+		Game.follow_body(body, p.hub)
+		p.stand()
+		_outposts[name] = p
+	return _outposts[name].hold(file, at)
 
 
-## Takes an outpost away again. Does nothing for Corrin Ring and Vantry.
+## Takes an outpost away again, once the server has taken back every piece of it. Does nothing for Corrin Ring and Vantry.
 func shut(place: Place) -> void:
-	if place != null and _outposts.erase(place.place):
-		Place.forget(place.place)
-		place.queue_free()
+	for name: String in _outposts:
+		if place != null and _outposts[name].let_go(place):
+			Place.forget(name)
+			_outposts[name].hub.queue_free()
+			_outposts.erase(name)
+			return
 
 
 ## The place called `file` standing nearest to `at`. Hangars of one kind share a file.
@@ -116,5 +126,7 @@ func _all() -> Array[Place]:
 	all.append_array(ring.hangars)
 	all.append_array(port.pits)
 	all.append_array(rare.values())
-	all.append_array(_outposts.values())
+	for p: StationPort in _outposts.values():
+		all.append(p.hub)
+		all.append_array(p.bays)
 	return all

@@ -2,7 +2,7 @@
 
 Asked for by Stephen, 31 December 2026: "some kind of ftl system with its own fuel". Other star systems are reached by jump gates, added later. The Wick works inside Tamber only.
 
-**State: playable, switched off.** Start the game with `-- --preview=wick`, or a server with `--preview wick`. Every ship that can carry a drive then has one, and landing at a port fills its rack, until shops sell drives and lampglass. Numbers are starting guesses for play. Hits hold the drive when ship combat is on, and the law and the wanted ember count when `fight` is on. Not joined yet: nets and tethers (`Wicks::catch`), and buying glass.
+**State: playable, switched off.** Start the game with `-- --preview=wick`, or a server with `--preview wick`. Every ship that can carry a drive then has one, and landing at a port fills its rack, until shops sell drives and lampglass. Numbers are starting guesses for play. Hits hold the drive when ship combat is on, and the law and the wanted ember count when `fight` is on. A pirate net holds it until it is cut (`crates/tl-server/src/nets.rs`). Not joined yet: tethers (`Wicks::catch`), and buying glass.
 
 Where it is: rules in `crates/tl-flight/src/wick.rs`, the star system in `crates/tl-sim/src/wick.rs`, who has one and the embers in `crates/tl-server/src/wicks.rs`, prediction in `crates/tl-client/src/pilot.rs`. The flame is in `crates/tl-flight/src/flame.rs`. Dampers are in `crates/tl-flight/src/damper.rs`, `crates/tl-server/src/dampers.rs` and `crates/tl-client/src/damping.rs`, and what raiders do in `crates/tl-combat/src/lanterns.rs`.
 

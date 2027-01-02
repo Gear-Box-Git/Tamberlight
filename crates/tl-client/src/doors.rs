@@ -182,10 +182,15 @@ impl Crates {
         self.all.keys().filter(there).count()
     }
 
-    /// Those nobody is carrying.
+    /// How wide this one is, metres.
+    pub fn edge(&self, id: EntityId) -> f64 {
+        self.all.get(&id).map_or(0.0, |s| s.x)
+    }
+
+    /// Those nobody is carrying, but for those on rovers, which are part of the rover.
     pub fn solid(&self, view: &View) -> Vec<(FrameId, Block)> {
         let one = |(id, size): (&EntityId, &DVec3)| {
-            let pose = view.latest(*id).filter(|_| view.carrier(*id).is_none())?.pose;
+            let pose = view.latest(*id).filter(|_| view.carrier(*id).is_none() && view.mount(*id).is_none())?.pose;
             Some((pose.frame, box_block(&pose, *size)))
         };
         self.all.iter().filter_map(one).collect()

@@ -19,6 +19,8 @@ struct Drawn {
     floor: InstanceId,
     rig: InstanceId,
     from: Option<Pose>,
+    /// The rover they sit in. Then that is what they are measured from, wherever it goes.
+    on: Option<EntityId>,
     /// The tram or taxi that is the floor under them.
     car: Option<usize>,
 }
@@ -30,7 +32,7 @@ impl People {
     /// `rig` must be a child of a node that nothing else moves.
     pub fn add(&mut self, id: EntityId, rig: &Gd<PersonRig>) {
         if let Some(floor) = rig.get_parent() {
-            self.0.insert(id, Drawn { floor: floor.instance_id(), rig: rig.instance_id(), from: None, car: None });
+            self.0.insert(id, Drawn { floor: floor.instance_id(), rig: rig.instance_id(), from: None, on: None, car: None });
         }
     }
 
@@ -59,18 +61,21 @@ impl Drawn {
             return false;
         };
         let (Some(pose), Some(steps)) = (view.pose(id), view.stepping(id)) else { return true };
-        let on = |n| under_way(n, view);
-        let old = self.car.map_or(self.from, |n| Some(on(n)));
-        let car = (pose.frame == FrameId::Body(VANTRY)).then(|| riding(view.cabs(), pose.pos, view.tram_time())).flatten().map(|c| c.0);
-        let from = car.map_or_else(|| floor_for(self.from.filter(|_| self.car.is_none()), pose), on);
+        let on = view.mount(id);
+        let car_at = |n| under_way(n, view);
+        let old = self.car.map_or(self.from, |n| Some(car_at(n)));
+        let car = (on.is_none() && pose.frame == FrameId::Body(VANTRY)).then(|| riding(view.cabs(), pose.pos, view.tram_time())).flatten().map(|c| c.0);
+        let kept = self.from.filter(|_| self.on.is_none() && self.car.is_none());
+        let from = on.and_then(|rover| view.pose(rover)).or_else(|| car.map(car_at)).unwrap_or_else(|| floor_for(kept, pose));
         let Some(at) = view.draw_pose(from) else { return true };
         floor.set_global_transform(transform(at));
         let back = from.rot.inverse();
         let mut rig = rig.bind_mut();
-        if let Some(old) = old.filter(|old| *old != from).and_then(|old| view.seen_from(old, from.frame)) {
+        let moved = |old: &Pose| if on.is_some() { self.on != on } else { *old != from };
+        if let Some(old) = old.filter(moved).and_then(|old| view.seen_from(old, from.frame)) {
             rig.rebase(quat(back * old.rot), vec(back * (old.pos - from.pos)));
         }
-        (self.from, self.car) = (Some(from), car);
+        (self.from, self.on, self.car) = (Some(from), on, car);
         let at = transform((back * (pose.pos - from.pos), back * pose.rot));
         rig.set_holding(steps.holding);
         rig.set_motion(at.origin, at.basis, vec(back * steps.vel), steps.stance as i32, steps.look_yaw, steps.look_pitch);

@@ -1,6 +1,7 @@
 //! Walks the player's own person at once, without waiting for the server to answer.
 
 use crate::doors::{Crates, Ships};
+use crate::rovers::Rovers;
 use crate::view::{Stepping, View};
 use glam::DVec3;
 use tl_core::person::Stance;
@@ -33,11 +34,19 @@ pub struct Nearby<'a> {
     pub doors: &'a AllDoors,
     pub ships: &'a Ships,
     pub crates: &'a Crates,
+    pub rovers: &'a Rovers,
     pub view: &'a View,
 }
 
 impl Nearby<'_> {
     pub fn at<'a>(&'a self, world: &'a World, tick: Tick) -> Around<'a> {
+        let mut all = self.without_rovers(world, tick);
+        all.crates.extend(self.rovers.solid(self.view, None));
+        all
+    }
+
+    /// For a rover, which would bump into itself.
+    pub fn without_rovers<'a>(&'a self, world: &'a World, tick: Tick) -> Around<'a> {
         Around { world, doors: self.doors, ships: self.ships.aboard(self.view), crates: self.crates.solid(self.view), tick }
     }
 }
@@ -143,7 +152,7 @@ mod tests {
         let mut ships = Ships::default();
         ships.hear(&ToClient::Spawn { id: ship, item: None, kind: EntityKind::Ship { model: "tern".into() }, pose });
         let doors = AllDoors::default();
-        let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), view: &view };
+        let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), rovers: &crate::rovers::Rovers::default(), view: &view };
         let world = World::tamber();
 
         let mut truth = FootState::new(FrameId::Interior(ship), DVec3::new(0.0, -2.05, 1.0), DVec3::Y, 0.0);
@@ -178,7 +187,7 @@ mod tests {
     #[test]
     fn a_stall_leaves_nobody_behind_the_tram() {
         let (doors, view) = (AllDoors::default(), View::default());
-        let near = Nearby { doors: &doors, ships: &Ships::default(), crates: &Crates::default(), view: &view };
+        let near = Nearby { doors: &doors, ships: &Ships::default(), crates: &Crates::default(), rovers: &Rovers::default(), view: &view };
         let begin = Tick(1500); // under way from the port
         let car = line().car(0, begin);
         let start = FootState::new(FrameId::Body(VANTRY), car.floor(0.5, 0.2), DVec3::Y, 0.0);
@@ -196,7 +205,7 @@ mod tests {
         let mut doors = AllDoors::default();
         doors.3.set(0, 0, 3, Tick(1_000));
         let (trip, view) = (doors.3 .0[0], View::default());
-        let near = Nearby { doors: &doors, ships: &Ships::default(), crates: &Crates::default(), view: &view };
+        let near = Nearby { doors: &doors, ships: &Ships::default(), rovers: &Default::default(), crates: &Crates::default(), view: &view };
         let cab = |t: u64| trip.place(t as f64 * TICK_DT);
         let at = |t: u64| FootState::new(FrameId::Body(VANTRY), cab(t).floor(0.5, 0.2), DVec3::Y, 0.0);
         let mut me = Walker::new(at(1_600));

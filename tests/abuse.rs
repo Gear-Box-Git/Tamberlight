@@ -97,7 +97,7 @@ impl Yard {
     fn foot(&self, i: usize) -> Option<FootState> {
         match self.g.own_view(account(i))?.1? {
             Own::Person { state, .. } => Some(*state),
-            Own::Ship { .. } => None,
+            Own::Ship { .. } | Own::Rover { .. } => None,
         }
     }
     /// Told or not, there is always somebody at the controls or on their feet.
