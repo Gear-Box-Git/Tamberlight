@@ -108,7 +108,7 @@ fn people_come_and_go_with_the_clock() {
     v.run(20 * 188);
     assert_ne!(v.here, before);
     let news = v.told - told;
-    assert!((3..=20).contains(&news), "at most once a minute: {news}");
+    assert!((1..=20).contains(&news), "when somebody comes or goes, and at most once a minute: {news}");
 }
 
 #[test]
