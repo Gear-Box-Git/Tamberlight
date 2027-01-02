@@ -238,6 +238,12 @@ impl Hull {
         }
         self.marks.push(Mark { at: spot, size: size as u8 });
     }
+    /// Her guns, for those who know only her model.
+    fn guns(&self) -> Vec<Option<tl_systems::spec::Gun>> {
+        let now: Vec<_> = self.spec.hardpoints.iter().map(|h| h.fitted.clone()).collect();
+        let stock = SystemsSpec::named(&self.model).is_some_and(|s| s.hardpoints.iter().map(|h| &h.fitted).eq(&now));
+        if stock { Vec::new() } else { now }
+    }
     fn status(&self) -> Status {
         self.sys.status(&self.spec)
     }
@@ -287,8 +293,13 @@ impl Combat {
     /// Adds a player's ship, as it was saved if it was. Unreadable or outdated saves give a whole
     /// ship: a refit is a better mistake than a wreck. `false` for a hull with no systems layout.
     pub fn add(&mut self, id: EntityId, name: &str, model: &str, saved: Option<&[u8]>) -> bool {
-        let Some(spec) = SystemsSpec::named(model) else { return false };
+        let Some(mut spec) = SystemsSpec::named(model) else { return false };
         let sys = saved.and_then(|b| crew::restore(b, &spec)).unwrap_or_else(|| Systems::new(&spec, self.dice.next()));
+        spec.wear(&sys.mounts);
+        // A gun this model can no longer carry is a bad save, not a better ship.
+        if spec.check(guns::Catalogue::builtin()).is_err() {
+            return self.add(id, name, model, None);
+        }
         let mut h = Hull::new(name, model, spec, sys);
         // Where she was hit is not saved, only how badly she is hurt.
         for _ in 0..((1.0 - h.sys.hull / h.spec.hull) * 10.0) as usize {
@@ -312,6 +323,11 @@ impl Combat {
     pub fn record_mended(&self, id: EntityId) -> Option<Vec<u8>> {
         let h = self.ships.get(&id)?;
         crew::record(&dock::mended(&h.sys, &h.spec))
+    }
+    /// What somebody carries out of a ship's bays: an id for it that no other thing has, and its weight.
+    pub fn carries(&self, ship: EntityId, who: EntityId) -> Option<(EntityId, f64)> {
+        let u = self.ships.get(&ship)?.sys.carried_by(who)?;
+        Some((EntityId(1 << 62 | ship.0 << 12 | u64::from(u.id) & 0xFFF), u.state.part.mass(u.kind)))
     }
     pub fn systems(&self, id: EntityId) -> Option<(&Systems, &SystemsSpec)> {
         self.ships.get(&id).map(|h| (&h.sys, &h.spec))
@@ -380,7 +396,7 @@ impl Combat {
     /// First words about a ship to somebody who has just been shown it.
     pub fn introduce(&self, ship: EntityId) -> Option<Tell> {
         let h = self.ships.get(&ship)?;
-        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status(), running: h.npc.as_ref().is_some_and(|n| n.running()), look: h.look() }))
+        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status(), running: h.npc.as_ref().is_some_and(|n| n.running()), look: h.look(), guns: h.guns() }))
     }
 
     /// Somebody's controls this tick, whatever seat they are in. Not calling it lets go.
@@ -417,6 +433,7 @@ impl Combat {
             }
             let h = self.ships.get_mut(&s.id).expect("just added");
             h.docked = s.docked;
+            h.sys.docked = s.docked;
             if h.name != s.name {
                 h.name = s.name.into(); // the owner has joined
                 renamed.push(s.id);

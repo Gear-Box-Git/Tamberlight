@@ -1,6 +1,6 @@
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::EntityId;
-use tl_systems::{dock::Quote, guns::FireEvent, missiles::Decoy, Damage, Event, Order, Status, Systems};
+use tl_systems::{dock::Quote, guns::FireEvent, missiles::Decoy, spec::Gun, Damage, Event, Order, Refit, Status, Systems};
 
 /// What somebody aboard may ask for. The server checks every one against their seat and room.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -24,6 +24,8 @@ pub enum Ask {
     Clamp,
     /// Let go of her again.
     LetGo,
+    /// Buys, sells or fits a part or gun at a port. The owner's to ask.
+    Refit(Refit),
 }
 
 /// What people are told. Never says anything about a ship they have not been shown.
@@ -89,6 +91,8 @@ pub struct Contact {
     /// A raider who has had enough and is making off.
     pub running: bool,
     pub look: Look,
+    /// The gun on each mount, if they are not all her model's own. Otherwise empty.
+    pub guns: Vec<Option<Gun>>,
 }
 
 /// What the damage on a ship looks like from outside. The same marks for everybody.

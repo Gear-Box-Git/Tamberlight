@@ -1,9 +1,10 @@
 //! Repair at a port, and the tow home. Prices are worked out here; the server takes the money.
 
-use crate::{Combat, Docked, Happened, Hull};
+use crate::{Combat, Docked, Happened, Hull, To};
+use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use tl_core::{msg::Refusal, EntityId, TICK_DT};
-use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, Status, Systems, SystemsSpec};
+use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, spec::FitError, Refit, Status, Systems, SystemsSpec};
 
 const TOW: i64 = 400;
 /// Credits for each hit point's worth of rounds, missiles and decoys put back.
@@ -11,10 +12,12 @@ const SHELL: f64 = 0.02;
 const WARHEAD: f64 = 0.6;
 const DECOY: f64 = 6.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Bill {
     Repair { ship: EntityId, price: i64 },
     Tow { ship: EntityId, price: i64 },
+    /// Below 0 the dock pays. `at` is where the buyer stands.
+    Refit { ship: EntityId, price: i64, what: Refit, at: DVec3 },
 }
 
 /// Damage and empty racks together.
@@ -70,12 +73,43 @@ pub fn tow(ship: EntityId, h: &Hull) -> Result<Bill, Refusal> {
     Ok(Bill::Tow { ship, price: TOW })
 }
 
+pub fn refit(ship: EntityId, h: &Hull, what: Refit, at: DVec3) -> Result<Bill, Refusal> {
+    if !h.docked {
+        return Err(Refusal::TooFar);
+    }
+    if h.mending.is_some() || h.prize {
+        return Err(Refusal::Busy);
+    }
+    let price = h.sys.refit_price(&h.spec, what).map_err(|e| match e {
+        FitError::TooBig { .. } => Refusal::NoSpace,
+        FitError::Unknown(_) => Refusal::Invalid,
+        FitError::Broken(_) => Refusal::Gone,
+    })?;
+    Ok(Bill::Refit { ship, price, what, at })
+}
+
 impl Combat {
+    /// What to save once a change of parts or guns is paid.
+    pub fn record_refitted(&self, bill: Bill) -> Option<Vec<u8>> {
+        let Bill::Refit { ship, what, at, .. } = bill else { return None };
+        let h = self.ships.get(&ship)?;
+        let (mut sys, mut spec) = (h.sys.clone(), h.spec.clone());
+        sys.refit(&mut spec, what, at).ok()?;
+        crate::crew::record(&sys)
+    }
+
     /// The server has taken the money.
     pub fn paid(&mut self, bill: Bill) {
         if let Bill::Repair { ship, .. } = bill {
             if let Some(h) = self.ships.get_mut(&ship) {
                 h.mending = Some(quote(h).seconds as f64);
+            }
+        }
+        if let Bill::Refit { ship, what, at, .. } = bill {
+            let Some(h) = self.ships.get_mut(&ship) else { return };
+            if h.sys.refit(&mut h.spec, what, at).is_ok() && matches!(what, Refit::Gun { .. }) {
+                // Everybody who can see her draws her shots by the guns she has.
+                self.out.extend(self.introduce(ship).map(|t| (To::Seers(ship), t)));
             }
         }
     }
@@ -99,6 +133,12 @@ pub fn mended(was: &Systems, spec: &SystemsSpec) -> Systems {
         // Blown up: a new hull, with the people the insurer fished out.
         s = fresh.clone();
         s.people.clone_from(&was.people);
+        s.loose.clone_from(&was.loose);
+        s.mounts.clone_from(&was.mounts);
+        s.docked = was.docked;
+        for (now, old) in s.parts.iter_mut().zip(&was.parts).filter(|(_, old)| !old.out) {
+            (now.part, now.paid) = (old.part, old.paid);
+        }
     }
     s.guns = spec.hardpoints.iter().map(GunState::new).collect();
     (s.racks, s.tubes, s.decoys) = (fresh.racks, fresh.tubes, fresh.decoys);
