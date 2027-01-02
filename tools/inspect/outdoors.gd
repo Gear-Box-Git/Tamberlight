@@ -217,7 +217,8 @@ func _take(w: PackedStringArray) -> void:
 		var a := deg_to_rad(n[4])
 		var b := deg_to_rad(n[5])
 		cam.look_at(eye + axes * Vector3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), axes.y)
-		for i in 120:  # it turns down for rock close by little by little
+		var lit := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - lit < 1000:  # it turns down for rock close by little by little, in seconds and not in frames
 			caves.light_way(cam.global_basis, true)
 			await process_frame
 	for name: String in built:
