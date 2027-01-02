@@ -83,6 +83,8 @@ mod hull_work;
 mod open_ground;
 #[path = "rescue.rs"]
 mod rescue;
+#[path = "workshop.rs"]
+mod workshop;
 #[path = "rides.rs"]
 mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
@@ -2372,6 +2374,9 @@ impl<S: Storage> Game<S> {
         if rescue::is_pump(name) {
             return self.fill_up(who, target, name);
         }
+        if name == workshop::DESK {
+            return self.mend_at_desk(who, target);
+        }
         let i = self.building(target).ok_or(Refusal::Invalid)?;
         let ((built, doors), me) = (self.doors.get(i).ok_or(Refusal::Invalid)?, &self.people[&who]);
         let point = built.place.point(name).filter(|p| p.moves()).ok_or(Refusal::Invalid)?;
@@ -2794,6 +2799,7 @@ impl<S: Storage> Game<S> {
         }
         if tick.0.is_multiple_of(SECOND) {
             self.spare_beginners();
+            self.tell_repairs();
             self.step_hired();
             self.step_wards();
             for i in 0..self.stations.len() {
