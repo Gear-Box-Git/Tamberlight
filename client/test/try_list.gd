@@ -40,7 +40,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Land and step out. Sparks jump close by, and there is hardly any wind to hear. Climb above it: it is low and dark."},
 	{"title": "Ships coming and going", "about": "Parked at Vantry, with the port at work round you.", "needs": "life", "asks": [["mend"], ["ship", "pad/7/0"]],
 		"then": "Look from outside with V. Within a few minutes one comes down on a pad nearby or lifts off. Outside Corrin Ring they wait at moorings in space."},
-	{"title": "A smaller port at work", "about": "In the ship hall at Burrow in the Grindstone, with your ship on its open deck.", "needs": "life", "asks": [["mend"], ["ship", "burrow"], ["foot", "burrow/arrive_1"]],
+	{"title": "A smaller port at work", "about": "In the ship hall at Burrow in the Grindstone, with your ship on its open deck.", "needs": "life", "asks": [["mend"], ["ship", "burrow"], ["foot", "burrow/term_call_1"]],
 		"then": "Talk to the hall hand and the pilots who wait for their ships. Then fly out a little way: haulers come in, lie at moorings off the port and leave again. The other six ports have the same."},
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Open the map, set a course for Oru, open the heat panels and line up."},
