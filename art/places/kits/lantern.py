@@ -720,7 +720,7 @@ for _n, _hole in (("lg_wall", None), ("lg_wall_door", DOOR)):
                 _m.cyl("steel_satin", 0.026, 0.004, (_x, _y, -0.003), rx(90), seg=12)
                 _m.box("steel_dark", (0.03, 0.004, 0.001), (_x, _y, 0.0012), rz(40), bevel=0)
         _m.box("timber_pale", (4, 0.16, 0.05), (0, 1.0, 0.02), bevel=0.01)
-        _m.box("green", (3.98, 0.86, 0.02), (0, 0.55, 0.012), bevel=0, color="#D5E5D0")
+        _m.box("green", (3.997, 0.86, 0.02), (0, 0.55, 0.012), bevel=0, color="#D5E5D0")
 
 
 @piece()

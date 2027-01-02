@@ -870,8 +870,9 @@ def donor_wall(m, donor, w=4.0, h=4.0, door=False, t=0.3, take=0):
                     m.cyl(PAINT, 0.13, d - c, (x, c, -0.03), seg=18, caps=False, color=paint(BONE if i % 2 else "#C2B9A6"))
                     for y in np.arange((0.55, 0.78)[take % 2], 3.9, (0.62, 0.71)[take % 2]):  # growth rings, where a day's pour stopped
                         if c + 0.05 < y < d - 0.05:
-                            m.lathe(PAINT, [(0.1295, -0.014), (0.135, 0), (0.1295, 0.014)], (x, y + 0.05 * math.sin(3.1 * i + y + take), -0.03), seg=12, color=paint(BONE, 0.9))
-        strip("lamp_warm", 3.0, 3.03, 0.02, 0.112, color=0.35)
+                            m.lathe(PAINT, [(0.1295, -0.014), (0.135, 0), (0.1295, 0.014)], (x, y + 0.05 * math.sin(3.1 * i + y + take), -0.03), seg=18, color=paint(BONE, 0.9))
+        strip(PAINT, 2.965, 3.065, 0.02, 0.118, color=paint("#C2B9A6"))  # holder for the light, clear of the ribs
+        strip("lamp_warm", 3.0, 3.03, 0.11, 0.124, color=0.35)
         strip(PAINT, 0, 0.18, 0, 0.12, color=paint("#9C5C38"))
     elif donor == "dray":
         strip(PAINT, 1.02, 1.12, 0, 0.03, color=paint("#1F4A38"))

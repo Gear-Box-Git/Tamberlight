@@ -47,13 +47,17 @@ def build():
         q = ry(a)
         m, t = Mesh(), Mesh()
         d = DOORS["patch"][:2]
-        pl.gable(t, 3.08, 10, d, color=paint([SAGE, ORANGE, BONE][n % 3]), t=0.16)
+        c = paint([SAGE, ORANGE, BONE][n % 3])
+        pl.gable(t, 3.08, 10, d, color=c, t=0.16)
+        for way in (-1, 1):
+            pl.gable_plates(t, 3.08, 10 + way * 0.08, d, 40 + 2 * n + way, way, color=c, mat=PAINT, edge=0.15, t=0.007)
+            pl.door_trim(t, 10 + way * 0.08, d, way)
         pl.gable(t, 3.08, 26, None, mat="glass", t=0.05)
         for z in (10, 26):
             t.tube("white", [(3.05 * np.cos(u), 3.05 * np.sin(u), z) for u in np.linspace(0, np.pi, 33)], 0.09, seg=10)
         for x in (-1.5, 0, 1.5):
             t.box("white", (0.08, np.sqrt(9.3 - x * x), 0.08), (x, np.sqrt(9.3 - x * x) / 2, 26), bevel=0)
-        hand(t, ("GREENS", "TOMS", "CORN", "SQUASH", "PEPPERS")[n], 0.32, (0, 2.52, 9.918), ry(180), seed=10 + n)
+        hand(t, ("GREENS", "TOMS", "CORN", "SQUASH", "PEPPERS")[n], 0.32, (0, 2.56, 9.911), ry(180), seed=10 + n)
         t.box("rust", (6.1, 0.1, 0.08), (0, 0.05, 26), bevel=0.01)
         t.tube("teal", [(0, 2.8, z) for z in np.linspace(10.05, 25.99, 9)], 0.03, seg=12)
         for z in (12, 14, 16, 18, 20, 22, 24):  # hangers
