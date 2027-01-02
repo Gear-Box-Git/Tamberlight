@@ -1,6 +1,6 @@
 use glam::DVec3;
 use std::collections::HashSet;
-use tl_world::terrain::{choose, PieceId, CELLS, FINEST};
+use tl_world::terrain::{choose, PieceId, Settling, CELLS, FINEST};
 use tl_world::{body, ground, Environment, World};
 
 #[test]
@@ -217,5 +217,122 @@ fn big_boulders_are_drawn_where_they_are_solid() {
             assert!((-0.02..0.001).contains(&gap), "{gap}");
             assert!(n.is_normalized() && n.dot(*p - glam::Vec3::Y * 0.22) > 0.0, "lit from inside");
         }
+    }
+}
+
+/// Places on all three moons, with open country, a canyon, a crevasse, a site and the underside of the ball among them.
+fn here_and_there(w: &World) -> Vec<(u16, DVec3)> {
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../../data/world/places.json")).unwrap();
+    let mut out: Vec<_> = all.as_array().unwrap().iter().step_by(3).filter_map(|p| {
+        let foot: Vec<f64> = p["foot"].as_array()?.iter().filter_map(|v| v.as_f64()).collect();
+        let moon = p["body"].as_u64()? as u16;
+        w.body(moon)?.ground.map(|_| (moon, DVec3::from_slice(&foot).normalize()))
+    }).collect();
+    out.push((body::ORU, ground::direction(ground::vantry::LAT, 0.0)));
+    out.extend([body::ORU, body::SILL, body::HALE].map(|b| (b, DVec3::new(0.3, -0.8, -0.4).normalize())));
+    out
+}
+
+#[test]
+fn finer_ground_comes_in_the_shape_of_the_ground_it_replaces() {
+    // Without this, canyon edges jumped by up to 48 pixels ahead of a ship flying in.
+    let w = World::tamber();
+    let row = CELLS + 1;
+    for (moon, dir) in here_and_there(&w) {
+        for depth in [7, FINEST - 1] {
+            let far = w.piece(moon, PieceId::under(dir, depth)).unwrap();
+            let near = w.piece(moon, PieceId::under(dir, depth + 1)).unwrap();
+            assert_eq!(near.id.parent(), Some(far.id));
+            assert_eq!(near.before.len(), near.points.len(), "the skirts slide too");
+            let (x0, y0) = ((near.id.x - far.id.x * 2) as usize * CELLS, (near.id.y - far.id.y * 2) as usize * CELLS);
+            for k in 0..row * row {
+                let (x, y) = (x0 + k % row, y0 + k / row);
+                // Halfway along an edge, or on a corner, or halfway along the diagonal that the square is cut by.
+                let (a, b) = ((y / 2) * row + x / 2, y.div_ceil(2) * row + x.div_ceil(2));
+                let was = &near.before[k];
+                let own = near.origin + near.points[k].as_dvec3();
+                let there = own + own.normalize() * was.up as f64;
+                let drawn = far.origin + (far.points[a] + far.points[b]).as_dvec3() * 0.5;
+                assert!((there - drawn).length() < 0.03 + 1e-4 * (far.points[a] - far.points[b]).length() as f64, "{moon} {depth} {k}: {} m off", (there - drawn).length());
+                let leans = (far.normals[a] + far.normals[b]).normalize();
+                assert!(was.normal.dot(leans) > 0.9999, "{moon} {depth} {k}: leans {} and not {leans}", was.normal);
+                for c in 0..4 {
+                    assert!((was.cover[c] - (far.cover[a][c] + far.cover[b][c]) * 0.5).abs() < 1e-4, "{moon} {depth} {k}: another colour");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn what_the_shader_gets_of_the_coarse_ground_is_right() {
+    let whole = |b: &[u8]| {
+        let h = u16::from_le_bytes([b[0], b[1]]) as u32;
+        let size = if h & 0x7fff == 0 { 0.0 } else { f32::from_bits(((h & 0x7fff) << 13) + 0x3800_0000) };
+        if h & 0x8000 != 0 { -size } else { size }
+    };
+    let w = World::tamber();
+    for (moon, dir) in here_and_there(&w) {
+        let p = w.piece(moon, PieceId::under(dir, 9)).unwrap();
+        for k in (0..p.points.len()).step_by(7) {
+            let all = p.packed(k);
+            let [x, z, up, known] = [0, 2, 4, 6].map(|i| whole(&all[i..i + 2]));
+            // As in ground.gdshader.
+            let mut n = glam::Vec3::new(x, 1.0 - x.abs() - z.abs(), z);
+            let under = (-n.y).max(0.0);
+            n.x -= under * x.signum();
+            n.z -= under * z.signum();
+            assert!(n.normalize().dot(p.before[k].normal) > 0.9999, "{} came out as {n}", p.before[k].normal);
+            assert!((up - p.before[k].up).abs() <= 1e-4 + p.before[k].up.abs() / 1000.0);
+            assert_eq!(known, 1.0);
+        }
+    }
+}
+
+#[test]
+fn nothing_jumps_while_a_ship_flies_past() {
+    let w = World::tamber();
+    let r = w.body(body::ORU).unwrap().radius;
+    let dir = ground::direction(ground::vantry::LAT, 0.0);
+    let along = dir.cross(DVec3::Y).normalize();
+    // Out over the canyon and back again at 30, 150 and 600 m/s, and so close that the finest ground comes.
+    for speed in [30.0, 150.0, 600.0] {
+        let mut settling = Settling::default();
+        let eye = |k: f64| (dir * r + along * k).normalize() * (r + w.surface(body::ORU, dir * r).unwrap().0 + 120.0);
+        let mut before: std::collections::HashMap<PieceId, f32> = settling.choose(&w, body::ORU, eye(0.0), 1.3, None, &mut |_| true, &mut Vec::new()).into_iter().collect();
+        assert!(before.values().all(|s| *s == 0.0));
+        let (mut came, mut went) = (0, 0);
+        for k in 0..240 {
+            let off = speed * 0.05 * if k < 120 { k } else { 240 - k } as f64;
+            let now: std::collections::HashMap<PieceId, f32> = settling.choose(&w, body::ORU, eye(off), 1.3, Some((0.05, speed)), &mut |_| true, &mut Vec::new()).into_iter().collect();
+            for (id, still) in &now {
+                match before.get(id) {
+                    // At the fastest a slide still takes some steps.
+                    Some(was) => assert!((was - still).abs() < 0.6, "{id:?} went from {was} to {still} at {speed} m/s"),
+                    None => {
+                        if let Some(whole) = id.parent().filter(|p| before.contains_key(p)) {
+                            assert_eq!(before[&whole], 0.0, "{whole:?} gave way before it had settled");
+                            assert_eq!(*still, 1.0, "{id:?} came in its own shape");
+                            came += 1;
+                        }
+                        for part in id.children().iter().filter_map(|c| before.get(c)) {
+                            assert!(*part > 0.4, "{id:?} came back when its parts were at {part}");
+                            went += 1;
+                        }
+                    }
+                }
+            }
+            before = now;
+        }
+        assert!(came > 0 && went > 0, "{came} came and {went} went at {speed} m/s");
+        // Standing still, it all ends up as if it had been there from the start.
+        let mut last = Vec::new();
+        for _ in 0..200 {
+            last = settling.choose(&w, body::ORU, eye(0.0), 1.3, Some((0.05, 0.0)), &mut |_| true, &mut Vec::new());
+        }
+        assert_eq!(settling.moving, 0);
+        assert!(last.iter().all(|(_, still)| *still == 0.0));
+        let all: HashSet<PieceId> = choose(&w, body::ORU, eye(0.0), 1.3, &mut |_| true, &mut Vec::new()).into_iter().collect();
+        assert_eq!(last.into_iter().map(|(id, _)| id).collect::<HashSet<_>>(), all);
     }
 }

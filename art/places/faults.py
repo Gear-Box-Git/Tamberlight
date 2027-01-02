@@ -447,24 +447,6 @@ def hidden(place, s, eye=0.9, enough=0.97):
     return out
 
 
-def _outdoors(place):
-    """Says whether a standing spot is beyond a leaf of the ship's door, which is shut. The leaves stand one behind another, and the room's box takes in them all."""
-    leaves = []
-    for c, h, r, point in place.colliders:
-        c, h, r = np.asarray(c, float), np.asarray(h, float), np.asarray(r)
-        if (point or "").startswith("door_main") and h[2] < h[0] and h[2] < h[1]:
-            leaves.append((c, h, r, (-c @ r)[2]))  # last, which side of it the place's own middle is
-
-    def beyond(spot):
-        at = np.array([spot[0][0] * CELL, spot[1] + 1.0, spot[0][1] * CELL])
-        for c, h, r, middle in leaves:
-            here = (at - c) @ r
-            if here[2] * middle < 0 and abs(here[0]) < h[0] and abs(here[1]) < h[1]:
-                return True
-        return False
-    return beyond
-
-
 def unread(place, s, floors=(0.0,), enough=0.97):
     """Hanging signs with a post or a beam before their words, for somebody walking up to them along the middle of the way."""
     out = []
@@ -481,6 +463,24 @@ def unread(place, s, floors=(0.0,), enough=0.97):
             if seen < enough:
                 out.append("sign at (%.2f, %.2f, %.2f): %d%% can be read from %.1f m" % (*at, 100 * seen, off))
     return out
+
+
+def _outdoors(place):
+    """Says whether a standing spot is beyond a leaf of the ship's door, which is shut. The leaves stand one behind another, and the room's box takes in them all."""
+    leaves = []
+    for c, h, r, point in place.colliders:
+        c, h, r = np.asarray(c, float), np.asarray(h, float), np.asarray(r)
+        if (point or "").startswith("door_main") and h[2] < h[0] and h[2] < h[1]:
+            leaves.append((c, h, r, (-c @ r)[2]))  # last, which side of it the place's own middle is
+
+    def beyond(spot):
+        at = np.array([spot[0][0] * CELL, spot[1] + 1.0, spot[0][1] * CELL])
+        for c, h, r, middle in leaves:
+            here = (at - c) @ r
+            if here[2] * middle < 0 and abs(here[0]) < h[0] and abs(here[1]) < h[1]:
+                return True
+        return False
+    return beyond
 
 
 def look(name, closed=True):

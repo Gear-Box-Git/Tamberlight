@@ -45,7 +45,16 @@ def plan(wreck):
     holes = DOORS+BELLY+[LOCK]+([BREACH] if wreck else [])
     c = [HULL.cq(k) for k in range(6)]
     qs = [c[0]+(c[1])*f for f in (1/3, 2/3)]+[(c[2]+c[3])/2, c[3]+(c[4]-c[3])/3, c[3]+(c[4]-c[3])*2/3, (c[4]+c[5])/2]
-    return O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6)
+    return square_ends(O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6))
+
+
+def square_ends(pl):
+    """A saw joint only where both plates have it. Where an opening cut one of the two, the other ends square, or a notch shows the frame."""
+    key = lambda c, s: (round(s, 5), round(c[2], 5), round(c[3], 5))
+    low = {key(c, c[1]) for c in pl.cells if c[6]}               # toothed upper ends, by where they are
+    high = {key(c, c[0]) for c in pl.cells if c[5]}              # toothed lower ends
+    pl.cells = [(*c[:5], c[5] and key(c, c[0]) in low, c[6] and key(c, c[1]) in high) for c in pl.cells]
+    return pl
 
 
 def sign(ship, y, z, w, h, port, mesh, mat="armourdark"):
@@ -503,7 +512,7 @@ def hangar_doors(ship, wreck):
             ship.moves(p, f"door_hangar_{tag}", slide=slide, axis="y")
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
-        ship.solid((s*44.4, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
+        ship.solid((s*44.0, mid, (zb+zt)/2), (1.8, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")   # over the whole depth of the wall, so that no shape made from the hull is left in the opening
         for z, kind in ((zb-.1, "floor"), (zt+.1, "wall")):      # the way through the side, round the leaves
             ship.solid((s*43, mid, z), (2.2, y1-y0+2, .2), kind=kind)
         for y in (y0-.1, y1+.1):
@@ -568,7 +577,7 @@ def hangar_doors(ship, wreck):
         ship.outside.join(P.box(.26, .24, .36, O.YELLOW, .02, (0, .04, 0)).join(K.disc(.05, .02, STEEL, 14).at(0, -.08, .05)).join(K.disc(.038, .045, "lightgreen", 14).at(0, -.08, .05)).join(P.tube([(0, -.02, .16), (0, -.02, 1.6), (0, .12, 1.6)], .025, O.BLACK, 6)).moved(b))
     ship.moves(hatch, "door_port_lock", slide=-1.3, axis="y")
     ship.door("door_port_lock", (-43, 20, -16.3), (1.2, 2.1), ("port_lock", "outside"), airtight=True, seconds=2)
-    ship.solid((-43.0, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")
+    ship.solid((-43.5, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")   # where the hull and its armour are, so that the way through both stays open
     for z, h, kind in ((-16.4, .2, "floor"), (-14.1, .2, "wall")):  # the way through the hull
         ship.solid((-42.65, 20, z), (1.0, 1.6, h), kind=kind)
     for y in (19.3, 20.7):

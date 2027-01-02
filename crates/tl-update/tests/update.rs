@@ -139,7 +139,7 @@ fn answer(mut stream: &TcpStream, shelf: &Shelf, port: u16) -> Option<()> {
     let (from, to) = range.unwrap_or((0, data.len() - 1));
     let mut part = data[from..=to].to_vec();
     // Each stretch by itself: many are fetched at once, and one count for all could spoil every try at the same one.
-    let odd = range.is_some() && {
+    let odd = {
         let mut asked = shelf.asked.lock().unwrap();
         let times = asked.entry((path.to_string(), to)).or_default();
         *times += 1;

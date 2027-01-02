@@ -11,8 +11,8 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 ## Views allowed to go over for now, with the reason in docs/PERFORMANCE.md. Lower these, never raise them.
 const FOR_NOW := {
 	"hangar": {"lamps": 48},
-	"ships_22": {"draws": 3260, "triangles": 4_420_000, "lamps": 62},
-	"pad": {"draws": 2380, "triangles": 3_930_000, "lamps": 46},
+	"ships_22": {"draws": 2800, "triangles": 4_350_000, "lamps": 62},
+	"pad": {"draws": 2260, "triangles": 3_150_000, "lamps": 46},
 	"street": {"lamps": 52},
 	"street_full": {"triangles": 4_360_000, "lamps": 52},
 }
@@ -49,6 +49,7 @@ func _run() -> void:
 	UiSettings.shared().set_value("graphics", arg.level)
 	Quality.shared().apply_to(root)
 	root.mesh_lod_threshold *= tall / 1080.0
+	PlaceGlow.as_tall = 1080.0
 	# Drawn small and plain: none of this changes what is counted, and without a graphics card it is most of the time.
 	root.positional_shadow_atlas_size = 1024
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
