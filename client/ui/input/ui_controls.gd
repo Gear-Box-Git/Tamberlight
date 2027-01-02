@@ -39,6 +39,17 @@ var blocked := false:
 				if _held.get(k, 0.0) > 0.0: _stale[k] = true
 				_tapped.erase(k)
 		blocked = on
+## A patrol ship waits for an answer from somebody in a seat. The keys for that work there too, and whatever else
+## is on them waits. The press that gave the answer does nothing more once it is over.
+var answering := false:
+	set(on):
+		if on != answering:
+			for id in _parsed:
+				if id.begins_with("stop_"):
+					for p: Dictionary in _parsed[id]:
+						if _held.get(p["key"], 0.0) > 0.0: _stale[p["key"]] = true
+						_tapped.erase(p["key"])
+		answering = on
 ## A text box has the keyboard: every action stays released, so typing "v" cannot change the view.
 var typing := false
 ## Last used: "keys", "pad" or "stick". Key hints follow it.
@@ -424,17 +435,23 @@ func held(id: String) -> float:
 
 
 func _strength(id: String) -> float:
-	var c: String = UiActions.ALL[id][0]
-	if typing or (c != "any" and (c != context or blocked)):
+	if typing or not _here(id) or blocked and UiActions.ALL[id][0] != "any":
 		return 0.0
 	if blocked and id.begins_with("look_"):
 		return 0.0
 	return _bound(id)
 
 
+## Whether this can be done where the player is.
+func _here(id: String) -> bool:
+	return UiActions.ALL[id][0] in ["any", context] or answering and id.begins_with("stop_")
+
+
 func _bound(id: String) -> float:
 	var best := 0.0
 	for p in _parsed.get(id, []):
+		if answering and not id.begins_with("stop_") and _answers(p):
+			continue
 		var s := _raw(p["key"])
 		# RB straps a crate and RB with X takes a gun. Which one it is shows only when RB is let go.
 		if p["hold"] == "" and _holds.has(p["key"]) and not id in HELD:
@@ -448,6 +465,10 @@ func _bound(id: String) -> float:
 			continue
 		best = maxf(best, s)
 	return best
+
+
+func _answers(p: Dictionary) -> bool:
+	return _parsed.keys().any(func(id: String) -> bool: return id.begins_with("stop_") and p in _parsed[id])
 
 
 ## The key that sat you down must not also stand you up again, so whatever is held as the controls
@@ -472,8 +493,7 @@ func _raw(key: String) -> float:
 ## A plain binding gives way when the same input is part of a held pair.
 func _covered(key: String) -> bool:
 	for id in _parsed:
-		var c: String = UiActions.ALL[id][0]
-		if c != "any" and c != context:
+		if not _here(id):
 			continue
 		for p in _parsed[id]:
 			if p["hold"] != "" and p["key"] == key and _raw(p["hold"]) >= 0.5:
