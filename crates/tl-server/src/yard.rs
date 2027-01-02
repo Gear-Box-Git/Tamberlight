@@ -122,7 +122,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Being in store mends nothing and fills no tank.
-    fn as_it_was(&mut self, item: ItemId, spec: &ShipSpec) {
+    pub(super) fn as_it_was(&mut self, item: ItemId, spec: &ShipSpec) {
         let mut saved = |kind| match self.jobs.ledger_mut().records(kind) {
             Ok(all) => all.into_iter().find(|(k, _)| *k == key(item)).map(|r| r.1),
             Err(e) => {

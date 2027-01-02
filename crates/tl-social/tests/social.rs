@@ -1047,8 +1047,10 @@ fn what_the_other_side_has_and_whom_they_blocked_is_not_told() {
     w.s.change_terms(&mut w.l, at("2", T0), DAN, id("war"), rich(1, 1)).unwrap();
     w.s.sign_war(&mut w.l, at("3", T0), ANN, id("war"), &rich(1, 1)).unwrap();
     w.s.block(&mut w.l, at("4", T0), CAT, ANN, true).unwrap();
+    w.s.take_notices();
     w.s.ask_ally(&mut w.l, at("5", T0), ANN, id("war"), CAT).unwrap();
-    assert!(w.s.war(id("war")).unwrap().sides[0].asked.is_empty());
+    assert!(!w.s.take_notices().iter().any(|n| matches!(n, Notice::Asked { .. })));
+    w.s.leave_war(&mut w.l, at("5b", T0), CAT, id("war")).unwrap();
     // And whoever is asked can say no.
     w.s.ask_ally(&mut w.l, at("6", T0), ANN, id("war"), FAY).unwrap();
     w.s.leave_war(&mut w.l, at("7", T0), FAY, id("war")).unwrap();

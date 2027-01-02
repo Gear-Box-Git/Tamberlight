@@ -298,15 +298,16 @@ impl Social {
             if s.has_blocked(by, who) {
                 return Err(Refusal::NotAllowed);
             }
-            if s.has_blocked(who, by) {
-                return Ok(()); // as if they never answered
-            }
             if w.sides[i].hired(ctx.now) >= w.terms.allies {
                 return Err(Refusal::NoSpace);
             }
             w.sides[i].asked.insert(who);
             c.wars.insert(war, Some(w));
-            c.notices.push(Notice::Asked { to: who, by, what: Asking::War });
+            c.notices.push(Notice::WarChanged { war });
+            // Whoever blocked the asker hears nothing, and the asker not of that.
+            if !s.has_blocked(who, by) {
+                c.notices.push(Notice::Asked { to: who, by, what: Asking::War });
+            }
             Ok(())
         })
     }

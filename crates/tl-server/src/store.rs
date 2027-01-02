@@ -80,7 +80,7 @@ impl<S: Storage> Game<S> {
         self.store.called.insert(who, item);
     }
 
-    fn with_people(&self, id: EntityId) -> bool {
+    pub(super) fn with_people(&self, id: EntityId) -> bool {
         self.people.values().any(|p| p.foot.frame == FrameId::Interior(id) || p.foot.frame == FrameId::Beside(id))
     }
 
