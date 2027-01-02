@@ -124,6 +124,9 @@ pub struct Hatch {
     pub faces: DVec3,
     /// Width of the frame, metres. Its height is three quarters of that.
     pub wide: f64,
+    /// How far back its own housing reaches, metres, where it stands proud of the fitting. 0 is set flush into it.
+    #[serde(default)]
+    pub deep: f64,
 }
 
 fn arm() -> f64 {

@@ -90,7 +90,7 @@ pub fn show(s: &Systems, spec: &SystemsSpec, ship: EntityId, you: EntityId, feet
             let (p, bay) = (s.part(k), spec.bay(k));
             let near = feet.is_some_and(|at| Job::OpenBay(k).in_reach(spec, at, false, 0.0));
             let acts = if near && seat.is_none() { room.map(|r| acts(s, spec, you, k, r)).unwrap_or_default() } else { Vec::new() };
-            let hatch = bay.hatch.map(|h| json!({ "at": vec3(h.at), "faces": vec3(h.faces), "wide": h.wide }));
+            let hatch = bay.hatch.map(|h| json!({ "at": vec3(h.at), "faces": vec3(h.faces), "wide": h.wide, "deep": h.deep }));
             let heat = heat_words(p);
             json!({
                 "kind": format!("{k:?}"), "name": part(k), "room": room_words(&spec.rooms[bay.room].name), "here": room == Some(bay.room), "at": vec3(bay.at), "hatch": hatch, "reach": bay.reach,
