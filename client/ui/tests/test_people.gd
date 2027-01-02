@@ -234,8 +234,11 @@ func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
 	up.pressed = true
 	box._key(up)
 	same(box._to.text, "To nearby", "nobody to talk to")
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
 	s.take({"crew": [{"name": "Ari", "online": true}], "social": UiDemo.social()})
-	box._key(up)
+	box._key(down)
 	same(box._to.text, "To party", "now there is")
 	var said: Array = []
 	s.said.connect(func(d: Dictionary) -> void: said.append(d["who"]))
