@@ -121,7 +121,7 @@ static func _burn(s: UiState, c: UiControls) -> Array:
 		out.append(_hint("panels", "Open the heat panels"))
 	if c.flight_mode != "Travel":
 		out.append(_hint("flight_mode", "Travel mode"))
-	elif c.throttle < 0.6:
+	elif c.throttle < 0.6 and not s.burn.get("waits", false):
 		out.append(_hint("throttle_up", "Engines to full"))
 	return out
 

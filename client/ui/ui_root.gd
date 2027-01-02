@@ -248,6 +248,8 @@ func _watch_burn() -> void:
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
+		elif _burn.get("waits", false):
+			pass # it was the other ship's course, and the server says what became of it
 		elif state.ship.get("burn_ended", "") == "strayed" and not state.destination.is_empty() and str(state.wick.get("to", "")) == "":
 			link.set_course(str(state.destination["body"]), "set_course") # from here, without bothering the pilot
 		elif not _gave_up:

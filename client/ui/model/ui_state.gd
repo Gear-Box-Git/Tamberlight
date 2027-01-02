@@ -64,8 +64,12 @@ var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0
-## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
+## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn,
+##  "waits": a friend's ship leads, and hers lights it}
 var burn := {}
+## Long burns with friends: {"with": names of those who share ours, "leads": our drive lights for them, "offers": the ships
+## of friends near by that we could go along with, [{"ship", "name", "to"}]}
+var shell := {}
 ## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}

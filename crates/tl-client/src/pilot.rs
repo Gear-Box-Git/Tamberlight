@@ -199,6 +199,7 @@ impl Pilot {
             json!({
                 "to": self.nearest(b.to),
                 "round": round,
+                "waits": b.waits,
                 "state": stage,
                 "no_room": b.elapsed.is_none() && no_room_to_turn(&self.world, s, &self.spec, tick),
                 "off_line": off.to_degrees(),
@@ -402,6 +403,44 @@ mod tests {
                 assert!((height - up).abs() < 0.5, "pad {pad}, {up} m up: {height}");
             }
         }
+    }
+
+    /// The server lights it when the friend goes. The client hears of that late, and is soon right again.
+    #[test]
+    fn a_burn_lit_by_a_friend_is_caught_up_with() {
+        use tl_core::ship::FlightMode;
+        use tl_world::{body, Environment};
+        let (spec, world, doors) = (ShipSpec::tern(), World::tamber(), AllDoors::default());
+        let pos = world.body_pose(body::CORRIN, Tick(0)).pos + DVec3::Z * 12_000.0;
+        let mut lead = ShipState::new(Pose { frame: FrameId::System, pos, rot: DQuat::IDENTITY }, &spec);
+        tl_sim::plot_burn(&world, &mut lead, &spec, body::ORU, Tick(0)).unwrap();
+        let mut hers = lead.burn.unwrap();
+        let mut truth = lead.clone();
+        truth.pose.pos += DVec3::X * 400.0;
+        tl_sim::wait_beside(&world, &mut truth, &hers, DVec3::X * 400.0, Tick(0));
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), None);
+        assert_eq!(me.instruments(Tick(0)).1["waits"], true);
+        let input = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+        let mut history = vec![];
+        for t in 1..=30 * 60u64 {
+            step_ship(&mut truth, &input, &spec, &world, &doors, Tick(t));
+            if t == 900 {
+                hers.elapsed = Some(TICK_DT);
+                assert!(tl_sim::join_burn(&world, &mut truth, &hers, DVec3::X * 400.0, Tick(t)));
+            }
+            history.push(truth.clone());
+            me.predict(Tick(t), input, &doors);
+            if t < 900 {
+                assert!(me.state().burn.is_some_and(|b| b.elapsed.is_none()), "never lights it by itself");
+            }
+            if t > 6 {
+                me.correct(Tick(t - 6), history[t as usize - 7].clone(), None, &doors);
+            }
+            if t > 907 {
+                assert!(me.state().pose.pos.distance(truth.pose.pos) < 1.0, "off by {} at {t}", me.state().pose.pos.distance(truth.pose.pos));
+            }
+        }
+        assert!(truth.vel.linear.length() > 1.0e4);
     }
 
     /// From behind Oru the way to the Ring takes two burns, and the map and the panel say so.

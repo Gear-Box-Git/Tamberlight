@@ -83,6 +83,13 @@ static func far_map(root: Node) -> void:
 	_extreme(root, UiMapScreen.new())
 
 
+## A friend near by is about to leave, with a long name.
+static func map_shell(root: Node) -> void:
+	var m := UiMapScreen.new()
+	_put(root, m)
+	m.state.take({"context": "pilot", "burn": {}, "shell": {"with": [], "leads": false, "offers": [{"ship": 7, "name": "Annabel Quillfeather", "to": "Vantry"}]}})
+
+
 static func far_wrist(root: Node) -> void:
 	var w := UiWristFlat.new()
 	w.start_app = "Crew"

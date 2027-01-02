@@ -523,6 +523,70 @@ mod tests {
         assert!(matches!(plot(&mut s, body::CORRIN), Err(PlotError::Blocked(_))));
     }
 
+    /// From every side and at every distance that is allowed: beside her all the way, and never through her.
+    #[test]
+    fn a_ship_that_goes_along_keeps_its_place_in_the_shell() {
+        let world = World::tamber();
+        let (spec, tick) = (ShipSpec::tern(), Tick(0));
+        let mut lead = leaving_corrin(&world);
+        let course = plot_course(&world, &mut lead, &spec, body::VANTRY, None, 3, tick).unwrap();
+        lead.burn.as_mut().unwrap().elapsed = Some(TICK_DT);
+        let hers = lead.burn.unwrap();
+        let (x, y) = hers.direction().any_orthonormal_pair();
+        let room = shell_room(&spec, &spec);
+        for way in [x, -x, y, -y, hers.direction(), -hers.direction(), (x + y).normalize()] {
+            for far in [160.0, 700.0, 1_900.0] {
+                let her = Beside { from: DVec3::ZERO, to: DVec3::ZERO, room };
+                let (lane, off) = place_beside(way * far, course.across, 3, &[0, 1, 2], &[her]).unwrap();
+                assert!(lane > 3 && off.length() <= TOGETHER);
+                let mut s = lead.clone();
+                s.burn = None;
+                s.pose.pos += way * far;
+                s.vel.linear += way * 20.0;
+                wait_beside(&world, &mut s, &hers, off, tick);
+                // Whatever its pilot does, it does not light by itself.
+                let (mut alone, mut then) = (s.clone(), tick);
+                let go = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+                for _ in 0..30 * 30 {
+                    then.0 += 1;
+                    step_ship(&mut alone, &go, &spec, &world, &AllDoors::default(), then);
+                }
+                assert!(alone.burn.is_some_and(|b| b.elapsed.is_none()));
+                let at = s.pose.pos;
+                assert!(join_burn(&world, &mut s, &hers, off, tick), "{way} {far}");
+                let mine = s.burn.unwrap();
+                assert!(mine.at(TICK_DT).0.distance(at) < 0.1, "no jump");
+                for i in 0..=1_000 {
+                    let t = hers.duration * f64::from(i) / 1_000.0;
+                    let gap = mine.at(t).0.distance(hers.at(t).0);
+                    assert!(gap > 140.0 && gap < far.max(TOGETHER) + 5.0, "{way} {far}: {gap:.0} m apart");
+                }
+            }
+        }
+        // Somebody else has the nearest place, so it takes another.
+        let her = Beside { from: DVec3::ZERO, to: DVec3::ZERO, room };
+        let (lane, off) = place_beside(x * 500.0, course.across, 3, &[], &[her]).unwrap();
+        let other = Beside { from: y * 500.0, to: off, room };
+        assert_ne!(place_beside(x * 500.0, course.across, 3, &[], &[her, other]).unwrap().0, lane);
+        assert_ne!(place_beside(x * 500.0, course.across, 3, &[lane], &[her]).unwrap().0, lane);
+    }
+
+    /// The leader's way is clear and the other's is not, because it sets off from the far side of a station.
+    #[test]
+    fn nobody_is_taken_along_through_a_station() {
+        let world = World::tamber();
+        let ring = world.bodies().iter().find(|b| b.id == body::CORRIN).unwrap();
+        let hub = world.body_pose(body::CORRIN, Tick(0)).pos;
+        let mut lead = leaving_corrin(&world);
+        plot_burn(&world, &mut lead, &ShipSpec::tern(), body::VANTRY, Tick(0)).unwrap();
+        let mut hers = lead.burn.unwrap();
+        hers.elapsed = Some(0.0);
+        let mut s = lead.clone();
+        s.burn = None;
+        s.pose.pos = hub - hers.direction() * (ring.radius + 400.0);
+        assert!(!join_burn(&world, &mut s, &hers, DVec3::X * 300.0, Tick(0)) && s.burn.is_none());
+    }
+
     /// Head on along one line, and one that follows another: the two worst.
     #[test]
     fn burns_under_way_do_not_go_through_each_other() {
