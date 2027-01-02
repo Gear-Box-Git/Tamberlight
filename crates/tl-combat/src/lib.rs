@@ -102,6 +102,9 @@ pub struct Aboard<'a> {
 pub enum Happened {
     /// A raider is out of the fight. `by` lists the ships that did it, most damage first.
     Beaten { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },
+    /// A beaten raider has nobody left aboard who can help her, and no player is near. She is gone in a second
+    /// unless somebody takes her with [`Combat::hand_over`].
+    Adrift { ship: EntityId },
     /// A raider left without being beaten. `bounty` is a smaller one for seeing her off, or 0 if she
     /// was not hurt.
     Away { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },

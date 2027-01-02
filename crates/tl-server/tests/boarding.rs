@@ -64,6 +64,11 @@ impl Play {
         (self.goal, self.hands) = (None, PilotInput::default());
         self.told.clear();
     }
+    /// A little over a day later by the clock on the wall. The tests start at 1,000.
+    fn next_day(&mut self) {
+        self.game.set_now(1_000 + 24 * 3600 + 5);
+        self.run(60);
+    }
     /// The prize there is, if any.
     fn prize(&mut self) -> Option<EntityId> {
         let all: Vec<_> = self.game.ships_mut().map(|s| s.0).collect();
@@ -391,6 +396,8 @@ fn a_prize_nobody_wants_is_cleared_away_and_air_or_a_landing_opens_the_clamps() 
     assert_eq!(held(&p), Some(false));
     assert!(p.game.ships_mut().any(|s| s.0 == id));
     p.run(30 * 602);
+    assert!(p.game.ships_mut().any(|s| s.0 == id), "a wreck now, for whoever finds her");
+    p.next_day();
     assert!(!p.game.ships_mut().any(|s| s.0 == id));
 }
 
@@ -564,6 +571,7 @@ fn crates_are_carried_off_a_prize_and_the_rest_goes_with_her() {
         p.combat(ANN, Ask::LetGo).unwrap();
         p.fly_to(Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY });
         p.run(30 * 602);
+        p.next_day();
         assert_eq!(p.prize(), None, "{kind}");
         for (i, (_, item, _)) in there.iter().enumerate() {
             assert_eq!(p.owner(*item).filter(|o| *o != tl_ledger::SCRAP), (i < most).then_some(BOB), "{kind}: {i}");
@@ -659,6 +667,46 @@ fn a_prize_outlasts_a_restart() {
     p.restart(&on);
     p.run(90);
     assert_eq!(p.money(BOB), after);
+    tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
+}
+
+/// Beaten and left, she is there for a day, also after a restart, and then her hold is for whoever comes.
+#[test]
+fn a_beaten_raider_nobody_boarded_lies_there_for_a_day() {
+    let on = [Preview::Combat, Preview::Fight];
+    let mut p = Play::with(&on);
+    let id = p.beaten("wren", off());
+    let away = Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY };
+    p.fly_to(away);
+    p.run(30 * 3);
+    assert_eq!(p.prize(), Some(id), "a wreck, with the same number");
+    let lies = p.pose(id);
+    p.run(30 * 60);
+    assert_eq!(p.pose(id), lies, "she does not drift off");
+
+    // The server dies with nothing saved since.
+    p.restart(&on);
+    let id = p.prize().expect("still there");
+    p.run(30);
+    assert!(p.pose(id).pos.distance(lies.pos) < 0.01);
+
+    // Somebody comes, clamps on and walks in: her crew are gone, her crates are not.
+    p.fly_to(Pose { pos: lies.pos - off(), rot: DQuat::from_rotation_y(0.7), ..lies });
+    p.run(45);
+    p.clamp(id);
+    assert_eq!(p.game.fighting().unwrap().crew(id).count(), 0);
+    let (n, item, at) = p.crates(id)[0];
+    p.take(id, n, at).unwrap();
+    assert_eq!(p.owner(item), Some(BOB));
+    p.combat(ANN, Ask::LetGo).unwrap();
+    let ship = p.ship();
+    p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+    p.fly_to(away);
+    p.run(60);
+    assert_eq!(p.prize(), Some(id));
+    p.next_day();
+    assert_eq!(p.prize(), None);
+    assert!(!p.disk.all_records().keys().any(|(kind, _)| kind == "prize"));
     tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
 }
 

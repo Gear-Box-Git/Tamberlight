@@ -355,6 +355,7 @@ impl<S: Storage> Game<S> {
                     log("a bounty", e);
                 }
             }
+            Happened::Adrift { ship } => self.leave_wreck(ship),
             Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
