@@ -99,6 +99,12 @@ Scars from injuries are kept apart from the look. A head wound of 45 or more lea
 
 `art/character/wear.py` lets each garment hang as cloth on each body and writes `client/assets/character/wear`; `patches.py` stitches the patches. Weave, seams and pockets are drawn by `client/character/cloth.gdshader`, so a new colour needs only a line in `clothes.ron`. A new garment needs a function in `wear.py`, a row in `LOOKS` of `person_clothes.gd` and its entry in `clothes.ron`. To see some side by side: `godot --path client -s res://character/demo/clothes.gd -- wear=tee:2+trousers,jumper+bomber pose=sit out=/tmp/c.png`.
 
+## Hatches and the units behind them
+
+`client/engineering/engineering_root.gd` draws the eight service hatches of the ship the player is in, the units in them and those that lie about or are carried, from `bays` and `loose` in `combat` (`crates/tl-client/src/engineering.rs`). `unit_look.gd` dresses the models. `hands.gd` offers what can be done at the hatch that is looked at, on `use` and `bay_other`. Where a hatch stands proud of its fitting, `deep` and `foot` in `data/systems` give its housing; `python crates/tl-systems/layouts/build.py --housing` measures them again in seconds.
+
+`godot --path client -s res://engineering/dev/rooms.gd -- OUT_FOLDER tern` photographs every hatch of a ship, shut and open, and `engineering/tests/live.gd` takes a part out and puts it back in the running game.
+
 ## Shape of the dictionaries
 
 They mirror the Rust types in `crates/tl-core`, so that is where to look up fields.

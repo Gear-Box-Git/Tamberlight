@@ -34,8 +34,8 @@
     passages: [(2, 9)],
     bays: [
         (part: Reactor, room: 0, at: (-0.6, -1.05, 4.64), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (-0.57, -0.65, 5.836), faces: (0.0, 0.0, -1.0), wide: 0.4))),
-        (part: Cooler, room: 0, at: (1.58, -1.72, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.545, -1.58, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
-        (part: Shield, room: 0, at: (1.58, -1.14, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.524, -1.08, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: Cooler, room: 0, at: (1.58, -1.72, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.545, -1.58, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6, deep: 0.07))),
+        (part: Shield, room: 0, at: (1.58, -1.14, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.524, -1.08, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6, deep: 0.1))),
         (part: LongDrive, room: 0, at: (0.95, -0.9, 5.55), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.03, -0.27, 5.85), faces: (0.0, 0.0, -1.0), wide: 0.4))),
         (part: AirPlant, room: 0, at: (1.58, -0.55, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.55, -0.56, 4.62), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
         (part: Scanner, room: 10, at: (0.0, 1.93, -17.16), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.19, 2.76, -14.934), faces: (0.0, 0.0, -1.0), wide: 0.45))),

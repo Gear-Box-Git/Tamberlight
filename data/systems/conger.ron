@@ -33,12 +33,12 @@
     bays: [
         (part: Reactor, room: 4, at: (-1.02, -0.35, 6.4), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-1.01, 0.22, 5.671), faces: (0.0, 0.0, 1.0), wide: 0.45))),
         (part: Cooler, room: 4, at: (1.02, -0.35, 6.4), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (1.08, 0.16, 5.673), faces: (0.0, 0.0, 1.0), wide: 0.6))),
-        (part: Shield, room: 4, at: (-1.02, -0.35, 7.45), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-1.238, -0.63, 7.93), faces: (1.0, 0.0, 0.0), wide: 0.4))),
-        (part: LongDrive, room: 4, at: (-1.02, -0.35, 8.5), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-1.128, -0.38, 8.55), faces: (1.0, 0.0, 0.0), wide: 0.7))),
-        (part: AirPlant, room: 4, at: (1.02, -0.35, 7.45), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (1.15, -0.47, 7.47), faces: (-1.0, 0.0, 0.0), wide: 0.4))),
+        (part: Shield, room: 4, at: (-1.02, -0.35, 7.45), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-1.238, -0.63, 7.93), faces: (1.0, 0.0, 0.0), wide: 0.4, deep: 0.25))),
+        (part: LongDrive, room: 4, at: (-1.02, -0.35, 8.5), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-1.128, -0.38, 8.55), faces: (1.0, 0.0, 0.0), wide: 0.7, deep: 0.44, foot: 0.235))),
+        (part: AirPlant, room: 4, at: (1.02, -0.35, 7.45), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (1.15, -0.47, 7.47), faces: (-1.0, 0.0, 0.0), wide: 0.4, deep: 0.34))),
         (part: Scanner, room: 7, at: (2.99, -0.35, -2.4), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (2.74, -0.26, -2.93), faces: (0.0, 0.0, 1.0), wide: 0.6))),
         (part: Engines, room: 4, at: (-1.02, -0.35, 9.5), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (-0.79, -0.14, 10.13), faces: (0.0, 0.0, -1.0), wide: 0.55))),
-        (part: Tanks, room: 4, at: (1.02, -0.35, 8.5), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (1.241, -0.44, 8.5), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: Tanks, room: 4, at: (1.02, -0.35, 8.5), size: 2, fitted: (maker: Reefwright, grade: C, size: 2), hatch: Some((at: (1.241, -0.44, 8.5), faces: (-1.0, 0.0, 0.0), wide: 0.6, deep: 0.16))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -15.0), hp: 70.0, stops: 0.21, mass: 150.0, drag: 6.8),

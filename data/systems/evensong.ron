@@ -40,8 +40,8 @@
         (part: LongDrive, room: 0, at: (-1.54, -1.1, 7.95), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (-1.22, -0.89, 8.7), faces: (0.0, 0.0, -1.0), wide: 0.6))),
         (part: AirPlant, room: 6, at: (1.66, -1.1, -9.2), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (1.35, -0.89, -8.05), faces: (0.0, 0.0, -1.0), wide: 0.6))),
         (part: Scanner, room: 6, at: (-1.66, -1.1, -9.2), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (-1.35, -0.89, -8.05), faces: (0.0, 0.0, -1.0), wide: 0.6))),
-        (part: Engines, room: 0, at: (1.64, -1.1, 7.05), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (1.851, -1.09, 7.08), faces: (-1.0, 0.0, 0.0), wide: 0.5))),
-        (part: Tanks, room: 0, at: (-1.64, -1.1, 7.05), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (-1.785, -1.15, 7.02), faces: (1.0, 0.0, 0.0), wide: 0.5))),
+        (part: Engines, room: 0, at: (1.64, -1.1, 7.05), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (1.851, -1.09, 7.08), faces: (-1.0, 0.0, 0.0), wide: 0.5, deep: 0.37))),
+        (part: Tanks, room: 0, at: (-1.64, -1.1, 7.05), size: 2, fitted: (maker: Calloway, grade: C, size: 2), hatch: Some((at: (-1.785, -1.15, 7.02), faces: (1.0, 0.0, 0.0), wide: 0.5, deep: 0.43))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -21.5), hp: 60.0, stops: 0.19, mass: 198.0, drag: 12.9),
