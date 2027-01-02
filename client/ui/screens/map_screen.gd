@@ -307,6 +307,14 @@ func facts(id: String) -> Array:
 		out.append(["Law", "None here" if live["threat"] == null else FightWords.THREAT.get(live["threat"], ""), "attention" if live["threat"] in ["Crackdown", "Lockdown"] else ""])
 	elif UiMapView.is_here(state, id) and not area.is_empty():
 		out.append(["Law", "None here" if area.get("threat") == null else FightWords.THREAT.get(area["threat"], ""), ""])
+	var looks := PackedStringArray()
+	for s: Dictionary in state.sites if town.is_empty() else [town]:
+		if not town.is_empty() or UiMapView.id_of(str(s["name"])) == id or (s["at"] == id and UiMapView.id_of(str(s["name"])) != ""):
+			for w: String in s.get("looks", []):
+				if not w in looks:
+					looks.append(w)
+	if not looks.is_empty():
+		out.append(["Change your look", ", ".join(looks), ""])
 	if live.has("crew"):
 		out.append(["Your crew there", ", ".join(PackedStringArray(live["crew"])) if not live["crew"].is_empty() else "Nobody", ""])
 	if not live.get("friends", []).is_empty():

@@ -972,6 +972,24 @@ func play_clothes() -> void:
 	say(not shown.call(), "the suit shows with the helmet on")
 
 
+## The desk of a stylist, as it is in the real game: hair for a price.
+func play_stylist() -> void:
+	await start("Stylist at Corrin Ring")
+	game.request({"type": "Look", "value": PersonLook.plain("body_f")})
+	await until(func() -> bool: return not ui.state.look.is_empty(), 5)
+	if not await use("See the stylist"):
+		return
+	await until(func() -> bool: return ui.screen_name == "restyle", 5)
+	ui.screen.edit("hair", "bob" if ui.screen.look["hair"] != "bob" else "curls")
+	await picture("stylist")
+	var had: int = ui.state.money
+	var chosen: String = ui.screen.look["hair"]
+	ui.screen.done()
+	await until(func() -> bool: return ui.screen_name == "" and ui.state.money < had, 10)
+	say(ui.state.money == had - 40 and ui.state.look["hair"] == chosen, "new hair for %d" % [had - ui.state.money])
+	ui.close_all()
+
+
 ## Two scars from injuries are seen on the face, and the clinic takes them away for a price.
 func play_scars() -> void:
 	await start("Scars and the clinic")

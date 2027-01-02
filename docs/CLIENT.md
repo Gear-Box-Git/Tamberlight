@@ -87,6 +87,8 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 `Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.
 
+A first look is free, for somebody who has none. After that `Action::Look` is refused outside test worlds, and a look changes at a counter: any point named `term_stylist` (hair, beard, glasses and make-up) or `term_clinic` (face, body, eyes, skin and scars) in any place does that work, by `Action::Restyle`. `Work` in `look.rs` has the prices and says what each changes, and `UiLookScreen.WORKS` shows the same. A new place needs only the point: the prompt, the map and the menu's list of where to go find it. `art/places/kits/salon.py` has the chair, mirror and desk.
+
 Scars from injuries are kept apart from the look. A head wound of 45 or more leaves one, which is saved with the kit (`Kit.scars`), told in `FightEvent::Wearing` and laid over the chosen look by `Entities.face_of`. A clinic's "Scar treatment" removes only these. Somebody without a look of their own shows none.
 
 `Look.figure` says how heavily somebody is built. `PersonFigure` widens what hangs on each bone, by changing the skins' bind poses and the plates' transforms, so everything on a skeleton changes together and no model or movement is needed for it. What is added to the skeleton later is fitted by itself; call `PersonFigure.fit` for something that is measured in the same frame.

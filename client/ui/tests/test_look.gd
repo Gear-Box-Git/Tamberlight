@@ -18,15 +18,16 @@ class FakeGame:
 		return calls.size()
 
 
-func _open(look := {}) -> UiLookScreen:
+func _open(look := {}, counter := "", money := 1000) -> UiLookScreen:
 	var r := tree.root
 	r.size = Vector2i(UiStyle.REF) # headless windows start tiny
 	var s := UiState.new()
-	s.take({"connected": true, "context": "foot", "look": look, "look_known": true})
+	s.take({"connected": true, "context": "foot", "look": look, "look_known": true, "money": money, "counter": {"target": 9, "point": counter} if counter != "" else {}})
 	var link := UiGameLink.new(s)
 	link.attach(FakeGame.new())
 	var controls := UiControls.new()
 	var screen := UiLookScreen.new()
+	screen.at_counter = counter != ""
 	screen.setup(s, link, controls)
 	tree.root.add_child(link)
 	link.set_process(false)
@@ -239,13 +240,85 @@ func test_opens_by_itself_once_for_somebody_new() -> void:
 			var row: Array = ui.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Your look")
 			same(row.size(), 1, "the menu has it on foot")
 			row[0].pressed.emit()
-			same(ui.screen_name, "look", "and opens it")
+			same(ui.screen_name, "pause", "and says where to go, now that there is a look")
+			check(is_instance_valid(ui.screen.confirm), "in a question over the menu")
+			ui.screen.confirm.yes.pressed.emit()
+			await frames(2)
+			same(ui.screen_name, "map", "which leads to the map")
+			game.now = {"connected": true, "context": "foot", "testing": true}
+			await frames(2)
+			ui.open("pause")
+			await frames(2)
+			ui.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Your look")[0].pressed.emit()
+			same(ui.screen_name, "look", "a test world opens it from anywhere")
 			ui.screen.done_button.pressed.emit()
 			game.replied.emit(2, "")
 			await frames(4)
 			same(done[0], 1, "only the first time")
 		ui.free()
 	UiRoot.ask_for_look = was
+
+
+## Each counter shows only what it does, takes the price, and leaves the rest of somebody alone.
+func test_a_stylist_and_a_clinic_each_do_their_part_for_a_price() -> void:
+	var came := PersonLook.plain("body_f")
+	came["hair"] = "curls"
+	came["skin"] = 77
+	var seen := {}
+	for point: String in UiLookScreen.WORKS:
+		var s := await _open(came, point)
+		var price: int = UiLookScreen.prices()[point]
+		same(s.done_button.text, "Pay %d credits" % price, point)
+		check(s.done_button.disabled, point + ": nothing to pay for yet")
+		for p in s.pages():
+			s.open_page(p)
+			for path: String in s.rows:
+				if path != "tones":
+					check(s.may(path), "%s: %s is not done here" % [point, path])
+					check(not seen.has(path), "%s is done at one counter only" % path)
+					seen[path] = true
+		s.surprise()
+		s.surprise()
+		for path in UiLookScreen.paths(came) + ["body"]:
+			if not s.may(path):
+				same(UiLookScreen.value_at(s.look, path), UiLookScreen.value_at(UiLookScreen.tidy(came), path), "%s leaves %s" % [point, path])
+		if point == "term_clinic":
+			s.set_body("body_m2" if s.look["body"] != "body_m2" else "body_m")
+			same([s.look["hair"], s.look["beard"]], ["curls", came["beard"]], "another body keeps the hair")
+		s.start_again()
+		same(s.look, UiLookScreen.tidy(came), point + ": start again is how they came")
+		s.edit("hair" if point == "term_stylist" else "skin", "bob" if point == "term_stylist" else 12)
+		check(not s.done_button.disabled, point + ": now there is")
+		check(s.back(), point + ": asks before the choices are lost")
+		s.confirm.no.pressed.emit()
+		await frames(2)
+		s.done()
+		var sent: Dictionary = s.link.game.calls[-1]
+		same([sent["type"], sent["target"], sent["point"], sent["look"]], ["Restyle", 9, point, s.look], point)
+		s.link.game.replied.emit(s.link.game.calls.size(), "TooFar")
+		check(not s.chosen and "counter" in s.note.text, point + ": a refusal is said")
+		s.done()
+		s.link.game.replied.emit(s.link.game.calls.size(), "")
+		check(s.chosen, point + ": done")
+		same(s.state.look, s.look, point)
+		_shut(s)
+		s = await _open(came, point, price - 1)
+		s.edit("hair" if point == "term_stylist" else "skin", "bob" if point == "term_stylist" else 12)
+		check(s.done_button.disabled, point + ": not for somebody short of money")
+		s.done()
+		check(s.link.game.calls.is_empty() and "costs" in s.note.text, point + ": and says why")
+		_shut(s)
+	for path in UiLookScreen.paths(came) + ["body"]:
+		check(seen.has(path), "%s can be changed somewhere" % path)
+
+
+func test_the_menu_names_the_places_that_change_a_look() -> void:
+	var s := UiState.new()
+	s.take({"sites": [{"body": 1, "name": "Corrin Ring", "at": "corrin", "looks": ["Stylist"]}, {"body": 2, "name": "Vantry", "at": "oru", "looks": ["Stylist", "Clinic"]}, {"body": 3, "name": "Sill Camp", "at": "sill"}]})
+	var words := UiLookScreen.where_to(s)
+	check("a stylist at Corrin Ring and Vantry, for 40 credits" in words, words)
+	check("a clinic at Vantry, for 250 credits" in words, words)
+	check(not "Sill" in words, words)
 
 
 func test_everything_can_be_reached_with_the_four_directions() -> void:
@@ -259,6 +332,15 @@ func test_everything_can_be_reached_with_the_four_directions() -> void:
 		for why: String in await walker._out_of_reach(s):
 			check(false, "%s: %s" % [p, why])
 	_shut(s)
+	for point: String in UiLookScreen.WORKS:
+		s = await _open(PersonLook.plain(), point)
+		for p in s.pages():
+			s.open_page(p)
+			s.first_focus()
+			await frames(3)
+			for why: String in await walker._out_of_reach(s):
+				check(false, "%s, %s: %s" % [point, p, why])
+		_shut(s)
 
 
 func test_nothing_cut_or_covered_at_any_text_size() -> void:

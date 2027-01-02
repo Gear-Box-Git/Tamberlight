@@ -14,6 +14,12 @@ const ALL: Array[Dictionary] = [
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
 	{"title": "Clothes", "about": "At the outfitter in Vantry with 50,000 credits.", "asks": [["mend"], ["money", 50000], ["foot", "vantry/term_outfitter"]],
 		"then": "Take your helmet off, then look at the clothes on the counter. Try things on, pick colours, buy and wear. Your clothes in the menu changes them anywhere. Corrin Ring's outfitter sells other things."},
+	{"title": "Stylist at Corrin Ring", "about": "At Comb & Mirror in the hall, with 1,000 credits.", "asks": [["mend"], ["money", 1000], ["foot", "corrin_hall/term_stylist"]],
+		"then": "Take your helmet off and use the desk. Change your hair, beard, glasses or make-up, look at it from all sides, then pay. Leaving without paying changes nothing."},
+	{"title": "Stylist at Vantry", "about": "At Comb & Razor in the street, with 1,000 credits.", "asks": [["mend"], ["money", 1000], ["foot", "vantry/term_stylist"]],
+		"then": "Take your helmet off and use the desk. Change your hair, beard, glasses or make-up, look at it from all sides, then pay."},
+	{"title": "Clinic at Vantry", "about": "A new face or body, with 1,000 credits.", "asks": [["mend"], ["money", 1000], ["foot", "vantry/term_clinic"]],
+		"then": "Use the counter and choose to change your face or body. Your hair and make-up stay as they are. Look at it from all sides, then pay."},
 	{"title": "Scars and the clinic", "about": "At the clinic in Vantry with two scars and 50,000 credits.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["scar"], ["scar"], ["foot", "vantry/term_clinic"]],
 		"then": "Take your helmet off and look at your face from outside. Buy the scar treatment at the counter, and the scars are gone. In play, a bad head wound leaves one."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
@@ -200,6 +206,11 @@ const ALL: Array[Dictionary] = [
 static func context_after(asks: Array) -> String:
 	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model"])
 	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin"] else "pilot"
+
+
+## The row with this title.
+static func named(title: String) -> Dictionary:
+	return ALL[ALL.find_custom(func(row: Dictionary) -> bool: return row["title"] == title)]
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.

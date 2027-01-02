@@ -9,6 +9,7 @@ from ..kit.borrow import garment, gear
 from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz
 from ..kits import concourse as cc
 from ..kits import props as pp
+from ..kits import salon
 from ..kits.concourse import BAY, FLEET, GX, GY, PX, SPRING, SX, WL, WR, curve, stand
 from ..vantry import goods as gd
 from .corrin_hall import CAFE, END, add, mid, put, spot
@@ -480,12 +481,12 @@ def seats(p):
             continue
         if i % 2:
             put(p, f"cc_planter_{'abc'[(i // 2) % 3]}", s, -7.85, yaw=180 * (i // 2 % 2))
-        else:
+        elif i != SALON:
             for z in (-1.45, 1.45):
                 put(p, "cc_seats", s + z, -8.0, yaw=90)
     for s in (-27, 3, 27):
         put(p, "cc_bin", s + 3.1, -7.6, yaw=90)
-    for s, x, c, a in ((-39.6, -7.2, "red", 20), (-20.9, -7.3, "blue", -30), (-4.6, -7.1, "grey", 80), (9.4, -7.2, "red", 100), (9.9, -7.25, "blue", 65), (32.8, -7.1, "grey", 10), (-11.2, 11.7, "red", -70), (-13.9, 11.6, "blue", -110)):
+    for s, x, c, a in ((-39.6, -7.2, "red", 20), (-16.4, -7.0, "blue", -30), (-4.6, -7.1, "grey", 80), (9.4, -7.2, "red", 100), (9.9, -7.25, "blue", 65), (32.8, -7.1, "grey", 10), (-11.2, 11.7, "red", -70), (-13.9, 11.6, "blue", -110)):
         put(p, f"cc_case_{c}", s, x, yaw=a)
     # upstairs: places to sit and look down, and a table or two
     for s in (-33, -21, -9, 9, 21, 33):
@@ -498,6 +499,36 @@ def seats(p):
             put(p, "cc_chair", s + 4.2 + q[1], 12.2 + q[0], GY, yaw=a + 180)
     for s in (-27, -3, 10.2, 42):
         put(p, f"cc_planter_{'cab'[int(s) % 3]}", s, 13.6, GY)
+
+
+SALON = 4  # the bay whose windows the stylist stands before, across from the market
+
+
+def stylist(p):
+    """An open stand by the windows: two chairs at their mirrors, a desk to ask at, and room to walk round both chairs."""
+    s = mid(SALON)
+    m = Mesh()
+    along = cc.along(Mesh(), "timber_dark", (3.5, 0.012, 4.9), (-7.35, 0.006, 0))
+    m.merge(along)
+    for z in (-2.44, 2.44):  # an edge of steel round the boards
+        m.box("steel_clean", (3.5, 0.014, 0.03), (-7.35, 0.007, z), bevel=0)
+    # the wall that carries the mirrors, with its back to the windows
+    m.box("teal", (0.12, 2.3, 4.3), (-9.1, 1.15, 0), bevel=0.012, color=1.3)
+    m.box("timber_pale", (0.16, 0.05, 4.36), (-9.1, 2.32, 0), bevel=0.01)
+    m.collide((0.14, 2.35, 4.3), (-9.1, 1.17, 0))
+    m.box("black", (0.16, 0.5, 4.3), (-9.1, 2.68, 0), bevel=0.012)
+    m.text("sign_ink", "Comb & Mirror", 0.3, (-9.015, 2.57, 0), IN, 0.008, track=0.03)
+    m.text("sign_ink", "Comb & Mirror", 0.3, (-9.185, 2.57, 0), OUT, 0.008, track=0.03)
+    for k, z in enumerate((-1.25, 0.75)):
+        salon.station(m, (-9.04, 0, z), IN, w=1.5, seed=k)
+        salon.chair(m, (-7.75, 0, z), OUT)
+    salon.desk(m, (-6.1, 0, 1.95), IN)
+    bay(p, "stylist", m, SALON, far=90)
+    for z in (-1.25, 0.75):
+        lamp(p, s + z, -7.9, 2.9, "#FFE9D0", 1.3, 3.2, far=40)
+    point(p, "term_stylist", "terminal", s + 1.95, -5.2, 1.5, "Stylist")
+    p.spawn("npc_stylist", spot(s + 1.95, -6.75), -90)
+    p.view("stylist", spot(s + 2.6, -2.6, 1.75), spot(s - 0.3, -8.6, 1.2), 70)
 
 
 def statue():
@@ -690,6 +721,7 @@ def people(p):
     for name, s, x in (("outfitter", mid(2) - 1.4, 13.6), ("gunsmith", mid(3) - 0.6, 13.4), ("market", mid(4) - 0.9, 13.5), ("freight", mid(5) - 0.6, 13.75), ("ships", mid(6), 13.35)):
         p.resident(stop(s, x, 60, 90), **who(0))
     walk((mid(11), 13.9, 24, 90), (mid(12), 13.9, 16, 90), (mid(12) + 2, 13.9, 9, -90), body="f", dye="#E8E4DA", wear="work")
+    p.resident((*spot(mid(SALON) - 0.25, -7.7), 24, 180), (*spot(mid(SALON) - 0.25, -6.7), 0, 0), (*spot(mid(SALON) + 1.95, -6.75), 20, -90), body="f2", dye="#54465A", speed=0.8)  # the stylist
     for x in (-1.95, 3.05):
         p.resident(stop(-36.0, x, 60, 90 if x < 0 else 90), **who(0))
     # through the hall, both ways
@@ -704,7 +736,7 @@ def people(p):
     for s0, x0, s1, x1, yaw in ((-4.5, 10.4, mid(2) - 1.2, 11.5, -90), (-1.5, 10.4, mid(4) - 1.0, 11.4, -90), (1.5, 10.4, mid(9) - 1.3, 11.9, -90), (4.5, 10.4, mid(10), 8.7, -90)):
         walk((s0, x0, 12, 90), (s1, x1, 25, yaw))
     # standing about
-    for s, x, yaw in ((8.6, -4.9, 200), (9.5, -4.6, 60), (9.3, -5.6, 320), (-18.0, 3.4, 90), (-18.9, 3.9, 300), (30.5, 4.8, 40), (31.3, 4.6, 230), (19.0, -4.2, 5), (-22.0, -4.4, 180), (2.5, -3.2, 120),
+    for s, x, yaw in ((8.6, -4.9, 200), (9.5, -4.6, 60), (9.3, -5.6, 320), (-18.0, 3.4, 90), (-18.9, 3.9, 300), (30.5, 4.8, 40), (31.3, 4.6, 230), (19.0, -4.2, 5), (-24.6, -4.4, 180), (2.5, -3.2, 120),
                       (-30.6, -0.3, 0), (-32.2, -0.35, 0), (-31.0, 4.9, 0), (mid(5) - 0.6, 11.3, -90)):
         p.resident(stop(s, x, 60, yaw), **who(0))
     # at the table, on the far side of the benches, waiting to be served
@@ -732,6 +764,7 @@ def fill(p):
         put(p, "cc_party", s)
     signs(p)
     seats(p)
+    stylist(p)
     put(p, "ch_statue", 0.0, -1.6)
     customs(p)
     calls(p)

@@ -236,6 +236,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_outfitter":
 				t["screen"] = "outfitter"
 				t["counter"] = {"target": id, "point": p["name"]}
+			elif UiLookScreen.WORKS.has(p["name"]): # with fighting on, `more` offers what a clinic sells here, and that leads to this
+				t["screen"] = "restyle"
+				t["counter"] = {"target": id, "point": p["name"]}
 			elif p["name"] == "term_wardrobe": # with fighting on, `more` offers the suit locker here, and the last of two wins
 				t["screen"] = "clothes"
 			elif p["name"].begins_with("term_ships"):
@@ -372,6 +375,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Repair your ship for " + UiWords.credits(int(price)) if price != null and price > 0 and workshop["left"] == null else "Repair your ship"
 		"terminal" when p["name"] == "term_outfitter" and place.get("place") in OUTFITTERS:
 			return "Look at the clothes"
+		"terminal" when p["name"] == "term_stylist":
+			return "See the stylist"
+		"terminal" when p["name"] == "term_clinic":
+			return "Change your face or body"
 		"terminal" when p["name"] == "term_wardrobe":
 			return "Open the wardrobe"
 		"terminal" when p["name"] == "term_base":

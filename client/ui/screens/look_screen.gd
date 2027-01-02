@@ -1,5 +1,7 @@
 ## The character creator: pages down the left, the choices beside them, the person in the middle and the sliders of
 ## the page on the right. Nothing is sent until Done. It changes nothing about how anyone moves, fights or is paid.
+## All of it is free once, for somebody new, and in a test world. After that it opens as "restyle", at the counter of a
+## stylist or a clinic, with only what is done there, and is paid for.
 class_name UiLookScreen
 extends UiScreen
 
@@ -30,6 +32,14 @@ const SHADOW_COLOURS := [["Smoke", [90, 70, 80]], ["Black", [30, 28, 32]], ["Bro
 ## Places to start from, by how they look: the words, the tone and a dab of it.
 const TONES := [["Fair", 8, [236, 201, 178]], ["Light", 25, [219, 172, 140]], ["Medium", 42, [190, 138, 103]],
 	["Tan", 60, [153, 103, 71]], ["Brown", 76, [110, 72, 50]], ["Deep", 92, [72, 47, 36]]]
+## What is done at each counter: the title, the pages with the names they have there, and the single things. An empty list
+## means all that no other counter does. The same split is in crates/tl-core/src/look.rs, which decides.
+const WORKS := {
+	"term_stylist": {"name": "Stylist", "pages": {"Hair": "Hair", "Marks": "Make-up"}, "does": "Hair, beard, glasses and make-up", "only": [
+		"hair", "hair_colour", "grey", "beard", "glasses", "lip_colour", "shadow_colour",
+		"marks.stubble", "marks.blush", "marks.liner", "marks.shadow", "marks.lipstick"]},
+	"term_clinic": {"name": "Clinic", "pages": {"Body": "Body", "Face": "Face", "Eyes": "Eyes", "Skin": "Skin", "Marks": "Scars"}, "does": "Face, body, eyes, skin and scars", "only": []},
+}
 const STEP := 5 ## what one press of left or right moves a slider
 const WAIT_S := 8.0
 
@@ -37,6 +47,9 @@ var look := {}
 var page := ""
 var first := false ## there was no look when this opened
 var chosen := false ## Done went through
+var at_counter := false ## opened at a stylist or a clinic, which `state.counter` names
+var work := {} ## the row of WORKS, or {} when all of it is free
+var price := 0
 var stage: LookStage
 var confirm: UiPauseScreen.Confirm
 var rows := {} ## path to the control that shows it: "skin", "shape.nose", "hair_colour"
@@ -45,6 +58,8 @@ var undo_button: Button
 var redo_button: Button
 var note: Label
 
+var _came := {} ## how they looked when this opened
+var _money: Label
 var _touched := {} ## paths the player has set, which a change of body keeps
 var _undo: Array = [] ## [look, touched]
 var _redo: Array = []
@@ -104,8 +119,41 @@ static func paths(of: Dictionary) -> Array[String]:
 	return out
 
 
+## Whether this can be changed here. `path` may also be "body".
+func may(path: String) -> bool:
+	if work.is_empty():
+		return true
+	return path in work["only"] if not work["only"].is_empty() else not path in WORKS["term_stylist"]["only"]
+
+
+func pages() -> Array[String]:
+	return PAGES.filter(func(p: String) -> bool: return work.is_empty() or work["pages"].has(p))
+
+
+## Where somebody who has a look already can change it, in words, from every place that is known.
+static func where_to(of: UiState) -> String:
+	var out := PackedStringArray()
+	for point: String in WORKS:
+		var w: Dictionary = WORKS[point]
+		var at: Array = of.sites.filter(func(s: Dictionary) -> bool: return w["name"] in s.get("looks", [])).map(func(s: Dictionary) -> String: return s["name"])
+		var more := at.size() - 3
+		at = at.slice(0, 3)
+		if more > 0:
+			at.append("%d more on the map" % more)
+		var places: String = "" if at.is_empty() else " at " + (at[0] if at.size() == 1 else ", ".join(PackedStringArray(at.slice(0, -1))) + " and " + at[-1])
+		out.append("%s: a %s%s, for %s." % [w["does"], String(w["name"]).to_lower(), places, UiWords.credits(int(prices().get(point, 0)))])
+	return "\n".join(out)
+
+
+static func prices() -> Dictionary:
+	return ClassDB.class_call_static("GearBook", "look_prices") if ClassDB.class_exists("GearBook") else {}
+
+
 func build() -> void:
 	cover = 0.95
+	if at_counter:
+		work = WORKS.get(state.counter.get("point", ""), WORKS["term_stylist"])
+		price = int(prices().get(WORKS.find_key(work), 0))
 	_rng.randomize()
 	first = state.look.is_empty()
 	look = tidy(state.look) if not first else PersonLook.plain()
@@ -113,12 +161,21 @@ func build() -> void:
 	for p in paths(look):
 		if value_at(look, p) != value_at(usual, p):
 			_touched[p] = true
+	_came = look.duplicate(true)
+	if at_counter: # another body keeps what this counter does not do
+		for p in paths(look):
+			if not may(p):
+				_touched[p] = true
 
 	var v := UiKit.vbox(10)
 	body.add_child(v)
 	var top := UiKit.hbox(24)
 	v.add_child(top)
-	top.add_child(UiKit.label("Your look", "Title"))
+	top.add_child(UiKit.label(work.get("name", "Your look"), "Title"))
+	if at_counter:
+		_money = UiKit.label("")
+		_money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(_money)
 	var acts := HFlowContainer.new()
 	acts.alignment = FlowContainer.ALIGNMENT_END
 	acts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -129,7 +186,7 @@ func build() -> void:
 	acts.add_child(UiKit.button("Start again", start_again))
 	undo_button = UiKit.button("Undo", undo)
 	redo_button = UiKit.button("Redo", redo)
-	done_button = UiKit.button("Done", done)
+	done_button = UiKit.button("Pay " + UiWords.credits(price) if at_counter else "Done", done)
 	for b: Button in [undo_button, redo_button, done_button]:
 		acts.add_child(b)
 	note = UiKit.wrapped("", "Strong")
@@ -144,8 +201,8 @@ func build() -> void:
 	side.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	columns.add_child(side)
 	var group := ButtonGroup.new()
-	for p in PAGES:
-		var b := UiKit.button(p, open_page.bind(p), "RowButton")
+	for p in pages():
+		var b := UiKit.button(work.get("pages", {}).get(p, p), open_page.bind(p), "RowButton")
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size.x = UiStyle.px(96)
@@ -185,8 +242,11 @@ func build() -> void:
 	link.replied.connect(_on_reply)
 	show_hints([["Enter", "A", "Choose"], ["Left / Right", "D-pad", "Adjust"], ["Delete", "X", "Back to middle"],
 		["Page Up / Down", "LB / RB", "Other pages"], ["Esc", "B", "Back"]])
+	state.changed.connect(func(part: String) -> void:
+		if part == "money":
+			_refresh())
 	stage.show_look(look)
-	open_page(PAGES[0])
+	open_page(pages()[0])
 
 
 func _column(content: VBoxContainer) -> ScrollContainer:
@@ -238,7 +298,8 @@ func _page_body() -> void:
 		_slider(_right, "figure." + s[0], s[1], -100, 100)
 	_right.add_child(UiKit.wrapped("Any face, hair and clothes go with any build.", "Quiet"))
 	_right.add_child(UiKit.wrapped("How you look changes nothing about how you move, fight or are paid.", "Quiet"))
-	_right.add_child(UiKit.wrapped("You can come back here from the menu whenever you are on foot.", "Quiet"))
+	if not at_counter:
+		_right.add_child(UiKit.wrapped("Later on, a stylist changes your hair and make-up, and a clinic your face and body. Your first look is free.", "Quiet"))
 
 
 func _page_face() -> void:
@@ -258,7 +319,8 @@ func _page_eyes() -> void:
 	_heading(_right, "Shape")
 	for f: Array in EYE_FEATURES:
 		_slider(_right, "shape." + f[0], f[1], -100, 100)
-	_slider(_right, "marks.liner", "Eye liner", 0, 100, "%")
+	if not at_counter: # a stylist has it with the other make-up
+		_slider(_right, "marks.liner", "Eye liner", 0, 100, "%")
 
 
 func _page_hair() -> void:
@@ -293,15 +355,22 @@ func _page_skin() -> void:
 	_slider(_right, "skin", "Tone, fair to deep", 0, 100)
 	_slider(_right, "warmth", "Warmth, cool to warm", -100, 100)
 	_slider(_right, "marks.freckles", "Freckles", 0, 100, "%")
-	_slider(_right, "marks.blush", "Blush", 0, 100, "%")
+	if not at_counter:
+		_slider(_right, "marks.blush", "Blush", 0, 100, "%")
 
 
 func _page_marks() -> void:
-	_swatches(_left, "lip_colour", "Lipstick colour", LIP_COLOURS)
-	_swatches(_left, "shadow_colour", "Eye shadow colour", SHADOW_COLOURS)
-	_heading(_right, "Make-up")
-	_slider(_right, "marks.lipstick", "Lipstick", 0, 100, "%")
-	_slider(_right, "marks.shadow", "Eye shadow", 0, 100, "%")
+	if may("lip_colour"):
+		_swatches(_left, "lip_colour", "Lipstick colour", LIP_COLOURS)
+		_swatches(_left, "shadow_colour", "Eye shadow colour", SHADOW_COLOURS)
+		_heading(_right, "Make-up")
+		_slider(_right, "marks.lipstick", "Lipstick", 0, 100, "%")
+		_slider(_right, "marks.shadow", "Eye shadow", 0, 100, "%")
+		if at_counter:
+			_slider(_right, "marks.liner", "Eye liner", 0, 100, "%")
+			_slider(_right, "marks.blush", "Blush", 0, 100, "%")
+	if not may("marks.scar_brow"):
+		return
 	_heading(_right, "Scars")
 	_slider(_right, "marks.scar_brow", "Through the brow", 0, 100, "%")
 	_slider(_right, "marks.scar_cheek", "Across the cheek", 0, 100, "%")
@@ -429,13 +498,24 @@ func set_body(which: String) -> void:
 
 func surprise() -> void:
 	_remember("surprise", false)
-	look = tidy(PersonLook.chance(_rng))
+	var next := tidy(PersonLook.chance(_rng))
+	if not may("body"):
+		next["body"] = look["body"]
 	for p in paths(look):
 		_touched[p] = true
+		if not may(p):
+			set_at(next, p, value_at(look, p))
+	look = next
 	_refresh()
 
 
 func start_again() -> void:
+	if at_counter: # back to how they came in
+		if look != _came:
+			_remember("start", false)
+			look = _came.duplicate(true)
+			_refresh()
+		return
 	if look == PersonLook.plain(look["body"]):
 		return
 	_remember("start", false)
@@ -482,6 +562,11 @@ func _refresh() -> void:
 	# One with nothing to do keeps the focus it has, so that it is not dropped under the player's thumb.
 	undo_button.disabled = _undo.is_empty() and not undo_button.has_focus()
 	redo_button.disabled = _redo.is_empty() and not redo_button.has_focus()
+	if at_counter:
+		var short := state.money != null and float(state.money) < price
+		_money.text = "You have %s credits" % UiWords.number(float(state.money)) if state.money != null else ""
+		_money.add_theme_color_override("font_color", UiStyle.tone("attention" if short else ""))
+		done_button.disabled = (short or look == _came) and not done_button.has_focus()
 	stage.show_look(look)
 
 
@@ -519,7 +604,14 @@ func _dragged(handle: String, moved: Vector2) -> void:
 func done() -> void:
 	if _sends >= 0:
 		return
-	_sends = link.request({"type": "Look", "value": look.duplicate(true)})
+	if at_counter and look == _came:
+		_say("Nothing has changed yet, so there is nothing to pay for.")
+		return
+	if at_counter and state.money != null and float(state.money) < price:
+		_say("This costs %s, and you have %s." % [UiWords.credits(price), UiWords.credits(int(state.money))], "attention")
+		return
+	_sends = link.request({"type": "Look", "value": look.duplicate(true)} if not at_counter else
+		{"type": "Restyle", "target": int(state.counter.get("target", -1)), "point": state.counter.get("point", ""), "look": look.duplicate(true)})
 	_waited = 0.0
 	if _sends < 0:
 		_failed = true
@@ -534,7 +626,11 @@ func _on_reply(seq: int, refusal: String) -> void:
 	_sends = -1
 	if refusal != "":
 		_failed = true
-		_say("The server would not keep that look. Try Done again in a moment.", "attention")
+		if at_counter:
+			_say({"TooFar": "Come back to the counter to pay.", "Busy": "That did not go through. Wait a moment, then try again.",
+				"NotAllowed": "Nothing has changed yet, so there is nothing to pay for."}.get(refusal, UiWords.refusal(refusal)), "attention")
+		else:
+			_say("The server would not keep that look. Try Done again in a moment.", "attention")
 		return
 	chosen = true
 	state.take({"look": look.duplicate(true), "look_known": true})
@@ -546,9 +642,12 @@ func _on_reply(seq: int, refusal: String) -> void:
 func back() -> bool:
 	if UiPauseScreen.Confirm.dismiss(confirm):
 		return true
+	if at_counter and look != _came and not _failed and not chosen:
+		confirm = UiPauseScreen.Confirm.ask(self, "Leave as you came?", "You have paid nothing, and nothing about you changes.", "Leave", func() -> void: closed.emit(), "Go on choosing")
+		return true
 	if _failed or not state.look_known or not state.look.is_empty():
 		return false
-	confirm = UiPauseScreen.Confirm.ask(self, "Keep this face?", "You can change it later from the menu.", "Keep it", done, "Go on choosing")
+	confirm = UiPauseScreen.Confirm.ask(self, "Keep this face?", "This once it is free. Later on you go to a stylist or a clinic to change it, and pay for it.", "Keep it", done, "Go on choosing")
 	return true
 
 
@@ -570,7 +669,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.pressed:
 		step = {JOY_BUTTON_RIGHT_SHOULDER: 1, JOY_BUTTON_LEFT_SHOULDER: -1}.get(event.button_index, 0)
 	if step != 0:
-		open_page(PAGES[posmod(PAGES.find(page) + step, PAGES.size())])
+		var all := pages()
+		open_page(all[posmod(all.find(page) + step, all.size())])
 		_tabs[page].grab_focus()
 	elif event is InputEventKey and event.pressed and event.ctrl_pressed and event.keycode in [KEY_Z, KEY_Y]:
 		if event.keycode == KEY_Y or event.shift_pressed: redo()

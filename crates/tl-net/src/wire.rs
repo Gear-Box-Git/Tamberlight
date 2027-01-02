@@ -377,7 +377,7 @@ pub(crate) fn clean_name(name: &str) -> Option<String> {
 
 pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
-        Action::Interact { point, .. } => point.len() <= MAX_POINT,
+        Action::Interact { point, .. } | Action::Restyle { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
@@ -490,6 +490,7 @@ mod tests {
             ] {
                 assert_eq!(sizes_ok(&Action::Clothes(ask.clone())), fits, "{ask:?}");
             }
+            assert_eq!(sizes_ok(&Action::Restyle { target: EntityId(1), point: long.clone(), look: Default::default() }), fits);
         }
     }
 

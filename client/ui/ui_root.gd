@@ -14,6 +14,7 @@ static var ask_for_look := not ("-s" in OS.get_cmdline_args() or "--script" in O
 const SCREENS := {
 	"title": preload("res://ui/screens/title_screen.gd"),
 	"look": preload("res://ui/screens/look_screen.gd"),
+	"restyle": preload("res://ui/screens/look_screen.gd"),
 	"clothes": preload("res://ui/screens/clothes_screen.gd"),
 	"outfitter": preload("res://ui/screens/clothes_screen.gd"),
 	"servers": preload("res://ui/screens/servers_screen.gd"),
@@ -522,6 +523,8 @@ func _show(name: String, page: String) -> void:
 	if name == "outfitter":
 		screen.at_shop = true
 		screen.suits.connect(func(there: Dictionary) -> void: suits_asked.emit(there))
+	if name == "restyle":
+		screen.at_counter = true
 	if name == "base_stores":
 		screen.at_base = true
 	screen.closed.connect(close)

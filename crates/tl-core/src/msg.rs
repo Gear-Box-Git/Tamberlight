@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 55;
+pub const PROTOCOL: u32 = 56;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,8 +120,12 @@ pub enum Action {
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
     Combat(Vec<u8>),
-    /// How this player looks from now on. Answered with [`GameEvent::Look`].
+    /// How this player looks. Free, but only for someone who has no look yet, and in a test world.
+    /// Answered with [`GameEvent::Look`].
     Look(Look),
+    /// The same for everybody else, paid for at a counter that does such work. Only what is done there
+    /// changes: see [`Look::changed_at`]. Answered with [`GameEvent::Look`] and [`GameEvent::Paid`].
+    Restyle { target: EntityId, point: String, look: Look },
     /// Everyday clothes: buying and wearing them.
     Clothes(ClothesAction),
     /// Workshops and bases.

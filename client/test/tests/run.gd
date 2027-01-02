@@ -43,7 +43,7 @@ func _run() -> void:
 	root.add_child(s)
 	await process_frame
 	await process_frame
-	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Jobs", "Ships", "Repairs and supplies", "Time of day"])
+	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Jobs", "Ships", "Your look", "Repairs and supplies", "Time of day"])
 	expect(root.gui_get_focus_owner(), s._buttons["Try this"])
 
 	# A small first ship cannot hold them, and then the whole row is refused.
@@ -90,6 +90,20 @@ func _run() -> void:
 	expect(game.asked.slice(2), [{"type": "Go", "to": "pad/7/0", "ship": true}, {"type": "Money", "amount": 50000}, {"type": "Job", "key": "a"}, {"type": "Go", "to": "vantry/term_jobs_vantry", "ship": false}])
 	s.open_page("Ships")
 	expect(words(s), ["Fly it"]) # and no teapot, which has no model
+
+	# Changing a look: all of it from here, or at the nearest counter for it.
+	var opened := []
+	s.go.connect(func(to: String) -> void: opened.append(to))
+	for near: Array in [["corrin", "corrin_hall/term_stylist"], ["oru", "vantry/term_stylist"]]:
+		state.here = near[0]
+		s.open_page("Ships")
+		s.open_page("Your look")
+		game.asked.clear()
+		for b: Button in ways(s):
+			b.pressed.emit()
+		var to: Array = game.asked.filter(func(a: Variant) -> bool: return a is Dictionary and a["type"] == "Go").map(func(a: Dictionary) -> String: return a["to"])
+		expect(to, [near[1], "vantry/term_clinic"])
+	expect(opened, ["look", "look"])
 
 	s.open_page("Repairs and supplies")
 	game.asked.clear()
