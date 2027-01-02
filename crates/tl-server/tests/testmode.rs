@@ -151,12 +151,13 @@ fn every_job_can_be_started_and_its_steps_skipped() {
 
 #[test]
 fn the_list_has_every_place_once() {
+    let _on = open(&MemoryStorage::new(), true); // A test world is what puts the outposts there.
     let all = all();
     let ids: std::collections::BTreeSet<_> = all.iter().map(|s| &s.id).collect();
     assert_eq!(ids.len(), all.len());
     assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
     let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
-    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 58, "each outpost can be walked round");
+    assert_eq!(outposts.filter(|s| s.foot.is_some() && !s.id.contains('/')).count(), 58, "each outpost can be walked round");
 }
 
 #[test]
