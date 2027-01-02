@@ -249,6 +249,12 @@ func _marshals() -> void:
 	check(not fight.get("calls").has(8), "or its time is up")
 	record["on_shift"] = false
 	hear(record)
+	# A friend's flare is marked like a call, and stays when a shift ends.
+	hear({"type": "Flare", "id": 9, "by": "Bob", "at": {}, "seconds": 90.0})
+	hear(record)
+	var flare := [{"id": 9, "kind": "call", "place": Vector3(0, 0, -20)}]
+	var seen: Array = fight.call("calls_marked", Vector3.ZERO, Basis.IDENTITY, flare)
+	check(seen.size() == 1 and seen[0]["name"] == "Bob's flare", "a flare is marked: %s" % [seen])
 
 
 ## In a seat the body is not drawn, so the screen has to show that it is hurt. Pilots used to die without a sign.

@@ -43,7 +43,7 @@ const ALL := {
 	"tool_use": ["foot", "Use tool or fire", "mouse:left", "pad:rt+", "stick:b9"],
 	"tool_aim": ["foot", "Aim", "mouse:right", "pad:lt+", "stick:b10"],
 	"tool_head": ["foot", "Next gun or tool head", "key:T", "pad:up", "stick:b1+b9"],
-	"gun_mode": ["foot", "Single shots or automatic", "key:N", "pad:right", "stick:b1+b10"],
+	"gun_mode": ["foot", "Firing mode or next tool head", "key:N", "pad:right", "stick:b1+b10"],
 	"strike": ["foot", "Strike with a blade, or take down", "key:C", "pad:lb+rb", "stick:b8+b0"],
 	"mend": ["foot", "Dress a wound or patch the suit", "key:J", "pad:left", "stick:b8+b3"],
 	"shoulder": ["foot", "Outside view over the other shoulder", "key:X", "pad:lb+x", "stick:b8+b2"],

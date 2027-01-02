@@ -256,7 +256,7 @@ func _shape_now() -> int:
 			var l := []
 			for k in state.person.get("limbs", {}).values():
 				l.append(roundi(float(k) * 100))
-			return hash([l, state.person.is_empty(), state.person.get("suit_leak")])
+			return hash([l, state.person.is_empty(), state.person.get("suit_leak"), state.needs.get("on"), state.needs.get("cell") == null])
 	return 0
 
 
@@ -671,7 +671,13 @@ func _health() -> void:
 	left.add_child(_fact("Air around you", func() -> Variant:
 		var w: Variant = UiWords.OUTSIDE.get(state.person.get("outside", ""))
 		return "" if w == null else [str(w[0]).trim_prefix("Air here is ").capitalize(), w[1]]))
-	left.add_child(_fact("Temperature", func() -> String: return "%d°C" % roundi(float(state.person["temperature"]) - 273.15) if state.person.get("temperature") != null else ""))
+	if state.needs.get("on", false):
+		left.add_child(_fact("Temperature", func() -> Variant:
+			var n := state.needs
+			if n.get("felt") == null: return "No air to feel"
+			return ["%d°C" % n["felt"], "" if n["felt"] >= n["coldest"] and n["felt"] <= n["hottest"] else "attention"]))
+		left.add_child(_fact("Your suit stands", func() -> String: return "%d to %d°C" % [state.needs["coldest"], state.needs["hottest"]]))
+		left.add_child(_fact("Radiation dose", func() -> Variant: return ["%d%%" % state.needs["dose"], "attention" if state.needs["dose"] >= 50 else ""]))
 	left.add_child(_fact("Helmet", func() -> String: return "" if state.person.get("helmet") == null else ("On" if state.person["helmet"] else "Off")))
 	if state.person.get("suit_leak", false):
 		left.add_child(UiKit.label("Your suit is leaking. Patch it.", "Strong", "danger"))
@@ -688,6 +694,12 @@ func _health() -> void:
 		if limbs.has(l[0]):
 			var w := hurt(float(limbs[l[0]]))
 			list.add_child(UiKit.fact(l[1], w[0], w[1]))
+	if state.needs.get("on", false):
+		for k: String in ["food", "water"]:
+			list.add_child(_fact(k.capitalize(), func() -> Variant: return ["%d%%" % state.needs[k], "attention" if state.needs[k] <= 10 else ""]))
+		list.add_child(_fact("Last hot meal", func() -> String: return "Helps for %d more min" % state.needs["fed"] if state.needs["fed"] > 0 else ""))
+	if state.needs.get("cell") != null:
+		list.add_child(_fact("Suit charge", func() -> String: return "%d%%" % state.needs["cell"] if state.needs.get("cell") != null else ""))
 	right.add_child(list)
 	_two(left, right, 0.9)
 

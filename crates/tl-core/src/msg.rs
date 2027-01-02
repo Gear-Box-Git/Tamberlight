@@ -1,14 +1,14 @@
 //! What crosses the network. The client only asks; the server decides.
 
 use crate::rover::DriveInput;
-use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, tool::ToolNews, EntityId, ItemId, Pose, Tick, Velocity};
 use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 55;
+pub const PROTOCOL: u32 = 56;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -338,6 +338,7 @@ pub enum GameEvent {
     Rover { id: EntityId, lamps: u8, charge: u8, cargo: u32 },
     /// What a new player can begin as, by key. Empty once they have chosen.
     Begin { starts: Vec<String> },
+    Tool(ToolNews),
     /// How things are at the places on the map. Looked at every ten seconds, and sent when it has changed.
     Map(Vec<PlaceNow>),
 }

@@ -136,6 +136,7 @@ def legs(w):
             if w == "heavy":
                 k.patch(thigh, (0.20, 0.66), (72, 130), GREY, 0.006, 0.012, 5, across=8, along=10)
         with k.on("knee", s):
+            k.knee_pad(s, (-0.10, 0.092), (-48, 48), 0.012)
             for i in range(3):
                 k.patch(shin, (-0.10 + i * 0.066, -0.040 + i * 0.066), (-48, 48), GREY, 0.012, 0.012, 5, dome=0.008, across=12, along=4, bevel=0.003)
         with k.on("shin", s):

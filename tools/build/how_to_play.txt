@@ -47,7 +47,9 @@ There are six stories, in any order. Open the slate (Tab) and choose Stories: it
 begins each and where they are, and can lead you there. Every story has three endings.
 
 You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
-a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:
+a clinic mends you. Your suit keeps out heat and cold only so far: the Health page on the wrist
+slate says how warm it is and what your suit stands. Hunger and thirst come slowly and never
+kill. Cook in your ship's galley, or eat at a food counter for 15 credits. Crimes that somebody reports are kept on your Law page, on the wrist slate:
 small ones cost a fine, and for the worst you are wanted. Then guards come on foot and patrol ships
 in space. Hold still and you are taken to the mine on Hale to work off your sentence, or pay the
 fines on the Law page. Now and then a patrol ship scans you as you fly, and stops you if your hold

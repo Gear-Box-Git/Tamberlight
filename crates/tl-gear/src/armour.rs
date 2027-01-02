@@ -280,6 +280,8 @@ pub struct Worn {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Totals {
     pub weight_kg: f64,
+    /// Of that, what the wearer bears: a charged powered suit carries most of it.
+    pub borne: f64,
     pub limit_kg: f64,
     pub gun: f64,
     pub rock: f64,
@@ -361,6 +363,7 @@ impl Worn {
     pub fn totals(&self, data: &ArmourData, extra_kg: f64) -> Totals {
         let mut t = Totals {
             weight_kg: extra_kg,
+            borne: 0.0,
             limit_kg: data.limit_kg,
             gun: 0.0,
             rock: 0.0,
@@ -404,7 +407,8 @@ impl Worn {
         t.hottest += widen;
         t.coldest -= widen;
         let borne = if self.powered() && self.can_walk() { 1.0 - data.powered.carries } else { 1.0 };
-        let load = t.weight_kg * borne / data.limit_kg;
+        t.borne = t.weight_kg * borne;
+        let load = t.borne / data.limit_kg;
         t.slower = if self.can_walk() {
             (data.limit_slow * load * load).min(0.75)
         } else if self.whole() {

@@ -122,6 +122,7 @@ func _forget() -> void:
 	on = false
 	hands = NO_HANDS.duplicate()
 	hurt = {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
+	ui.state.take({"needs": {}})
 	record = {}
 	area = {}
 	prison = {}
@@ -211,7 +212,9 @@ func calls_marked(feet: Vector3, view: Basis, places: Array) -> Array:
 			continue
 		var to: Vector3 = t["place"] - feet
 		var turn := rad_to_deg((-view.z).slide(up).signed_angle_to(to.slide(up), up))
-		out.append({"name": FightWords.called(calls[t["id"]]["crime"]), "position": t["place"], "distance": to.length(),
+		var mark: Dictionary = calls[t["id"]]
+		var words: String = "%s's flare" % mark["flare"] if mark.has("flare") else FightWords.called(mark["crime"])
+		out.append({"name": words, "position": t["place"], "distance": to.length(),
 			"bearing": wrapf(ui.state.heading - turn, 0.0, 360.0), "tone": "attention", "goal": true})
 	return out
 
@@ -506,7 +509,25 @@ func things(feet: Vector3) -> Array:
 			if t["name"].begins_with("term_med"):
 				var text := "Stock the sick bay and lie down" if kit["supplies"] > 0 else "Lie down and mend"
 				say.call(Game.transform_of(ship) * (t["pos"] + t["faces"] * 1.1 - Vector3.UP), t["reach"] + 0.3, text, {"type": "Rest", "target": ship, "point": t["name"]})
+		if ui.state.needs.get("on", false):
+			_offer_meal(ship, say)
 	return out
+
+
+func _offer_meal(ship: int, say: Callable) -> void:
+	var raw: Dictionary = _entities.ships[ship].data.raw
+	var at: Transform3D = Game.transform_of(ship)
+	var stoves: Array = raw.get("terms", []).filter(func(t: Dictionary) -> bool: return t["name"] in FightWords.STOVES)
+	for t: Dictionary in stoves:
+		say.call(at * (t["pos"] + t["faces"] * 0.6 - Vector3.UP), t["reach"] + 0.3, "Cook and eat", {"type": "Eat", "target": ship, "point": t["name"]})
+	if not stoves.is_empty():
+		return
+	for name: String in FightWords.TABLES:
+		for r: Dictionary in raw.get("rooms", []):
+			if r["name"] == name:
+				var middle: Vector3 = (r["min"] + r["max"]) / 2.0
+				say.call(at * Vector3(middle.x, r["min"].y, middle.z), 1.8, "Eat a hot meal", {"type": "Eat", "target": ship, "point": name})
+				return
 
 
 func _point(place: Place, id: int, p: Dictionary) -> Array:
@@ -518,6 +539,8 @@ func _point(place: Place, id: int, p: Dictionary) -> Array:
 		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]
 	if name == "way_shop":
 		return [FightWords.RANGE[name], {"type": "LeaveRange"}]
+	if name in FightWords.STOVES and ui.state.needs.get("on", false):
+		return ["Eat a hot meal, %d credits" % FightWords.MEAL_PRICE, {"type": "Eat"}.merged(there)]
 	if name.begins_with("bed_"):
 		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
 	if place.place == "hale_prison" and not prison.is_empty():
@@ -544,7 +567,7 @@ func prompts(rest: Array) -> Array:
 		if hurt["left"] == null:
 			return []
 		return [{"action": "mend", "text": "Press the wound", "hold": true}, {"action": "put_down", "text": "Light a flare"},
-			{"action": "use", "text": "Let go", "hold": true}]
+			{"action": "talk", "text": "Talk", "hold": true}, {"action": "use", "text": "Let go", "hold": true}]
 	var out := rest.duplicate()
 	if hurt["bleeding"].has(true):
 		out.append({"action": "mend", "text": "Dress the wound", "off": "" if kit["dressings"] > 0 else "no dressings"})
@@ -587,6 +610,8 @@ func _on_event(event: Dictionary) -> void:
 			hands = e
 		"Hurt":
 			hurt = e
+		"Needs":
+			ui.state.take({"needs": e})
 		"Doing":
 			doing = {} if e["work"] == null else {"work": e["work"], "seconds": e["seconds"], "gone": 0.0}
 		"Died":
@@ -618,7 +643,9 @@ func _on_event(event: Dictionary) -> void:
 			if not e["on_shift"]:
 				# Nothing more is said of these to someone off duty.
 				suspects = {}
-				calls = {}
+				for k: int in calls.keys():
+					if not calls[k].has("flare"):
+						calls.erase(k)
 		"Lent":
 			ui.state.notice.emit("Your %s stands ready on pad %d" % [e["model"], int(e["pad"]) + 1], "good")
 		"Favour":
@@ -645,6 +672,9 @@ func _on_event(event: Dictionary) -> void:
 			if not calls.has(e["id"]):
 				ui.state.notice.emit(FightWords.call_in(e["crime"], e["by"], e["area"]), "attention")
 			calls[e["id"]] = {"crime": e["crime"], "by": e["by"], "area": e["area"], "left": float(e["seconds"])}
+		"Flare":
+			calls[e["id"]] = {"flare": e["by"], "left": float(e["seconds"])}
+			ui.state.notice.emit("%s lit a flare" % e["by"], "attention")
 		"Answered":
 			calls.erase(e["id"])
 			ui.state.notice.emit("You got there. The call is answered", "good")
@@ -709,6 +739,8 @@ func _on_event(event: Dictionary) -> void:
 			_scarred(e["who"], e["scars"], e["who"] == mine)
 		"Slung":
 			people.sling(e["who"], e["guns"])
+		"Chest":
+			people.chest(e["who"], e["loops"])
 		"Fettle":
 			if people.how(e["who"]) == "Up" and e["how"] in HELPLESS:
 				fx.fell(e["who"])

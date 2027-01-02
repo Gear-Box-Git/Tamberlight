@@ -27,6 +27,8 @@ class Someone:
 	var spec := {}
 	var hold := "Lowered"
 	var pieces: Array = [] ## [id, how worn it is in tenths]
+	var loops: Array = [] ## what hangs on the chest
+	var loaded: Node3D ## and its model, on the chest part of the plate
 	var paint: Array[Color] = []
 	var number := -1
 	var looks: Array = [] ## earned by teaching, and on
@@ -102,6 +104,32 @@ func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> voi
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
+
+
+## What hangs in the loops of their chest plate.
+func chest(id: int, loops: Array) -> void:
+	var s := _who(id)
+	s.loops = loops
+	_load_chest(s)
+
+
+func _load_chest(s: Someone) -> void:
+	if is_instance_valid(s.loaded):
+		s.loaded.get_parent().remove_child(s.loaded)
+		s.loaded.queue_free()
+	s.loaded = null
+	if s.loops.is_empty():
+		return
+	for p: Array in s.pieces:
+		var w: PackedStringArray = p[0].split("_")
+		if w[2] != "chest":
+			continue
+		for h: Node3D in s.worn:
+			if is_instance_valid(h) and h.name.begins_with("chest_chest"):
+				s.loaded = ChestLoad.make(w[0], w[1], s.loops, s.paint)
+				h.get_child(0).add_child(s.loaded)
+				_light(s.loaded, s.rig.light_layer)
+				return
 
 
 func scar(id: int, scars: Array) -> void:
@@ -378,6 +406,7 @@ func _dress(s: Someone) -> void:
 			s.stow = PackStow.new()
 			s.rig.add_child(s.stow)
 			s.stow.set_up(s.rig, made)
+	_load_chest(s)
 	s.rig.set_pack_width(s.stow.width() if s.stow != null else 0.0)
 	# Some arms leave the shoulder bare. The patch is on the suit then.
 	if not s.worn.any(func(n: Node3D) -> bool: return n.find_child("shoulder_l", true, false) != null):

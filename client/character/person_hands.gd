@@ -15,6 +15,8 @@ var tool: HandTool
 var slate: UiWristSlate
 ## Keep the tool up without the trigger, for a player who is aiming.
 var aiming := false
+## The sealer is held to something in front, not to their own arm.
+var outward := false
 ## Somebody who works on their slate all day: `set_manner` moves the arms, not the slate being open.
 var works := false
 
@@ -75,7 +77,7 @@ func step(dt: float) -> void:
 	var pose := Pose.NONE
 	if _head != &"":
 		pose = Pose.LOW
-		if _head == &"Patch" and _on:
+		if _head == &"Patch" and _on and not outward:
 			pose = Pose.PATCH
 		elif aiming or _calm < STAY_UP:
 			pose = Pose.AIM

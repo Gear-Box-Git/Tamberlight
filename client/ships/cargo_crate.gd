@@ -27,6 +27,7 @@ const LABEL_FAR := 12.0
 
 ## Edge of the crate in metres.
 var edge: float
+var strapped := false
 var _straps: Array[Node3D] = []
 var _labels: Array[Label3D] = []
 var _hands := {}
@@ -61,6 +62,7 @@ static func create(good: String, label := "") -> CargoCrate:
 
 ## Show the straps that hold it to the floor.
 func set_strapped(on: bool) -> void:
+	strapped = on
 	for s in _straps:
 		s.visible = on
 

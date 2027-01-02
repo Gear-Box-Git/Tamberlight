@@ -7,9 +7,11 @@
 //! Not used by the shipped game yet: this is step 4 work behind the server's `--fighting` switch.
 
 mod body;
+mod needs;
 mod spec;
 
 pub use body::{Body, Cause, Hurt, Life, Step, Symptoms};
+pub use needs::{Needs, NeedsSpec, Surroundings};
 pub use spec::{BedSpec, BodySpec, Grade};
 
 pub const LIMBS: [tl_core::person::Limb; 6] = {

@@ -19,7 +19,7 @@ Windows will say that it protected your PC, because the programs are not signed.
 
 **In test mode**, on the title screen, every unfinished feature is on: 22 ships, caves and animals, crafting and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
 
-**Guns and the law**, in normal play too: there are guns to buy and fit out, armour, injuries, and a law that remembers. Guards and patrol ships come for whoever is wanted, and a sentence is worked off in the mine on Hale.
+**Guns and the law**, in normal play too: there are guns to buy and fit out, armour, injuries, heat, cold and hunger that build up over minutes and hours, and a law that remembers. Guards and patrol ships come for whoever is wanted, and a sentence is worked off in the mine on Hale.
 
 ## Known faults and limits
 

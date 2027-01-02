@@ -247,6 +247,16 @@ impl Gun {
         self.busy = Busy { cooldown: self.busy.cooldown, too_hot: self.busy.too_hot, ..Busy::default() };
     }
 
+    /// A gun nobody holds still cools, and one that mends itself goes on mending.
+    pub fn idle(&mut self, spec: &GunSpec, dt: f64) {
+        self.heat = (self.heat - COOLS_PER_S * dt).max(0.0);
+        if self.heat < 0.5 {
+            self.busy.too_hot = false;
+        }
+        self.busy.bloom = 0.0;
+        self.condition = (self.condition + spec.maker.mends_per_s() * dt).min(1.0);
+    }
+
     pub fn clean(&mut self) {
         self.dirt = 0.0;
         self.warned = 0;
