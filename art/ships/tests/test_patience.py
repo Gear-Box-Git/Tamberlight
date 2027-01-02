@@ -54,20 +54,20 @@ class Inside(unittest.TestCase):
         v, t = np.array(v, float), np.array(t)
         a, e1, e2 = v[t[:, 0]], v[t[:, 1]]-v[t[:, 0]], v[t[:, 2]]-v[t[:, 0]]
         n = np.cross(e1, e2)
-        for x in (-28, -18, -7):                                # of the fuel dock's floor
-            for y in (-71, -64, -57):
-                for hole in ((-44, -35, 0), (-44, -60, -8), (-44, -45, 6), (-44, -58, 4)):
-                    p = np.array((x, y, -16.45))
-                    d = np.array(hole)-p
-                    h = np.cross(d, e2)
-                    det = (e1*h).sum(1)
-                    det[abs(det) < 1e-9] = np.inf
-                    s = p-a
-                    u = (s*h).sum(1)/det
-                    q = np.cross(s, e1)
-                    w, far = q@d/det, (e2*q).sum(1)/det
-                    hit = (u >= 0) & (w >= 0) & (u+w <= 1) & (far > 0) & (far < 1)
-                    self.assertTrue((n[hit]@d > 0).any(), (x, y, hole))
+        ways = [((x, y, -16.45), hole) for x in (-28, -18, -7) for y in (-71, -64, -57)    # of the fuel dock's floor
+                for hole in ((-44, -35, 0), (-44, -60, -8), (-44, -45, 6), (-44, -58, 4))]
+        ways += [((-28, y, -13.21), (-44, y, -12.99)) for y in (-69, -64, -59)]    # between the top of the wall and the ceiling
+        for p, hole in ways:
+            d = np.subtract(hole, p)
+            h = np.cross(d, e2)
+            det = (e1*h).sum(1)
+            det[abs(det) < 1e-9] = np.inf
+            a_ = np.array(p)-a
+            u = (a_*h).sum(1)/det
+            q = np.cross(a_, e1)
+            w, far = q@d/det, (e2*q).sum(1)/det
+            hit = (u >= 0) & (w >= 0) & (u+w <= 1) & (far > 0) & (far < 1)
+            self.assertTrue((n[hit]@d > 0).any(), (p, hole))
 
     def test_an_extinguishers_board_stands_in_front_of_the_wall_rail(self):
         edge = [p[1] for p in kit.fire_point().v if p[2] > .40]     # only the board reaches as high
