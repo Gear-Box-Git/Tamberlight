@@ -588,7 +588,7 @@ def places():
     takes("vantry/tram", [room(x * env(s, [(0, 0), (0.8, 1), (8, 1), (9, 0)]), 1.6, "street", 0.2, 2500)], radius=15)
     # a small cab on four lift engines, heard from the seat: a low hum and soft air, nothing high
     s = 12.0
-    loop("vantry/taxi", mono(0.75 * hum(s, "taxi", 52, 0.4) + 0.8 * st(s, "taxia", -6, 45, 320, 0.4) * lvl(s, "taxia", 0.15, 1.2) + 0.1 * st(s, "taxib", -5, 320, 1400, 0.4) * lvl(s, "taxib", 0.2, 1.6)), -20, radius=9, gain=-4)
+    loop("vantry/taxi", mono(0.75 * hum(s, "taxi", 52, 0.4) + 0.8 * st(s, "taxia", -6, 45, 320, 0.4) * lvl(s, "taxia", 0.15, 1.2) + 0.1 * st(s, "taxib", -5, 320, 1400, 0.4) * lvl(s, "taxib", 0.2, 1.6)), -20, radius=9, gain=-4, q=7)
     takes("vantry/steam", [room(mix((solenoid("vst", 500), 0, 0.3), (air("vst", [(0, 0), (0.05, 1), (0.5, 0.75), (1.6, 0.5), (3.2, 0)], 900, 9000, 0.22), 0.03, 0.7), (air("vst2", [(0, 0), (0.1, 1), (0.8, 0.5), (2.6, 0)], 160, 900, 0.5, -4), 0.03, 0.8),
           (grit("vst", [(0, 0.3), (1.2, 1), (3.0, 0)], 45, 700, 3000, 0.004), 0.4, 0.10)), 1.2, "street", 0.18)], peak=-6, radius=5, gain=-4)
     r, flaps, a = rng("washing"), [], 0.05
