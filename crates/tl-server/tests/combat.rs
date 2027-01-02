@@ -553,3 +553,23 @@ fn sys_013_a_vented_room_puts_its_fire_out_and_keeps_the_rest_of_the_air() {
     p.run(30 * 70);
     assert!(rooms(&mut p).0.air > 0.95);
 }
+
+/// Whatever goes wrong, and whenever, whoever reads the engineer's screen is told within a quarter of a second.
+#[test]
+fn sys_011_the_engineer_is_told_within_250_ms() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    for late in 0..7_u32 {
+        p.run(10 + late);
+        let now = f64::from(late + 1) / 10.0;
+        let sys = p.game.combat_mut().unwrap().systems_mut(ship).unwrap();
+        let blocks = if sys.blocks[1] > 2 { sys.blocks[1] - 1 } else { sys.blocks[1] + 1 };
+        (sys.rooms[1].fire, sys.blocks[1], sys.parts[1].health, sys.parts[1].temp) = (now, blocks, now, 400.0 + 50.0 * now);
+        p.told.clear();
+        p.run(tl_core::TICK_HZ / 4);
+        let (true_now, told) = (p.game.combat_mut().unwrap().systems(ship).unwrap().0.clone(), p.report(BOB).systems);
+        assert_eq!(told.blocks[1], blocks, "begun {late} ticks on");
+        assert!((told.parts[1].health - now).abs() < 0.05 && (told.parts[1].temp - true_now.parts[1].temp).abs() < 5.0, "begun {late} ticks on: {:?}", told.parts[1]);
+        assert!((told.rooms[1].fire - true_now.rooms[1].fire).abs() < 0.05, "begun {late} ticks on: {:?}", told.rooms[1]);
+    }
+}

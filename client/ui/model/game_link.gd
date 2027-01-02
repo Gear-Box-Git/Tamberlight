@@ -46,7 +46,8 @@ const DOOR_SECONDS := {"Corrin Ring": 14.0}
 const LEFT := 3000.0
 ## Money that comes or goes this soon after a job ends, or after we asked for something, is for that. ms
 const SAME_THING := 3000
-const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story"}
+const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story",
+	"Refit": "Parts for the ship", "Repair": "Dock repair", "Tow": "Tow"}
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
@@ -472,6 +473,21 @@ func request(action: Dictionary, why := {}) -> int:
 		if not why.is_empty():
 			_why[seq] = why
 		return int(seq) if seq != null else 0
+	else:
+		state.notice.emit("You are not connected to a game.", "attention")
+	return -1
+
+
+## The same for the guns and systems of the ship we are in: an `Ask` from crates/tl-combat.
+func ship_order(ask: Dictionary, why := {}) -> int:
+	if state.retrying:
+		state.notice.emit("Wait until the connection is back.", "attention")
+	elif game != null and game.has_method("ship_order"):
+		_note_cost(ask)
+		var seq := int(game.call("ship_order", ask))
+		if seq >= 0 and not why.is_empty():
+			_why[seq] = why
+		return seq
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 	return -1

@@ -55,6 +55,12 @@ pub enum Job {
     StopReactor,
     /// Props up a broken hull, a tenth at a time and never past `PATCH_LIMIT`. Slow on a dead ship.
     BraceHull,
+    OpenBay(PartKind),
+    ShutBay(PartKind),
+    /// Takes the unit out of an open bay. Only a dock's crane shifts the heavy ones.
+    PullPart(PartKind),
+    /// Slides in the unit in their hands, or a heavy one that lies by the bay.
+    FitPart(PartKind),
 }
 
 impl Job {
@@ -68,13 +74,15 @@ impl Job {
             Job::LoadTube(_) => 20.0,
             Job::StopReactor => 5.0,
             Job::BraceHull => 12.0,
+            Job::OpenBay(_) | Job::ShutBay(_) => 1.0,
+            Job::PullPart(_) | Job::FitPart(_) => 5.0,
         }
     }
 
     /// Where it has to be done. `None` is any room.
     pub fn room(self, spec: &SystemsSpec) -> Option<usize> {
         match self {
-            Job::SwapFuse(k) | Job::PatchPart(k) => Some(spec.bay(k).room),
+            Job::SwapFuse(k) | Job::PatchPart(k) | Job::OpenBay(k) | Job::ShutBay(k) | Job::PullPart(k) | Job::FitPart(k) => Some(spec.bay(k).room),
             Job::RaiseShields => Some(spec.bay(PartKind::Shield).room),
             Job::StopReactor => Some(spec.bay(PartKind::Reactor).room),
             Job::LoadTube(t) => spec.tubes.get(t).map(|t| t.room),
@@ -85,7 +93,7 @@ impl Job {
     /// The part it is done at. `None` is anywhere in the room.
     pub fn part(self) -> Option<PartKind> {
         match self {
-            Job::SwapFuse(k) | Job::PatchPart(k) => Some(k),
+            Job::SwapFuse(k) | Job::PatchPart(k) | Job::OpenBay(k) | Job::ShutBay(k) | Job::PullPart(k) | Job::FitPart(k) => Some(k),
             Job::RaiseShields => Some(PartKind::Shield),
             Job::StopReactor => Some(PartKind::Reactor),
             Job::LoadTube(_) | Job::Extinguish | Job::SealBreach | Job::BraceHull => None,
@@ -111,6 +119,7 @@ impl Job {
             }
             Job::PatchPart(k) => {
                 let p = s.part(k);
+                need(!p.out, No::NothingToDo)?;
                 need(!p.spent, No::NeedsDock)?;
                 need(p.health < PATCH_LIMIT, No::NothingToDo)?;
                 need(s.stores.patches > 0, No::NoSupplies)
@@ -134,6 +143,44 @@ impl Job {
                 need(s.hull < spec.hull * PATCH_LIMIT, No::NothingToDo)?;
                 need(s.stores.patches > 0, No::NoSupplies)
             }
+            Job::OpenBay(k) => need(!s.part(k).open, No::NothingToDo),
+            Job::ShutBay(k) => need(s.part(k).open, No::NothingToDo),
+            Job::PullPart(k) => {
+                let p = s.part(k);
+                need(!p.out, No::NothingToDo)?;
+                need(p.open, No::Shut)?;
+                need(p.temp < crate::step::FUSE_TEMP && !(k == PartKind::Reactor && s.runaway.is_some()), No::TooHot)?;
+                need(p.part.swappable_in_flight() || s.docked, No::NeedsDock)?;
+                need(s.loose.len() < crate::refit::MOST_LOOSE, No::Taken)
+            }
+            Job::FitPart(k) => {
+                need(s.part(k).out, No::NothingToDo)?;
+                need(s.part(k).open, No::Shut)?;
+                let u = s.unit(s.candidate(spec, k, None)?);
+                need(s.docked || u.is_some_and(|u| u.state.part.swappable_in_flight()), No::NeedsDock)
+            }
+        }
+    }
+
+    /// Whether [`order`] would let somebody in `room` start it.
+    pub fn can(self, s: &Systems, spec: &SystemsSpec, who: EntityId, room: usize) -> bool {
+        self.possible(s, spec, room).is_ok() && self.handy(s, spec, who).is_ok()
+    }
+
+    /// Whether their hands are free for it: fitting wants the unit in them, everything else wants them empty.
+    fn handy(self, s: &Systems, spec: &SystemsSpec, who: EntityId) -> Result<(), No> {
+        match self {
+            Job::FitPart(k) => {
+                let id = s.candidate(spec, k, Some(who))?;
+                // `possible` looks at the best one aboard, which another may be holding.
+                if !s.docked && s.unit(id).is_some_and(|u| !u.state.part.swappable_in_flight()) {
+                    return Err(No::NeedsDock);
+                }
+                if s.carried_by(who).is_some_and(|u| u.id != id) { Err(No::HandsFull) } else { Ok(()) }
+            }
+            Job::OpenBay(_) | Job::ShutBay(_) => Ok(()),
+            _ if s.carried_by(who).is_some() => Err(No::HandsFull),
+            _ => Ok(()),
         }
     }
 }
@@ -157,6 +204,10 @@ pub enum Order {
     Trim(DVec3),
     Start(Job),
     Stop,
+    /// Picks up a loose unit, by its number.
+    Take(u32),
+    /// Puts down what they carry, ship axes.
+    PutDown(DVec3),
 }
 
 /// Why not.
@@ -175,6 +226,14 @@ pub enum No {
     NeedsDock,
     Broken,
     NoPower,
+    /// Something is in their hands.
+    HandsFull,
+    /// The hatch has to be opened first.
+    Shut,
+    TooHot,
+    /// More than the bay takes.
+    TooBig,
+    TooFar,
 }
 
 impl Systems {
@@ -192,6 +251,7 @@ impl Systems {
     }
 
     pub fn leave(&mut self, id: EntityId) {
+        self.let_go(id);
         self.people.retain(|p| p.id != id);
     }
 
@@ -228,6 +288,7 @@ pub fn order(s: &mut Systems, spec: &SystemsSpec, who: EntityId, order: Order) -
             if s.people.iter().any(|p| p.seat == Some(seat) && p.id != who) {
                 return Err(No::Taken);
             }
+            s.let_go(who);
             s.people[i].seat = Some(seat);
             s.people[i].task = None;
             s.people[i].turret = None;
@@ -326,17 +387,52 @@ pub fn order(s: &mut Systems, spec: &SystemsSpec, who: EntityId, order: Order) -
             // An engineer reaches the fuse shelf from the seat, and a loader works the tubes from
             // theirs, with the hoist. Everybody else has to get up.
             let hoist = role == Some(Role::Loader) && matches!(job, Job::LoadTube(_));
-            if s.people[i].seat.is_some() && role != Some(Role::Engineer) && !hoist {
+            let lifts = matches!(job, Job::PullPart(_) | Job::FitPart(_));
+            if s.people[i].seat.is_some() && (role != Some(Role::Engineer) || lifts) && !hoist {
                 return Err(No::SittingDown);
             }
             if job.room(spec).is_some_and(|r| r != room) {
                 return Err(No::WrongRoom);
             }
             job.possible(s, spec, room)?;
+            job.handy(s, spec, who)?;
+            // Nobody works through a shut hatch.
+            if let Job::SwapFuse(k) | Job::PatchPart(k) = job {
+                s.part_mut(k).open = true;
+            }
             let slow = if hoist { 0.6 } else if job == Job::BraceHull && s.hull <= 0.0 { 4.0 } else { 1.0 };
             s.people[i].task = Some((job, job.seconds() * slow));
         }
         Order::Stop => s.people[i].task = None,
+        Order::Take(id) => {
+            if s.people[i].seat.is_some() {
+                return Err(No::SittingDown);
+            }
+            if s.carried_by(who).is_some() {
+                return Err(No::HandsFull);
+            }
+            let u = s.loose.iter_mut().find(|u| u.id == id).ok_or(No::NoSuchThing)?;
+            if u.held.is_some() {
+                return Err(No::Taken);
+            }
+            if !u.state.part.swappable_in_flight() {
+                return Err(No::NeedsDock);
+            }
+            u.held = Some(who);
+            s.people[i].task = None;
+        }
+        Order::PutDown(at) => {
+            let r = &spec.rooms[room];
+            let u = s.loose.iter_mut().find(|u| u.held == Some(who)).ok_or(No::NothingToDo)?;
+            // Beside them and inside the room, whatever they asked for. They stand where `at` was.
+            let feet = u.at;
+            let step = if at.is_finite() { (at - feet).with_y(0.0).clamp_length_max(crate::refit::GRAB) } else { DVec3::ZERO };
+            let inside = (r.half - DVec3::splat(0.3)).max(DVec3::ZERO);
+            let there = (feet + step).clamp(r.at - inside, r.at + inside);
+            u.at = DVec3::new(there.x, feet.y, there.z);
+            u.held = None;
+            s.people[i].task = None;
+        }
     }
     Ok(())
 }
@@ -344,9 +440,13 @@ pub fn order(s: &mut Systems, spec: &SystemsSpec, who: EntityId, order: Order) -
 /// Moves everybody's work on.
 pub(crate) fn work(s: &mut Systems, spec: &SystemsSpec, dt: f64, events: &mut Vec<Event>) {
     for i in 0..s.people.len() {
-        let Person { id, room, able, task: Some((job, left)), .. } = s.people[i] else { continue };
+        let Person { id, room, able, task, .. } = s.people[i];
+        if !able {
+            s.let_go(id);
+        }
+        let Some((job, left)) = task else { continue };
         // Somebody else may have finished it, or it may have got worse.
-        if !able || job.possible(s, spec, room).is_err() {
+        if !able || job.possible(s, spec, room).is_err() || job.handy(s, spec, id).is_err() {
             s.people[i].task = None;
             continue;
         }
@@ -361,12 +461,12 @@ pub(crate) fn work(s: &mut Systems, spec: &SystemsSpec, dt: f64, events: &mut Ve
             continue;
         }
         s.people[i].task = None;
-        finish(s, spec, job, room);
+        finish(s, spec, job, room, id);
         events.push(Event::Done { who: id, job });
     }
 }
 
-fn finish(s: &mut Systems, spec: &SystemsSpec, job: Job, room: usize) {
+fn finish(s: &mut Systems, spec: &SystemsSpec, job: Job, room: usize, who: EntityId) {
     match job {
         Job::SwapFuse(k) => {
             s.stores.fuses -= 1;
@@ -400,6 +500,14 @@ fn finish(s: &mut Systems, spec: &SystemsSpec, job: Job, room: usize) {
         Job::BraceHull => {
             s.stores.patches -= 1;
             s.hull = (s.hull + spec.hull * 0.1).min(spec.hull * PATCH_LIMIT);
+        }
+        Job::OpenBay(k) => s.part_mut(k).open = true,
+        Job::ShutBay(k) => s.part_mut(k).open = false,
+        Job::PullPart(k) => s.pull(spec, k, who),
+        Job::FitPart(k) => {
+            if let Ok(id) = s.candidate(spec, k, Some(who)) {
+                s.push_in(k, id);
+            }
         }
     }
 }
@@ -439,6 +547,13 @@ pub fn fix_first(s: &Systems, spec: &SystemsSpec, from: usize) -> Vec<Fix> {
         let missing = 1.0 - p.fuse_share();
         add(Job::SwapFuse(k), room, worth * if missing >= 1.0 { 75.0 } else { 25.0 + 30.0 * missing });
         add(Job::PatchPart(k), room, worth * if p.health <= 0.0 { 70.0 } else { 40.0 * (1.0 - p.health) });
+        // A spare is better than a patch, and the only cure for what broke again after one.
+        if p.out {
+            add(Job::FitPart(k), room, worth * 90.0);
+        } else if p.spent && p.health <= 0.0 && s.loose.iter().any(|u| u.kind == k && u.state.health > PATCH_LIMIT && u.state.part.size <= spec.bay(k).size) {
+            add(Job::PullPart(k), room, worth * 72.0);
+            add(Job::OpenBay(k), room, worth * 71.0);
+        }
     }
     for (i, r) in s.rooms.iter().enumerate() {
         add(Job::Extinguish, i, 50.0 + 40.0 * r.fire);

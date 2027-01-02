@@ -303,3 +303,109 @@ static func offers() -> Array:
 			["Pay if all arrive", "6,200"], ["Each broken crate", "Lose 700"], ["If you drop the job", "Lose 1 trust"], ["Share with crew", "Up to 4, split evenly"]],
 		"warnings": ["If you leave the clinic's launch behind, you lose a fifth of the pay each time."]}, true)
 	return out
+
+
+# The ship's bays, and a dock that sells parts for them
+
+const KINDS := {"Reactor": ["Reactor", 60.0], "Cooler": ["Cooler", 40.0], "Shield": ["Shield", 45.0], "LongDrive": ["Long drive", 55.0], "AirPlant": ["Air plant", 30.0],
+	"Scanner": ["Scanner", 18.0], "Engines": ["Engines", 90.0], "Tanks": ["Tanks", 50.0]}
+## Maker: how people say it, what it is like, then output, toughness, heat, noise, weight and price, where 1 is the usual.
+const MAKERS := {"Harrow": ["Harrow", "Heavy, and lasts", 0.97, 1.35, 0.95, 1.15, 1.45, 1.0], "Ostrell": ["Ostrell", "Takes a beating", 1.0, 1.5, 1.05, 1.2, 1.2, 1.35],
+	"Reefwright": ["Reefwright", "Hard to see on a scanner", 0.98, 0.9, 0.9, 0.6, 0.9, 1.4], "Dray": ["Dray & Sons", "Plain and honest", 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+	"Calloway": ["Calloway & Finch", "Fine work, cool and dear", 1.06, 0.9, 0.95, 0.85, 0.95, 1.8], "Halloran": ["Halloran Volt", "Strong and light, runs hot", 1.15, 0.8, 1.25, 1.1, 0.75, 1.5],
+	"Patchwork": ["Patchwork", "Cheap, and feels it", 1.0, 0.85, 1.1, 1.05, 1.05, 0.55]}
+const GRADES := {"A": [1.12, 3.0], "B": [1.06, 1.8], "C": [1.0, 1.0], "D": [0.92, 0.6]}
+const PLACES := {"Reactor": Vector3(-0.57, -0.65, 5.8), "Cooler": Vector3(1.55, -1.58, 4.6), "Shield": Vector3(1.52, -1.08, 4.6), "LongDrive": Vector3(1.03, -0.27, 5.85),
+	"AirPlant": Vector3(1.55, -0.56, 4.62), "Scanner": Vector3(1.19, 2.76, -14.93), "Engines": Vector3(-0.56, -1.57, 5.84), "Tanks": Vector3(-0.49, -1.01, 5.84)}
+## Model: maker, kind, shape, weight, price, hits a second and reach of the smallest size.
+const SHIP_GUNS := [["Pike Single", "Kettle & Pike", "shell", 140.0, 900, 44.0, 2200.0], ["Gravel", "Harrow", "shell", 190.0, 1100, 80.0, 800.0], ["Mender", "Patchwork Union", "shell", 150.0, 700, 50.0, 1300.0],
+	["Torch", "Harrow", "beam", 210.0, 1300, 70.0, 500.0], ["Quill", "Reefwright", "beam", 110.0, 1500, 41.0, 1800.0], ["Hush", "Reefwright", "stunner", 130.0, 1400, 36.0, 1400.0]]
+
+
+static func part(kind: String, maker := "Dray", grade := "C", size := 2) -> Dictionary:
+	var m: Array = MAKERS[maker]
+	return {"maker": maker, "by": m[0], "grade": grade, "size": size, "kg": KINDS[kind][1] * pow(3, size - 1) * m[6], "price": roundi(400 * pow(3, size) * m[7] * GRADES[grade][1]),
+		"output": m[2] * GRADES[grade][0], "tough": m[3], "heat": m[4], "noise": m[5], "heavy": size > 2, "manner": m[1]}
+
+
+## What `crates/tl-client/src/engineering.rs` adds to the combat state: a cooler that runs hot, the scanner pulled out and lying
+## beside its bay, and a spare somebody paid for.
+static func engineering() -> Dictionary:
+	var bays := []
+	for k: String in KINDS:
+		var hot := {"Cooler": ["Hot", "attention"], "Reactor": ["Warm", ""], "Engines": ["Warm", ""]}.get(k, ["Cool", ""]) as Array
+		bays.append({"kind": k, "name": KINDS[k][0], "room": "cockpit" if k == "Scanner" else "engine room", "here": k != "Scanner", "at": PLACES[k], "open": k in ["Cooler", "Scanner"], "out": k == "Scanner",
+			"fuses": 8, "temp": 40.0, "warm": 0.5, "heat": hot[0], "tone": hot[1], "health": 0.3 if k == "Cooler" else 1.0, "patched": false, "spent": false, "limit": 2, "part": part(k), "power": 1.0, "near": false, "acts": []})
+	return {"bays": bays, "carried": null, "heat": 0.78, "focus": null, "trim": {"x": 0.0, "z": 0.3, "most_x": 0.233, "most_z": 0.6}, "supply": 24.0, "shield_strength": 400.0, "fine": false,
+		"loose": [{"id": 4, "kind": "Scanner", "name": "Scanner", "at": Vector3(1, 1, -14), "held": null, "mine": false, "health": 0.7, "patched": true, "part": part("Scanner"), "worth": 0},
+			{"id": 5, "kind": "Cooler", "name": "Cooler", "at": Vector3(1, -2, 3), "held": null, "mine": false, "health": 1.0, "patched": false, "part": part("Cooler", "Calloway", "B"), "worth": 5832}],
+		"first": [{"text": "Put out the fire", "room": "engine room", "far": 0.0, "here": true, "urgent": 74.0}, {"text": "Fit the scanner", "room": "cockpit", "far": 31.0, "here": false, "urgent": 63.0},
+			{"text": "Swap a fuse for the cooler", "room": "engine room", "far": 0.0, "here": true, "urgent": 35.0}, {"text": "Seal the hole", "room": "hold", "far": 12.0, "here": false, "urgent": 21.4}]}
+
+
+## A stand-in for the Game node at a dock. It sells, says how she would fly in about the right proportions, and keeps what it
+## was asked for.
+class Dock:
+	extends RefCounted
+	signal replied(seq: int, refusal: String)
+	var asked: Array = []
+	var mounts := 2
+
+	func ship_order(ask: Dictionary) -> int:
+		asked.append(ask)
+		return asked.size()
+
+	func refit_offers() -> Dictionary:
+		var bays := []
+		for k: String in KINDS:
+			var rows := []
+			for size in [1, 2]:
+				for m: String in MAKERS:
+					for g: String in GRADES:
+						var r := UiDemo.part(k, m, g, size)
+						var what := {"type": "Part", "kind": k, "part": {"maker": m, "grade": g, "size": size}, "fit": true}
+						r.merge({"power": r["output"] * pow(3, size - 2), "what": what, "spare": what.merged({"fit": false}, true)})
+						rows.append(r)
+			bays.append({"kind": k, "name": KINDS[k][0], "limit": 2, "at": PLACES[k], "now": null if k == "Scanner" else UiDemo.part(k), "health": 0.3 if k == "Cooler" else 1.0, "patched": false,
+				"power": {"Scanner": 0.0, "Cooler": 0.3}.get(k, 1.0), "rows": rows})
+		var all := []
+		for i in mounts:
+			var rows := []
+			for n in SHIP_GUNS.size():
+				for size in range(1, 2 + i % 3 * 2):
+					var what := {"type": "Gun", "mount": i, "gun": [n, size]}
+					rows.append(gun(n, size).merged({"price": null if n == 0 and size == 1 else roundi(SHIP_GUNS[n][4] * pow(2.2, size - 1)) - 450, "what": what}, true))
+			all.append({"name": "nose gun" if i == 0 else "turret %d" % i, "limit": 1 + i % 3 * 2, "at": Vector3(0, -1.43, -18) if i == 0 else Vector3(0, 3.26, -2 + i), "turret": i > 0, "now": gun(0, 1), "rows": rows,
+				"off": {"type": "Gun", "mount": i, "gun": null}, "off_price": -450})
+		return {"ship": "Tern", "half": Vector3(11.65, 4.1, 20.0), "bays": bays, "mounts": all}
+
+	static func gun(n: int, size: int) -> Dictionary:
+		var g: Array = SHIP_GUNS[n]
+		return {"model": g[0], "by": g[1], "size": size, "kg": g[3] * pow(1.8, size - 1), "price": roundi(g[4] * pow(2.2, size - 1)), "kind": g[2], "shape": "Cannon", "each_second": g[5] * pow(1.6, size - 1), "range": g[6], "rounds": 260 if g[2] == "shell" else 0}
+
+	func refit_flies(what: Dictionary) -> Dictionary:
+		var out := {"kg": 41200.0, "full": 52600.0, "power": 24.0, "needs": 26, "push": 9.8, "turning": 0.99, "armour": 1.0, "plates": 960.0, "cargo": 9600.0, "shield": 800.0, "charge": 34.0, "cooling": 1.0,
+			"scan": 0.0, "guns": 88.0, "words": "The scanner bay is empty.", "drive": true}
+		if what.get("type") == "Part":
+			var p := UiDemo.part(what["kind"], what["part"]["maker"], what["part"]["grade"], what["part"]["size"])
+			var gives: float = p["output"] * pow(3, p["size"] - 2)
+			out["kg"] += p["kg"] - (0.0 if what["kind"] == "Scanner" else float(UiDemo.part(what["kind"])["kg"]))
+			match what["kind"]:
+				"Reactor":
+					out["power"] *= gives
+					out["cooling"] /= p["heat"]
+				"Cooler": out["cooling"] *= gives
+				"Shield": out["charge"] *= gives
+				"Engines":
+					out["push"] *= gives
+					out["turning"] *= gives
+				"Scanner":
+					out["scan"] = 10000.0 * gives
+					out["words"] = "She flies as she should."
+			if out["cooling"] < 0.85: out["words"] = "She runs hot. Long fights will blow fuses."
+		elif what.get("type") == "Gun":
+			var g := gun(what["gun"][0], what["gun"][1]) if what["gun"] != null else {"kg": 0.0, "each_second": 0.0}
+			out["kg"] += g["kg"] - 140.0
+			out["guns"] += g["each_second"] - 44.0
+		out["full"] = out["kg"] + 11400.0
+		return out

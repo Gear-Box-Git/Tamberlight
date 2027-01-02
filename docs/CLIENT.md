@@ -96,6 +96,12 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 "Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
+## The engineer's screen and the fitting screen
+
+`client/combat/systems_screen.gd` ("systems") shows what `state.combat` holds and sends one order for each button. Its text says why anything is grey. `fine` in that state says whether you may move single blocks, feed a side of the shield and pump fuel: the engineer may, and so may the pilot of a ship without an engineer's seat. The six `seat_block_*` keys do the same as its plus and minus buttons, also with no screen open.
+
+`client/engineering/fitting_screen.gd` ("fitting") opens from it while the ship is docked, so also from her fuse panel. It lists `Game.refit_offers()`, compares with `Game.refit_flies(what)` and buys with `UiGameLink.ship_order()`. It works out no price and no number of its own. `fitting_stage.gd` draws the ship only when something has changed. To see both without a server, take the pictures `combat_systems` and `fitting_reactor` in `client/ui/tests/scenes_combat.gd`, whose dock is `UiDemo.Dock`.
+
 ## Players' own looks
 
 `Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.
@@ -111,6 +117,12 @@ Scars from injuries are kept apart from the look. A head wound of 45 or more lea
 `data/clothes/clothes.ron` lists what the outfitters sell, `crates/tl-core/src/clothes.rs` has the rules, and the server sends everybody's `Outfit` (`kind.outfit`, and `GameEvent::Clothes` after a change). `in_clothes(id)` of `client/boot/entities.gd` says when they show: helmet off, and no armour heavier than light. `PersonClothes.wear(rig, body, outfit)` puts them on over the hidden suit. `client/ui/screens/clothes_screen.gd` is the shop (`outfitter`) and the wardrobe at home (`clothes`).
 
 `art/character/wear.py` lets each garment hang as cloth on each body and writes `client/assets/character/wear`; `patches.py` stitches the patches. Weave, seams and pockets are drawn by `client/character/cloth.gdshader`, so a new colour needs only a line in `clothes.ron`. A new garment needs a function in `wear.py`, a row in `LOOKS` of `person_clothes.gd` and its entry in `clothes.ron`. To see some side by side: `godot --path client -s res://character/demo/clothes.gd -- wear=tee:2+trousers,jumper+bomber pose=sit out=/tmp/c.png`.
+
+## Hatches and the units behind them
+
+`client/engineering/engineering_root.gd` draws the eight service hatches of the ship the player is in, the units in them and those that lie about or are carried, from `bays` and `loose` in `combat` (`crates/tl-client/src/engineering.rs`). `unit_look.gd` dresses the models. `hands.gd` offers what can be done at the hatch that is looked at, on `use` and `bay_other`. Where a hatch stands proud of its fitting, `deep` and `foot` in `data/systems` give its housing; `python crates/tl-systems/layouts/build.py --housing` measures them again in seconds.
+
+`godot --path client -s res://engineering/dev/rooms.gd -- OUT_FOLDER tern` photographs every hatch of a ship, shut and open, and `engineering/tests/live.gd` takes a part out and puts it back in the running game.
 
 ## Shape of the dictionaries
 

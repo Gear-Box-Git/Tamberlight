@@ -34,6 +34,7 @@ var _edge := ShaderMaterial.new()
 var _looks: Dictionary[int, Dictionary] = {}
 var _dead: Dictionary[int, bool] = {}
 var _told := {} # words to when they were last said
+var _blocks := BlockKeys.new()
 
 
 func _init(root: UiRoot, all: Node3D) -> void:
@@ -386,6 +387,10 @@ static func _count(n: float) -> int:
 # The player's hands
 
 func _buttons() -> void:
+	if ui.controls.blocked or ui.controls.context != "station":
+		_blocks.let_go() # a screen takes these keys itself
+	else:
+		move_block(_blocks.step(ui.controls, state))
 	if ui.controls.blocked:
 		return
 	# A patrol waits for an answer, which these same keys give.
@@ -417,6 +422,15 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Sends what a block key asked for, and says what comes of it, since the seat shows no blocks.
+func move_block(asked: Dictionary) -> void:
+	if asked.has("order"):
+		ui.link.ship_order({"type": "Order", "value": asked["order"]})
+		ui.state.notice.emit(BlockKeys.told(state, asked["id"], asked["add"]), "")
+	elif asked.has("why"):
+		ui.state.notice.emit(asked["why"], "attention")
 
 
 ## Jammed flaps and lost heat tiles within reach of somebody outside, for the prompts.
