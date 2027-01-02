@@ -3,6 +3,7 @@
 Origin on the floor of the main hangar, on the centre line; the main hangar mouth faces -Z.
   y = 0    hangar, passage, stores, muster room, barracks, clinic
   y = 52   command, reached by lift, looking out through the slit in the top step
+The ship hall is the west aisle of the hangar; the stack of hangars (kits/array.py) hangs off the west side on armoured trunks.
 Weight inside comes from powered floor plates, as in the Corrin home hangar, and stops at the hangar mouth.
 """
 import math
@@ -11,6 +12,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
+from ..kits import array, concourse
 from ..kits.ostrell import _bars, H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
 from ..kits.station import KIT as STATION
 from ..ostrell.common import bxbeam, cut, door, lift, ring, room, side, sign
@@ -21,6 +23,8 @@ MID0, MID1 = (34, 54, 34, 20), (50, 49, 29, 18)
 TOP0, TOP1 = (50, 35, 21.5, 12), (62, 31, 17.5, 10)
 HX, HZ0, HZ1, HH = 22.0, -75.0, -27.0, 12.4  # main hangar
 MW, MH = 44.0, 11.0                           # its mouth
+STACK = (-138.0, 10.0, 32.0)                  # the hangars, off the west side, set so that big ships coming from the east get round
+LIFTS = (-17.6, 0.0, -58.0)                   # the middle of the bank's front, in the west aisle
 CY, SHAFT = 52.0, 4.2                         # command floor, lift centre z
 SLIT = (53.2, 54.7, 11.0)                     # command window: bottom, top, half width
 
@@ -256,7 +260,7 @@ def hangar(p):
     for i, z in enumerate((-68.0, -61.2, -54.4)):  # one bay each, between the wall frames
         p.put("ob_p_lockers", (21.6, 0, z + 0.98), -90)
         p.put(("ob_p_lockers_kit", "ob_p_shelf_b", "ob_p_shelf")[i], (21.6, 0, z - 0.98), -90)
-        p.put("ob_p_gunrack", (-21.6, 0, z), 90)
+    p.put("ob_p_gunrack", (-21.6, 0, -68.0), 90)  # the rest of that side is the ship hall's lifts
     for c, x, y, z, a in (("green", 19.2, 0, -33.2, 4), ("white", 19.2, 0, -31.7, -3), ("green", 19.1, 1.25, -32.4, 8), ("orange", 17.6, 0, -32.2, 0),
                           ("green", -19.8, 0, -47.0, 2), ("teal", -19.8, 0, -48.6, -4), ("green", -19.0, 0, -37.2, 12)):
         p.put(f"pr_crate_{c}", (x, y, z), a, tint="#C9CEC4")
@@ -428,14 +432,136 @@ def lights(p):
     p.probe((0, 6.2, -51), (44.6, 12.8, 48.6), "#A6A69E", 0.9)
 
 
+# ---------------------------------------------------------------- ship hall and hangars
+def hull_x(y, z):
+    """How far out the hull's west face stands at that height and place along."""
+    levels = (BELLY, LOW, BAND, SLOPE)
+    ys = [lv[0] for lv in levels]
+    X, Z, C = (float(np.interp(y, ys, [lv[i] for lv in levels])) for i in (1, 2, 3))
+    return -(X - max(0.0, abs(z) - (Z - C)))
+
+
+def strut(m, a, b, w):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    long = np.linalg.norm(b - a)
+    f = (b - a) / long
+    side = np.cross((0, 1, 0), f)
+    side /= np.linalg.norm(side)
+    bxbeam(m, a, b, w)
+    m.collide((w, w, long), (a + b) / 2, np.column_stack([side, np.cross(f, side), f]))
+    for t in (0.03, 0.5, 0.97):  # clamps
+        at = a + (b - a) * t
+        m.beam("steel_dark", at - f * 0.5, at + f * 0.5, w + 0.5)
+
+
+def trunk(p, m, g, x0, x1, y, z, k=4.2, c=1.8):
+    """Armoured eight sided way from the hull out to the stack, plated, collared, with lit slits."""
+    o = [(-k, -k + c), (-k + c, -k), (k - c, -k), (k, -k + c), (k, k - c), (k - c, k), (-k + c, k), (-k, k - c)]
+    for i in range(8):  # (z, y) round the section
+        (u0, v0), (u1, v1) = o[i], o[(i + 1) % 8]
+        q = [np.array(v, float) for v in ((x0, y + v0, z + u0), (x1, y + v0, z + u0), (x1, y + v1, z + u1), (x0, y + v1, z + u1))]
+        if np.dot(quad_frame(q)[:, 2], (0, v0 + v1, u0 + u1)) < 0:
+            q = [q[1], q[0], q[3], q[2]]
+        armour(m, q, g, 2.4, (2.6, 6.0), (0.08, 0.3), (0.55, 0.95))
+        bxbeam(m, (x0, y + v0, z + u0), (x1, y + v0, z + u0), 0.45)
+    m.collide((x1 - x0, 2 * k, 2 * (k - c)), ((x0 + x1) / 2, y, z))
+    m.collide((x1 - x0, 2 * (k - c), 2 * k), ((x0 + x1) / 2, y, z))
+    for x, wide, deep in ((x0, 1.35, 1.6), (x0 + 10.5, 1.15, 1.0), (x0 + 21, 1.15, 1.0), (x1 - 2.4, 1.35, 2.4)):
+        plate(m, "mid", [(u * wide, v * wide) for u, v in o], deep, (x, y, z), ry(90))
+        m.collide((deep, 2 * k * wide, 2 * k * wide - c), (x + deep / 2, y, z))
+    for x in (x0 + 4, x0 + 6, x0 + 14.5, x0 + 16.5, x0 + 25, x0 + 27):
+        for s in (-1, 1):
+            bx(m, "belly", (1.5, 1.2, 0.3), (x, y + 0.4, z + s * (k + 0.2)), bevel=0.06)
+            m.box("window_warm", (1.1, 0.4, 0.04), (x, y + 0.4, z + s * (k + 0.37)), bevel=0)
+    for s in (-1, 1):
+        m.rod("orange", (x0, y + k + 0.5, z + s * 1.2), (x1, y + k + 0.5, z + s * 1.2), 0.28, seg=10)
+    p.light((x0 + 5, y + k + 3, z), "#F6E6CC", 5.0, 16, far=600)
+
+
+def hangars(p):
+    """The stack of hangars off the west side, the armoured trunks out to it, and the ship hall in the west aisle of the big hangar."""
+    array.stack(p, STACK, 90)
+    g = np.random.default_rng(412)
+    m = Mesh()
+    back, y1 = STACK[0] + array.IN, STACK[1] + array.DECKS[0]  # the bottom deck is level with the band
+    for z in (-48.0, 48.0):  # clear of the two mouths in that face; run in far enough to meet the slanted corner
+        trunk(p, m, g, back, hull_x(y1, abs(z) + 5.5) + 0.5, y1, z)
+    for x in (back + 2, back + 20):  # tied to each other
+        strut(m, (x, y1, -44), (x, y1, 44), 1.6)
+    strut(m, (back + 2, y1, -44), (back + 20, y1, 44), 0.9)
+    strut(m, (back + 2, y1, 44), (back + 20, y1, -44), 0.9)
+    for z in (-48.0, -16.0, 16.0, 48.0):  # raking struts down from the top step; none under, where large ships come round
+        strut(m, (back, STACK[1] + array.DECKS[1], z), (hull_x(34.0, z) + 1.5, 34.0, z), 2.2)
+    p.own_mesh("stack_joint", m)
+    ship_hall(p)
+
+
+def ship_hall(p):
+    x, _, z = LIFTS
+    n = 5
+    half = n * array.PITCH / 2
+    array.lifts(p, LIFTS, 90, n=n)
+    m = Mesh()
+    wall = -HX
+    # canopy over the lifts, its front cut in teeth, and a faceted pier at each end
+    sl(m, "mid", wall, x + 0.55, 3.08, 3.42, z - half - 0.5, z + half + 0.5, bevel=0.06, solid=True)
+    sl(m, "belly", x + 0.05, x + 0.62, 3.42, 4.2, z - half - 0.5, z + half + 0.5, bevel=0.08)
+    for i in range(round(2 * half + 1)):  # a hazard band along the lip
+        m.box("yellow" if i % 2 else "black", (0.02, 0.22, 1.0), (x + 0.56, 3.25, z - half + i), bevel=0)
+    m.text("paint_white", "SHIP HALL   LIFTS TO THE HANGARS", 0.36, (x + 0.65, 3.68, z), ry(90), depth=0.02, track=0.08)
+    pier = [(0, 0), (3.5, 0), (3.5, 0.5), (3.15, 1.1), (3.15, 2.6), (3.65, 3.08), (0, 3.08)]  # x out from its back, y
+    for s in (-1, 1):
+        zz = z + s * (half + 0.24)
+        plate(m, "grey", pier, 0.44, (x - 3.34, 0, zz - 0.22))
+        m.collide((3.4, 3.08, 0.44), (x - 1.64, 1.54, zz))
+        bx(m, "mid", (0.3, 2.3, 0.18), (x - 0.12, 1.5, zz), bevel=0.03)
+        m.box("lamp_red", (0.06, 0.24, 0.12), (x + 0.05, 2.3, zz), bevel=0.01)
+    for k in range(n):  # a lamp over each door and hatching before it
+        zz = z + (k - (n - 1) / 2) * array.PITCH
+        bx(m, "steel_dark", (0.5, 0.08, 1.5), (x + 0.3, 3.05, zz))
+        m.box("lamp_cool", (0.34, 0.02, 1.3), (x + 0.3, 3.0, zz), bevel=0)
+        for i in range(8):
+            m.box("yellow" if i % 2 else "black", (0.22, 0.006, 0.2), (x + 0.2, 0.004, zz - 0.7 + 0.2 * i), bevel=0)
+    for k in (-1.5, 0, 1.5):
+        p.light((x + 1.2, 2.8, z + k * array.PITCH), "#F4EFE4", 2.4, 7, far=60)
+
+    # the ship desks along the back wall, each in its own bay between fins
+    xs = [-20.2 + 1.75 * i for i in range(6)]
+    for i, xx in enumerate(xs):
+        array.desk(p, i + 1, (xx, 0, HZ1 - 0.1), 180)
+    fin = [(0, 0), (0.75, 0), (0.75, 0.95), (0.5, 1.3), (0.5, 2.25), (0.9, 2.55), (0, 2.55)]
+    for i in range(7):
+        xx = xs[0] - 0.875 + 1.75 * i
+        plate(m, "mid", fin, 0.16, (xx - 0.08, 0, HZ1 - 0.02), ry(90))
+        m.collide((0.16, 2.55, 0.75), (xx, 1.27, HZ1 - 0.4))
+    mid, long = (xs[0] + xs[-1]) / 2, 6 * 1.75 + 0.2
+    sl(m, "belly", mid - long / 2, mid + long / 2, 2.55, 3.15, HZ1 - 0.9, HZ1, bevel=0.07)
+    m.text("paint_white", "SHIP DESKS", 0.3, (mid, 2.72, HZ1 - 0.93), ry(180), depth=0.02, track=0.12)
+    for xx in xs:
+        m.box("lamp_warm", (1.1, 0.02, 0.22), (xx, 2.54, HZ1 - 0.68), bevel=0)
+    for xx in (xs[1], xs[4]):
+        p.light((xx, 2.4, HZ1 - 1.4), "#FFE6C4", 2.4, 6.5, far=60)
+
+    # floor: the walk from the desks to the lifts, and where people arrive
+    for xx in (-15.3, -13.4):
+        m.box("paint_white", (0.1, 0.005, 20), (xx, 0.003, -40), bevel=0)
+    for zz in (-42.3, -34.5):
+        m.box("yellow", (2.9, 0.007, 0.12), (-16.9, 0.004, zz), bevel=0)
+    for xx in (-18.3, -15.5):
+        m.box("yellow", (0.12, 0.006, 7.8), (xx, 0.0035, -38.4), bevel=0)
+    p.own_mesh("ship_hall", m)
+    array.arrive(p, [(-17.6 + 1.4 * (i % 2), 0, -41.5 + 1.25 * (i // 2), -90) for i in range(12)])
+
+
 def build():
-    p = Place("ostrell_bastion", [OSTRELL, STATION])
+    p = Place("ostrell_bastion", [OSTRELL, STATION, array.KIT, concourse.KIT])
     p.spawn("hangar", (-6.5, 0, -28.6), 20)
     hull(p)
     hangar(p)
     decks(p)
     lift(p, SHAFT, CY, "lift_command", 16.0, "door_lift_low", "door_lift_high", ("Barracks", "Command"))
     command(p)
+    hangars(p)
     lights(p)
     p.spawn("ship_tern", (0, 0, -51), 0)
     p.volume("gravity_hangar", "gravity", (0, 6.2, -50.9), (44.6, 13, 48.4), (0, -9.81, 0))
@@ -453,6 +579,9 @@ def build():
     p.volume("bay_tern", "keep_clear", (0, 4.5, -51), (25, 9, 41))
     p.volume("pad_main", "pad", (0, 0.5, -51), (25, 1, 41))
     p.view("outside", (-165, 62, -270), (4, 14, 0), 46)
+    p.view("lifts", (-12.8, 1.65, -47.5), (-19.5, 1.7, -59.0), 80)
+    p.view("desks", (-13.0, 1.65, -34.0), (-16.5, 1.4, -27.0), 80)
+    p.view("stack", (-390, 150, -330), (-120, 25, 20), 60)
     p.view("hangar", (-10, 2.0, -29.4), (5, 4.6, -62), 80)
     p.view("back", (12, 2.0, -66), (-3, 4.4, -27), 72)
     p.view("passage", (0, 1.7, -21.8), (0, 1.45, 0), 80)

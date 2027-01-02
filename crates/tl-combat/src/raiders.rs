@@ -20,7 +20,7 @@ const SECOND: u64 = TICK_HZ as u64;
 const BEATEN: f64 = 12.0;
 /// Seconds out of action before a beaten raider's crew begin to get her going again.
 pub(crate) const LIE_LOW: f64 = 180.0;
-/// A wreck nobody is near is cleared away after this long, seconds.
+/// How long the crew of a beaten raider nobody is near try to get her going before they leave her, seconds.
 const WRECK: f64 = 600.0;
 /// A lair's raiders start at least this far from every player, metres.
 const ROOM: f64 = 5_000.0;
@@ -200,6 +200,8 @@ pub struct Npc {
     /// Seconds out of action.
     pub(crate) out_for: f64,
     pub(crate) beaten: bool,
+    /// The news is out that she is there for the taking. See [`Happened::Adrift`].
+    pub(crate) adrift: bool,
     /// Had enough, or done what they came for.
     pub(crate) leaving: bool,
     /// Leaving because it hurt.
@@ -346,7 +348,7 @@ impl Combat {
         for x in self.ships.iter().filter(|(n, _)| **n != id).filter_map(|(_, x)| x.target.filter(|_| x.npc.as_ref().is_some_and(|x| !x.leaving))) {
             *after.entry(x).or_default() += 1;
         }
-        let nearest = self.ships.values().filter(|o| o.npc.is_none() || o.guard()).map(far).fold(f64::INFINITY, f64::min);
+        let nearest = self.ships.values().filter(|o| o.players() || o.guard()).map(far).fold(f64::INFINITY, f64::min);
         let npc = h.npc.as_ref().expect("a raider");
         let score = |i: &EntityId, far: f64| {
             let liked = if h.target == Some(*i) { 0.6 } else { 1.0 };
@@ -409,7 +411,16 @@ impl Combat {
             let text = lines[(self.dice.next() % lines.len() as u64) as usize].clone();
             self.out.push((To::Seers(id), Tell::Says { ship: id, text }));
         }
-        if done || (nearest > LOST && !waiting && !away) {
+        // A beaten one stays where she is, as a wreck. The server takes her over, or she is gone a second later.
+        let npc = self.ships[&id].npc.as_ref().expect("a raider");
+        let empty = npc.beaten && !npc.crew.alive() && nearest > 3_000.0;
+        let go = done || (nearest > LOST && !waiting && !away);
+        if (go || empty) && npc.beaten && !npc.adrift && self.may_board(id).is_ok() {
+            self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just read").adrift = true;
+            self.happened.push(Happened::Adrift { ship: id });
+            return;
+        }
+        if go {
             let h = self.ships.remove(&id).expect("just read");
             let npc = h.npc.expect("a raider");
             if !npc.beaten {
@@ -580,7 +591,7 @@ impl Combat {
     }
 
     pub(crate) fn crowd(&self, world: &World, at: &Pose, within: f64) -> usize {
-        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < within);
+        let near = |h: &&Hull| h.players() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < within);
         self.ships.values().filter(near).map(|h| h.sys.people.len()).sum()
     }
 
@@ -687,7 +698,7 @@ impl Combat {
     /// What raiders who come here are worth, 1 being all they have. However badly they shoot, a beginner in
     /// a tiny ship would still lose to them.
     pub(crate) fn raider_worth(&self, world: &World, at: &Pose, form: f64) -> f64 {
-        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
+        let near = |h: &&Hull| h.players() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
         let most = self.ships.values().filter(near).map(|h| h.spec.hull).reduce(f64::max);
         if most.is_none_or(|hull| hull >= SMALL) {
             return 1.0;
@@ -739,6 +750,7 @@ impl Combat {
             weave: self.dice.unit() * 100.0,
             out_for: 0.0,
             beaten: false,
+            adrift: false,
             leaving: false,
             cowed: false,
             idle: 0.0,

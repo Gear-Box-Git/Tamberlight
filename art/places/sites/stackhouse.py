@@ -19,6 +19,7 @@ from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
+from ..kits import array, concourse
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse import dressing as D
@@ -34,6 +35,8 @@ OPEN = {(0, 0, -9), (0, 0, -3), (0, 0, 3), (0, 0, 9), (0, 1, -9), (0, 1, -3), (0
 LIFT = (-7.4, 0.0)  # x, z of the lift
 STAIR0, STAIR1 = 9.0, 3.75  # x where each flight starts and ends
 PAD = (-20, 20, -60, -8.1)
+HALL = (12.2, 34.0, -7.0, 7.0)  # x, z of the ship hall built on to the arrivals floor
+CEIL = 3.9
 KINDS = ["plain", "plain", "plain", "slim", "rooms_a", "rooms_b", "mixed_a", "mixed_b", "open_a", "open_b"]
 
 
@@ -85,6 +88,8 @@ def tower(p, name, at, lo, hi, seed, frame, walk=()):
                 last[(row, bay)] = last[(row, bay, k)] = c
                 p.put("sk_box_" + kind, at + [bx, y, -6.05 if row == 0 else 6.05], 180 if row == 0 else 0, tint=PAINT[c])
         for e, yaw in ((12, 90), (-12, -90)):
+            if name == "a" and k == 0 and e > 0:
+                continue  # the way through to the ship hall
             glass = k in walk and e > 0
             p.put("sk_end_8_glass" if glass else "sk_end_8", at + [e * 0.985, y, 0], yaw,
                   tint=PAINT[names[g.integers(len(names))]] if not glass else FRAME)
@@ -146,6 +151,8 @@ def tower(p, name, at, lo, hi, seed, frame, walk=()):
     for i in range(4):
         s = -1 if i % 2 else 1
         a = at + [s * 13.0, (lo + 2 + 3 * i) * L, -6 + 4 * (i % 3)]
+        if name == "a" and s > 0 and a[1] == 0:
+            continue  # the ship hall stands there
         p.put("sk_air_unit", a, 90 * s)
         for z in (-0.8, 0.8):  # on two brackets
             out.box("steel_dark", (1.9, 0.08, 0.08), a + [-s * 0.3, -0.04, z], bevel=0)
@@ -282,8 +289,6 @@ def pad(p):
     p.volume("gravity_pad", "gravity", (0, 6, -34), (40, 12.6, 52), (0, -9.81, 0))
     p.volume("drop_stackhouse", "job", (3.6, 0.9, -11.2), (3, 1.8, 3))
     p.spawn("pad_1", (0, 0, -36), 0)
-    for i in range(4):
-        p.spawn(f"arrive_{i + 1}", (-5 + 1.4 * i, 0, -12.2), 180)
 
 
 # ---------------------------------------------------------------- the well and its walkways
@@ -823,8 +828,193 @@ def closed(p):
                         p.own_mesh(f"box_shut_{n}", Mesh().merge(m, u.o, u.r))
 
 
+# ---------------------------------------------------------------- the ship hall and the way to the hangars
+def box_wall(m, mid, yaw, w, color, holes=(), lining="wall_panel"):
+    """A side of the ship hall: pressed sheet outside, lining inside. `mid` is the floor in the middle of the sheet, which faces
+    +Z at yaw 0. `holes` are windows (x0, x1, y0, y1) along it."""
+    o, r = np.array(mid, float), ry(yaw)
+    S.corr_wall(m, w, CEIL + 0.1, list(holes), o, r, PAINT[color], both=False)
+    cuts = sorted({-w / 2, w / 2, *(v for h in holes for v in h[:2])})
+    for a, b in zip(cuts, cuts[1:]):
+        spans, y = [], 0.0
+        for c, d in sorted((h[2], h[3]) for h in holes if h[0] <= a + 0.01 and h[1] >= b - 0.01):
+            spans.append((y, c))
+            y = d
+        for c, d in spans + [(y, CEIL)]:
+            m.box(lining, (b - a, d - c, 0.12), o + r @ np.array([(a + b) / 2, (c + d) / 2, -0.11]), r, bevel=0)
+    for a, b, c, d in holes:
+        x, y = (a + b) / 2, (c + d) / 2
+        m.box("glass", (b - a, d - c, 0.02), o + r @ np.array([x, y, -0.06]), r, bevel=0)
+        for v in (c, d):
+            m.box("steel_dark", (b - a + 0.12, 0.1, 0.24), o + r @ np.array([x, v, -0.08]), r, bevel=0.01)
+        n = max(1, round((b - a) / 1.5))
+        for i in range(n + 1):
+            m.box("steel_dark", (0.09, d - c, 0.22), o + r @ np.array([a + (b - a) * i / n, y, -0.08]), r, bevel=0)
+    m.box("steel_dark", (w, 0.12, 0.03), o + r @ np.array([0, 0.06, -0.18]), r, bevel=0)
+    m.collide((w, CEIL, 0.2), o + r @ np.array([0, CEIL / 2, -0.07]), r)
+    for x in (-w / 2, w / 2):  # the corner castings of the boxes it was made from
+        m.box("steel_dark", (0.24, CEIL + 0.4, 0.24), o + r @ np.array([x, CEIL / 2, -0.05]), r, bevel=0.02)
+
+
+def ship_hall(p):
+    """A lobby of cut and welded boxes on the arrivals end of the front tower: ship desks on the pad side, lifts on the mast side."""
+    x0, x1, z0, z1 = HALL
+    xm, w = (x0 + x1) / 2, x1 - x0
+    m = Mesh()
+    # floor: plate on a steel tray
+    m.slab("steel_dark", x0 - 0.4, x1, -0.3, -0.03, z0, z1, bevel=0)
+    n = 11
+    for i in range(n):
+        for j in range(7):
+            a, b = x0 - 0.35 + (w + 0.35) / n * i, z0 + 2 * j
+            m.slab("wall_panel_dark", a + 0.01, a + (w + 0.35) / n - 0.01, -0.03, -0.004, b + 0.01, b + 1.99, bevel=0.004,
+                   color=(0.75, 0.68, 0.8)[(i * 3 + j) % 3])
+    m.collide((w + 0.4, 0.3, z1 - z0), (xm - 0.2, -0.15, 0))
+    for z in (-5.2, 3.0):  # lines to the desks and the lifts
+        m.slab("yellow", x0 + 1.6, x1 - 3.0, 0.0, 0.004, z - 0.06, z + 0.06, bevel=0)
+    # walls: the pad to look at over the desks
+    box_wall(m, (xm, 0, z0), 180, w, "mustard", [(-10.2 + 2.9 * i, -8.2 + 2.9 * i, 2.5, 3.35) for i in range(7)], "timber_pale")
+    box_wall(m, (xm, 0, z1), 0, w, "navy")
+    box_wall(m, (x1, 0, 0), 90, z1 - z0, "brick", [(-6.0, -2.8, 1.0, 2.9), (2.8, 6.0, 1.0, 2.9)])
+    g = np.random.default_rng(31)
+    for i in range(5):  # outside, on the mast side: lit like any other box of the house
+        x = x0 + 2.8 + 4.0 * i
+        S.pane(m, x - 0.7, x + 0.7, 1.2, 2.4, i != 2, g, (0, 0, z1 + 0.02), bars=1, D=0.05)
+    m.merge(S.shop_sign(Mesh(), "SHIPS", 5.0, 0.8, "#A9823C", "black"), (xm, 2.75, z1 + 0.08))
+    # the way through from the arrivals floor, between two posts of the tower
+    for s in (-1, 1):
+        m.slab("white", x0 - 0.4, x0 - 0.2, 0, CEIL, *sorted((s * 3.0, s * 4.0)), bevel=0.02, color=PAINT["green"])
+        m.box("yellow", (0.3, 3.2, 0.16), (x0 - 0.3, 1.6, s * 3.06), bevel=0.02)
+        m.collide((0.3, CEIL, 1.0), (x0 - 0.3, CEIL / 2, s * 3.5))
+    m.slab("white", x0 - 0.4, x0 - 0.15, 3.2, CEIL + 0.1, -4, 4, bevel=0.02, color=PAINT["green"])
+    m.slab("steel_dark", x0 - 0.35, x0, 3.6, CEIL + 0.1, z0, z1, bevel=0)
+    m.collide((0.25, 0.7, 6.0), (x0 - 0.3, 3.55, 0))
+    for yaw, x, text in ((-90, x0 - 0.42, "SHIPS & HANGARS"), (90, x0 - 0.13, "TO ROOMS AND SHOP")):
+        m.merge(S.shop_sign(Mesh(), text, 4.6, 0.5, "#8E3B30"), (x, 3.28, 0), ry(yaw))
+    # roof: sheet on welded beams, with plant and a mast on top
+    m.slab("white", x0 - 0.35, x1, CEIL, CEIL + 0.16, z0, z1, bevel=0, color="#8B8A84")
+    m.collide((w + 0.35, 0.2, z1 - z0), (xm - 0.17, CEIL + 0.1, 0))
+    for i in range(6):
+        x = x0 + 2.0 + (w - 2.5) * i / 5
+        for dy in (0.02, 0.25):
+            m.box("white", (0.24, 0.04, z1 - z0 - 0.4), (x, CEIL - dy, 0), bevel=0, color=FRAME)
+        m.box("white", (0.05, 0.22, z1 - z0 - 0.4), (x, CEIL - 0.135, 0), bevel=0, color=FRAME)
+    for z, mat, r in ((-2.9, "steel", 0.08), (-2.65, "red", 0.04), (5.6, "steel_dark", 0.11)):
+        m.rod(mat, (x0 + 1.5, CEIL - 0.4, z), (x1 - 0.2, CEIL - 0.4, z), r, seg=10)
+        for i in range(6):
+            x = x0 + 2.0 + (w - 2.5) * i / 5
+            m.rod("steel_dark", (x, CEIL - 0.4, z), (x, CEIL - 0.2, z), 0.012, seg=6)
+    for x, z, a in ((16, -3, 0), (21, 3.5, 90), (29, -2, 180)):
+        m.merge(S.KIT.pieces["sk_air_unit"], (x, CEIL + 0.16, z), ry(a), col=False)
+    for x, z in ((33, -6), (26, 5.5)):
+        m.merge(S.KIT.pieces["sk_mast"], (x, CEIL + 0.16, z), col=False)
+    for z in (z0, z1):  # frame rails outside, and the booms the hall stands on, braced back to the tower
+        for y in (-0.25, CEIL + 0.12):
+            m.slab("white", x0, x1 + 0.1, y - 0.12, y + 0.12, z - 0.14, z + 0.14, bevel=0.02, color=FRAME)
+        for i in range(1, 4):
+            m.box("white", (0.2, CEIL + 0.3, 0.16), (x0 + w * i / 4, CEIL / 2 - 0.05, z * 1.022), bevel=0.02, color=FRAME)
+    for z in (-5.0, 5.0):
+        for x in (x0 + 5.9, x1 - 6.0):
+            m.merge(S.KIT.pieces["sk_truss_12"], (x, -1.75, z), tint=FRAME)
+        m.beam("white", (x0, -8.0, z), (x1 - 8, -3.1, z), 0.6, color=FRAME)
+        m.rod("black", (x1 - 0.3, -0.3, z), (x0, -11.5, z), 0.07, seg=8)
+    # boards on the walls
+    m.merge(S.shop_sign(Mesh(), "CALL YOUR SHIP  /  PAY BY THE HOUR", 9.0, 0.5, "#33604F"), (21.0, 2.45, z0 + 0.2))
+    m.merge(S.shop_sign(Mesh(), "HANGARS 2 TO 12", 5.6, 0.5, "#A9823C", "black"), (22.0, 3.06, 3.3), ry(180))
+    for x in (19.6, 24.4):
+        m.rod("steel_dark", (x, 3.5, 3.34), (x, CEIL, 3.34), 0.02, seg=8)
+    # the door of the gallery to the hangars: shut, people go by the lifts
+    for s in (-1, 1):
+        m.merge(S.lock_leaf(Mesh(), 1.1), (x1 - 0.22, 0.02, s * 0.56), ry(-90), col=False)
+        m.box("yellow", (0.12, 2.6, 0.14), (x1 - 0.22, 1.3, s * 1.2), bevel=0.02)
+    m.box("yellow", (0.12, 0.14, 2.54), (x1 - 0.22, 2.56, 0), bevel=0.02)
+    m.merge(S.shop_sign(Mesh(), "HANGAR GALLERY", 3.2, 0.45, "#36475F"), (x1 - 0.22, 2.75, 0), ry(-90))
+    p.own_mesh("ship_hall", m, indoors=True)
+
+    d = Mesh()  # what people leave about the walls
+
+    def notices(w):
+        D.pinboard(w, 0.0, 1.6, 1.3, 0.8, ["rent", "moving", "haul", "key", "lift"])
+        D.clock(w, 0.0, 2.45, hour=10.4)
+
+    D.wall(d, 13.6, z0 + 0.18, 0, notices)
+    D.wall(d, 28.6, z0 + 0.18, 0, lambda w: (D.extinguisher(w, -0.6), D.first_aid(w, 0.0), D.lamp(w, 0.0, 2.3), D.hose_reel(w, 0.8)))
+    D.wall(d, x1 - 0.18, -4.4, -90, lambda w: D.shelf(w, 0, 0.75, 1.4, [D.potted(-0.4, 0.8, 3), D.potted(0.35, 0.65, 9)]))
+    D.wall(d, x1 - 0.18, 1.9, -90, lambda w: D.lamp(w, 0, 2.3))
+    D.wall(d, x1 - 0.18, -1.9, -90, lambda w: D.lamp(w, 0, 2.3))
+    D.wall(d, 13.3, z1 - 0.18, 180, lambda w: (D.pinboard(w, 0, 1.6, 1.0, 0.7, ["crane", "sorry", "med"]), D.lamp(w, 0, 2.4)))
+    for a, b in (((x0, 3.1, -4.6), (x1 - 4, 3.1, -4.6)),):  # a line of bulbs down the desk side
+        d.tube("rubber", catenary(a, (23.0, 3.1, -4.6), 0.18, 16), 0.012, 6)
+        d.tube("rubber", catenary((23.0, 3.1, -4.6), b, 0.18, 16), 0.012, 6)
+        for x in (a[0] + 0.05, 23.0, b[0]):
+            d.rod("steel", (x, 3.1, -4.6), (x, CEIL, -4.6), 0.008, seg=6)
+        for i in range(1, 16):
+            x = a[0] + (b[0] - a[0]) * i / 16
+            t = ((x - a[0]) % (23.0 - a[0])) / (23.0 - a[0])
+            d.sphere("lamp_warm", 0.045, (x, 3.03 - 0.72 * t * (1 - t), -4.6), seg=8, rings=4)
+    p.own_mesh("hall_things", d, far=60, shadow=False)
+    p.put("sk_vending", (x0 + 0.2, 0, -5.4), 90)
+    for x, z in ((31.2, 4.4), (32.6, 4.6), (31.9, 5.8)):
+        p.put("pr_crate_" + ("orange" if x < 32 else "teal"), (x, 0, z), 7 * x, scale=0.75)
+    p.put("sk_tub", (33.0, 0, -6.1), 40)
+    p.put("sk_tub", (x0 + 0.8, 0, 5.9), 100)
+    for z in (-2.2, 0.4):  # benches to wait on, facing the way to the gallery
+        p.put("pr_bench", (28.4, 0, z), 90)
+    p.put("pr_bench", (x1 - 0.75, 0, -4.4), 90)
+    p.put("sk_tub", (27.6, 0, -0.9), 10)
+    for i, x in enumerate((15.5, 20.5, 25.5, 31.0)):
+        for z in (-3.8, 1.6):
+            p.put("st_lamp_panel", (x, CEIL - 0.06, z), solid=False)
+            p.light((x, CEIL - 0.5, z), "#FFE6C4" if z < 0 else "#F2EDE4", 2.6, 7.5, far=90)
+    p.probe(((x0 + x1) / 2, CEIL / 2, 0), (w, CEIL, z1 - z0), "#A39A8E", 0.55)
+    p.volume("gravity_hall", "gravity", (xm - 0.2, 1.9, 0), (w + 0.4, 4.6, z1 - z0), (0, -9.81, 0))
+    p.volume("interior_hall", "interior", (xm - 0.25, 1.9, 0), (w + 0.1, 3.9, z1 - z0 - 0.2))
+
+
+def gallery(m, x0, x1):
+    """The way to the stack: boxes end to end on a boom, as the house builds everything."""
+    n = 5
+    long = (x1 - x0) / n
+    for i in range(n):
+        x = x0 + long * (i + 0.5)
+        kind, color = ("slim", "rooms_a", "plain", "rooms_b", "mixed_a")[i], ("green", "mustard", "red", "navy", "cream")[i]
+        m.merge(S.KIT.pieces["sk_box_" + kind], (x, 0.35, 0), ry(180 * (i % 2)), ((long - 0.5) / 11.8, 1, 1), tint=PAINT[color])
+        m.merge(S.KIT.pieces["sk_truss_12"], (x, -1.35, 0), scale=(long / 12, 1, 1), tint=FRAME)
+        if i % 2:
+            m.merge(S.KIT.pieces["sk_air_unit"], (x, 3.85, 0.6), col=False)
+    for i in range(n + 1):  # bellows and a frame at every joint
+        x = x0 + long * i + (0.25 if i == 0 else -0.25 if i == n else 0)
+        m.box("rubber", (0.5, 3.2, 3.3), (x, 2.0, 0), bevel=0.1)
+        for z in (-2.15, 2.15):
+            m.box("white", (0.28, 5.4, 0.24), (x, 1.2, z), bevel=0.02, color=FRAME)
+        for y in (-1.4, 3.9):
+            m.box("white", (0.28, 0.24, 4.5), (x, y, 0), bevel=0.02, color=FRAME)
+        m.collide((0.5, 3.4, 3.5), (x, 2.0, 0))
+    for z, mat, r in ((-2.4, "steel_bright", 0.22), (2.4, "orange", 0.16), (2.75, "steel_dark", 0.2)):
+        m.rod(mat, (x0, -0.1, z), (x1, -0.1, z), r, seg=10)
+
+
+def hangars(p):
+    """The ship hall on the arrivals floor, the gallery from it, and the stack of hangars it ends on."""
+    ship_hall(p)
+    at = (97.0, 7.0, 16.0)  # its post at x = -16 lies on the gallery's line, its lowest deck level with it
+    array.stack(p, at, -90)
+    m = Mesh()
+    gallery(m, HALL[1], at[0] - array.BACK)
+    end = at[0] - array.BACK + 0.4
+    for a, b in (((end, 39.0, 0), (56, 3.9, 0)), ((end, 39.0, 0), (72, 3.9, 0)), ((end, 2.0, -32), (62, -2.6, -1.4)),
+                 ((end, 2.0, 32), (62, -2.6, 1.4)), ((end, -26.0 + 24, 0), (66, -2.6, 0))):
+        m.rod("black", a, b, 0.14, seg=8)
+    m.merge(S.KIT.pieces["sk_coil"], (end - 4, 2.0, 0), ry(90), scale=(1.5, 1.5, 1.0), col=False)
+    p.own_mesh("gallery", m)
+    array.lifts(p, (22.0, 0, 3.45), 180, n=5)
+    for n in range(6):
+        array.desk(p, n + 1, (16.0 + 2.2 * n, 0, HALL[2] + 0.2), 0)
+    array.arrive(p, [(17.0 + 1.3 * (n % 6), 0, -2.4 + 1.4 * (n // 6), 180) for n in range(12)])
+
+
 def build():
-    p = Place("stackhouse", [STATION, KIT, SCREENS])
+    p = Place("stackhouse", [STATION, KIT, SCREENS, array.KIT, concourse.KIT])
     p.spawn("arrivals", (-3, 0, -12), 180)
     outside(p)
     pad(p)
@@ -834,6 +1024,7 @@ def build():
     food(p)
     rooms(p)
     storage(p)
+    hangars(p)
     p.spawn("crate_1", (3.6, 0, -11.2), 0)
     p.spawn("front_desk", (3.6, 0, 3.2), 180)  # these two names are used in data/characters/setting/places.ron
     p.spawn("stacks", (-6, 2 * L, 3.0), 180)
@@ -846,6 +1037,8 @@ def build():
     p.volume("interior_stack", "interior", (0, 7.8, 0), (23.8, 16.2, 15.8))
     p.volume("towers_nofly", "nofly", (0, 8, 30), (106, 96, 76))
     p.probe((0, 7.8, 0), (24, 16.4, 16), "#A39A8E", 0.55)
+    p.view("lifts", (14.0, 1.65, -3.4), (24, 1.3, 4.5), 80)
+    p.view("stack", (-40, 95, -190), (110, 25, 10), 62)
     p.view("hero", (-58, 50, -112), (2, 2, 14), 58)
     p.view("sign", (34, 14, -58), (4, 9, 0), 60)
     p.view("pad", (-15, 1.75, -52), (1, 7, -8), 75)

@@ -30,6 +30,9 @@ BUDGET = [
     ("animals/*.glb", 60_000, 21),
     ("gear/*.glb", 40_000, 50),  # with their simpler versions in the same file
     ("bases/*.glb", 900_000, 400),  # a kit, of which a base uses some
+    ("vehicles/*/*_lod0.glb", 45_000, 40),
+    ("vehicles/*/*_lod1.glb", 10_500, 30),
+    ("vehicles/*/*_lod2.glb", 1_600, 20),
     ("*.glb", 40_000, 40),
 ]
 

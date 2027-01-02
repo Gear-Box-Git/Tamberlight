@@ -29,8 +29,8 @@ Tamberlight server
                   totals for each player, which keeps the save small. 0 keeps everything
   --start WHERE   where new players begin: hall (default), Corrin's arrivals hall, where they choose a
                   first job and get the small ship that goes with it. To try things out they can
-                  have a Tern at once: flat, seat, the pilot's, or vantry:EAST,SOUTH, metres from the
-                  middle of that town
+                  have a Tern at once: flat, lodgings, seat, the pilot's, or vantry:EAST,SOUTH,
+                  metres from the middle of that town
   --preview NAME  switch on an unfinished feature; may be given more than once
   --data FOLDER   the game's data folder (default: beside this program)
   --solo          a single-player world: one player, on this computer only. Such a save and an
@@ -70,10 +70,11 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
                     "hall" => Start::Hall,
                     "flat" => Start::Flat,
                     "seat" => Start::Seat,
+                    "lodgings" => Start::Lodgings,
                     other => {
                         let at = other.strip_prefix("vantry:").and_then(|at| at.split_once(','));
                         let at = at.and_then(|(x, z)| Some(Start::Vantry(x.parse().ok()?, z.parse().ok()?)));
-                        at.ok_or(format!("--start is hall, flat, seat or vantry:EAST,SOUTH, not {other}"))?
+                        at.ok_or(format!("--start is hall, flat, lodgings, seat or vantry:EAST,SOUTH, not {other}"))?
                     }
                 }
             }

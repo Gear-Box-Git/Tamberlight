@@ -37,6 +37,8 @@ LONG = {"crowd": ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/"), "
 LONG_REST = 4
 # How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
 OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
+# No crate of the game uses the installer, and its workflow can only be merged by hand.
+APART_FROM_GAME = (".github/", "crates/tl-update/")
 RULES = (".github/workflows/train.yml", ".github/workflows/ci.yml")
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
@@ -377,11 +379,12 @@ def lately(job):
 
 
 def with_main(branch):
-    """The checked group, joined with main if all that main gained meanwhile is how the checks run, or writing. The game is then
+    """The checked group, joined with main if all that main gained meanwhile is how the checks run, the installer, or
+    writing. The game is then
     exactly what was checked. Anything else has to go round again."""
     group = f"origin/{branch}"
     gained = git("diff", "--name-only", f"{group}...origin/main").stdout.split("\n")
-    if any(f and not f.startswith(".github/") and not f.endswith(".md") and f not in OWN for f in gained):
+    if any(f and not f.startswith(APART_FROM_GAME) and not f.endswith(".md") and f not in OWN for f in gained):
         return group
     git("checkout", "--detach", group)
     who = ("-c", "user.name=tamberlight train", "-c", "user.email=github-actions[bot]@users.noreply.github.com")

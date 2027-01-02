@@ -5,4 +5,14 @@
     "vantry.pad": (name: "Landing pad, Vantry", station: "vantry"),
     "ostrell_picket.dock": (name: "Docking arm, Picket 9", station: "ostrell_picket"),
     "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
+    "harrow_refinery.hall": (name: "Ship hall, Harrow refinery", station: "harrow_refinery"),
+    "ostrell_bastion.hall": (name: "Ship hall, Ostrell Bastion", station: "ostrell_bastion"),
+    "stackhouse.hall": (name: "Ship hall, Stackhouse", station: "stackhouse"),
+    "lantern_gardens.hall": (name: "Ship hall, Lantern Gardens", station: "lantern_gardens"),
+    "reefwright_shell.hall": (name: "Ship hall, Reefwright shell", station: "reefwright_shell"),
+    "odd_lot.hall": (name: "Ship hall, Odd Lot", station: "odd_lot"),
+    "burrow.hall": (name: "Ship hall, Burrow", station: "burrow"),
+    // The two depots, with a tug between them (crates/tl-server/src/depots.rs).
+    "corrin_hall.freight": (name: "Freight floor, Corrin Ring", station: "corrin"),
+    "harrow_depot.dock": (name: "Loading docks, Harrow depot", station: "harrow_depot"),
 }

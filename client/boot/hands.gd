@@ -29,6 +29,10 @@ const LADDER_REACH := 1.6
 const LIFT_REACH := 1.6
 const LIFT_BUTTONS := 1.2
 const LIFT_LOCKED := {"NotAllowed": "This lift is locked, and it will not take you there."}
+## From the feet to a seat of a rover, and to one that lies on its side.
+const ROVER_REACH := 1.5
+const OVER_REACH := 2.4
+const OUT := {"Busy": "Stop first.", "NoSpace": "There is no room to get out here."}
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
@@ -41,8 +45,14 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## How near the bed of a rover is for a crate to go on it. The server allows 2.5 m from the feet.
+const BED_REACH := 2.3
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## The vault of False Bottom and the hooks of its keys. The same as `KEYS` in crates/tl-server/src/vault.rs.
+const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the red key, one notch", "term_bar": "Take the blue key, two notches", "term_stall_1": "Take the yellow key, three notches"}
+## Desks that send crates from one depot to the other. The same as `DEPOTS` in crates/tl-server/src/depots.rs.
+const FREIGHT := {"term_manifest": "Send your crates to Corrin", "term_port_freight": "Send your crates to the Harrow depot"}
 ## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
 const TRADES: Array[String] = ["corrin_hall", "vantry",
 	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
@@ -96,6 +106,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		elif me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
+	if me["context"] == "drive":
+		return [{"action": "drive_leave", "text": "Get out"}, {"action": "drive_lamps", "text": "Lamps"}]
 	if me["context"] == "gunner":
 		var next: Variant = me["combat"].get("next_turret")
 		var out := [{"action": "gun_leave", "text": "Leave the seat"}]
@@ -106,11 +118,15 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
+		if not me.get("rover", {}).is_empty():
+			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
+	if _spreads(me, ship):
+		return [{"action": "put_down", "text": "Spread the net"}] + _use_prompt(ship, feet, camera, false)
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
-		if ship >= 0:
-			out.push_front({"action": "strap", "text": "Strap it down"})
+		if ship >= 0 or _bed_near(feet) >= 0:
+			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the rover"})
 		return out + _use_prompt(ship, feet, camera, false)
 	fight = me.get("combat", {})
 	var here := _use_prompt(ship, feet, camera, true)
@@ -132,13 +148,18 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		if pressed.call("tower") and (tower >= 0 or _wrecked(me)):
 			return {"type": "HailTower", "station": tower if tower >= 0 else CORRIN}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
+	if me["context"] == "drive":
+		use = {"action": {"type": "LeaveSeat"}, "why": OUT}
+		return use["action"] if pressed.call("drive_leave") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
+	if _spreads(me, ship) and pressed.call("put_down"):
+		return {"order": {"type": "LayNet"}}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
-			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
+			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap or _bed_near(Game.transform_of(me["id"]).origin) >= 0):
 				return {"type": "Place", "pose": _in_front(me["pose"], me["person"].get("look_yaw", 0.0)), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
 		return {}
@@ -265,7 +286,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_repair":
 				t["action"] = _interact(id, p["name"])
 				t["why"] = {"TooFar": "Your ship has to stand on the pad here.", "Gone": "Your ship needs no repairs.", "Busy": "They are working on your ship already.", "NotAllowed": "You cannot pay for this repair."}
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]) and not _of_vault(p, place) and not FREIGHT.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -322,6 +343,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				var up := model.global_basis.y.normalized()
 				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
 	if hands_free:
+		_rovers(feet, out)
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
 		for id: int in entities.crates:
@@ -343,7 +365,23 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	return out
 
 
-## Empty for things that do nothing yet, such as benches: offering them would only be refused.
+## The seats of rovers, and a hand for one that lies on its side.
+func _rovers(feet: Vector3, out: Array) -> void:
+	for id: int in entities.rovers:
+		var rover: RoverModel = entities.rovers[id]
+		if rover.global_position.distance_to(feet) > 4.0:
+			continue
+		if Game.rover_over(id):
+			out.append({"at": rover.global_position, "reach": OVER_REACH, "text": "Put it back on its wheels", "action": _interact(id, "right")})
+			continue
+		for s: Dictionary in rover.shape["seats"]:
+			if entities.riders.values().any(func(r: Array) -> bool: return r[0] == id and r[1] == s["name"]):
+				continue
+			var at: Array = s["pos"]
+			out.append({"at": rover.global_transform * Vector3(at[0], s["floor"], at[2]), "reach": ROVER_REACH, "text": "Drive" if s["name"] == "seat_driver" else "Sit beside the driver",
+				"action": _interact(id, s["name"]), "why": {"NotAllowed": "This is somebody else's rover.", "Busy": "Somebody sits there."}})
+
+
 ## The buttons in a lift's car and at its landings. In the car it is the one for the other floor.
 func _lift_buttons(out: Array, id: int, p: Dictionary, place: Place) -> void:
 	var lift := place.lift_buttons(p["name"])
@@ -368,6 +406,7 @@ func _call_words(lift: LiftButtons, floor_at: int) -> String:
 	return "The lift is on its way" if lift.is_called(floor_at) else "Call the lift"
 
 
+## Empty for things that do nothing yet, such as benches: offering them would only be refused.
 func _point_words(p: Dictionary, place: Node3D) -> String:
 	# What an old power box or generator drives stays on, and the doors it opens stay open: crates/tl-server/src/old_power.rs.
 	if p.get("moves", false) and _is_old(p["name"]) and place.point_open(p["name"]) > 0.5:
@@ -400,6 +439,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
+		"terminal" when FREIGHT.has(p["name"]):
+			return FREIGHT[p["name"]]
+		"terminal" when _of_vault(p, place):
+			return VAULT[p["name"]]
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
@@ -420,6 +463,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 	return ""
 
 
+static func _of_vault(p: Dictionary, place: Node3D) -> bool:
+	return VAULT.has(p["name"]) and place.get("place") == "false_bottom"
+
+
 static func _is_old(point: String) -> bool:
 	return point == "term_start" or point.begins_with("term_power_") or point.begins_with("door_old_")
 
@@ -430,6 +477,11 @@ static func _story(ask: Variant) -> Dictionary:
 
 static func _interact(target: int, point: String) -> Dictionary:
 	return {"type": "Interact", "target": target, "point": point}
+
+
+## Out in space with a pirate net in their arms.
+func _spreads(me: Dictionary, ship: int) -> bool:
+	return ship < 0 and me["person"].get("stance", "") == "Float" and entities.goods.get(_carried(me), "") == CombatNets.GOOD
 
 
 static func _carried(me: Dictionary) -> int:
@@ -449,6 +501,15 @@ static func _in_front(pose: Dictionary, turn: float) -> Dictionary:
 
 func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
+
+
+## The rover within reach with nothing on its bed yet, or -1.
+func _bed_near(feet: Vector3) -> int:
+	for id: int in entities.rovers:
+		var bed: Vector3 = entities.rovers[id].global_transform * entities.rovers[id].bed()
+		if bed.distance_to(feet) < BED_REACH and not id in entities.loads.values():
+			return id
+	return -1
 
 
 ## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
