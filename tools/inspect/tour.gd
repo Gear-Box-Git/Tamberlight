@@ -7,6 +7,7 @@ extends SceneTree
 ## What each line of a route can say. Times are in seconds, directions in degrees clockwise from north.
 ## On foot:     foot PLACE | walk S | run S | jump S (walking) | face HEADING [PITCH] | turn DEGREES | outside on|off
 ## In a place:  to X Z (walks there, in the place's own metres) | use POINT (steps up to it, tells what is offered and does it)
+##              shut (the screen that it opened)
 ##              peer X Y Z (faces that spot of the place) | open POINT 0|1 (fails unless that is so)
 ## In a ship:   ship PLACE | model NAME | throttle 0..1 | mode Work|Air | gear on|off | watch S (how it flies)
 ##              nose DEGREES S (holds the nose that far above the horizon, wings level, and tells how it flies)
@@ -119,6 +120,12 @@ func _do(what: String, with: PackedStringArray) -> void:
 			_look_at(_here().to_global(Vector3(float(with[0]), float(with[1]), float(with[2]))))
 			await _wait(0.3)
 		"use": await _use(with[0])
+		"shut":
+			_say("  shuts the screen " + ui.screen_name)
+			if ui.screen_name == "":
+				_wrong("no screen was open")
+			ui.close()
+			await _wait(0.3)
 		"open":
 			var is_open: float = _here().point_open(with[0])
 			if is_open != float(with[1]):
@@ -293,7 +300,9 @@ func _use(point: String) -> void:
 	if found.is_empty():
 		return _wrong("no point called " + point)
 	await _walk_to(Vector2(found[0]["at"][0], found[0]["at"][2]), 0.9)
-	_look_at(_here().to_global(Place._v(found[0]["origin"])))
+	# The switch itself, or for what has no part that moves, where it is.
+	var spot := Place._v(found[0]["origin"])
+	_look_at(_here().to_global(spot if spot != Vector3.ZERO else Place._v(found[0]["at"]) + Vector3.UP * 0.5))
 	await _wait(0.5)
 	_say("  offered: %s %s" % [boot.hands.use.get("text", "nothing"), boot.hands.use.get("why", "")])
 	_press("use", true)

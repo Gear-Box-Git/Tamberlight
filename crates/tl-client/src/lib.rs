@@ -20,6 +20,7 @@ pub mod pilot;
 pub mod rovers;
 pub mod social;
 mod strolls;
+mod tear;
 pub mod tales;
 mod trams;
 mod variant;

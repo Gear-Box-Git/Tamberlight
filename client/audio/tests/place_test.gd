@@ -46,6 +46,7 @@ const TOWN := 102
 const HALL := 103
 const PIT := 104
 const BAY := 105
+const WRECK := 106
 const SHIP := 10
 const FAR := Vector3(0, 0, 5000)
 
@@ -98,7 +99,7 @@ func add_place(id: int, file: String, at: Vector3) -> Place:
 func stand(id: int, x: float, y: float, z: float) -> void:
 	game.at[1] = stage.places[id].to_global(Vector3(x, y, z))
 	stage.people[1].position = game.at[1]
-	game.me["air_density"] = 1.5 if id in [TOWN, HALL, PIT] else 0.0
+	game.me["air_density"] = 1.5 if id in [TOWN, HALL, PIT, WRECK] else 0.0
 	run_for(0.5)
 
 
@@ -143,6 +144,7 @@ func _run() -> void:
 	add_place(HALL, "vantry_hall", FAR)
 	add_place(PIT, "pit_medium", FAR + Vector3(-533, 0, 60))
 	add_place(BAY, "bay_small", Vector3(400, 0, 0))
+	add_place(WRECK, "wreck_half_measure", Vector3(600, 0, 0))
 	main.add_child(d)
 	d.set_process(false)
 	d.listen_to(game)
@@ -155,6 +157,7 @@ func _run() -> void:
 	_rooms()
 	_great_door()
 	_small_doors()
+	_case()
 	_lift()
 	_bays()
 	_ship()
@@ -244,6 +247,18 @@ func _small_doors() -> void:
 	turn(TOWN, ["door_clinic"], 1.0)
 	heard = playing()
 	ok(heard.keys() == ["door/shop"] and heard["door/shop"].distance_to(FAR + Vector3(69, 1.4, 3)) < 0.6, "the clinic's, opened by someone else: %s" % heard)
+	run_for(2)
+
+
+## The lid of a case is drawn twice, shut and open, so there is no leaf to carry the sound.
+func _case() -> void:
+	stand(WRECK, -4.6, -0.2, -2)
+	run_for(1) # what a place holds on coming into sight is no news
+	hush()
+	game.event.emit({"type": "PointChanged", "target": WRECK, "point": "term_find_1", "open": 1.0}) # as in the game, before it is drawn open
+	var heard := playing()
+	var lever := heard.keys().filter(func(k: String) -> bool: return k.begins_with("use/lever"))
+	ok(lever.size() == 1 and heard[lever[0]].distance_to(stage.places[WRECK].to_global(Vector3(-5.7, -0.2, -1.8))) < 2.0, "a case in a wreck is heard as it opens: %s" % heard)
 	run_for(2)
 
 

@@ -46,6 +46,16 @@ class Tests(unittest.TestCase):
     def test_plants_may_be_walked_through(self):
         self.assertEqual(Room(drawn={"pot/foliage": CRATE}).look(), set())
 
+    def test_a_wreck_is_drawn_as_she_lies(self):
+        wall = box((0, 1, 0), (2, 1, 0.05))
+        ship = {"turn": [0, 0.7071068, 0, 0.7071068], "at": [5, 0, 0], "bites": [[0, 1, 0, 0.8]], "lost": [{"part": "fin"}, {"part": "door", "turn": [0, 0, 0, 1], "at": [9, 0, 0]}]}
+        home = {"fin": np.zeros(3), "door": np.array([0, 1, 0])}
+        torn = shapes.wrecked(ship, "hull", wall, home)
+        self.assertTrue(np.allclose(np.ptp(torn.reshape(-1, 3), axis=0), (0.1, 2, 4), atol=1e-5))    # turned across
+        self.assertGreater(np.linalg.norm(torn.mean(1) - (5, 1, 0), axis=1).min(), 0.79)               # with a hole
+        self.assertEqual(len(shapes.wrecked(ship, "fin", wall, home)), 0)
+        self.assertTrue(np.allclose(shapes.wrecked(ship, "door", wall, home).reshape(-1, 3).mean(0), (9, 0, 0), atol=1e-5))
+
     def test_something_solid_that_nobody_sees(self):
         tall = ((1, 1, 1), (0.6, 1, 0.6))
         self.assertEqual(Room(hard={"crate": tall}).look(), {("unseen", "crate")})
