@@ -522,7 +522,7 @@ fn mishaps_skipped_extras_and_scores_lower_the_pay() {
     let tiles = c.jobs.get_mut("test_tiles").unwrap();
     tiles.steps[2].optional = true;
     tiles.steps[2].worth = 20;
-    tiles.score = Some(Score { what: "Time, seconds".into(), lower_is_better: true, tiers: vec![(60, 100), (90, 50)], otherwise: 10 });
+    tiles.score = Some(Score { what: "Time, seconds".into(), lower_is_better: true, tiers: vec![(60, 100), (90, 50)], otherwise: 10, clock: None });
     c.check().unwrap();
     // (new tiles broken, tested as well, time) and the pay out of 900.
     for (broken, tested, time, pay) in [(0, true, Some(60), 900), (2, true, Some(60), 720), (0, false, Some(60), 720), (1, false, Some(61), 315), (0, true, None, 90), (10, true, Some(1), 0)] {

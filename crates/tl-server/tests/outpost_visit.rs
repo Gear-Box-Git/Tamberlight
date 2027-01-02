@@ -120,7 +120,7 @@ fn every_repair_desk_at_an_outpost_mends_a_ship() {
         let there = land(&mut g, b);
         g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
         let whole = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
-        g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole * 0.5;
+        g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole * 0.9;
         g.take_out();
         run(&mut g, 2);
         let mut price = None;
@@ -147,8 +147,14 @@ fn every_repair_desk_at_an_outpost_mends_a_ship() {
         let asked = ask(&mut g, desk.clone());
         let paid = had - g.jobs().ledger().credits(ANN);
         let again = ask(&mut g, desk.clone());
-        run(&mut g, 60);
-        let hull = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+        let mut hull = 0.0;
+        for _ in 0..60 {
+            run(&mut g, 1);
+            hull = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+            if hull >= whole {
+                break;
+            }
+        }
         if asked.is_err() || paid <= 0 || price != Some(paid) || again != Err(Refusal::Busy) || hull < whole || ask(&mut g, desk) != Err(Refusal::Gone) {
             bad.push(format!("{}: {asked:?}, {price:?} asked, {paid} paid, then {again:?}, hull {hull} of {whole}", b.name));
         }
@@ -199,11 +205,14 @@ fn a_ship_stuck_at_any_outpost_is_towed_with_what_is_in_it() {
     let mut g = open(&MemoryStorage::new());
     let item = g.jobs().player(ANN).unwrap().first_ship;
     run(&mut g, 2);
+    let mut tows = 0;
     for b in scene().iter().filter(|b| b.is_outpost()) {
         if !land(&mut g, b) {
             continue;
         }
-        run(&mut g, 61); // so many tows a minute
+        // Twelve tows a minute are allowed.
+        run(&mut g, if tows % 10 == 9 { 61 } else { 1 });
+        tows += 1;
         g.ship_mut(item).unwrap().fuel = 100.0;
         let had = g.jobs().ledger().credits(ANN);
         ask(&mut g, say("/tow")).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));

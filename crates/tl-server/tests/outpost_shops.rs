@@ -7,7 +7,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage, Place};
 use tl_market::MarketSpec;
-use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::{ground_under, pads, route::Ways, scene, Built};
 
 type G = Game<MemoryStorage>;
@@ -26,7 +26,7 @@ fn open(disk: &MemoryStorage) -> G {
     g.start = Start::Flat;
     g.data = Some(data);
     g.market = Some(MarketSpec::standard());
-    for &p in Preview::OPEN {
+    for p in Preview::open_in(Kind::Solo) {
         g.turn_on(p).unwrap();
     }
     g.join(ANN, "Ann").unwrap();
@@ -41,8 +41,8 @@ fn deal(g: &mut G, ask: DealAsk) -> Result<(), Refusal> {
 fn shop(g: &mut G) -> Shop {
     g.take_out();
     deal(g, DealAsk::Shop).unwrap();
-    let mut news = g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Shop(s))) = m { Some(s) } else { None });
-    news.next_back().expect("a shop")
+    let news = |(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Shop(s))) = m { Some(s) } else { None };
+    g.take_out().into_iter().rev().find_map(news).expect("a shop")
 }
 fn land(g: &mut G, b: &Built) -> bool {
     let FrameId::Body(id) = b.pose.frame else { panic!() };

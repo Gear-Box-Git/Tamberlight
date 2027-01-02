@@ -17,6 +17,7 @@ use crate::{
     residents::Residents,
     tales::{self, Tales},
     traffic::Traffic,
+    old_power::{self, OldPower, KIND_OLD_POWER},
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
@@ -69,7 +70,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -221,6 +222,7 @@ pub struct Game<S> {
     doors: AllDoors,
     /// Lifts to the arrivals hall that are on their way, by place in `tl_sim::ride::rides`.
     rides: BTreeMap<usize, rides::Ride>,
+    old_power: OldPower,
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
@@ -755,6 +757,7 @@ impl<S: Storage> Game<S> {
             buildings: Vec::new(),
             doors: AllDoors::default(),
             rides: BTreeMap::new(),
+            old_power: OldPower::default(),
             work,
             fight: None,
             strapped: Vec::new(),
@@ -810,6 +813,8 @@ impl<S: Storage> Game<S> {
         for item in items {
             game.add_ship(item, saved.get(&key(item)).map(Vec::as_slice))?;
         }
+        let old = game.jobs.ledger_mut().records(KIND_OLD_POWER).map_err(|e| e.to_string())?;
+        game.old_power = OldPower::open(old, &mut game.doors);
         game.free_caught_ships();
         game.open_prizes()?;
         game.with_crates(|work, jobs, near, next_id| {
@@ -1592,7 +1597,8 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
+        let pose = tl_sim::tram::ashore(&p.pose(), self.tick).unwrap_or(p.pose());
+        let saved = SavedPerson { pose, aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -2457,7 +2463,10 @@ impl<S: Storage> Game<S> {
                 return Ok(());
             }
         }
-        let told = self.doors.get_mut(i).map_or(vec![], |(built, doors)| doors.use_point(&built.place, name));
+        let told = match self.doors.get_mut(i) {
+            Some((built, doors)) if old_power::moves(&built.place, doors, name)? => doors.use_point(&built.place, name),
+            _ => vec![],
+        };
         self.tell_points(target, told);
         Ok(())
     }
@@ -2879,6 +2888,9 @@ impl<S: Storage> Game<S> {
             self.find_open_ground();
             self.fill_on_pads();
             self.shut_empty_hangars();
+            for (i, off) in self.old_power.step(&mut self.doors, self.tick) {
+                self.tell_points(self.buildings[i], off);
+            }
             self.tend_embers();
             self.end_unused_loans();
             self.tend_prizes();
@@ -3237,7 +3249,8 @@ impl<S: Storage> Game<S> {
             let lost = homing && around.home_away(&foot).is_none();
             let look = (self.tick.0 + p.id.0).is_multiple_of(10);
             let outside = if look { air_at(&around, &foot) } else { p.outside };
-            (**who, foot, outside, (pressure_at(&around, &foot), around.in_smoke(&foot)), input.run, homing, lost)
+            let blown = in_storm(&around, &foot);
+            (**who, foot, outside, (pressure_at(&around, &foot), blown || around.in_smoke(&foot)), blown || input.run, homing, lost)
         });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
@@ -3434,6 +3447,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.combat_records());
         records.extend(self.prize_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
+        records.extend(self.old_power.records(&self.doors));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
         records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));

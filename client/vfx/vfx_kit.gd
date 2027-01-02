@@ -2,6 +2,10 @@ class_name VfxKit
 ## Shared noise, meshes and small helpers. All textures are made here at run time.
 
 const DIR := "res://vfx/shaders/"
+## Render layer of smoke, dust, sparks and flames. Decals paint whatever they reach, puffs of smoke too, so each decal
+## leaves this layer out of its `cull_mask`.
+const AIR_LAYER := 1 << 14
+const SOLID := 0xFFFFF & ~AIR_LAYER
 
 static var _n2: ImageTexture
 static var _n3: ImageTexture3D
@@ -65,6 +69,7 @@ static func quad(size := Vector2(2, 2)) -> QuadMesh:
 
 static func particles(amount: int, life: float, process: Material, draw: Material, mesh: Mesh, aabb: AABB) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
+	p.layers = AIR_LAYER
 	p.amount = maxi(amount, 1)
 	p.lifetime = life
 	p.local_coords = true
@@ -80,6 +85,7 @@ static func particles(amount: int, life: float, process: Material, draw: Materia
 static func volume(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
+	m.layers = AIR_LAYER
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

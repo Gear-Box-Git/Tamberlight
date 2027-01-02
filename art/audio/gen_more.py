@@ -238,6 +238,52 @@ def weather():
     loop("weather/grit", band(np.stack([x[:, 0] + 0.3 * x[:, 1], x[:, 1] + 0.3 * x[:, 0]], 1), 200, 6000), -27, "Outside")
 
 
+def thunder(n, secs, claps, lo, hi, dull):
+    """A bolt is kilometres long, so its near end is heard first and the rest rolls in after it, each part duller than
+    the one before. `dull` is how far the top has fallen by the end, as a share of hi."""
+    r, p = rng(n), []
+    for i in range(claps):
+        k = i / max(claps - 1, 1)
+        a = 0.0 if i == 0 else secs * 0.62 * (k ** 1.3) * r.uniform(0.8, 1.15)
+        d = r.uniform(0.35, 0.9) * (1 + k)
+        top = hi * (1 - (1 - dull) * k ** 0.6)
+        x = band(noise(d * 4, f"{n}{i}", -4.5), lo, top, 2) * np.minimum(1, t(d * 4) / (0.02 + 0.14 * k + 0.12 * (1 - hi / 1100))) * np.exp(-t(d * 4) / d)
+        x = x * np.exp(0.5 * slow(d * 4, f"{n}{i}", 9))
+        p.append((norm(x), a, r.uniform(0.45, 1.0) * (1 - 0.55 * k)))
+    x = mix(*p)[:int(secs * SR)]
+    x = np.concatenate([x, np.zeros(max(0, int(secs * SR) - len(x)))])
+    x = reverb(x, 3.2, n, top, 0.45)[:, 0][:int(secs * SR)]
+    return x * env(len(x) / SR, [(0, 1), (secs * 0.55, 0.8), (secs * 0.97, 0), (len(x) / SR, 0)])
+
+
+def storms():
+    s = 42
+    # Snow as dry as sand: a deep, even wind, and under it the hiss of it running over the crust, never as loud as Oru's.
+    g = np.clip(slow(s, "sng", 0.14) + 0.4 * slow(s, "snq", 0.7), -2, 2)[:, None]
+    blow = unit(W.wind(s, "sn", 52, 2600, -4.8, 3.6, 0.13)) + 0.35 * unit(W.st(s, "snr", -6, 50, 150)) * db(2.5 * g)
+    snow = W.st(s, "sns", -3, 1100, 4800, 0.9) * db(4 * g + 2.5 * slow(s, "snsf", 2)[:, None])
+    loop("weather/snow", soft(unit(blow + 0.13 * unit(snow)) * 0.25, 1.2), -21, "Outside")
+    # Hale has hardly any air to roar. Filings tick on the helmet and the suit, heard through them: dull, uneven, close.
+    s, r, sides = 26, rng("filings"), []
+    clumps = [(k * 0.5, float(v)) for k, v in enumerate(r.lognormal(0, 0.8, 52))]
+    clumps.append((s, clumps[0][1]))
+    for c in "lr":
+        shell = grit("fl" + c, clumps, 95, 340, 1500, 0.0035, 0.8)
+        fine = grit("flf" + c, clumps, 160, 900, 3000, 0.0014, 0.6)
+        sides.append(unit(shell) + 0.45 * unit(fine) + 0.30 * unit(band(noise(s, "fln" + c, -4), 120, 1200)) * db(3 * slow(s, "fln", 0.9)))
+    x = np.stack(sides, 1)
+    loop("weather/filings", band(np.stack([x[:, 0] + 0.35 * x[:, 1], x[:, 1] + 0.35 * x[:, 0]], 1), 110, 4200), -29, "Outside")
+    # A spark from cloth to metal at arm's length: one dry tick with a smaller one or two after it. Not an arc, and no buzz.
+    xs = []
+    for i, more in enumerate((1, 2, 0, 1), 1):
+        n, r = f"static{i}", rng(f"static{i}")
+        tick = lambda k, g: mix((burst(f"{n}{k}", 0.0011, 700, 5200, 0.0002, -2), 0, 0.9 * g), (burst(f"{n}b{k}", 0.006, 240, 1300, 0.0006, -3), 0.0004, 0.6 * g))
+        xs.append(mix((tick("a", 1), 0, 1), *[(tick(f"m{j}", r.uniform(0.3, 0.55)), r.uniform(0.018, 0.07) * (j + 1), 1) for j in range(more)]))
+    takes("weather/static", xs, "World", -10, 1.2, 1.5, -6)
+    takes("weather/thunder", [thunder(f"th{i}", d, k, 48, 1100, 0.25) for i, (d, k) in enumerate(((7.5, 8), (9.0, 10), (6.5, 7)), 1)], "Outside", -4, 1.5, 30)
+    takes("weather/thunder_far", [thunder(f"tf{i}", d, k, 55, 330, 0.5) for i, (d, k) in enumerate(((9.5, 7), (11.0, 9), (8.5, 6)), 1)], "Outside", -7, 1.3, 30, -4)
+
+
 def cave():
     s = 44
     # air moving in a far passage, and stone ticking a long way off
@@ -352,7 +398,7 @@ def lock():
     takes("lock/felt", [band(mix((thud(f"lf{i}", 74 + 9 * i, 0.07, 0.6), 0, 0.8), (thud(f"lfb{i}", 236 + 14 * i, 0.03, 0.6), 0.19, 0.5)), 40, 900) for i in (1, 2)], "Foot", -9, 0.9, 3)
 
 
-GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, cave, wick, knock, body, place, lock)}
+GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, storms, cave, wick, knock, body, place, lock)}
 
 
 def run(name):

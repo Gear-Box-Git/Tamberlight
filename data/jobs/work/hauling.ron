@@ -11,7 +11,7 @@
         pay: 2500, damage_loses: 50, expires_minutes: 180, after: "first_delivery",
         steps: [
             (goal: Do(Talk, "hana", 1), title: "Say hello to Hana", hint: "Dock at Lantern Gardens and go through both doors. Hana stands beside the path in the garden."),
-            (goal: Load, title: "Load 6 crates", hint: "They wait by the dock. Make two even rows with the same weight left and right, so that she flies straight."),
+            (goal: Load, title: "Load 6 crates", hint: "They wait inside, past both doors. Make two even rows with the same weight left and right, so that she flies straight."),
             (goal: Do(Stow, "food", 6), title: "Strap down every crate", hint: "Choose Strap it down when you set a crate on the deck. A loose crate breaks in the first hard turn."),
             (goal: Clearance("corrin"), title: "Call the Corrin tower", hint: "Do it from your seat when you get near. Landing without leave costs you a fine."),
             (goal: Land("corrin"), title: "Land at Corrin", hint: "Come in slowly. A soft landing is what keeps tomatoes whole."),

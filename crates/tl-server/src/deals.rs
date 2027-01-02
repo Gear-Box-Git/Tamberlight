@@ -46,7 +46,7 @@ pub(crate) struct Port {
     pub freight: &'static str,
 }
 /// The towns. The outposts with a shop desk come after them in [`ports`].
-const TOWNS: [Port; 2] = [
+const PORTS: [Port; 2] = [
     Port { station: "corrin", market: "corrin_ring", freight: "corrin.freight" },
     Port { station: "vantry", market: "vantry", freight: "vantry.pad" },
 ];
@@ -67,8 +67,13 @@ pub(crate) fn ports() -> &'static [Port] {
             let scene = tl_jobs::outposts::named(&r.outpost).unwrap_or_else(|| panic!("no outpost {}", r.outpost)).scene;
             Port { station: scene, market: keep(r.shop), freight: keep(format!("{scene}.pad")) }
         };
-        TOWNS.into_iter().chain(rows.into_iter().map(outpost)).collect()
+        PORTS.into_iter().chain(rows.into_iter().map(outpost)).collect()
     })
+}
+
+/// Whether players can buy and sell at this place of the market itself, and not only at outposts that share its prices.
+pub(crate) fn is_shop(market: &str) -> bool {
+    ports().iter().any(|p| p.market == market && p.is_its_own())
 }
 
 /// What trade needs to know about the rest of the game.
@@ -783,7 +788,7 @@ impl Deals {
                 },
             }
         });
-        let sites = TOWNS.iter().filter(|p| Some(p.station) != here).map(|p| p.freight.to_owned());
+        let sites = PORTS.iter().filter(|p| Some(p.station) != here).map(|p| p.freight.to_owned());
         let news = DealNews::Contracts { open: open.collect(), sites: sites.collect(), wanted: self.wanted(town, who) };
         self.out.push((who, news));
         Ok(())
@@ -874,13 +879,9 @@ impl Deals {
 
 /// Where the harbour puts crates it brings in, at this port or else at the first.
 pub(crate) fn freight_site(station: Option<&str>) -> &'static str {
-    TOWNS.iter().find(|p| Some(p.station) == station).unwrap_or(&TOWNS[0]).freight
+    PORTS.iter().find(|p| Some(p.station) == station).unwrap_or(&PORTS[0]).freight
 }
 
-/// Whether players can buy and sell at this place of the market.
-pub(crate) fn is_shop(market: &str) -> bool {
-    TOWNS.iter().any(|p| p.market == market)
-}
 /// The market of a station, if it has a shop.
 pub(crate) fn market_of(station: &str) -> Option<&'static str> {
     port_named(station).map(|p| p.market)
@@ -893,7 +894,7 @@ impl Port {
     }
     /// Whether the stock here is this place's own, and not that of a town it gets its goods from.
     pub(crate) fn is_its_own(&self) -> bool {
-        self.market == self.station || TOWNS.iter().any(|t| t.station == self.station)
+        self.market == self.station || PORTS.iter().any(|t| t.station == self.station)
     }
 }
 

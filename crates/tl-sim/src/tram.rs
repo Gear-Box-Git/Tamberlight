@@ -9,7 +9,7 @@ use crate::place::Block;
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::sync::OnceLock;
-use tl_core::{FrameId, Tick, TICK_DT};
+use tl_core::{FrameId, Pose, Tick, TICK_DT};
 use tl_foot::FootState;
 use tl_world::body::VANTRY;
 
@@ -239,6 +239,17 @@ pub fn ride(s: &mut FootState, from: Tick, to: Tick) -> Option<usize> {
     s.basis = (turn * s.basis).normalize();
     (s.vel, s.floor_vel) = (turn * s.vel, DVec3::ZERO);
     Some(n)
+}
+
+/// The platform of the nearest stop, for someone who leaves the game in a car. It will be somewhere else
+/// when they are back, and they would be left high over the canyon.
+pub fn ashore(pose: &Pose, tick: Tick) -> Option<Pose> {
+    if pose.frame != FrameId::Body(VANTRY) {
+        return None;
+    }
+    line().riding(pose.pos, secs(tick))?;
+    let stop = line().stops.iter().min_by(|a, b| DVec3::from(a.at).distance(pose.pos).total_cmp(&DVec3::from(b.at).distance(pose.pos)))?;
+    Some(Pose { pos: DVec3::from(stop.at) + DQuat::from_rotation_y(stop.yaw.to_radians()) * DVec3::new(0.0, 0.0, 1.2), ..*pose })
 }
 
 /// What is solid of the cars and the gates near a spot of the town.
