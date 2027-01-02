@@ -231,6 +231,8 @@ func _ship(made_of: Dictionary) -> void:
 func _put_out() -> void:
 	var out: Dictionary[Material, Material] = {}
 	for m: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override: # the wick, which is cold already
+			continue
 		for s in m.mesh.get_surface_count() if m.mesh else 0:
 			var lit := m.get_active_material(s) as BaseMaterial3D
 			if lit == null or not lit.emission_enabled:
