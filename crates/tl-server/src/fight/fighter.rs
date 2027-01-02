@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{BagCard, Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
+    fight::{BagCard, Burst, CrewCard, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, FrameId, ItemId, Tick,
 };
@@ -258,6 +258,7 @@ impl Kit {
             },
             litres: self.litres(cat) as f32,
             room: room::held_by(&cat.armour, &self.worn) as f32,
+            crew: None,
         }
     }
 }
@@ -352,6 +353,9 @@ pub struct SavedFighter {
     pub air: f64,
     #[serde(default)]
     pub torn: bool,
+    /// They took their crew's paint off and wear their own.
+    #[serde(default)]
+    pub own_paint: bool,
 }
 
 fn one() -> f64 {
@@ -372,6 +376,9 @@ pub struct Fighter {
     pub bed: Option<Bed>,
     pub air: f64,
     pub torn: bool,
+    pub own_paint: bool,
+    pub belongs: super::scheme::Belongs,
+    pub crew: Option<CrewCard>,
     pub in_hand: Option<usize>,
     pub hold: hold::Hold,
     /// The one-off gun presses not yet used.
@@ -461,6 +468,9 @@ impl Fighter {
             bed: saved.bed,
             air: saved.air,
             torn: saved.torn,
+            own_paint: saved.own_paint,
+            belongs: Default::default(),
+            crew: None,
             in_hand: None,
             hold: hold::Hold::default(),
             press: GunInput::default(),
@@ -497,7 +507,7 @@ impl Fighter {
     }
 
     pub fn saved(&self) -> SavedFighter {
-        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn, own_paint: self.own_paint }
     }
 
     /// What is really theirs, whatever they have been lent.
@@ -548,7 +558,12 @@ impl Fighter {
     /// What others see on them: each piece, how worn it is in tenths, their colours and their scars.
     pub fn wearing(&self) -> (Vec<(String, u8)>, Paint, Scars) {
         let worn = |p: &Piece| ((1.0 - p.sides.iter().sum::<f64>() / 4.0) * 10.0).round() as u8;
-        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint, self.own_kit().scars)
+        let paint = match self.crew.and_then(|c| c.scheme.filter(|_| c.on)) {
+            // Each keeps their own number.
+            Some(s) => Paint { number: self.kit.paint.number, ..s },
+            None => self.kit.paint,
+        };
+        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), paint, self.own_kit().scars)
     }
 
     /// A bad wound to the head stays on the face. It goes where there is none yet.

@@ -87,6 +87,8 @@ mod rescue;
 mod rides;
 #[path = "flares.rs"]
 mod flares;
+#[path = "schemes.rs"]
+mod schemes;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
@@ -1655,6 +1657,7 @@ impl<S: Storage> Game<S> {
             Action::Fight(tl_core::fight::FightAction::Flare) => {
                 self.fight(|f, h| f.ask(h, who, tx, tl_core::fight::FightAction::Flare)).unwrap_or(Err(Refusal::Invalid)).map(|()| self.flared(who))
             }
+            Action::Fight(a @ (tl_core::fight::FightAction::CrewScheme { .. } | tl_core::fight::FightAction::WearScheme { .. })) => self.scheme_ask(who, tx, a),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
@@ -2769,6 +2772,7 @@ impl<S: Storage> Game<S> {
                 f.after(h);
             });
             if tick.0.is_multiple_of(SECOND) {
+                self.crew_paint();
                 self.show_goods();
             }
             let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();

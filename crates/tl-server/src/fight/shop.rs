@@ -352,7 +352,7 @@ impl Fight {
 
     pub(super) fn paint(&mut self, h: &mut Here, who: AccountId, tx: TxId, paint: Paint) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
-        if paint.number.is_some_and(|n| n > Paint::HIGHEST) {
+        if paint.number.is_some_and(|n| n > Paint::HIGHEST) || paint.wear > Paint::MOST_WEAR {
             return Err(Refusal::Invalid);
         }
         let kit = Kit { paint, ..self.fighters[&who].kit.clone() };

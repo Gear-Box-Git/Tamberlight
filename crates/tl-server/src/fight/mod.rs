@@ -17,6 +17,7 @@ mod npc;
 mod police;
 mod prison;
 mod range;
+pub mod scheme;
 mod shop;
 mod shots;
 mod stuck;
@@ -216,6 +217,8 @@ pub struct Fight {
     smoke: Vec<Smoke>,
     /// Supplies left at each medical bed that has been used, and when that was counted.
     supplies: BTreeMap<String, Supplies>,
+    /// Saved crew paint, by `party.N` or `company.N`.
+    schemes: BTreeMap<String, tl_core::fight::Paint>,
     stuck: Vec<Stuck>,
     cameras: Vec<Camera>,
     growing: Vec<Growing>,
@@ -313,6 +316,7 @@ impl Fight {
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;
         let rows = read(KIND_REMAINS)?;
+        let schemes = read(scheme::KIND_SCHEME)?.into_iter().map(|(k, v)| Ok((k, serde_json::from_slice(&v)?))).collect::<Result<_, serde_json::Error>>().map_err(|e| format!("crew paint: {e}"))?;
         let cameras = cameras::hang(h.around, &data)?;
         let supplies = read(KIND_SUPPLIES)?.into_iter().map(|(k, v)| Ok((k, serde_json::from_slice(&v)?))).collect::<Result<_, serde_json::Error>>().map_err(|e| format!("supplies: {e}"))?;
         let mut stock = BTreeMap::new();
@@ -334,6 +338,7 @@ impl Fight {
             tossed: Vec::new(),
             smoke: Vec::new(),
             supplies,
+            schemes,
             stuck: Vec::new(),
             cameras,
             growing: Vec::new(),
@@ -689,7 +694,7 @@ impl Fight {
                 self.law.unsaved = true;
                 self.law.prison.favour(who, to, seconds.into(), h.now).map_err(|_| Refusal::NotAllowed)
             }
-            A::Press { .. } | A::Flare | A::LetGo | A::GiveUp | A::Forgive { .. } => Err(Refusal::Invalid),
+            A::Press { .. } | A::Flare | A::LetGo | A::GiveUp | A::Forgive { .. } | A::CrewScheme { .. } | A::WearScheme { .. } => Err(Refusal::Invalid),
         }
     }
 
@@ -1420,7 +1425,7 @@ impl Fight {
             }
             let mut me = |e| say.push(Say::Me(*who, GameEvent::Fight(e)));
             if std::mem::take(&mut f.untold) {
-                me(FightEvent::Kit(Box::new(f.kit.card(cat, f.in_hand))));
+                me(FightEvent::Kit(Box::new(tl_core::fight::KitCard { crew: f.crew, ..f.kit.card(cat, f.in_hand) })));
             }
             let left = if let Life::Down { left } = f.body.life { Some(left as f32) } else { None };
             let s = f.body.symptoms(body);

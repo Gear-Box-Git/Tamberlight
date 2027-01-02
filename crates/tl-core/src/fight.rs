@@ -68,6 +68,10 @@ pub enum FightAction {
     Build { target: EntityId, point: String, from: BuildFrom, parts: Vec<String>, at_most: i64 },
     /// Paint what is worn. Each piece uses the colours it has a place for.
     Paint { paint: Paint },
+    /// Save the party's paint scheme, or the company's, or with `None` drop it. Its number is not used.
+    CrewScheme { company: bool, paint: Option<Paint> },
+    /// Wear the crew's paint over one's own, which is the way of it, or not.
+    WearScheme { on: bool },
     /// Bring in someone who is wanted and helpless or has given up.
     Arrest { who: EntityId },
     GiveUp,
@@ -217,10 +221,31 @@ pub struct Paint {
     pub colours: [Option<[u8; 3]>; 3],
     /// Painted on the chest, shoulders and pack. Up to `Paint::HIGHEST`.
     pub number: Option<u16>,
+    /// How worn the paint looks, 0 new to `MOST_WEAR`. Only looks: nothing is damaged.
+    #[serde(default)]
+    pub wear: u8,
+}
+
+/// Crew paint as it stands for one player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrewCard {
+    /// The colours and wear of their party, or else their company, if one is saved.
+    pub scheme: Option<Paint>,
+    /// It is the company's.
+    pub company: bool,
+    /// They wear it over their own.
+    pub on: bool,
+    pub party_has: bool,
+    pub company_has: bool,
+    /// May save the party's.
+    pub leads: bool,
+    /// May save the company's.
+    pub may: bool,
 }
 
 impl Paint {
     pub const HIGHEST: u16 = 999;
+    pub const MOST_WEAR: u8 = 100;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -283,6 +308,7 @@ pub struct KitCard {
     /// Litres taken, and litres there are.
     pub litres: f32,
     pub room: f32,
+    pub crew: Option<CrewCard>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
