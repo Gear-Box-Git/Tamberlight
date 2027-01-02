@@ -103,6 +103,9 @@ mod notices;
 mod vault;
 #[path = "depots.rs"]
 mod depots;
+/// The dock crews, who carry people's crates wherever there is a shop.
+#[path = "loaders.rs"]
+pub mod loaders;
 #[path = "rescue.rs"]
 mod rescue;
 #[path = "workshop.rs"]
@@ -265,6 +268,7 @@ pub struct Game<S> {
     mining: Option<Mining>,
     vault: Option<vault::Vault>,
     depots: depots::Depots,
+    loaders: loaders::Loaders,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
     /// Who did what, in investigations. Comes with trade.
@@ -817,6 +821,7 @@ impl<S: Storage> Game<S> {
             mining: None,
             vault: None,
             depots: Default::default(),
+            loaders: Default::default(),
             marks: None,
             cases: None,
             twists: None,
@@ -909,6 +914,7 @@ impl<S: Storage> Game<S> {
             Preview::Trade => {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
+                self.loaders = loaders::Loaders::open(&mut self.jobs)?;
                 self.jobs.offer_trials(true);
                 self.marks = Some(Marks::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.cases = Some(Cases::open(&mut self.jobs).map_err(|e| e.to_string())?);
@@ -1172,6 +1178,10 @@ impl<S: Storage> Game<S> {
         if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } = ask {
             return self.at_the_yard(who, ctx, ask);
         }
+        let ask = match ask {
+            DealAsk::Shift { items, aboard } => self.ask_loaders(who, items, aboard)?,
+            other => other,
+        };
         let done = self.with_deals(|d, jobs, town| {
             d.hands_off = apart;
             d.ask(jobs, town, ctx, who, ask)
@@ -2991,6 +3001,7 @@ impl<S: Storage> Game<S> {
         self.use_tools(&walks);
         self.step_vault();
         self.step_depots();
+        self.step_loaders();
         self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
@@ -3666,6 +3677,9 @@ impl<S: Storage> Game<S> {
             let vel = foot.map_or(Velocity::default(), |f| f.velocity());
             all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
         }
+        for (id, pose, vel, person) in self.loaders.seen() {
+            all.add(Kind::Person { at_glass: false }, EntityState { id, pose, vel, ship: None, person: Some(person) });
+        }
         for (id, r) in self.rovers.iter().flat_map(|r| r.states()) {
             all.add(Kind::Rover, EntityState { id, pose: r.pose, vel: r.vel, ship: None, person: None });
         }
@@ -3763,6 +3777,8 @@ impl<S: Storage> Game<S> {
             } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.introduce(who, id);
+            } else if let Some((kind, pose)) = self.loaders.intro(id) {
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
             } else if let Some((kind, pose, does)) = self.animals.as_ref().and_then(|a| a.intro(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.send(who, ToClient::Event(does));

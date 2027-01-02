@@ -1,12 +1,12 @@
 // Rosa talks a new player through the first delivery, over the wrist device.
 [
     (id: "fd_hangar", who: "rosa", text: "Morning. The clinic in Vantry needs medicine, and you own a ship with nothing in it. Go to your hangar."),
-    (id: "fd_load", who: "rosa", text: "The crate is by the freight lift. Carry it aboard and strap it down. Loose cargo breaks things. You are one of the things."),
+    (id: "fd_load", who: "rosa", text: "The crate is by the freight lift. The dock crew will carry it aboard and strap it down. You pay taxes for that. Loose cargo breaks things. You are one of the things."),
     (id: "fd_sit", who: "rosa", text: "That will hold. Now forward to the cockpit."),
     (id: "fd_tower", who: "rosa", text: "Call the tower before you touch anything. Hollis likes to be asked."),
     (id: "fd_leave", who: "rosa", text: "You are clear. Lift off slowly and follow the lights. I have only just painted that door."),
     (id: "fd_burn", who: "rosa", text: "Plot Vantry and line up with the marker. Heat panels open, then burn. You can leave your seat once it is steady."),
     (id: "fd_air", who: "rosa", text: "Oru is ahead. Close the heat panels before you touch the air, and stay on the guide line."),
     (id: "fd_land", who: "rosa", text: "That was the hard part. Ask Vantry tower for a pad, then put your gear down."),
-    (id: "fd_deliver", who: "rosa", text: "Down in one piece. The clinic is along the street. Put the crate down on the marked square by the counter and you get paid."),
+    (id: "fd_deliver", who: "rosa", text: "Down in one piece. The dock crew will take the crate along the street to the clinic. Once it is on their counter, you get paid."),
 ]

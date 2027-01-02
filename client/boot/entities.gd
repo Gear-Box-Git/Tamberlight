@@ -39,6 +39,7 @@ var units: Dictionary[int, Node3D] = {}
 var packs: Dictionary[int, String] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
+var loaders: Dictionary[int, bool] = {} ## the people of the dock crew at work here
 ## Crates on the ground that went out of sight, behind a wall as often as not: what is in each, the place it
 ## lies at and where there. The guide leads back to them.
 var unseen: Dictionary[int, Array] = {}
@@ -104,6 +105,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Person":
 		if kind["player"]:
 			players[id] = true
+		elif kind["name"] == "Dock crew":
+			loaders[id] = true
 		if kind.get("look") is Dictionary:
 			looks[id] = kind["look"]
 		if kind.get("outfit") is Dictionary:
@@ -406,6 +409,7 @@ func _remove(id: int) -> void:
 	prizes.erase(id)
 	people.erase(id)
 	players.erase(id)
+	loaders.erase(id)
 	_tools.erase(id)
 	seats.erase(id)
 	if crates.has(id) and not _lit.get(id, false) and nodes.has(id):

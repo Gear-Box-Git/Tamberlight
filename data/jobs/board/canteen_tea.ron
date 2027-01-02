@@ -16,10 +16,10 @@
     expires_minutes: 240,
     after: "first_delivery",
     steps: [
-        (goal: Load, title: "Load 6 crates", hint: "Strap every crate down before you leave."),
+        (goal: Load, title: "Load 6 crates", hint: "The dock crew carries them aboard and straps them down while your ship stands here."),
         (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
         (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
         (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down."),
-        (goal: Deliver, title: "Hand over the crates", hint: "Set all 6 down where they are wanted."),
+        (goal: Deliver, title: "Hand over the crates", hint: "The dock crew takes all 6 where they are wanted. You can lend a hand."),
     ],
 )

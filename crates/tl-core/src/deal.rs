@@ -18,8 +18,8 @@ pub enum DealAsk {
     /// Sells crates of yours that stand at this port, or are aboard your ship on its pad.
     /// All or none. Refused if it would bring less than `at_least`.
     Sell { items: Vec<ItemId>, at_least: i64 },
-    /// Has the dock hands bring freight here into your ship on its pad, or out of it. Only for goods too
-    /// heavy to carry. At the end of a job this hands it over.
+    /// Has the dock hands bring crates here into your ship on its pad, or out of it. Freight goes at once; what a
+    /// person could carry is carried by people, who take a while. At the end of a job this hands it over.
     Shift { items: Vec<ItemId>, aboard: bool },
     /// Stalls and standing orders at this port. Answered with [`DealNews::Stalls`].
     Stalls,
@@ -177,7 +177,7 @@ pub struct Shop {
     pub shelves: Vec<ShelfRow>,
     /// Yours, here or aboard your ship on its pad.
     pub crates: Vec<OwnCrate>,
-    /// Freight of the jobs you are on, here or aboard your ship, for the dock hands to shift.
+    /// Crates of the jobs you are on, here or aboard your ship, for the dock hands to shift.
     pub cargo: Vec<OwnCrate>,
     /// Every place of the market whose prices a shop shows that somebody can walk into, this one too: its own or that of
     /// an outpost it supplies. The rest only trade by freighter.

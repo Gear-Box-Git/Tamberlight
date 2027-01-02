@@ -3,7 +3,7 @@
 use crate::{
     cabin::Cabin,
     place::{Block, Nearest},
-    scene::Built,
+    scene::{scene, Built},
 };
 use glam::{DQuat, DVec3};
 use std::{
@@ -333,6 +333,33 @@ impl Ways {
         Some(self.pull(&path))
     }
 
+    /// The walk through these stops, as spots on the floor a step apart. Ends at the first ladder or lift.
+    pub fn footing(&mut self, stops: &[Stop]) -> Vec<DVec3> {
+        let Some(first) = stops.first() else { return vec![] };
+        let (mut on, mut out) = (Floor { y: first.at.y, ramp: true }, vec![first.at]);
+        let mut from = *first;
+        // Doorways only say what is on the way between two corners.
+        for s in stops[1..].iter().filter(|s| !matches!(s.by, Some(By::Door | By::Ship))) {
+            if from.by.is_some() {
+                break;
+            }
+            let way = (s.at - from.at).with_y(0.0);
+            let steps = (way.length() / CELL).ceil().max(1.0);
+            for i in 1..=steps as u32 {
+                let p = from.at + way * (f64::from(i) / steps);
+                if let Some(k) = self.step(cell(p), on) {
+                    on = self.floors(cell(p))[usize::from(k)];
+                }
+                out.push(p.with_y(on.y));
+            }
+            from = *s;
+        }
+        // Floors are known a square at a time, which makes stairs of a ramp.
+        let y = |i: usize| out[i].y;
+        let even: Vec<f64> = (0..out.len()).map(|i| if i == 0 || i + 1 == out.len() { y(i) } else { (y(i - 1) + y(i) + y(i + 1)) / 3.0 }).collect();
+        out.iter().zip(even).map(|(p, y)| p.with_y(y)).collect()
+    }
+
     /// Whether someone can walk straight from one floor to another, in no more than `tight` narrow spots.
     fn straight(&mut self, a: DVec3, b: DVec3, tight: usize) -> bool {
         let way = (b - a).with_y(0.0);
@@ -407,6 +434,19 @@ fn spread(rot: DQuat, half: DVec3) -> DVec3 {
     m.x_axis.abs() * half.x + m.y_axis.abs() * half.y + m.z_axis.abs() * half.z
 }
 
+/// Someone aboard a ship, or on a lift, is no higher than this over the floor of the building they are in, metres.
+const OVER: f64 = 15.0;
+
+/// The building someone is in or nearest to, by its place in `scene()`. Halls and hangars stand under, over and
+/// inside the same port, some with one middle, so it is the one whose floor is next beneath their feet.
+pub fn built_round(at: &Pose) -> Option<(usize, &'static Built)> {
+    let away = |b: &Built| b.pose.pos.distance(at.pos);
+    let over = |b: &Built| b.above_floor(at.pos).filter(|h| *h < OVER).unwrap_or(OVER);
+    // Vantry's far tram stops are up to a kilometre from its middle.
+    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame && (away(b) < 400.0 || over(b) < OVER));
+    near.map(|(n, b)| (over(b), away(b), n, b)).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))).map(|(_, _, n, b)| (n, b))
+}
+
 /// How long the way is from `feet` through every stop.
 pub fn length(feet: DVec3, stops: &[Stop]) -> f64 {
     stops.iter().fold((0.0, feet), |(sum, at), s| (sum + s.at.distance(at), s.at)).0
@@ -415,7 +455,7 @@ pub fn length(feet: DVec3, stops: &[Stop]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cabin::cabin, pads, scene};
+    use crate::{cabin::cabin, pads};
     use tl_flight::ShipSpec;
     use tl_world::body;
 

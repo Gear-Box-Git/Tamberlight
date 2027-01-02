@@ -13,6 +13,8 @@ use tl_sim::{air::{air_outside, can_float, Asked}, cabin::CabinDoor};
 const SQUEEZE: u64 = 4;
 /// A burn this much faster than the ship's ordinary speed leaves people outside behind, m/s.
 const PULLS_AWAY: f64 = 20.0;
+/// The dock crew opens a ship only where there is at least this much air, of what a port has.
+const BREATHES: f64 = 0.5;
 /// Players hear of the air in a room when it has changed by this much.
 const STEP: f64 = 0.1;
 
@@ -82,6 +84,26 @@ impl<S: Storage> Game<S> {
             s.air.ask(cabin, &mut s.doors, door, outside, burns);
         }
         self.tell_ship_doors(id, was);
+    }
+
+    /// The dock crew wants a ship open to carry crates in or out, or shut again. They open no outside door where
+    /// there is no air, because people may be aboard without a helmet. False if it stays as it is.
+    pub(super) fn dock_door(&mut self, id: EntityId, name: &str, open: bool) -> bool {
+        let Some(s) = self.ships.get(&id) else { return false };
+        let Some((cabin, door)) = cabin(&s.model).and_then(|c| Some((c, c.door(name)?))) else { return false };
+        let outside = s.air_beyond(&self.world, self.tick);
+        if (s.doors.heading(name) > 0.0) == open || s.air.waiting().any(|w| w == name) {
+            return true;
+        }
+        if open && door.is_outer() && (outside < BREATHES || !self.may_open_out(s, name)) {
+            return false;
+        }
+        let was = self.ship_doors(id);
+        let s = self.ships.get_mut(&id).expect("just seen");
+        // The air is the same on both sides, so there is nothing to be warned of.
+        s.air.ask(cabin, &mut s.doors, door, outside, false);
+        self.tell_ship_doors(id, was);
+        true
     }
 
     /// A long burn moves only the ship and what is inside. Whoever is out on the hull keeps the ordinary

@@ -163,6 +163,17 @@ Known limits: whoever comes aboard at the end of a stop or a chase is not seen d
 - **Shops:** `deals::ports()` lists every port with a shop: `PORTS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
 - **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
 
+## Dock crews
+
+`src/loaders.rs`. Wherever there is a shop (`deals::ports()`), people who work there carry crates between the dock and a ship that stands there, for nothing. False Bottom is the only such place without them, because nobody pays tax there. At outposts without a shop, at wrecks, in mines and in space everybody carries their own, and the desks of the two freight depots take what has been brought to them.
+
+- **What they take by themselves:** crates of a job, once the ship of anyone in its crew stands where they wait, and again where they are to be delivered. Also what was dug or cut close by and the job wants sold. Not smuggled or stolen goods: they say so once. What somebody has in their hands is left to them, and each crate is taken one way only once, so who carries it back has the last word.
+- **What they are asked for:** everything else, with `DealAsk::Shift` at the shop. These wishes are saved as `dock_work`. Goods by the tonne still move at once, because nobody can carry them.
+- **Where a crate is:** in the books it stays where it stood until it is put down where it goes, then moves in one save (`Jobs::haul`). While it is carried `Crate::crew` holds where it stood. A take-off, a sale or a restart in between loses nothing.
+- **How they walk:** along `tl_sim::route`, worked out on a thread of its own. They open the doors on the way, and the ship's too where there is air outside. Where there is no way on foot a crate goes over after five seconds. `tests/outpost_shops.rs` tries every outpost, so a new one without a way shows there.
+
+Known limits: they are solid to nobody, and they have no voice.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, on in every shared world (`Preview::open_in`), and not in single player, where nobody else is. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.

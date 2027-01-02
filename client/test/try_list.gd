@@ -12,6 +12,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Choose a job, then follow the guide to your ship. Start this again to try another one."},
 	{"title": "First delivery", "about": "The courier's first job, in the hangar beside the ship you have.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/term_jobs"]],
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
+	{"title": "The dock crew", "about": "In a hangar at Corrin with your ship, and four crates for the clinic in Vantry.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["foot", "corrin_hangar/term_ship"], ["job", "clinic_filters"]],
+		"then": "Stand back and watch: people come in, carry the crates aboard and strap them down. Then fly to Vantry, where they take them to the clinic. You can still carry one yourself."},
 	{"title": "Clothes", "about": "At the outfitter in Vantry with 50,000 credits.", "asks": [["mend"], ["money", 50000], ["foot", "vantry/term_outfitter"]],
 		"then": "Take your helmet off, then look at the clothes on the counter. Try things on, pick colours, buy and wear. Your clothes in the menu changes them anywhere. Corrin Ring's outfitter sells other things."},
 	{"title": "Scars and the clinic", "about": "At the clinic in Vantry with two scars and 50,000 credits.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["scar"], ["scar"], ["foot", "vantry/term_clinic"]],

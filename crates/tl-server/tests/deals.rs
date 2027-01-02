@@ -794,7 +794,8 @@ fn salvage_is_cut_out_and_shipped() {
         g.move_person(ANN, vantry());
         let cargo: Vec<ItemId> = shop(&mut g, ANN).cargo.iter().map(|c| c.item).collect();
         if g.jobs().content().goods[&g.jobs().content().jobs[def].good].by_hand {
-            assert!(cargo.is_empty(), "small enough to carry");
+            // Small enough to carry, so the dock crew walks with it (tests/loaders.rs).
+            assert_eq!(cargo.len(), crates);
             continue;
         }
         ask(&mut g, ANN, "load", DealAsk::Shift { items: cargo.clone(), aboard: true }).unwrap();

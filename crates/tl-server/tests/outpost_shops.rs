@@ -4,8 +4,8 @@ use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
 use tl_core::{deal::{DealAsk, DealNews, Shop}, msg::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
-use tl_jobs::{Content, Ctx, Jobs};
-use tl_ledger::{Ledger, MemoryStorage, Place};
+use tl_jobs::{crate_id, Content, Ctx, Jobs};
+use tl_ledger::{Asset, Entry, Holder, Ledger, MemoryStorage, Place, MINT};
 use tl_market::MarketSpec;
 use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::{ground_under, pads, route::Ways, scene, Built};
@@ -167,4 +167,72 @@ fn ore_melts_at_the_harrow_refinery() {
     deal(&mut g, DealAsk::Pour { id: batch.id, aboard: false }).unwrap();
     let plate = shop(&mut g).crates;
     assert!(!plate.is_empty() && plate.iter().all(|c| c.good.starts_with("hull_plate")), "{plate:?}");
+}
+
+/// Somebody with one light crate at every outpost that has a shop. The crew takes it aboard and out again, and
+/// people are seen to do it wherever there is a way on foot. A quarter of the outposts each, side by side.
+fn the_dock_crew_works(part: usize) {
+    let disk = MemoryStorage::new();
+    drop(open(&disk));
+    let desks: Vec<_> = scene().iter().filter(|b| b.is_outpost() && b.place.points.iter().any(|p| p.name.starts_with("term_shop"))).skip(part).step_by(4).collect();
+    let content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
+    let mut j = Jobs::open(Ledger::open(disk.clone()).unwrap(), content).unwrap();
+    let mut items = HashMap::new();
+    for (n, b) in desks.iter().enumerate() {
+        let here = Holder::new(ANN, Place::Site(format!("{}.pad", b.name)));
+        let (tx, kg) = (TxId(9_000 + n as u128), j.crate_kg("tea_and_coffee").unwrap());
+        j.ledger_mut().apply(TxId(9_500 + n as u128), &Entry::transfer(Holder::wallet(MINT), here.clone(), Asset::Bulk("tea_and_coffee".into()), kg)).unwrap();
+        j.fill_crate(Ctx::new(tx, 1_000), ANN, "tea_and_coffee", here.clone(), here.place).unwrap();
+        items.insert(b.name, crate_id(tx));
+    }
+    drop(j);
+    let mut g = open(&disk);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let mut bad = vec![];
+    for b in desks {
+        let desk = b.place.points.iter().find(|p| p.name.starts_with("term_shop")).unwrap();
+        let (there, item) = (land(&mut g, b), items[b.name]);
+        g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
+        run(&mut g, 2);
+        for (aboard, place) in [(true, Place::Ship(ship)), (false, Place::Site(format!("{}.pad", b.name)))] {
+            let done = deal(&mut g, DealAsk::Shift { items: vec![item], aboard });
+            if b.name == "false_bottom" {
+                assert_eq!(done, Err(Refusal::NotAllowed), "nobody pays tax there");
+                continue;
+            }
+            if !there || done.is_err() {
+                bad.push(format!("{}: aboard {aboard}: {done:?}", b.name));
+                continue;
+            }
+            let (mut people, mut took) = (0, 0);
+            while took < 240 && (g.loaders().waiting() > 0 || g.loaders().people() > 0) {
+                run(&mut g, 1);
+                (people, took) = (people.max(g.loaders().people()), took + 1);
+            }
+            println!("{}: aboard {aboard}: {people} people, {took} s", b.name);
+            if g.jobs().ledger().holder(item).unwrap().place != place || took >= 240 {
+                bad.push(format!("{}: aboard {aboard}: not done after {took} s", b.name));
+            }
+            if people == 0 {
+                bad.push(format!("{}: aboard {aboard}: nobody walked", b.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+#[test]
+fn the_dock_crew_works_at_every_outpost_1() {
+    the_dock_crew_works(0);
+}
+#[test]
+fn the_dock_crew_works_at_every_outpost_2() {
+    the_dock_crew_works(1);
+}
+#[test]
+fn the_dock_crew_works_at_every_outpost_3() {
+    the_dock_crew_works(2);
+}
+#[test]
+fn the_dock_crew_works_at_every_outpost_4() {
+    the_dock_crew_works(3);
 }
