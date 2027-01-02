@@ -1,0 +1,22 @@
+// A job for the tests of the rules themselves, with one of everything. See data/jobs/README.md.
+(
+    title: "One of everything",
+    summary: "Only for tests.",
+    work: Surveying, grade: Beginner, ships: ["tern"], client: "survey_office", danger: Low,
+    from: "vantry.pad", to: "vantry.pad", pay: 1000,
+    setup: [(tag: "gauge", what: "gauge", at: "vantry.pad"), (tag: "valve", what: "valve", at: "vantry.pad"), (tag: "guard", what: "guard", at: "vantry.pad"), (tag: "guest", what: "guest", at: "vantry.pad"), (tag: "cloud", what: "cloud", at: "vantry.pad"), (tag: "seat", what: "seat", at: "vantry.pad")],
+    score: (what: "Comfort", tiers: [(90, 100), (50, 80)], otherwise: 50),
+    mishaps: [
+        (when: Break, what: "valve", loses: 10, warning: "The wrong valve costs a tenth."),
+        (when: Seen, what: "guard", loses: 10, warning: "Being seen costs a tenth."),
+        (when: Hurt, what: "guest", loses: 20, warning: "A hurt guest costs a fifth."),
+        (when: Overheat, what: "cloud", loses: 5, warning: "Running hot costs a little."),
+    ],
+    steps: [
+        (goal: Do(Scan, "gauge", 2), title: "Read 2 gauges", hint: "They say which valve it is."),
+        (goal: Do(Fix, "valve", 1), title: "Shut the right valve", hint: "Three look alike."),
+        (goal: Do(Scoop, "cloud", 100), title: "Scoop 100 kg", hint: "Fly along the layer."),
+        (goal: Do(Board, "guest", 1), title: "Fetch the guest", hint: "They wait on the moon Hale."),
+        (goal: Do(Seat, "seat", 1), title: "See them to a seat", hint: "In your own ship."),
+    ],
+)

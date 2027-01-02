@@ -295,6 +295,7 @@ func _music() -> void:
 	ok(c.moved(1, pose(5, [0, 0, 100])) == "", "no music in the hangar")
 	ok(c.moved(200, pose(5, [0, 0, 5000])) == "music/corrin", "music on leaving the Ring")
 	ok(c.moved(300, pose(0, [0, 0, 5000])) == "", "none on the long burn")
+	c.moved(1, pose(7, [0, 0, 6500]))
 	ok(c.moved(200, pose(7, [0, 0, 5000])) == "music/oru", "music as Vantry comes near")
 	ok(c.cleared(7) == "", "not again when the tower answers")
 	c.moved(200, {})

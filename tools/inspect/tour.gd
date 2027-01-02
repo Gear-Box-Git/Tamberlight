@@ -1,17 +1,20 @@
 extends SceneTree
 ## Plays a route through the running game, in a test world, and takes pictures on the way. See README.md.
 ##   godot --path client -s "$PWD/tools/inspect/tour.gd" -- route=FILE out=FOLDER [level=high] [size=960x540]
+## With strict=1 it ends at the first thing that goes wrong.
 ## Each run needs an XDG_DATA_HOME of its own, for its world.
 
 ## What each line of a route can say. Times are in seconds, directions in degrees clockwise from north.
 ## On foot:     foot PLACE | walk S | run S | jump S (walking) | face HEADING [PITCH] | turn DEGREES | outside on|off
+## In a place:  to X Z (walks there, in the place's own metres) | use POINT (steps up to it, tells what is offered and does it)
+##              peer X Y Z (faces that spot of the place) | open POINT 0|1 (fails unless that is so)
 ## In a ship:   ship PLACE | model NAME | throttle 0..1 | mode Work|Air | gear on|off | watch S (how it flies)
 ##              nose DEGREES S (holds the nose that far above the horizon, wings level, and tells how it flies)
 ## Anywhere:    hour Morning|Noon|Evening|Night | wait S | key ACTION S | sky (waits for the sky to light the land)
 ## Pictures:    pic NAME | pano NAME (ahead, right, back, left and down) | near NAME (steps back 5 cm, for flicker)
 ## PLACE is an id of the test menu, or any place at all: see `anywhere` in crates/tl-sim/src/spots.rs.
 
-var arg := {"route": "", "out": "/tmp/tour", "level": "high", "size": "960x540", "frames": "6"}
+var arg := {"route": "", "out": "/tmp/tour", "level": "high", "size": "960x540", "frames": "6", "strict": "0"}
 var game: Node
 var boot: Node
 var ui: Node
@@ -53,6 +56,8 @@ func _run() -> void:
 		var words := line.get_slice("#", 0).split(" ", false)
 		if not words.is_empty():
 			await _do(words[0], words.slice(1))
+			if faults > 0 and arg.strict == "1":
+				break
 	_stop("")
 
 
@@ -109,6 +114,15 @@ func _do(what: String, with: PackedStringArray) -> void:
 			ui.controls.yaw -= deg_to_rad(float(with[0]))
 			await _wait(0.3)
 		"outside": boot.outside = with[0] == "on"
+		"to": await _walk_to(Vector2(float(with[0]), float(with[1])))
+		"peer":
+			_look_at(_here().to_global(Vector3(float(with[0]), float(with[1]), float(with[2]))))
+			await _wait(0.3)
+		"use": await _use(with[0])
+		"open":
+			var is_open: float = _here().point_open(with[0])
+			if is_open != float(with[1]):
+				_wrong("%s is %.2f open" % [with[0], is_open])
 		"throttle": ui.controls.throttle = float(with[0])
 		"mode": ui.controls.flight_mode = with[0]
 		"gear": ui.controls.gear_down = with[0] == "on"
@@ -241,6 +255,51 @@ func _face(heading: float) -> void:
 	var a := deg_to_rad(heading)
 	var ahead: Vector3 = (-boot.camera.global_basis.z).slide(up)
 	ui.controls.yaw += ahead.signed_angle_to(north * cos(a) + east * sin(a), up)
+
+
+## The place nearest to whoever plays.
+func _here() -> Place:
+	var near: Place = null
+	for p: Place in boot.entities.places.values():
+		var d := p.global_position.distance_to(boot.camera.global_position)
+		if near == null or d < near.global_position.distance_to(boot.camera.global_position):
+			near = p
+	return near
+
+
+func _look_at(spot: Vector3) -> void:
+	var up := _here().global_basis.y.normalized()
+	var way: Vector3 = spot - boot.camera.global_position
+	ui.controls.yaw += (-boot.camera.global_basis.z).slide(up).signed_angle_to(way.slide(up), up)
+	ui.controls.pitch = asin(clampf(way.normalized().dot(up), -1.0, 1.0))
+
+
+func _walk_to(spot: Vector2, near := 0.3) -> void:
+	_press("foot_forward", true)
+	var there := await _until(func() -> bool:
+		var at: Vector3 = _here().to_local(boot.camera.global_position)
+		_look_at(_here().to_global(Vector3(spot.x, at.y, spot.y)))
+		return Vector2(at.x, at.z).distance_to(spot) < near, 30)
+	_press("foot_forward", false)
+	await _wait(0.4)
+	var at: Vector3 = _here().to_local(boot.camera.global_position)
+	_say("  stands at %.1f %.1f %.1f of %s" % [at.x, at.y, at.z, _here().place])
+	if not there:
+		_wrong("never reached %s" % spot)
+
+
+func _use(point: String) -> void:
+	var found: Array = _here().points().filter(func(q: Dictionary) -> bool: return q["name"] == point)
+	if found.is_empty():
+		return _wrong("no point called " + point)
+	await _walk_to(Vector2(found[0]["at"][0], found[0]["at"][2]), 0.9)
+	_look_at(_here().to_global(Place._v(found[0]["origin"])))
+	await _wait(0.5)
+	_say("  offered: %s %s" % [boot.hands.use.get("text", "nothing"), boot.hands.use.get("why", "")])
+	_press("use", true)
+	await _wait(0.1)
+	_press("use", false)
+	await _wait(1.0)
 
 
 func _press(action: String, down: bool) -> void:

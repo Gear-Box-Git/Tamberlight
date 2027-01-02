@@ -16,6 +16,7 @@ $World.set_view(frame_id, x, y, z, seconds)
 - The scene owns the `WorldEnvironment` and the sun. Do not add another of either.
 - `$World.surroundings` holds altitude, air density, wind, dust and sun direction for sound, effects and the HUD.
 - `$World/Ground.place_of(id, frame, x, y, z, seconds)` gives a `Transform3D` from the camera to any body or station.
+- In a storm it also holds `storm_kind` (a place in `World.STORMS`: dust, snow or metal dust) and `strikes`, every flash of lightning that still burns. `World.storm_light()` is how bright the air inside is.
 - See-through things (plumes, glass) are drawn after the haze and are not hazed.
 
 ## Graphics settings
@@ -25,6 +26,17 @@ $World.set_view(frame_id, x, y, z, seconds)
 ## How it works
 
 `TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. `make_ground.py` makes the four close-up pictures of sand, snow, dust and rock, and `make_noise.py` the broad noise; run them again after changing them. Colours were tuned with AgX at exposure 0.6.
+
+## Storms
+
+`crates/tl-world/src/weather.rs` says where a storm is, its uneven edge and its lightning, all from the time alone. Nothing about it is stored or sent.
+
+- **The wall and the inside** are part of the haze in `atmosphere.gdshaderinc`, so a storm is no object of its own. A ray that meets one takes `ATMO_STORM_STEPS` steps through it, at every graphics level: nobody may see further on Low. A ray that misses it pays only for finding that out. Its lobes come from `storm_noise.png`, which `make_storm_noise.py` writes; they turn and rise with time.
+- **`World.STORMS`** has the look of each kind: how thick (`gain`), its colour, how dark inside (`gloom`). `VfxRoot.haze_between` repeats the thickness for flames and sparks. Change both together.
+- **Lightning**: a flash lights the cloud from inside in the same shader. A bolt is `storm_bolt.gd`, one mesh that is shown only while it burns. `client/audio/weather_sound.gd` plays the thunder, as late as it is far off.
+- **Close by**, `client/vfx/wind_vfx.gd` blows grains, low streams and gust fronts past the camera.
+
+`tests/run.gd` checks it. `tools/inspect/outdoors.gd` takes pictures of it with the words `storm`, `glow`, `bolt` and `later=`.
 
 ## Captures without the rest of the game
 

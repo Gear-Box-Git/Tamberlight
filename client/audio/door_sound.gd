@@ -14,6 +14,7 @@ const RAMP := {"loop": "door/ramp_loop", "end": "door/ramp_end"}
 const LIFT := {"loop": "lift/loop", "end": "lift/stop"}
 const SHIP := {"open": "door/ship_open", "shut": "door/ship_close"}
 const PLAIN := {"open": "door/shop", "shut": "door/shop"}
+const LEVER := {"open": "use/lever", "shut": "use/lever"}  ## Switches on a wall, as in First Landing.
 
 
 class Move:
@@ -116,6 +117,8 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 	var kind := PLAIN
 	if p.kind == "lift":
 		kind = LIFT
+	elif p.kind == "terminal":
+		kind = LEVER
 	elif p.kind == "bay" or p.seconds >= 6.0:
 		kind = GREAT
 	elif p.seconds >= 2.0:

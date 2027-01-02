@@ -19,6 +19,8 @@ from touches import tell
 ROOT = Path(__file__).resolve().parents[2]
 # These hold a real server to real seconds, so nothing else may run beside them.
 ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
+# Seconds after which a test program hangs. The longest takes 480 on Windows and 370 on Linux.
+LONGEST = 1200 if sys.platform == "win32" else 600
 # Seconds that the long ones take on a machine of GitHub's, to share them out fairly. The others take about REST.
 TAKES = {
     "tl-bots": {"server": 366, "fleet": 205, "previews": 132, "fortune": 123, "careless": 120, "nonsense": 290, "walk": 94, "trip": 82, "scramble": 73},
@@ -63,7 +65,15 @@ def programs(which):
 def run(package, name, program, folder):
     start = time.monotonic()
     env = dict(os.environ, CARGO_MANIFEST_DIR=str(folder))
-    got = subprocess.run([program], cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    try:
+        got = subprocess.run([program], cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=LONGEST)
+    except subprocess.TimeoutExpired as e:
+        text = e.output or b""
+        text = text if isinstance(text, str) else text.decode("utf-8", "replace")
+        # It names a test when it has run for a minute, and again when it is done.
+        slow = [t for t in re.findall(r"^test (\S+) has been running for over", text, re.M) if not re.search(rf"^test {re.escape(t)} \.\.\. ", text, re.M)]
+        name += f" (stopped after {LONGEST} s, still in {' '.join(slow) or 'no test it named'})"
+        got = subprocess.CompletedProcess([program], 1, text)
     return f"{package} {name}", got, time.monotonic() - start
 
 

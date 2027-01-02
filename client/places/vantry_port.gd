@@ -29,6 +29,7 @@ func look_from(eye: Vector3) -> void:
 		var at := h.to_local(eye)
 		var over := at.y > WALLS and at.length() < PIT_SEEN and h.point_open("door_main_1") > 0.0
 		Bays.show(h, h == here if here else over)
+		Bays.light_outside(h, here == null or h == here)
 	var out := hall.to_local(eye)
 	var far := out.distance_to(out.clamp(HALL_ROOM.position, HALL_ROOM.end))
 	Bays.show(hall, here == null and far < HALL_SEEN)
