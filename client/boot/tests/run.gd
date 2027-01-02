@@ -270,6 +270,10 @@ func _run() -> void:
 	all.add_child(outpost)
 	all.places[6] = outpost
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	# But a weather post can be read, and that asks the server.
+	outpost.desk = "term_weather"
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Read the weather"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 6, "point": "term_weather"})
 	outpost.desk = "term_map"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
 	expect(hands.press(me, -1, use), {"screen": "map"})
