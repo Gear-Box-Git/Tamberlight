@@ -4,7 +4,7 @@
 //! `Game::test` is `None` and all of it is refused.
 
 use super::*;
-use tl_core::test::{Hour, TestAsk};
+use tl_core::test::{Hour, TestAsk, Trouble};
 use tl_jobs::Goal;
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
@@ -79,6 +79,29 @@ impl<S: Storage> Game<S> {
             TestAsk::Upright => {
                 let s = self.own_ship(who).and_then(|id| self.ships.get_mut(&id)).ok_or(Refusal::Gone)?;
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
+                Ok(())
+            }
+            TestAsk::Trouble(what) => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
+                // With ship combat on, flaps and tiles are the ship systems' own.
+                let systems = self.combat.as_mut().and_then(|c| c.systems_mut(id));
+                match what {
+                    Trouble::NoFuel => s.state.fuel = 0.0,
+                    Trouble::JammedFlap if self.specs[&s.model].wing.is_none() => return Err(Refusal::Invalid),
+                    Trouble::JammedFlap => {
+                        s.state.faults.flap_jam[1] = Some(STUCK);
+                        if let Some(sys) = systems {
+                            sys.flap_jam[1] = Some(STUCK);
+                        }
+                    }
+                    Trouble::LostTiles => {
+                        s.state.condition.tiles_lost = 0.5;
+                        if let Some(sys) = systems {
+                            sys.tiles_lost = 0.5;
+                        }
+                    }
+                }
                 Ok(())
             }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
@@ -450,6 +473,9 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 }
+
+/// How far a flap of a test sticks up, radians.
+const STUCK: f64 = 0.15;
 
 fn mend(s: &mut ShipState, spec: &ShipSpec) {
     let new = ShipState::new(s.pose, spec);

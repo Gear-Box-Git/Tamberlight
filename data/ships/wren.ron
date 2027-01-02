@@ -31,6 +31,6 @@
         feet: [(0.0, -2.304, -4.34), (1.26, -2.304, 3.08), (-1.26, -2.304, 3.08)],
         stroke: 0.35, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
     ),
-    limits: (turn_rate: (1.12, 0.77, 2.0), g: 4.5, panel_time: 5.0, mode_time: 4.0),
+    limits: (turn_rate: (1.12, 0.77, 2.0), g: 4.5, answer: 8.0, panel_time: 5.0, mode_time: 4.0),
     drive: (speed: 1.0, fuel_rate: 1.8),
 )

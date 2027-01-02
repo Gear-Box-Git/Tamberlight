@@ -158,12 +158,13 @@ impl<S: Storage> Game<S> {
             let now = self.making.as_ref().map_or(0, |m| m.minute(self.tick));
             let Some((kg, share)) = self.making.as_ref().and_then(|m| m.pad_fuel(&self.jobs, now, who, base, empty)) else { continue };
             let Some(s) = self.ships.get_mut(&id) else { continue };
-            let (had, tank) = (s.state.fuel, self.specs[&s.model].fuel_capacity);
-            s.state.fuel = (had + share * tank).min(tank);
+            let (had, had_reserve, spec) = (s.state.fuel, s.state.reserve, &self.specs[&s.model]);
+            s.state.fuel = (had + share * spec.fuel_capacity).min(spec.fuel_capacity);
+            s.state.reserve = had_reserve.max(spec.lift.as_ref().map_or(0.0, |l| l.reserve));
             let record = self.ship_record(&self.ships[&id]);
             if let Some(Err(e)) = self.with_making(|m, jobs, _, _, _| m.fill_ship(jobs, now, who, base, kg, record)) {
                 if let Some(s) = self.ships.get_mut(&id) {
-                    s.state.fuel = had;
+                    (s.state.fuel, s.state.reserve) = (had, had_reserve);
                 }
                 log("filling up at a base", e);
             }

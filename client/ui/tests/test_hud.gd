@@ -152,6 +152,15 @@ func test_warnings_in_words() -> void:
 	s.ship = {"mode": "Air", "stalling": true, "fuel": 0.1, "panels": 1.0}
 	var got := UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
 	same(got, ["Stalling. Put the nose down", "Shut the heat panels", "Fuel low, 10%"], "worst first")
+	s.ship = {"mode": "Air", "stalling": false, "stall_near": 0.9, "tiles_lost": 0.3}
+	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same(got, ["Close to stalling", "Heat tiles missing, 30%. Go down slowly"], "before it is too late")
+	var c := UiControls.new()
+	for left in [[30.0, []], [7.2, ["Engines dead. Lift engines on in 8 s"]], [0.0, ["Lift engines on now"]]]:
+		s.ship = {"mode": "Air", "burn_in": left[0]}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]), left[1], "the emergency burn in %s" % left[0])
+		same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["lift_engines"], "and its key")
+	c.free()
 	s.ship = {"mode": "Air", "gear": 0.0, "height": 120.0, "climb": -30.0}
 	s.landing = {"state": "cleared"}
 	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])

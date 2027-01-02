@@ -10,6 +10,8 @@ const LEAVE_SPEED: f64 = 1.0;
 const LEAVE_HEIGHT: f64 = 8.0;
 /// What a whole tank costs. Whoever has no money still gets `TRIP_FUEL`.
 pub(super) const TANK: f64 = 200.0;
+/// What filling the emergency tank costs, as a share of a whole tank.
+const RESERVE: f64 = 0.1;
 /// Lower than this a ship is about to land, metres.
 const LANDING: f64 = 12.0;
 /// A pump reaches this far, metres.
@@ -96,21 +98,27 @@ impl<S: Storage> Game<S> {
         let near = |s: &Ship| self.in_system(&s.state.pose).distance(at);
         let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && self.may_take(s.owner, who) && near(s) < HOSE);
         let (id, s) = mine.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).ok_or(Refusal::TooFar)?;
-        let (id, tank, had) = (*id, self.specs[&s.model].fuel_capacity, s.state.fuel);
+        let spec = &self.specs[&s.model];
+        let (id, tank, had, had_reserve) = (*id, spec.fuel_capacity, s.state.fuel, s.state.reserve);
+        // The emergency burn's own tank is filled at the same hose.
+        let reserve = spec.lift.as_ref().map_or(0.0, |l| l.reserve);
+        let used = if reserve > 0.0 { 1.0 - had_reserve / reserve } else { 0.0 };
         let empty = 1.0 - had / tank;
-        if empty < 0.005 {
+        if empty < 0.005 && used < 0.005 {
             return Err(Refusal::NoSpace);
         }
-        let price = (empty * TANK).ceil();
-        let paid = price.min(self.jobs.ledger().credits(who) as f64);
-        let full = (had + tank * empty * paid / price).max(tank * TRIP_FUEL).min(tank);
-        self.ships.get_mut(&id).ok_or(Refusal::Gone)?.state.fuel = full;
+        let price = ((empty + used * RESERVE) * TANK).ceil();
+        let share = price.min(self.jobs.ledger().credits(who) as f64) / price;
+        let full = (had + tank * empty * share).max(tank * TRIP_FUEL).min(tank);
+        let paid = price * share;
+        let st = &mut self.ships.get_mut(&id).ok_or(Refusal::Gone)?.state;
+        (st.fuel, st.reserve) = (full.max(had), had_reserve + reserve * used * share);
         // Paid and filled in one save.
         let mut ctx = Ctx::new(TxId(rand::random()), self.now);
         ctx.records.push(self.ship_record(&self.ships[&id]));
         if let Err(e) = self.jobs.fine(ctx, who, paid as i64) {
             if let Some(s) = self.ships.get_mut(&id) {
-                s.state.fuel = had;
+                (s.state.fuel, s.state.reserve) = (had, had_reserve);
             }
             return Err(refusal("fuel", e));
         }

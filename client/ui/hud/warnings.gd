@@ -30,6 +30,10 @@ static func of(s: UiState) -> Array:
 		var air: bool = v.get("mode", "") == "Air"
 		if v.get("stalling", false): bad.append("Stalling. Put the nose down")
 		elif air and float(v.get("stall_near", 0.0)) > 0.75: mild.append("Close to stalling")
+		if v.get("burn_in") != null:
+			var left := ceili(float(v["burn_in"]))
+			if left <= 0: bad.push_front("Lift engines on now")
+			elif left <= 20: bad.push_front("Engines dead. Lift engines on in %d s" % left)
 		if v.get("hull") != null:
 			if v["hull"] <= 0.0: bad.push_front("Ship wrecked. Engines dead")
 			elif v["hull"] < 0.25: bad.append("Hull nearly gone, %s. Slow down" % UiWords.percent(v["hull"]))
@@ -62,7 +66,8 @@ static func of(s: UiState) -> Array:
 			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and not s.landing.get("leaving", false) and height != null and height < 300.0:
 				bad.append("Gear is up")
 		if v.get("panels_lost", false): mild.append("Heat panels torn off. No long burns")
-		if v.get("flap_jammed", false): mild.append("A flap is jammed. Steer gently")
+		if air and float(v.get("tiles_lost", 0.0)) > 0.1: mild.append("Heat tiles missing, %s. Go down slowly" % UiWords.percent(v["tiles_lost"]))
+		if v.get("flap_jammed", false): mild.append("A flap is jammed. Hold the stick against the roll")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
 	elif s.context == "foot":
 		var p := s.person

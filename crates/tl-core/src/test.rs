@@ -51,6 +51,18 @@ pub enum TestAsk {
     Interdict { runaway: bool },
     /// A scar on your face, as a bad head wound leaves.
     Scar,
+    /// Something goes wrong with your ship, to fly her with.
+    Trouble(Trouble),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Trouble {
+    /// The main tank is empty, so every engine is out. The emergency tank is as it was.
+    NoFuel,
+    /// The right flap sticks a little way up.
+    JammedFlap,
+    /// Half of the heat tiles are gone.
+    LostTiles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

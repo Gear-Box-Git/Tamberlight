@@ -32,6 +32,14 @@ const ALL: Array[Dictionary] = [
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
 		"then": "Go down into the dust and see how she handles."},
+	{"title": "Gliding with dead engines", "about": "In a Tern over Vantry, with nothing left in the tank.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/vantry"], ["trouble", "NoFuel"]],
+		"then": "Keep the nose a little down so she does not stall, turn towards flat ground, and lower the legs early: by hand they take 12 seconds."},
+	{"title": "The emergency burn", "about": "In a Pick over Vantry, with nothing left in the tank. She has no wings to glide on.", "asks": [["mend"], ["empty"], ["model", "pick"], ["ship", "flight/vantry"], ["trouble", "NoFuel"]],
+		"then": "Lower the legs. When the warning counts down to nothing, turn the lift engines on: their own small tank sets you down once."},
+	{"title": "A jammed flap", "about": "In a Tern over Vantry, with the right flap stuck.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/vantry"], ["trouble", "JammedFlap"]],
+		"then": "She rolls by herself. Hold the stick against it and land. On the ground, free the flap from outside."},
+	{"title": "Heat tiles missing", "about": "In a Tern above Oru's air, with half of her heat tiles gone.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/entry"], ["trouble", "LostTiles"]],
+		"then": "Shut the heat panels and slow down high up. She gets hotter than she should."},
 	{"title": "Ships coming and going", "about": "Parked at Vantry, with the port at work round you.", "needs": "life", "asks": [["mend"], ["ship", "pad/7/0"]],
 		"then": "Look from outside with V. Within a few minutes one comes down on a pad nearby or lifts off. Outside Corrin Ring they wait at moorings in space."},
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
@@ -211,6 +219,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"trouble": value = {"Trouble": ask[1]}
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

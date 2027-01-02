@@ -29,6 +29,8 @@ static func floating(s: UiState) -> Array:
 static func of(s: UiState, c: UiControls) -> Array:
 	if s.context != "pilot" or c == null:
 		return []
+	if s.ship.get("burn_in") != null and not c.lift_engines:
+		return [_hint("lift_engines", "Lift engines")]
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return [_hint("tower", "Call for a tow")]
 	var flame := _flame(s, c)

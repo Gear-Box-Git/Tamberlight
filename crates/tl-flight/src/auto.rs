@@ -816,14 +816,32 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
     fly(state, spec, b.up, flow, climb, bank, out);
 }
 
+/// Height, m, that the emergency burn needs to stop a fall, and how fast the ground comes up, m/s.
+fn reserve_needs(state: &ShipState, env: &Env, spec: &ShipSpec) -> Option<(f64, f64)> {
+    let (ground, l) = (env.ground?, spec.lift.as_ref()?);
+    let sink = -(state.vel.linear - env.rest).dot(ground.normal);
+    let push = l.engine.thrust / state.mass(spec) * 0.8 - env.gravity.length();
+    (push > 0.0).then(|| (sink * sink / (2.0 * push) + sink * 0.5 + 3.0, sink))
+}
+
+/// Seconds a pilot falling with dead engines and no wings has until the emergency burn must be lit. Half a
+/// second to press the key is allowed for.
+pub fn reserve_in(state: &ShipState, env: &Env, spec: &ShipSpec) -> Option<f64> {
+    let powered = !state.faults.engines_dead && state.fuel > 0.0;
+    if powered || spec.wing.is_some() || state.reserve <= 0.0 || state.visible.lift > 0.0 || state.is_down() {
+        return None;
+    }
+    let (need, sink) = reserve_needs(state, env, spec)?;
+    let feet = env.ground?.height - spec.standing_height();
+    (sink > 1.0).then(|| ((feet - need) / sink - 0.5).max(0.0))
+}
+
 /// Engines out with no wings: drop belly-down, then one burn from the reserve.
 fn fall(state: &ShipState, env: &Env, spec: &ShipSpec, out: &mut PilotInput) {
     out.gear_down = true;
-    let (Some(ground), Some(l)) = (env.ground, &spec.lift) else { return };
+    let Some(ground) = env.ground else { return };
     let feet = ground.height - spec.standing_height();
-    let sink = -(state.vel.linear - env.rest).dot(ground.normal);
-    let push = l.engine.thrust / state.mass(spec) * 0.8 - env.gravity.length();
-    out.lift_engines = push > 0.0 && (feet < sink * sink / (2.0 * push) + sink * 0.5 + 3.0 || state.visible.lift > 0.0);
+    out.lift_engines = reserve_needs(state, env, spec).is_some_and(|(need, _)| feet < need || state.visible.lift > 0.0);
     out.translate.y = -HOVER_CLIMB / climb_range(&out.assists, env);
 }
 

@@ -671,6 +671,7 @@ mod tests {
                 let b = s.burn.unwrap();
                 all += 1;
                 bent += usize::from(b.bend != DVec3::ZERO);
+                assert!((120.0..=540.0).contains(&b.duration), "{} to {}: {} s", from.name, to.name, b.duration);
                 let path: Vec<_> = (0..=3000).map(|i| b.at(b.duration * f64::from(i) / 3000.0).0).collect();
                 for o in world.bodies().iter().filter(|o| matches!(o.kind, Kind::Moon | Kind::Station)) {
                     let (pos, solid) = (world.body_pose(o.id, Tick(0)).pos, o.radius + o.air.map_or(200.0, |a| a.top));

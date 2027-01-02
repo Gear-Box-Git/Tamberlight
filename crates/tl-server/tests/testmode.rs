@@ -1,7 +1,7 @@
 //! Test worlds: every place can be reached, everything can be had, and nowhere else.
 
 use std::{collections::HashMap, path::Path, sync::Once};
-use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk}, AccountId, FrameId, Tick, TxId, Velocity};
+use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk, Trouble}, AccountId, FrameId, Tick, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
@@ -482,4 +482,39 @@ fn any_spot_on_a_moon_can_be_typed_in() {
     for to in ["at", "at/2", "at/2/nan/0", "at/2/inf/0", "at/2.5/0/0", "at/-1/0/0", "at/999/0/0", "cave/999/0/0/0", "cave/0/1", "storm/1", "at/2/x/0"] {
         assert!(ask(&mut game, TestAsk::Go { to: to.into(), ship: false }).is_err(), "{to}");
     }
+}
+
+/// The rows in the test menu that start with something wrong, as far as a ship left alone shows it.
+#[test]
+fn trouble_to_fly_with_is_there_and_is_mended_again() {
+    let mut g = open(&MemoryStorage::new(), true);
+    let it = item(&g);
+    let trouble = |g: &mut World_, model: &str, what| {
+        ask(g, TestAsk::Mend).unwrap();
+        ask(g, TestAsk::Ship { model: model.into() }).unwrap();
+        go(g, "flight/vantry", true);
+        ask(g, TestAsk::Trouble(what))
+    };
+    trouble(&mut g, "tern", Trouble::JammedFlap).unwrap();
+    wait(&mut g, 2.0, Some(PilotInput { mode: tl_core::ship::FlightMode::Air, throttle: 0.2, ..Default::default() }));
+    let s = g.ship(it).unwrap().1;
+    assert!(s.faults.flap_jam[1].is_some() && s.vel.angular.length() > 0.03, "{:?}", s.vel.angular);
+    trouble(&mut g, "tern", Trouble::LostTiles).unwrap();
+    wait(&mut g, 0.5, None);
+    let s = g.ship(it).unwrap().1;
+    assert!(s.condition.tiles_lost == 0.5 && s.faults.flap_jam[1].is_none());
+    // The Pick falls until her lift engines are switched on, and lives.
+    assert_eq!(trouble(&mut g, "pick", Trouble::JammedFlap), Err(Refusal::Invalid), "no flaps");
+    trouble(&mut g, "pick", Trouble::NoFuel).unwrap();
+    let mut lit = false;
+    for _ in 0..120 * 30 {
+        let s = g.ship(it).unwrap().1;
+        lit |= s.telemetry.reserve_in == Some(0.0);
+        if s.telemetry.feet_down > 2 {
+            break;
+        }
+        wait(&mut g, 0.034, Some(PilotInput { mode: tl_core::ship::FlightMode::Air, gear_down: true, lift_engines: lit, ..Default::default() }));
+    }
+    let s = g.ship(it).unwrap().1;
+    assert!(lit && s.telemetry.feet_down > 0 && s.hull > 0.5, "lit {lit}, hull {}, {:?}", s.hull, s.telemetry);
 }
