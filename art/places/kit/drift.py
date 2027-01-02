@@ -9,9 +9,13 @@ import numpy as np
 from .mesh import Mesh, _rgb, rx, ry
 
 
-def _land(pale, red, k=0.3):
-    """The colour of open ground, `k` of the way from its pale to its red, to go with the textures, whose mean is 0.66."""
-    return tuple((_rgb(pale) * (1 - k) + _rgb(red) * k) / 0.66)
+MEAN = {"sand": 0.632, "salt": 0.632, "snow": 0.738, "bare ice": 0.738 / 0.96, "dust": 0.682}       # how bright each texture is as a whole, in linear light
+
+
+def _land(kind, k=0.3):
+    """The colour of open ground, `k` of the way from its pale to its red, to go with a texture that is not white."""
+    pale, red = PAINT[kind]
+    return tuple((_rgb(pale) * (1 - k) + _rgb(red) * k) / MEAN[kind])
 
 
 def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, lap=0.0, gaps=(), turn=0.0, land=0.2):
@@ -97,6 +101,18 @@ def lay(q, turn=0.0):
     return q
 
 
+def field(m, x0, x1, z0, z1, mat, color, cell=1.5, seed=3):
+    """A level yard of sand or snow at y = 0, lighter and darker in patches as the land is, so that its texture does not show as a grid."""
+    g = np.random.default_rng(seed)
+    waves = [(*(g.normal(0, 1, 2) / s), g.random() * 6.28) for s in (7.0, 5.0, 3.5, 2.5, 2.0)]
+
+    def shade(u, v):
+        x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * v
+        return np.asarray(color) * (1 + 0.07 * sum(math.sin(a * x + b * z + c) for a, b, c in waves))
+    return m.sheet(mat, lambda u, v: (x0 + (x1 - x0) * u, 0.0, z1 + (z0 - z1) * v), max(1, round((x1 - x0) / cell)), max(1, round((z1 - z0) / cell)),
+                   color=lambda u, v: shade(u, 1 - v), both=False)
+
+
 def round_yards(m, rects, seed=1, gaps=(), clear=(), **k):
     """`blown` round yards of (x0, x1, z0, z1) that touch, but not where they meet each other or the rectangles in `clear`."""
     for i, (x0, x1, z0, z1) in enumerate(rects):
@@ -115,11 +131,15 @@ TOE = 0.8       # how far out a drift meets it
 UNDER = 0.07    # and how far under it the level part ends, metres, so that it has met it by then wherever it is thickest
 
 # what lies about on each kind of ground: the colours of client/world/world.gd over the mean of the texture
-PAINT = {"sand": ("#AD805C", "#996749"), "salt": ("#DBD1BF", "#DBD1BF"), "snow": ("#C9D0D6", "#B4BEC8"), "dust": ("#85827D", "#736F69")}
-SAND = dict(mat="blown_sand", color=_land(*PAINT["sand"]))
-SALT = dict(mat="blown_sand", color=_land(*PAINT["salt"]))
-ICE = dict(mat="blown_snow", color=_land(*PAINT["snow"]))
-DUST = dict(mat="blown_dust", color=_land(*PAINT["dust"]))
+PAINT = {"sand": ("#AD805C", "#996749"), "salt": ("#DBD1BF", "#DBD1BF"), "snow": ("#C9D0D6", "#B4BEC8"), "bare ice": ("#7F98A8", "#7F98A8"), "dust": ("#85827D", "#736F69")}
+SAND = dict(mat="blown_sand", color=_land("sand"))
+SALT = dict(mat="blown_sand", color=_land("salt"))
+ICE = dict(mat="blown_snow", color=_land("snow"))
+DUST = dict(mat="blown_dust", color=_land("dust"))
+
+
+# how much darker than its tone says the land round a place is, where it lies in a hollow of the clouds that ground.gdshader paints. Measured from above
+SHADE = {"windfall": 0.92}
 
 
 @functools.cache
@@ -132,9 +152,11 @@ def _sites():
 
 def lie(p, kind):
     """One of the kinds above as it lies at the place `p`: as red as the land there, and with its rows turned the way the land's run."""
-    colors = PAINT["salt" if kind is SALT else kind["mat"][6:]]
+    soil = "salt" if kind is SALT else kind["mat"][6:]
+    if soil == "snow" and _ground()[p.name]["salt"] > 0.9:      # the wind has swept it clean there
+        soil = "bare ice"
     red = min(max((0.75 - _ground()[p.name]["tone"]) / 0.5, 0), 1)
-    return {**kind, "color": _land(*colors, red), "turn": heading(p), "land": _sites()[p.name][1]}
+    return {**kind, "color": tuple(c * SHADE.get(p.name, 1) for c in _land(soil, red)), "turn": heading(p), "land": _sites()[p.name][1]}
 
 
 @functools.cache

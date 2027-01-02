@@ -55,11 +55,30 @@ class Merging(unittest.TestCase):
         self.assertIn("CONFLICT", self.said.getvalue())
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_keeps_new_functions_that_two_put_in_the_same_place(self):
+        start, end = "def a():\n    pass\n\n\n", "def z():\n    pass\n"
+        one, two = ("def {}():\n    {}\n\n\n".format(*x) for x in (("one", "x = 1\n    return x"), ("two", "return 2")))
+        self.commit({"art/f.py": start + end, "g.py": "a = 1\n"})
+        self.branch("one", {"art/f.py": start + one + end, train.VERSION: CODE.format(2)})
+        self.branch("two", {"art/f.py": start + two + end, train.VERSION: CODE.format(2)})
+        self.branch("again", {"art/f.py": start + one.replace("1", "3") + end})
+        self.branch("changed", {"art/f.py": start.replace("pass", "return 5") + end})
+        self.branch("other", {"art/f.py": start.replace("pass", "return 6") + end})
+        self.assertIsNone(self.merge("one"))
+        self.git("sparse-checkout", "set", "crates")  # as train.yml does: most files are not written out
+        self.assertIsNone(self.merge("two"))
+        self.assertEqual(self.git("show", "HEAD:art/f.py"), start + one + two + end)
+        self.assertEqual(train.version_at("HEAD"), 3)
+        self.assertEqual(self.merge("again"), ["art/f.py"])  # two ways of doing the same thing
+        self.assertIsNone(self.merge("changed"))
+        self.assertEqual(self.merge("other"), ["art/f.py"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def failing(self, times):
         real, left = train.git, [times]
 
         def git(*args, check=True):
-            if args[0] == "merge" and args[1] == "--no-ff" and left[0]:
+            if "--no-ff" in args and left[0]:
                 left[0] -= 1
                 return subprocess.CompletedProcess(args, 128, "", "fatal: could not fetch")
             return real(*args, check=check)
@@ -228,7 +247,7 @@ class Blaming(unittest.TestCase):
 
     def test_a_group_ends_at_the_first_failure_and_says_what_failed(self):
         """Three groups in a row waited up to 20 minutes for a fault that one test had shown long before."""
-        asked, log = [], "2027-01-01T14:21:21.06Z 1295 tests passed\n2027-01-01T14:21:21.07Z failed: tl-jobs pay\n2027-01-01T14:21:22Z bye\n"
+        asked = []
         files = {"7": "crates/a.rs", "8": "crates/b.rs", "9": "art/a.py"}
 
         def api(path, *args):
@@ -238,16 +257,22 @@ class Blaming(unittest.TestCase):
         def git(*args, **_):
             n = args[-1].rpartition("/")[2]
             return subprocess.CompletedProcess(args, 0, files.get(n, "") if args[0] == "diff" else "", "")
-        # The log of a job is not there yet when the next one starts.
-        ran = [subprocess.CompletedProcess((), 1, "", "404"), subprocess.CompletedProcess((), 0, log, "")]
-        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), mock.patch.object(train.subprocess, "run", side_effect=ran), mock.patch.object(train.time, "sleep"), \
-                mock.patch.dict(os.environ, GITHUB_RUN_ID="5"), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
+
+        # What the failed check says must be what ci.yml hands on.
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, GITHUB_OUTPUT=f"{d}/out"):
+            self.assertEqual(touches.tell("tl-jobs pay"), "failed: tl-jobs pay")
+            said = Path(d, "out").read_text().removeprefix("failed=").strip()
+        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), \
+                mock.patch.dict(os.environ, GITHUB_RUN_ID="5", FAILED=said), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
             train.main()
         self.assertIn(("issues/7/labels", "-f", "labels[]=suspect 2"), asked)
         self.assertIn(("issues/8/labels", "-f", "labels[]=suspect 2"), asked)
         self.assertFalse([a for a in asked if a[0].startswith("issues/9/")])
-        self.assertIn("failed: tl-jobs pay", next(a for a in asked if a[0] == "issues/7/comments")[2])
+        self.assertIn("\ntl-jobs pay\n", next(a for a in asked if a[0] == "issues/7/comments")[2])
         self.assertEqual([a[0] for a in asked[-2:]], ["actions/workflows/train.yml/dispatches", "actions/runs/5/cancel"])
+        ci = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+        for what in ("rust_tests.py", "build.py ${{", "art_tests.py"):
+            self.assertRegex(ci, rf"- id: tests\n(        if: .*\n)?        run: python tools/build/{re.escape(what)}")
 
 
 class Areas(unittest.TestCase):
