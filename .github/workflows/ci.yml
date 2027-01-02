@@ -124,15 +124,15 @@ jobs:
     if: needs.changes.outputs.client
     name: client (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: ${{ inputs.base != '' }}
       max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '2' || '20') }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
-        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still1", "still2"]' || '["live", "still"]') }}
+        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still1", "still2"]' || '["live1", "live2", "still"]') }}
         # A group leaves what needs no server to main on Windows: it is the same there, and would take longest of all.
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || inputs.ref && '[{"os":"windows-latest","part":"still1"},{"os":"windows-latest","part":"still2"}]' || '[]') }}
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"},{"os":"ubuntu-latest","part":"live2"}]' || inputs.ref && '[{"os":"windows-latest","part":"still1"},{"os":"windows-latest","part":"still2"}]' || '[]') }}
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
@@ -182,19 +182,19 @@ jobs:
       # On Linux after landing it only builds and imports, for the caches.
       - id: tests
         run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '--templates' }}
-      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live1' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *templates
           key: ${{ steps.templates.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported
