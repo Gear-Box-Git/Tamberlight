@@ -109,6 +109,11 @@ impl Mining {
         near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
     }
 
+    /// The seam this person's tool is on, as anybody can see it.
+    pub fn seam_at(&self, w: &Worker, now: u64) -> Option<SeamState> {
+        self.aimed_at(w, now).map(|i| self.state(&self.spots[i], now))
+    }
+
     /// Every tick. Returns what to tell everyone who can see each place.
     #[allow(clippy::too_many_arguments)]
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, work: &mut Work, around: &impl Around, workers: &[Worker], tick: u64, now: u64, dt: f64) -> Vec<(EntityId, GameEvent)> {

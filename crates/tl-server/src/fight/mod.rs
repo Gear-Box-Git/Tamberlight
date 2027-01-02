@@ -22,6 +22,7 @@ mod shots;
 mod stuck;
 mod tactics;
 mod tally;
+mod tooled;
 mod trade;
 mod warder;
 
