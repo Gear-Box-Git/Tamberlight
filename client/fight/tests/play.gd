@@ -131,20 +131,23 @@ func _gun() -> void:
 	check(seen.get("Shots", 0) >= 1, "it fires: %s" % seen)
 	check(fight.call("loaded") < before, "and uses rounds: %d of %d" % [fight.call("loaded"), before])
 	click(MOUSE_BUTTON_RIGHT, true)
-	await wait(0.8)
-	check(fight.get("aimed") > 0.95 and fight.get("hands")["aimed"] > 0.9, "it aims")
+	var aims := func() -> bool: return fight.get("aimed") > 0.95 and fight.get("hands")["aimed"] > 0.9
+	await until(aims, 4.0) # the server answers late on a busy machine
+	check(aims.call(), "it aims")
 	await picture("aim")
 	# The first pistol takes no scope, so this one is lent the power of one.
 	var rig: Node3D = boot.get("entities").people[game.call("local_state")["id"]]
 	check(fight.get("scoped") == 0.0 and rig.visible, "iron sights are looked over")
 	fight.call("spec")["zoom"] = 6.0
-	await wait(0.2)
-	check(fight.get("scoped") == 1.0 and not rig.visible and fight.get("hud").get("_scope").visible, "a scope is looked through")
+	var through := func() -> bool: return fight.get("scoped") == 1.0 and not rig.visible and fight.get("hud").get("_scope").visible
+	await until(through, 2.0)
+	check(through.call(), "a scope is looked through")
 	await picture("scope")
 	fight.call("spec")["zoom"] = 1.0
 	click(MOUSE_BUTTON_RIGHT, false)
-	await wait(0.4)
-	check(fight.get("scoped") == 0.0 and rig.visible and not fight.get("hud").get("_scope").visible, "and lowering it brings the hands back")
+	var back := func() -> bool: return fight.get("scoped") == 0.0 and rig.visible and not fight.get("hud").get("_scope").visible
+	await until(back, 3.0)
+	check(back.call(), "and lowering it brings the hands back")
 	await tap(KEY_R)
 	await until(func() -> bool: return seen.has("ReloadDone"), 6.0)
 	check(seen.has("ReloadDone"), "it reloads: %s" % seen)

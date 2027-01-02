@@ -73,7 +73,29 @@ def bare(o):
     return any(a < s < b and c < q < d for a, b, c, d in GONE)
 
 
-def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04, hull=False):
+NUDGES = sorted(((x, y) for x in (0, .45, -.45, .9, -.9) for y in (0, .5, -.5, 1, -1)), key=lambda p: math.hypot(*p))
+
+
+def on_plate(wreck):
+    """Tells whether a box on the side, in s and q, lies on one plate of armour, which is still there."""
+    pl = plan(wreck)
+    plates = [(c, pl.outline(c)) for c in pl.cells if tuple(c[:4]) not in GONE]
+    def fits(s, q, ds, dq):
+        spots = [(s+a*ds, q+b*dq) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+        return any(c[2] < q < c[3] and all(inside(*p, o) for p in spots) for c, o in plates)
+    return fits
+
+
+def inside(x, y, o):
+    """Is a spot inside an outline?"""
+    hit = False
+    for (a, b), (c, d) in zip(o, o[1:]+o[:1]):
+        if (b > y) != (d > y) and x < a+(c-a)*(y-b)/(d-b):
+            hit = not hit
+    return hit
+
+
+def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04):
     """Rows of small lit windows on a flat face (corners as you see it, bottom left first)."""
     a, b, c, d = (np.asarray(q, float) for q in quad)
     n = np.cross(b-a, d-a)
@@ -88,12 +110,34 @@ def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06
             if rng.random() < skip:
                 continue
             o = p+r*(ln*ends+every*(i+.5))+n*out
-            if hull and bare(o):                                 # no armour: it sits in the frame behind
-                o = o-n*LIFT
-            w, h = size[0]/2, size[1]/2
-            m.add([o-r*w-u*h, o+r*w-u*h, o+r*w+u*h, o-r*w+u*h], [(0, 1, 2, 3)], mat)
-            if fine():                                           # frame round each, let into the armour
-                m.join(FRAME(w, h, n, r, u, o))
+            pane(m, o, r, u, n, size, mat)
+
+
+def pane(m, o, r, u, n, size, mat):
+    w, h = size[0]/2, size[1]/2
+    m.add([o+r*a*w+u*b*h for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], mat)
+    if fine():                                                   # frame round each, let into the armour
+        m.join(FRAME(w, h, n, r, u, o))
+
+
+def side_windows(m, y0, y1, rows, port, seed, fits, mat="lightwarm", every=3.1, size=(1.0, .62), skip=.18):
+    """Rows of windows on the armour of the hull's side. One without a plate all round it moves a little, or is left out."""
+    rng, lo, hi = np.random.default_rng(seed), HULL.cq(3, port), HULL.cq(4, port)
+    k = int((y1-y0)*.92/every)
+    for v in rows:
+        for i in range(k):
+            if rng.random() < skip:
+                continue
+            s, q = S(y0+(y1-y0)*.04+every*(i+.5)), lo+(hi-lo)*v
+            per = HULL.perimeter(s)
+            s, q = next(((s+x, q+y/per) for x, y in NUDGES if fits(s+x, q+y/per, size[0]/2+.3, (size[1]/2+.3)/per)), (None, None))
+            if s is None:
+                continue
+            at = lambda ds, dq: np.array(HULL.point(s+ds, q+dq/per, LIFT+.1))
+            r, u = at(.3, 0)-at(-.3, 0), at(0, .2)-at(0, -.2)
+            r, u = (-r if port else r)/np.linalg.norm(r), u/np.linalg.norm(u)*np.sign(hi-lo)
+            n = np.cross(r, u)
+            pane(m, at(0, 0), r, np.cross(n, r)/np.linalg.norm(n), n/np.linalg.norm(n), size, mat)
 
 
 def FRAME(w, h, n, r, u, o, wide=.12, proud=.05, deep=.24):
@@ -341,17 +385,11 @@ def guns(ship):
 
 def details(ship, wreck):
     out, h = ship.outside, HULL
-    lit = ship.part("windows_hull")
+    lit, fits = ship.part("windows_hull"), on_plate(wreck)    # lit in the wreck too: "Lights Still On" in data/stories is about that
     for port in (False, True):
         for y0, y1, rows, k in ((-126, -82, (.22, .62), 1), (-78, 40, (.22, .62, .84), 2), (46, 58, (.3, .66), 3)):
-            z = lambda y, c: h.point(S(y), h.cq(c, port), LIFT)
-            a, b = (y1, y0) if port else (y0, y1)
-            quad = [z(a, 3), z(b, 3), z(b, 4), z(a, 4)]
-            if wreck and port and k == 2:                        # none where the hole is
-                for ya, yb in ((-78, -65), (-29, 40)):
-                    windows(lit, [z(yb, 3), z(ya, 3), z(ya, 4), z(yb, 4)], rows, 3.1, seed=k, out=.1, hull=True)
-            else:
-                windows(lit, quad, rows, 3.1, seed=k+10*port, out=.1, hull=True)
+            for ya, yb in ((-78, -65), (-29, 40)) if wreck and port and k == 2 else ((y0, y1),):    # none where the hole is
+                side_windows(lit, ya, yb, rows, port, k+10*port, fits)
     # crew ladder up the port side by the lock, with the painted plate beside it
     if detail() < 2:
         for y in (22.3,):
@@ -628,7 +666,7 @@ def damage(ship):
         v = [m[0]-n_, m[1]-n_, e+(m[1]-m[0])*.17-n_, m[2]-n_, e-(m[1]-m[0])*.17-n_]
         v += [q+2*n_ for q in v]                                 # a bent tongue of plate, as thick as armour is
         f = [(0, 1, 2, 4), (4, 2, 3), (9, 7, 6, 5), (8, 7, 9)]+[(k, 5+k, 5+(k+1) % 5, (k+1) % 5) for k in range(5)]
-        out.join(Mesh().add([tuple(map(float, q)) for q in v], [q[::-1] for q in f] if i % 2 else f, ("bare", "darkmetal", pal("#2A2826", .9))[i % 3]))
+        out.join(Mesh().add([tuple(map(float, q)) for q in v], [q[::-1] for q in f] if i % 2 else f, (pal("#5C5954", .8, .2), pal("#3A3836", .85, .1), pal("#2A2826", .9))[i % 3]))    # dull, or a flat one flashes white in the Sun
     for z, x0, k in ((-3.3, -44, 0), (.6, -43, 1), (4.2, -39, 2)):  # broken decks above the hangar
         y0, y1 = s0-ORIGIN, s1-ORIGIN
         edge = [(x0+rng.uniform(1.0, 6.5), y) for y in np.linspace(y1, y0, 9)]

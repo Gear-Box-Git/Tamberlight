@@ -14,6 +14,7 @@
 mod crew;
 mod hired;
 mod lanterns;
+mod police;
 mod prize;
 mod dock;
 mod raiders;
@@ -23,6 +24,7 @@ pub mod trial;
 mod wire;
 
 pub use dock::Bill;
+pub use police::{Patrol, Quarry};
 pub use prize::Prize;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
@@ -114,6 +116,9 @@ pub enum Happened {
     ConvoyLost { ship: EntityId, tag: Option<u64>, by: Vec<EntityId> },
     /// A player's ship blew up.
     Lost { ship: EntityId },
+    /// A player's ship is out of action. `by` lists the ships that hurt her, most damage first. If she
+    /// blew up, `Lost` follows.
+    Down { ship: EntityId, by: Vec<EntityId> },
     /// Harm to somebody aboard, where 100 is about a life. Fire hurts a little every second.
     Hurt { who: EntityId, damage: f64, burnt: bool },
     /// One ship's fire landed on another, for the law.
@@ -153,6 +158,8 @@ struct Hull {
     launch_tube: bool,
     /// Seconds since it last fired or was hit.
     quiet: f64,
+    /// Seconds since it last fired.
+    fired: f64,
     /// Damage taken from each ship, for the bounty.
     hurt_by: BTreeMap<EntityId, f64>,
     docked: bool,
@@ -163,6 +170,8 @@ struct Hull {
     npc: Option<Box<raiders::Npc>>,
     /// Was a raider until players clamped on to her.
     prize: bool,
+    /// Somebody the police are after is aboard.
+    wanted: bool,
     told_lost: bool,
     /// Out of action at the last look.
     down: bool,
@@ -190,12 +199,14 @@ impl Hull {
             tube_lock: 0.0,
             launch_tube: false,
             quiet: FRESH,
+            fired: FRESH,
             hurt_by: BTreeMap::new(),
             docked: false,
             beyond: None,
             mending: None,
             npc: None,
             prize: false,
+            wanted: false,
             told_lost: false,
             down: false,
             worth: 1.0,
@@ -233,7 +244,9 @@ impl Hull {
     fn side(&self) -> Side {
         match &self.npc {
             None if self.prize => Side::Prize,
+            None if self.wanted => Side::Wanted,
             None => Side::Player,
+            Some(n) if n.beat.is_some() => Side::Patrol,
             Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,
         }
@@ -427,10 +440,14 @@ impl Combat {
         self.run_raiders(world, doors, next_id);
         self.work_insides(world);
         self.shake_hands();
-        self.shoot(world);
+        // What flies already comes up to where the ships are now. What is fired now starts from there, and
+        // moves from the next tick on. Moved at once it would be a tick ahead of every ship, which is a
+        // hundred metres for two that fly side by side at 3 km/s.
+        self.count_fire();
         self.move_rounds(world);
-        self.launch_missiles(world, next_id);
         self.move_missiles(world);
+        self.shoot(world);
+        self.launch_missiles(world, next_id);
         self.count_losses(world);
         self.report(world);
     }
@@ -527,6 +544,7 @@ impl Combat {
             let status = h.status();
             if h.npc.is_none() && status != Status::Working && !h.down && !h.hurt_by.is_empty() {
                 stopped.push(*id);
+                self.happened.push(Happened::Down { ship: *id, by: raiders::culprits(h) });
             }
             h.down = status != Status::Working;
             if h.npc.is_some() {

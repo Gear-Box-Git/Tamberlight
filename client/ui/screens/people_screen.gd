@@ -12,6 +12,23 @@ const COMPANY := "Company"
 const RANKS := "Company ranks"
 const BLOCKED := "Blocked"
 const LESSONS := "Mentors"
+## Why the server says no to a request, where the usual words would not tell.
+const BLOCKED_THEM := "You have blocked them. Stop blocking them first."
+const NO := {
+	"Befriend": {"NotAllowed": BLOCKED_THEM, "NoSpace": "One of you has no room for more friends, or they have too many questions waiting."},
+	"Invite": {"NotAllowed": BLOCKED_THEM, "Gone": "They are not here just now, so they cannot be asked.", "NoSpace": "Your party is full, counting those who have not answered yet."},
+	"AnswerParty": {"NoSpace": "That party is full now.", "Gone": "That party does not ask any more.", "NotAllowed": "You have blocked somebody in that party."},
+	"Link": {"NotAllowed": BLOCKED_THEM, "Gone": "They are not in a party that can be asked now.", "Invalid": "Their party is yours already, or others follow it."},
+	"AnswerLink": {"NoSpace": "The two parties are too many people together."},
+	"Found": {"NotAllowed": "You can start a company once you have finished ten jobs.", "Invalid": "Give it a name of 3 to 32 letters and a tag of 2 to 5 capital letters or digits. Neither may be in use, or look like one that is."},
+	"Recruit": {"NotAllowed": "You have blocked them, or your rank may not invite people.", "NoSpace": "The company is full.", "Invalid": "They are in the company already."},
+	"AnswerCompany": {"NotAllowed": "Somebody in that company teaches you or learns from you. You can join a week after the last lesson.", "NoSpace": "The company is full.", "Gone": "That company does not ask any more."},
+	"EditRank": {"Invalid": "A rank needs a name of 2 to 24 letters.", "NoSpace": "A company cannot have any more ranks."},
+	"PayIn": {"NotAllowed": "A new account can give away only a little each day. Ten finished jobs change that. Nobody can pay into a company that their mentor is in."},
+	"PayOut": {"NotAllowed": "That is more than your rank may take out in a day, or one of you teaches somebody in the company.", "NotEnoughMoney": "There is not that much in the bank."},
+	"Disband": {"NotAllowed": "Only the head can end the company, and not while they teach somebody in it."},
+	"AskMentor": {"NotAllowed": "Mentors are for those who have finished fewer than ten jobs."},
+}
 ## What a rank allows, for those that do something already.
 const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank"}
 
@@ -51,13 +68,35 @@ func _ask_company() -> void:
 
 ## Not every change shows here, so the server's yes is enough.
 func _on_answer(refusal: String) -> void:
-	if waiting and refusal == "":
-		waiting = false
+	if not waiting:
+		return
+	waiting = false
+	if refusal == "":
 		typed.clear()
+	else:
+		answer = explain(UiWords.refusal(refusal))
+	refresh()
+
+
+## News can come between a request and its answer, and is not that answer.
+func _on_changed(part: String) -> void:
+	if part == part_shown:
 		refresh()
+	else:
+		super(part)
+
+
+## Nothing can be sent without a connection, so nothing is waited for.
+func _cut_off() -> bool:
+	if state.retrying:
+		answer = "The connection is lost. Wait until it is back, then try again."
+		refresh()
+	return state.retrying
 
 
 func _do(what: Variant, by_name := false) -> void:
+	if waiting or _cut_off():
+		return
 	named = by_name
 	_last = str(what["type"]) if what is Dictionary else str(what)
 	ask(what)
@@ -76,12 +115,13 @@ func refresh() -> void:
 
 
 func explain(words: String) -> String:
-	match UiWords.REFUSALS.find_key(words):
-		"Gone": return "Nobody with that name has played here." if named else "They cannot be asked now, or that is not on offer any more."
+	var why: Variant = UiWords.REFUSALS.find_key(words)
+	if NO.get(_last, {}).has(why):
+		return NO[_last][why]
+	match why:
+		"Gone": return "Nobody with that name is known here. Somebody who played here long ago has to come back once first." if named else "They cannot be asked now, or that is not on offer any more."
 		"Invalid" when named: return "More than one person has that name, or it is your own. Walk up to them and choose Nearby."
-		"Invalid" when _last == "Found": return "Give it a name of 3 to 32 letters and a tag of 2 to 5 capital letters or digits, both not in use yet."
-		"Invalid" when _last == "EditRank": return "A rank needs a name of 2 to 24 letters."
-		"NotAllowed": return "That is not allowed. You may have blocked them, or your account may be too new to give that much. Ten finished jobs change that."
+		"NotAllowed": return "You are not allowed to do that. It may have changed since you looked."
 		"NoSpace": return "There is no room for more."
 		"Busy": return "Not right now. Wait a minute and try again."
 	return words
@@ -223,7 +263,10 @@ func fill_lists() -> void:
 
 func _summary() -> String:
 	var friends: Array = me().get("friends", [])
-	return "%s online" % UiWords.crates(friends.filter(func(f: Dictionary) -> bool: return f["online"]).size(), "friend")
+	var line := "%s online" % UiWords.crates(friends.filter(func(f: Dictionary) -> bool: return f["online"]).size(), "friend")
+	# Not always the name they chose: somebody else may have it.
+	var mine := str(link.names.get(link.me, ""))
+	return line if mine == "" else "%s. Others know you as %s" % [line, mine]
 
 
 func _row(key: String, r: Variant) -> void:
@@ -382,7 +425,7 @@ func _question(kind: String, r: Dictionary) -> void:
 			foot_button("Say no", _do.bind({"type": "AnswerLink", "value": false}))
 			_block_button(r["name"], _by(r))
 		"Company":
-			_head(r["name"], "Members share a bank, as far as their rank allows. You can be in one company at a time.")
+			_head(r["name"], "Members share a bank, as far as their rank allows. You can be in one company at a time." + (" Leave yours before you join this one." if me().get("company") != null else ""))
 			foot_button("Join", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": true}), me().get("company") != null)
 			if me().get("company") != null:
 				_foot.add_child(UiKit.wrapped("You are in a company already.", "Quiet"))
@@ -401,7 +444,11 @@ func _person(name: String, whom: Dictionary, r: Dictionary) -> void:
 	var with_us: bool = who != null and party().get("members", []).any(func(m: Dictionary) -> bool: return m["who"] == who)
 	if with_us:
 		_detail.add_child(UiKit.wrapped("In your party."))
-	elif here and (party().is_empty() or leads()):
+	elif not here:
+		_detail.add_child(UiKit.wrapped("They are away. You can invite them to your party when they are back." if group == FRIENDS else "Someone who is not a friend can be invited to your party when you see them under Nearby.", "Quiet"))
+	elif not party().is_empty() and not leads():
+		_detail.add_child(UiKit.wrapped("Only the leader of your party can invite them.", "Quiet"))
+	else:
 		foot_button("Invite to your party", _do.bind({"type": "Invite", "value": whom}))
 		if not party().is_empty() and not party()["follows"]:
 			foot_button("Ask their party to join up", _do.bind({"type": "Link", "value": whom}))
@@ -436,9 +483,12 @@ func _own_party() -> void:
 	_detail.add_child(UiKit.fact("Your part of the pay", _part(mine)))
 	_detail.add_child(UiKit.fact("Your ships", "The party may fly them" if me()["lends"] else "Only you may fly them"))
 	foot_button("Stop lending your ships" if me()["lends"] else "Let the party fly your ships", _do.bind({"type": "Lend", "value": not me()["lends"]}))
+	_detail.add_child(UiKit.wrapped("If somebody leaves your ship far from you, type /tow in chat. It is towed to a port for 150 credits, and the fuel it needs.", "Quiet"))
 	foot_button("Mark where you are", func() -> void:
-		if not waiting and link.mark_here():
+		if not waiting and not _cut_off() and link.mark_here():
 			waiting = true
+			_last = "Mark"
+			named = false
 			_waited = 0.0
 			answer = ""
 			refresh())
@@ -566,12 +616,16 @@ func _new_company() -> void:
 	_head("Start a company", "Friends work under one name and share a bank. The %s credits it costs are the first money in that bank." % UiWords.number(fee))
 	if me().get("offers", []).size() > 0:
 		_detail.add_child(UiKit.wrapped("You have also been asked to join one."))
+	var new_here: bool = not lessons().get("may_teach", false)
+	var poor: bool = state.money != null and int(state.money) < fee
+	if new_here:
+		_detail.add_child(UiKit.wrapped("You can start one once you have finished ten jobs. You can join one that asks you at any time.", "Quiet"))
 	_field("company", "Its name", 32)
 	_field("tag", "A tag of 2 to 5 letters", 5)
-	var short: bool = state.money != null and int(state.money) < fee
 	foot_button("Start it for %s" % UiWords.credits(fee), func() -> void:
-		_do({"type": "Found", "name": str(typed.get("company", "")).strip_edges(), "tag": str(typed.get("tag", "")).strip_edges().to_upper()}), short)
-	if short:
+		_do({"type": "Found", "name": str(typed.get("company", "")).strip_edges(), "tag": str(typed.get("tag", "")).strip_edges().to_upper()}),
+		new_here or poor)
+	if poor and not new_here:
 		_foot.add_child(UiKit.wrapped("You do not have enough credits to start one.", "Quiet"))
 
 
@@ -591,10 +645,13 @@ func _own_company() -> void:
 		return
 	_detail.add_child(UiKit.fact("In the bank", "%s credits" % UiWords.number(roster()["bank"])))
 	_detail.add_child(UiKit.fact("Your rank", roster()["ranks"][my_rank()]["name"] if my_rank() < roster()["ranks"].size() else ""))
+	var daily := INF if my_rank() == 0 else float(roster()["ranks"][my_rank()]["daily"]) if my_rank() < roster()["ranks"].size() else 0.0
+	if may("Spend") and my_rank() != 0:
+		_detail.add_child(UiKit.fact("You may take out each day", UiWords.number(daily)))
 	_amount("Credits")
 	foot_button("Put %s in the bank" % UiWords.credits(amount), _do.bind({"type": "PayIn", "value": amount}), state.money != null and amount > int(state.money))
 	if may("Spend"):
-		foot_button("Take %s out" % UiWords.credits(amount), _do.bind({"type": "PayOut", "to": me()["you"], "amount": amount}), amount > int(roster()["bank"]))
+		foot_button("Take %s out" % UiWords.credits(amount), _do.bind({"type": "PayOut", "to": me()["you"], "amount": amount}), amount > minf(daily, roster()["bank"]))
 	if my_rank() == 0:
 		foot_button("End the company", _ask_first.bind("End %s?" % c["name"], "Everyone in it is on their own again. What is in the bank goes to you. This cannot be undone.", "End it", "Disband"))
 	else:
@@ -663,6 +720,8 @@ func _rank(at: int, r: Dictionary) -> void:
 		var with: Array = r["may"].filter(func(x: String) -> bool: return x != k) if on else r["may"] + [k]
 		foot_button("%s: %s" % [RIGHTS[k], "yes" if on else "no"], change.bind({"may": with}), not may(k))
 	if "Spend" in r["may"]:
+		if int(r["daily"]) == 0:
+			_detail.add_child(UiKit.wrapped("They can take nothing from the bank until you set how much they may have each day.", "Quiet"))
 		var a := UiAmount.make("Credits a day", 0, 1_000_000, int(typed.get("daily", r["daily"])), true)
 		a.changed.connect(func(n: int) -> void:
 			typed["daily"] = n
