@@ -234,7 +234,8 @@ def turret(ship, name, at, gun, size, maker, side="up", scale=1.0, low=-7, uneve
             for y in (-.12, .24):
                 half.join(P.cyl(.025, .02, STEEL, 6).at(wide+.26, y, .01))
         body.join(half.turned("z", flip))
-    body.join(P.box(.32, .12, .26, DARK, .02, (.62, -.80, -.28))).join(P.box(.22, .02, .16, "glass", 0, (.62, -.868, -.28)))
+    sight = P.box(.26, .10, .26, DARK, .02, (0, -.99, -.28)).join(P.box(.18, .012, .16, "glass", 0, (0, -1.043, -.28)))
+    body.join(sight.turned("z", 38))                      # faces out from the middle, inside the recess whichever way it turns
     b.join(body.moved(cut))
     pivot = tuple(base+up*(h-TILT)*R)
     c = ship.part(name+"_gun", pivot, b.name)

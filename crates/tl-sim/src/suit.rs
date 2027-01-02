@@ -8,6 +8,7 @@ use tl_core::{
     FrameId, Velocity, TICK_DT,
 };
 use tl_foot::FootState;
+use tl_world::Environment;
 
 /// Air people can breathe, and air that only stings, Pa.
 const GOOD: f64 = 50_000.0;
@@ -129,16 +130,34 @@ pub fn pressure_at(around: &Around, s: &FootState) -> f64 {
     if env.pressure >= GOOD {
         return env.pressure;
     }
+    if sheltered(around, s) { ROOM } else { env.pressure }
+}
+
+/// Whether a town's air or a building's rooms are round someone who is in no ship.
+fn sheltered(around: &Around, s: &FootState) -> bool {
+    let pose = s.pose();
+    let pull = around.world.calm(&pose, around.tick).gravity.length();
     let head = tl_core::Pose { pos: s.centre(), ..pose };
-    let sheltered = |b: &crate::Built| {
+    let holds = |b: &crate::Built| {
         let Some((here, _)) = around.world.change_frame(&head, &Velocity::default(), b.pose.frame, around.tick) else { return false };
         let at = b.pose.rot.inverse() * (here.pos - b.pose.pos);
         // Towns on the ground keep their own air. Stations have it only in their rooms.
-        env.gravity.length() > 0.35 && at.length() < b.reach + 5.0 || b.place.keeps_air(at)
+        pull > 0.35 && at.length() < b.reach + 5.0 || b.place.keeps_air(at)
     };
     let towns = nearby(around.world, pose, 3_000.0, around.tick).map(|(_, b)| b);
     let built = around.doors.1.iter().map(|b| &*b.built);
-    if towns.chain(built).any(sheltered) { ROOM } else { env.pressure }
+    towns.chain(built).any(holds)
+}
+
+/// Whether someone stands out in a storm so thick that nobody can breathe in it, and a suit works hard to clean what it
+/// takes in. Ships, rooms, towns and caves keep it out.
+pub fn in_storm(around: &Around, s: &FootState) -> bool {
+    const THICK: f64 = 0.5;
+    let pose = s.pose();
+    !matches!(s.frame, FrameId::Interior(_))
+        && around.world.weather_at(&pose, around.tick).dust > THICK
+        && around.world.sample(&pose, around.tick).wind.length() > 1.0
+        && !sheltered(around, s)
 }
 
 #[cfg(test)]

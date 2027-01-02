@@ -24,8 +24,8 @@ pub mod trial;
 mod wire;
 
 pub use dock::Bill;
+pub use prize::{goods_carried, Prize};
 pub use police::{Patrol, Quarry};
-pub use prize::Prize;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
 pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
@@ -168,8 +168,10 @@ struct Hull {
     /// Seconds of dock work left, once paid for.
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
-    /// Was a raider until players clamped on to her.
+    /// Was run by the computer until players clamped on to her.
     prize: bool,
+    /// A freighter that players hold, and the job that sent for her.
+    robbed: Option<u64>,
     /// Somebody the police are after is aboard.
     wanted: bool,
     told_lost: bool,
@@ -206,6 +208,7 @@ impl Hull {
             mending: None,
             npc: None,
             prize: false,
+            robbed: None,
             wanted: false,
             told_lost: false,
             down: false,
@@ -246,6 +249,8 @@ impl Hull {
             None if self.prize => Side::Prize,
             None if self.wanted => Side::Wanted,
             None => Side::Player,
+            // Nobody shoots at her any more, and she is there to be clamped on to.
+            Some(n) if n.trip.as_ref().is_some_and(|t| t.may_be_robbed()) => Side::Prize,
             Some(n) if n.beat.is_some() => Side::Patrol,
             Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,
@@ -367,14 +372,15 @@ impl Combat {
         // A ship this near is seen from a window.
         const PLAIN: f64 = 2_500.0;
         let Some(them) = self.ships.get(&npc) else { return false };
-        if far < PLAIN {
+        // But not out of the thick of a storm.
+        if far < PLAIN * (1.0 - 0.6 * them.track.dust) {
             return true;
         }
         let Some(me) = watcher.and_then(|w| self.ships.get(&w)) else { return false };
         let sig = them.sys.signature(&them.spec, them.track.throttle, them.track.panels);
         // One that is shooting gives itself away.
         let loud = if them.quiet < 5.0 { 1.5 } else { 1.0 };
-        far < me.sys.sight(&me.spec, &sig) * loud
+        far < me.sys.sight(&me.spec, &sig) * loud * me.track.clear_to(&them.track)
     }
 
     /// First words about a ship to somebody who has just been shown it.
@@ -438,6 +444,9 @@ impl Combat {
         }
         self.sync_people(people);
         self.run_raiders(world, doors, next_id);
+        for h in self.ships.values_mut() {
+            h.track.dust = h.track.now().map_or(0.0, |p| world.weather_at(&p.pose, tick).dust);
+        }
         self.work_insides(world);
         self.shake_hands();
         // What flies already comes up to where the ships are now. What is fired now starts from there, and
@@ -567,6 +576,11 @@ impl Combat {
         }
         for id in stopped {
             self.stopped(id);
+        }
+        // A freighter that gave up is another kind of ship from now on.
+        let yielded: Vec<_> = self.happened[from..].iter().filter_map(|h| if let Happened::Stopped { ship, .. } = h { Some(*ship) } else { None }).collect();
+        for id in yielded {
+            self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
         }
         self.keep_score(world, from);
         for id in gone {

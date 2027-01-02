@@ -7,12 +7,11 @@ var _wrong := 0
 
 
 func _initialize() -> void:
-	Engine.max_fps = 200
 	await process_frame
 	var parts := _names("parts")
 	var guns := _names("guns")
 	for gun in guns:
-		await _moving(gun)
+		_moving(gun)
 		for part in parts:
 			_fitting(gun, part)
 	print("gun models: %d guns, %d parts, %d wrong" % [guns.size(), parts.size(), _wrong])
@@ -41,26 +40,24 @@ func _moving(id: String) -> void:
 	for piece: String in ["bolt", "pump", "lever", "mag", "barrels"]:
 		if gun.point(piece):
 			start[piece] = gun.to_local(gun.point(piece).global_position)
+	_check(gun.point("muzzle").global_position.z < minf(0.0, gun.eye().z) - 0.05, id + " does not point along -Z (ANI-003)")
 	_check(start.has("bolt") or start.has("barrels") or start.has("pump") or id == "harrow_torch" or id == "kettle_pocket", id + " has no action to show")
-	# Loading a gun takes a long frame, which would swallow the whole action.
-	Engine.time_scale = 2.0
-	for i in 4:
-		await process_frame
 	gun.show_event(&"Shot", 0, 0.5)
 	var farthest := 0.0
 	var lowest := 0.0
-	# Slow enough to catch the quickest slide on several frames, for longer than any action takes.
-	var passed := 0.0
-	while passed < 1.1:
-		await process_frame
-		passed += root.get_process_delta_time()
+	# Moved on by hand in steps of 4 ms, for longer than any action takes: on a busy machine one long frame
+	# can hold the whole of the quickest slide, and a test that waited for frames then saw nothing move.
+	for i in 275:
+		for move: Tween in gun._moves.values():
+			if move.is_valid():
+				move.pause()
+				move.custom_step(0.004)
 		for piece: String in ["bolt", "pump"]:
 			if start.has(piece):
 				var z: float = gun.to_local(gun.point(piece).global_position).z - (start[piece] as Vector3).z
 				farthest = maxf(farthest, z)
 				lowest = minf(lowest, z)
 	_check(lowest > -0.001, "%s: the action goes %.3f forward past its rest" % [id, -lowest])
-	Engine.time_scale = 20.0
 	_check(farthest > 0.004 or not start.has("bolt") or start.has("barrels"), id + ": nothing went back")
 	_check(gun.unsettled().is_empty(), "%s did not settle: %s" % [id, gun.unsettled()])
 	for empty: bool in [true, false]:
@@ -123,7 +120,8 @@ func _load(gun: GunModel, id: String, empty: bool) -> void:
 		for piece: String in gun._rest:
 			var node := gun.point(piece)
 			_check(node == null or node.transform.is_equal_approx(gun._rest[piece]) or piece in gun._moves, "%s: %s left out of place" % [id, piece])
-		_check(gun.point("mag") == null or gun.point("mag").visible, id + ": no magazine at the end")
+		# Broken off after the old magazine came out, there is none in it, and the next time there is none to take out.
+		_check(gun.point("mag") == null or gun.point("mag").visible != broken_off, id + (": a magazine out of nowhere" if broken_off else ": no magazine at the end"))
 		_check(load.away == 0.0 and load.shift.length() < 0.001, id + ": the gun is not back in the shoulder")
 	left.free()
 

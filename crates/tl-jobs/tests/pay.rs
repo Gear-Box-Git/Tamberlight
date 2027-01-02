@@ -36,6 +36,8 @@ const START: f64 = 1.0;
 /// From one port to the other, door to door: take off, long burn, descent and landing. A Tern flown by
 /// `tests/trip.rs` burns for under 4 minutes and comes down in about 6.
 const FLIGHT: f64 = 10.0;
+/// From one outpost or port to the next on the way, mostly on the same moon.
+const HOP: f64 = 8.0;
 /// Lifting off for work that stays by its own port.
 const TAKE_OFF: f64 = 1.5;
 /// Carrying one crate aboard, or off again.
@@ -87,6 +89,13 @@ fn deed(verb: Verb, target: &str, n: u32) -> f64 {
         Verb::Buy | Verb::Sell => COUNTER,
         // Moving the crates to the furnace.
         Verb::Refine => 3.0,
+        Verb::Talk | Verb::Report => 0.8 * each,
+        Verb::Place | Verb::Fit | Verb::Warm => 1.0 * each,
+        Verb::Secure | Verb::Hide | Verb::Feed => 0.6 * each,
+        Verb::Seat => 0.3 * each,
+        // Seconds held steady, and getting there.
+        Verb::Hold => 0.5 + each / 60.0,
+        Verb::Finish => 0.2,
         _ => panic!("no time for {verb:?}: add it to this table"),
     }
 }
@@ -123,7 +132,16 @@ impl Sum {
 
 fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     let market = Market::new(MarketSpec::standard());
-    let port = |site: &str| if c.sites[site].station == "corrin" { "corrin_ring" } else { "vantry" };
+    let port = |site: &str| {
+        let station = c.sites[site].station.as_str();
+        // The shop at an outpost has what its town has.
+        let row = include_str!("../../../data/market/outposts.ron").lines().find(|l| l.contains(&format!("(outpost: \"{station}\"")));
+        match row.and_then(|l| l.split('"').nth(3)) {
+            Some(town) => town,
+            None if station == "corrin" => "corrin_ring",
+            None => "vantry",
+        }
+    };
     // A job that starts and ends at different ports is one flight. The next job can fly back.
     let across = c.sites[&d.from].station != c.sites[&d.to].station;
     // A typical run is good but not the best.
@@ -178,16 +196,28 @@ fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     if let Some((_, seconds)) = MEASURED.iter().find(|m| m.0 == key) {
         (s.minutes, s.measured) = (2.0 * seconds / 60.0, true);
     }
-    if across {
-        s.minutes += FLIGHT;
-    }
+    // Every other place the job leads to.
+    let here = |near: tl_jobs::marks::Near| Some(near.station().to_owned()).filter(|n| !n.is_empty());
+    let mut stops: Vec<(u8, String)> = c.marks.get(key).into_iter().flatten().filter_map(|m| Some((m.step, here(m.near)?))).collect();
+    stops.extend(c.twists.get(key).into_iter().flat_map(|t| &t.choices).filter_map(|o| Some((o.step, here(o.near)?))));
+    stops.sort_by_key(|s| s.0);
+    let way = [&c.sites[&d.from].station].into_iter().chain(stops.iter().map(|s| &s.1)).chain([&c.sites[&d.to].station]);
+    let mut way: Vec<&String> = way.collect();
+    way.dedup();
+    let hops = way.len() - 1;
+    s.fuel += FUEL_LOCAL * hops.saturating_sub(usize::from(across)) as i64;
+    s.minutes += if across { FLIGHT + HOP * (hops - 1) as f64 } else { HOP * hops as f64 };
     s
 }
 
-/// Credits a minute to aim for. Fighting pays a quarter more. Nothing above Skilled has a band of its
-/// own yet.
+/// Credits a minute to aim for. Fighting pays a quarter more.
 fn band(d: &JobDef) -> (f64, f64) {
-    let (low, high) = if d.grade == Grade::Beginner { (150.0, 300.0) } else { (250.0, 450.0) };
+    let (low, high) = match d.grade {
+        Grade::Beginner => (150.0, 300.0),
+        Grade::Skilled => (250.0, 450.0),
+        Grade::Veteran => (350.0, 650.0),
+        Grade::Expert => (500.0, 900.0),
+    };
     let fighting = matches!(d.work, Work::BountyHunting | Work::Escort | Work::Piracy | Work::HiredSoldier);
     let more = if fighting { 1.25 } else { 1.0 };
     (low * more, high * more)

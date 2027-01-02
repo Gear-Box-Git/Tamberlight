@@ -17,10 +17,10 @@ OUT, IN = ry(-90), ry(90)     # facing the hall, and facing away from it
 BACK = WR - 0.05              # the shops' back wall
 
 
-def bay(p, name, m, i, far=0.0, shadow=True):
+def bay(p, name, m, i, far=0.0, shadow=True, indoors=False):
     """A mesh drawn round the middle of bay i, rolled round the wheel and put there."""
     at, rot = stand(mid(i))
-    p.own_mesh(name, Mesh().merge(curve(m), at, rot), far=far, shadow=shadow)
+    p.own_mesh(name, Mesh().merge(curve(m), at, rot), far=far, shadow=shadow, indoors=indoors)
 
 
 def lamp(p, s, x, y, *a, aim=None, **k):
@@ -231,7 +231,7 @@ def freight(p, i):
     m.collide((0.8, 2.9, 5.5), (BACK - 0.4, 1.45, 0))
     for y, x, z, c, a in ((0, 9.0, 1.75, "teal", 3), (0, 9.75, 1.8, "green", -2), (0, 10.5, 1.72, "orange", 1), (0, 9.05, 2.42, "white", -3), (0, 9.8, 2.45, "teal", 2), (1, 9.4, 1.8, "white", 8)):
         pass
-    bay(p, "freight_desk", m, i)
+    bay(p, "freight_desk", m, i, indoors=True)
     lamp(p, mid(i), 11.0, 3.4, "#F2F5FF", 2.6, 6.5, far=70)
     point(p, "term_port_freight", "terminal", mid(i) - 0.6, 12.05, 1.7, "Freight desk")
     p.volume("freight_floor", "job", spot(mid(i) - 0.65, 10.15, 1.2), (3.2, 2.6, 3.2))

@@ -1,6 +1,6 @@
 class_name WeatherSound
 extends SoundPart
-## Wind, gusts, storms, blown dust, caves and water, wherever the player's ears are.
+## Wind, gusts, storms and their thunder, blown dust, caves and water, wherever the player's ears are.
 
 ## Behind walls or a hull this much of the wind is left.
 const INDOORS := 0.12
@@ -12,6 +12,14 @@ const OVER_BED := 0.6
 const STILL := -13.0
 ## A ship this fast hears its own airflow, not the weather, m/s.
 const FLYING := 15.0
+## What roars in each kind of storm (World.STORMS). Metal dust only blows on Hale, where there is next to no air to roar:
+## what is heard there is what strikes the helmet, which needs none.
+const STORMS: Array[String] = ["weather/storm", "weather/snow", ""]
+const METAL := 2
+const TOUCHED := 0.3
+## Thunder is not heard from further off than this, metres, and past NEAR_THUNDER only its low end is left.
+const THUNDER := 18000.0
+const NEAR_THUNDER := 5000.0
 const SIDES: Array[Vector3] = [Vector3.UP, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
 
 var wind := 0.0
@@ -27,10 +35,15 @@ var _sides := 0
 var _caves: CaveView
 var _rooms: PlaceSound
 var _search := 0.0
+var _spark := 3.0
+var _seen: Array[int] = []  # flashes that have been counted
+## Thunder under way: seconds left, metres, and the side it comes from.
+var _rolling: Array[Array] = []
 
 
 func forget() -> void:
 	wind = 0.0
+	_rolling.clear()
 
 
 func hear(dt: float, me: Dictionary) -> void:
@@ -53,13 +66,52 @@ func hear(dt: float, me: Dictionary) -> void:
 	if country:
 		country._gain = SoundBank.shared().items["bed/oru_wind"]["gain"] + STILL * (1.0 - smoothstep(0.5, 9.0, wind)) + linear_to_db(lerpf(1.0, INDOORS, _shelter))
 	var storm := smoothstep(0.35, 0.9, dust)
-	_layer("weather/storm", storm * open, dt, dull)
+	var kind: int = around.get("storm_kind", 0)
+	for i in STORMS.size():
+		if STORMS[i] != "":
+			_layer(STORMS[i], storm * open if i == kind else 0.0, dt, dull)
 	# Dust hisses on a helmet or a hull. A room's roof is too thick for it.
 	var skin := director.helmet or director.aboard >= 0
-	_layer("weather/grit", dust * smoothstep(3.0, 14.0, wind) * open * 0.7 if skin and not director.room_air and _shelter < 0.5 else 0.0, dt)
+	var struck := dust * smoothstep(3.0, 14.0, wind) if skin and not director.room_air and _shelter < 0.5 else 0.0
+	_layer("weather/grit", struck * open * 0.7 if kind != METAL else 0.0, dt)
+	_layer("weather/filings", struck * reach * maxf(air, TOUCHED) if kind == METAL else 0.0, dt)
+	_sparks(dt, storm * (1.0 - _shelter) if kind == METAL and director.aboard < 0 and not director.room_air and not under else 0.0, air)
+	_thunder(dt, around, open)
 	_layer("bed/cave", smoothstep(0.2, 0.9, float(cave.get("darkness", 0.0))) * air * (0.0 if under or director.aboard >= 0 else 1.0), dt)
 	_layer("swim/under", 0.8 if under else 0.0, dt)
 	_now_and_then(dt, strength * open, cave, under)
+
+
+## Static jumps across a suit in metal dust, at arm's length.
+func _sparks(dt: float, charge: float, air: float) -> void:
+	_spark -= dt * charge
+	var camera := get_viewport().get_camera_3d()
+	if _spark > 0.0 or camera == null or not SoundBank.shared().has("weather/static"):
+		return
+	_spark = randf_range(1.2, 6.0)
+	var way := Vector3(randf_range(-1.0, 1.0), randf_range(-0.8, 0.3), randf_range(-1.0, 0.4)).normalized()
+	director.play_at("weather/static", camera.global_position + camera.global_basis * way * randf_range(0.6, 1.8), AudioMix.to_db(maxf(air, TOUCHED)), 0.1)
+
+
+## Every flash is followed by its thunder, as late as it is far off. Air wears the high notes off it on the way.
+func _thunder(dt: float, around: Dictionary, open: float) -> void:
+	for strike: Dictionary in around.get("strikes", []):
+		if int(strike.id) not in _seen:
+			_seen.append(int(strike.id))
+			if _seen.size() > 20:
+				_seen.pop_front()
+			var away := (strike.at as Vector3).length()
+			if away < THUNDER:
+				_rolling.append([away / maxf(float(around.get("sound_speed", 260.0)), 50.0) - float(strike.age), away, (strike.at as Vector3) / maxf(away, 1.0), float(strike.power)])
+	for one in _rolling.duplicate():
+		one[0] -= dt
+		if one[0] > 0.0:
+			continue
+		_rolling.erase(one)
+		var camera := get_viewport().get_camera_3d()
+		var loud: float = open * one[3] * (1.0 - smoothstep(THUNDER * 0.6, THUNDER, one[1])) * pow(2000.0 / maxf(one[1], 1000.0), 0.7)
+		if camera and loud > 0.01:
+			director.play_at("weather/thunder" if one[1] < NEAR_THUNDER else "weather/thunder_far", camera.global_position + one[2] * 30.0, AudioMix.to_db(minf(loud, 1.0)), 0.06)
 
 
 ## How much of the weather gets to the player.

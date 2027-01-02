@@ -6,6 +6,7 @@ class_name PlaceGlow
 
 const KEY := &"glow"
 const FADES := &"glow_fades"
+const ENDS := &"glow_ends"
 const AIR := &"glow_air"
 const BLOCK := 150.0
 ## Farther than this a town is smaller than a few dots, so only its light at night is drawn, metres. That shows much farther.
@@ -47,7 +48,7 @@ static func fading(of: StandardMaterial3D) -> StandardMaterial3D:
 static func show_wear(on: bool) -> void:
 	for m: StandardMaterial3D in _fading.values():
 		if m.detail_albedo:
-			m.detail_enabled = on
+			PlaceMaterials.show_over(m, on)
 
 
 ## Sets where lights hand over, from what the camera sees. Call it every frame: it hardly ever has anything to do.
@@ -66,6 +67,8 @@ static func tune(view: Viewport) -> void:
 		_reach(far)
 		for n: GeometryInstance3D in view.get_tree().get_nodes_in_group(KEY):
 			_start(n)
+		for n: GeometryInstance3D in view.get_tree().get_nodes_in_group(ENDS):
+			_end(n)
 
 
 ## How far away a light has become a point: `tall` pixels high, `fov` degrees high, simpler meshes off by `off` pixels.
@@ -77,6 +80,17 @@ static func handover(tall: float, fov: float, off: float) -> float:
 ## Nearer than where its first point of light shows, there is nothing of `n` to draw. A hall once drew forty for nothing.
 static func _start(n: GeometryInstance3D) -> void:
 	n.visibility_range_begin = maxf(_far * FROM - n.get_aabb().size.length() * 0.5, 0.0)
+
+
+## Small lamps, all of whose light comes from their points from there on, are not drawn themselves any more.
+static func ends(n: GeometryInstance3D) -> void:
+	if _has(n.multimesh.mesh if n is MultiMeshInstance3D else n.mesh):
+		n.add_to_group(ENDS)
+		_end(n)
+
+
+static func _end(n: GeometryInstance3D) -> void:
+	n.visibility_range_end = _far + n.get_aabb().size.length() * 0.5
 
 
 static func _reach(far: float) -> void:

@@ -152,6 +152,8 @@ GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"\.|Can't find file 'u
 
 # The walk is at walking pace and takes 230 seconds on any computer.
 WALK = 420
+# All 1,535 files of the game together take Godot under three minutes on a machine of GitHub's.
+STILL = 240
 # How a program ends that somebody stops: with Ctrl+C on Windows, or a signal elsewhere.
 STOPPED = (0xC000013A, -2, -15)
 
@@ -160,10 +162,43 @@ class Stopped(SystemExit):
     """Ended from outside, as when another check of the same group has failed. That says nothing about the game."""
 
 
-def checked(cmd, seconds, must_say=None, env=None, forgive=None):
-    """Godot often reports errors and still exits with 0, so read what it says. True if `forgive` had to overlook some."""
+def watched(cmd, seconds, still):
+    """Runs Godot's import. Gives its exit code and what it said, or no code if it was stopped for saying nothing new for `still` seconds.
+
+    Now and then it waits for one picture for ever, and says that one's name again every second."""
+    with tempfile.TemporaryFile() as said:
+        p = subprocess.Popen(cmd, stdout=said, stderr=subprocess.STDOUT)
+        began = since = time.monotonic()
+        last, code = b"", None
+        while code is None:
+            try:
+                code = p.wait(min(2, still / 4))
+            except subprocess.TimeoutExpired:
+                said.seek(max(0, os.fstat(said.fileno()).st_size - 4000))
+                line = said.read().strip().rpartition(b"\n")[2]
+                now = time.monotonic()
+                if line != last:
+                    last, since = line, now
+                if now - since > still or now - began > seconds:
+                    p.kill()
+                    p.wait()
+                    break
+        said.seek(0)
+        return code, said.read().decode("utf-8", "replace")
+
+
+def checked(cmd, seconds, must_say=None, env=None, forgive=None, still=None):
+    """Godot often reports errors and still exits with 0, so read what it says. True if `forgive` had to overlook some, or
+    to let it off for standing `still` that many seconds."""
     try:
-        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
+        if still:
+            code, text = watched(cmd, seconds, still)
+            out = subprocess.CompletedProcess(cmd, code, text)
+            if code is None:
+                print(text, f"stood still or ran for over {seconds} seconds, so it was stopped", sep="\n", flush=True)
+                return True if forgive else sys.exit("failed: the import stood still")
+        else:
+            out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as e:
         said = e.stdout or ""                         # bytes on Linux, text on Windows
         print(said if isinstance(said, str) else said.decode("utf-8", "replace"), flush=True)
@@ -286,7 +321,7 @@ def main():
     if not a.pack:
         imported = import_script_changed()
         for again in range(2):
-            stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE)
+            stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE, still=STILL)
             if not pack_pictures() and not stale:
                 break
         imported()
@@ -320,6 +355,7 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/follow_lights.gd"], 180, "FOLLOW LIGHTS OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], WALK, "WALKABOUT OK", fresh_player())
         if a.part in (None, "live", "live2"):

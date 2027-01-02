@@ -234,13 +234,13 @@ def framed(hull, s, q, w, h, r, rows, mat):
     return loops([hull_ring(hull, s, q, w+2*g, h+2*g, max(.004, r+g), o) for g, o in rows], mat)
 
 
-def windows(ship, hull, holes, depth=.14, solid=True, trim=GREY, r=.07):
+def windows(ship, hull, holes, depth=.14, solid=True, trim=GREY, r=.07, far=0):
     """Glass, slim frame, deep reveal and inside trim for each hole. The holes must also be given to skin() and room()."""
     for h in holes:
         s, q = (h[0]+h[1])/2, (h[2]+h[3])/2
         w, t = h[1]-h[0]-.012, (h[3]-h[2])*hull.perimeter(s)-.012
         step = (4, 1, 1)[detail()]
-        ship.outside.join(hull.skin(list(np.linspace(h[0], h[1], step+1)), list(np.linspace(h[2], h[3], step+1)), "glass", None, out=-.045 if detail() < 2 else 0))
+        ship.outside.join(hull.skin(list(np.linspace(h[0], h[1], step+1)), list(np.linspace(h[2], h[3], step+1)), "glass", None, out=-.045 if detail() < 2 else far))
         if detail() == 1:
             ship.outside.join(hull.jamb(*h, .06, trim, step=9))
         if fine() and LEAN:

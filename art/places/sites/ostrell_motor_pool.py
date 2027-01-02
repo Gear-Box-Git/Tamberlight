@@ -8,6 +8,7 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
+from ..kit.waymarks import waymarks
 from ..kits.ostrell import KIT as OSTRELL, armour, bx, mc, plate, sl
 from ..kits.station import KIT as STATION, stairs
 from ..ostrell.common import ground, deck, pad, rail, ramp, slab
@@ -162,6 +163,15 @@ def build():
     p.point("term_fuel", "terminal", (23.2, 0, -34), 1.8, label="Fuel")
     for x, z, c in ((15.6, -23.6, "green"), (17.0, -23.8, "orange"), (-13.4, -23.4, "white")):
         p.put(f"pr_crate_{c}", (x, 0, z), 7 * x, tint="#C9CEC4")
+    # south apron: what waits its turn at the back doors, and the marked way out over the dust
+    p.put("ob_p_carrier", (14.2, 0, 31.5), 158, tint="#A9AE9C")
+    for x, yaw in ((-17.6, 4), (-15.1, -6), (11.2, 3), (17.9, -5)):
+        p.put("ob_p_barrier", (x, 0, 38.6), yaw)
+    p.put("ob_p_wheels", (-17.9, 0, 26.0), 90)
+    for x, z, c, a in ((-16.8, 31.0, "orange", 8), (-16.9, 32.6, "green", -5)):
+        p.put(f"pr_crate_{c}", (x, 0, z), a, tint="#C9CEC4")
+    waymarks(p, "way_south", [(8.6, 43), (11, 58), (20, 74), (27, 84)])
+    waymarks(p, "way_south_2", [(-12.6, 43), (-11, 58), (-2, 74), (5, 84)])
     p.volume("garage", "interior", (0, W / 2, 0), (2 * X, W, 2 * Z))
     p.probe((0, W / 2, 0), (2 * X + 0.6, W + 0.4, 2 * Z + 0.6), "#A9ACA8", 0.8)
     ground(p, "#8E8A84", clear=84, amp=8, seed=40)

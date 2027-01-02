@@ -710,6 +710,37 @@ def notice_board(m, sheets, kind="burrow", cols=5, w=1.66, h=1.24):
             k += 1
 
 
+SAYINGS = ("SOUP AT SIX", "MIND YOUR HEAD", "DIG WELL", "WIPE YOUR BOOTS", "ROOM FOR ONE MORE", "KNOCK, THEN SHOUT")
+
+
+@put
+def sampler(m, seed=0, w=0.74, h=0.56):
+    """Somebody's stitching in a timber frame: a border of diamonds, two pots of flowers and a saying. Centred, back at z=0."""
+    ink = ("#8A3A2C", "#3F5E70", "#4F7566", "#5B3A4E")[seed % 4]
+    m.box("cloth", (w - 0.03, h - 0.03, 0.008), (0, 0, 0.0065), bevel=0, color="#D8CDB4")
+    for s in (-1, 1):
+        m.box("timber", (w, 0.032, 0.026), (0, s * (h / 2 - 0.016), 0.014), bevel=0.004, color=0.8)
+        m.box("timber", (0.032, h - 0.064, 0.026), (s * (w / 2 - 0.016), 0, 0.014), bevel=0.004, color=0.8)
+    z, tint = 0.0118, ("#B5602F", ink)
+    gem = lambda x, y, r, c: m.box("cloth", (r, r, 0.001), (x, y, z), rz(45), bevel=0, color=c)
+    n = 13
+    for i in range(n):
+        x = (i - (n - 1) / 2) * (w - 0.13) / (n - 1)
+        for s in (-1, 1):
+            gem(x, s * (h / 2 - 0.066), 0.024, tint[i % 2])
+    for s in (-1, 1):
+        x = s * w * 0.24
+        m.box("cloth", (0.07, 0.045, 0.001), (x, -0.13, z), bevel=0, color=ink)
+        for k, a in enumerate((-32, 0, 32)):
+            q = rz(-a)
+            m.box("cloth", (0.006, 0.12, 0.001), np.array([x, -0.11, z]) + q @ np.array([0, 0.06, 0]), q, bevel=0, color="#5E7A3A")
+            gem(*(np.array([x, -0.11]) + (q @ np.array([0, 0.13, 0]))[:2]), 0.032, ("#B5602F", "#B8923A", "#8A3A2C")[(k + seed) % 3])
+    says = SAYINGS[seed % len(SAYINGS)]
+    m.text("cloth", says, min(0.062, 0.94 * w / len(says)), (0, 0.10, z), depth=0.0012, color=ink)
+    for k in range(5):
+        gem(0.05 * (k - 2), -0.1, 0.018, tint[k % 2])
+
+
 @put
 def stool_table(m, r=0.32, h=0.5):
     """Low round table on three splayed legs."""

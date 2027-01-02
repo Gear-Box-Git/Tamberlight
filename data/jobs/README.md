@@ -5,6 +5,7 @@
 - `contracts.ron`: what players can ask each other for.
 - `clients.ron`: who gives out work, who speaks for them, and who their rival is.
 - `marks.ron`: where the gates, scan points and other places of a step are, by the job's key. A step that has them is counted by the server, in order. `crates/tl-jobs/src/marks.rs` explains the fields.
+- `twists/<kind>.ron`: what makes a job play unlike the next one: its points, choices, care and eyes, by the job's key. See "Twists" below.
 - `cases.ron`: the suspects and clues of an investigation, by the job's key. `crates/tl-jobs/src/cases.rs` explains the fields. The server picks who did it for each job taken.
 - `fights.ron`: the raiders and freighters of a job, by its key. `crates/tl-jobs/src/fights.rs` explains the fields. These jobs need ship combat too, which every game has.
 - `sites.ron`: extra spots. Every place and spot in `data/characters/setting/places.ron` is a site already, as `sill_camp.clinic` or `ondra_rings`.
@@ -31,6 +32,43 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 - `starts.ron` lists what a new player can begin as: a job in `first_jobs.ron`, or the first delivery, and the ship that comes with it. Each must be possible in that ship, alone, with 1,500 credits.
 - `deposit` is at most 1,500, which is what a new player has, and one ship load is at most 24 crates.
 - `Do` steps count in any order, so do not ask for the same verb and target twice.
+
+## Twists
+
+`twists/<kind>.ron` maps a job's key to `(marks: [], choices: [], care: (..), watch: (..))`, each of them optional. A job's points are here or in `marks.ron`, never in both. Every field has a comment in `crates/tl-jobs/src/marks.rs` and `twists.rs`, and `crates/tl-server/tests/peaceful_example*.ron` is a job with one of everything.
+
+**Points** (`marks`). Each belongs to a `Do` step, and the `counts` of a step's points add up to what it asks for.
+
+| `near` | Where |
+| --- | --- |
+| `Corrin`, `CorrinRing`, `Vantry` | the two ports. Only they, and Picket 9, have a tower, so only there do `Clearance`, `Leave` and `Land` work |
+| `At("harrow_depot")` | an outpost, in its own axes. `python3 tools/check/jobs/places.py depot` lists its people, desks and pads. To ask for a landing there, use a point with `by: Landed` |
+| `Sky((over: Ondra, lat: 10.0, lon: 20.0))` | high over a world: `at` is metres east, up from the datum, and south |
+| `Aboard(Galley)` | in the ship they fly: `Hold`, `Reactor`, `Cooler`, `Engines`, `Shield`, `Air`, `Scanner`, `Galley`, `Bed` or `Seat(0)` |
+
+`by` is `Ship` (fly through it), `Tool(Scan)` (or `Patch`, `Cutter`, `Drill`, `Med`, `Beam`: hold that head on it for `seconds`), `Foot`, `Boarding` (on foot, with the ship standing at that place) or `Landed`. For a ship there are also:
+
+- `tall: 300.0` makes it a flat layer of that half height, `radius` wide. With `flows: true` and `seconds`, what it `counts` comes bit by bit and leaving loses nothing.
+- `least` and `most` are metres a second. `quiet: true` wants the engines at rest. `hot: 900.0` takes nothing into a hotter hull, in kelvin, and is the job's `Overheat` mishap. `under` is a height above which the ship is `Seen` on the way to this point.
+- A job with a `Miss` mishap loses it for each gate flown past on the outside.
+
+For all of them `hides: 40.0` shows no marker until somebody is that near, so the hint has to say where to look, and `tells: "..."` is a line the crew reads once the point is done.
+
+**Choices.** A step that asks for one thing and is done at any of 2 to 6 places. With `clues`, the server picks which is right for each job taken: the points of `clue_step` each tell one sign of it, and a wrong pick is the mishap in `wrong`. Without clues every option is right and they differ in `score`, in who `thanks` the crew, and in what they `tell`. Keep options more than two radii apart.
+
+**Care.** Somebody or something that does not travel well, out of 100, as the job's score (more is better). Each second loses `jolt` for every g over `most_g`; a dented hull loses `knock` for each percent; time loses `per_minute`. `gains` gives some back when a step is done, `zero` is the mishap at 0, and `riders` is how many people sit aboard. Standing on a moon is up to 1 g. The autopilot of a Tern peaks at about 3.3 g on its way down from space, so `most_g: 2.0, jolt: 1.0` asks for some flying by hand, and `most_g: 3.5` for nothing but care. Long burns count as 1 g.
+
+**Watch.** `eyes` to stay out of during some steps: patrols that see `Ships` or guards that see `People`, each going along a `path` at a `speed`. Three seconds within `reach` is the job's `Seen` mishap. Somebody quiet (engines at rest, or crouching) is noticed only within `quiet`.
+
+**Try it.** Copy `data` somewhere, write there, and run these without building anything again. The bot plays each job to its end in the running game, alone and as a crew of two who pick what is wrong first.
+
+```sh
+export TL_DATA=/tmp/mine/data JOBS=racing
+cargo test -p tl-server --test peaceful
+cargo test -p tl-jobs --test variants --test pay
+```
+
+The times in `pay.rs` are estimates. Two minutes of flying through empty space are not worth a step: put something to decide or to do well in it.
 
 ## What makes a good set of variants
 

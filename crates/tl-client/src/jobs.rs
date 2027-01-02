@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
 use tl_sim::cabin::{cabin, ship_spec};
-use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
+use tl_jobs::{marks::{next, Mark}, twists::Twist, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -127,6 +127,18 @@ impl Jobs {
         self.active.iter().find_map(to_do)
     }
 
+    /// What is special about the job in hand that is shown, and the step it is at.
+    pub fn twist(&self) -> Option<(&Twist, u8)> {
+        self.active.iter().find_map(|c| Some((self.content.twists.get(&c.key)?, c.stage)))
+    }
+
+    /// Everything the crew can pick between now, each with its name.
+    pub fn choices(&self) -> Vec<(&str, Mark)> {
+        let Some((t, stage)) = self.twist() else { return Vec::new() };
+        let of = t.choices.iter().filter(|c| c.step == stage);
+        of.flat_map(|c| c.options.iter().enumerate().filter_map(|(i, o)| Some((o.name.as_str(), c.mark(i)?)))).collect()
+    }
+
     /// The people of a case under way, always there to see, and whether it is time to name one.
     pub fn suspects(&self) -> Option<(Vec<(&str, Mark)>, bool)> {
         let case = |c: &JobCard| {
@@ -147,9 +159,17 @@ impl Jobs {
             Goal::Load => station(&d.from),
             Goal::Do(Verb::Buy, ..) => station(&d.from),
             Goal::Do(..) if self.spots.contains_key(&c.id) => None,
-            Goal::Do(..) => self.content.marks.get(&c.key)?.iter().find(|m| m.step == c.stage).map(|m| m.near.station()),
+            Goal::Do(..) => self.point_at(c).filter(|port| !port.is_empty()),
             _ => None,
         }
+    }
+
+    /// The port or outpost where the points or choices of the step in hand are.
+    fn point_at(&self, c: &JobCard) -> Option<&str> {
+        let all = self.content.marks.get(&c.key).map_or(&[][..], Vec::as_slice);
+        let point = next(all, c.stage, c.done).map(|n| n.0.near);
+        let choice = || self.content.twists.get(&c.key)?.choices.iter().find(|o| o.step == c.stage).map(|o| o.near);
+        point.or_else(choice).map(|n| n.station())
     }
 
     /// The job in hand starts or goes on at another port: says to fly there, and what to do then.
@@ -177,7 +197,7 @@ impl Jobs {
             Goal::Land(port) => Some(port),
             Goal::Load | Goal::Do(Verb::Buy, ..) => station(&d.from),
             // Its points lead the way, if it has any.
-            Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
+            Goal::Do(..) if self.point_at(c).is_some() => None,
             _ => station(&d.to),
         }
     }
@@ -247,6 +267,8 @@ impl Jobs {
             "about": d.summary,
             "route": [{ "name": self.site(&d.from) }, { "name": self.site(&d.to) }],
             "terms": self.terms(d),
+            // What goes wrong and what it costs. Nobody takes a job without having been told.
+            "warnings": d.mishaps.iter().map(|m| m.warning.as_str()).collect::<Vec<_>>(),
         })
     }
 
@@ -290,6 +312,9 @@ impl Jobs {
         let mut t = vec![];
         if let Some(client) = self.content.clients.get(&d.client) {
             t.push(["Posted by".to_owned(), client.name.clone()]);
+        }
+        if d.trust > 0 {
+            t.push(["Trust needed".into(), format!("{} of 5", d.trust)]);
         }
         if d.crates > 0 {
             t.push(["Room needed".into(), count(d.crates, "crate")]);
@@ -449,6 +474,22 @@ mod tests {
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
         assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    #[test]
+    fn a_job_says_what_a_mistake_costs_before_it_is_taken() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let all: Vec<(String, JobDef)> = jobs.content.jobs.iter().map(|(k, d)| (k.clone(), d.clone())).collect();
+        jobs.hear(&GameEvent::Jobs { offers: all.iter().zip(1..).map(|((k, _), id)| card(id, k, 0)).collect(), active: vec![], balance: 0 });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        let shown: BTreeMap<_, _> = v["offers"].as_array().unwrap().iter().map(|o| (o["id"].as_u64().unwrap(), o)).collect();
+        for ((key, d), id) in all.iter().zip(1..) {
+            let o = shown[&id];
+            assert_eq!(o["warnings"], json!(d.mishaps.iter().map(|m| &m.warning).collect::<Vec<_>>()), "{key}");
+            assert_eq!(o["terms"].as_array().unwrap().iter().any(|t| t[0] == "Trust needed"), d.trust > 0, "{key}");
+        }
+        assert!(all.iter().any(|(_, d)| !d.mishaps.is_empty() && d.trust > 0));
     }
 
     /// Boards offer the work of both ports, so a job can be taken 100 million metres from its first step.

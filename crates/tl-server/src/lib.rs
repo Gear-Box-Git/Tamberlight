@@ -13,6 +13,7 @@ pub mod game;
 pub mod host;
 pub mod make;
 pub mod marks;
+pub mod twists;
 pub mod cases;
 pub mod mining;
 pub mod old_power;

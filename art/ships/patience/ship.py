@@ -29,6 +29,9 @@ LIFT = .45                                                       # how far armou
 DOOR_IN, DOOR_OUT = LIFT+.34, LIFT+.92                            # inner and outer face of the hangar doors, clear of the armour
 GONE = []                                                        # plates the wreck has lost, as (s0, s1, q0, q1)
 HELD = [(-43.7, 21.5, -14.4), (16.4, -47.1, 14.5), (-7.4, 67.2, 11.5), (17, 28, 14)]    # fittings whose plate has held
+TURRETS = (("fore_left", -10, 88), ("fore_right", 10, 88), ("mid", 0, -30), ("stern", 0, -116))
+GUARDS = [(x*(11 if y > 44 else 15.5), y) for y in (108, 30, -108) for x in (1, -1)]
+HELD += [(x, y, HULL.point(S(y), .5)[2]) for x, y in [t[1:] for t in TURRETS]+GUARDS]    # a gun needs a deck under it
 
 HANGAR = (-52, -10, -16.3, -5.0)                                 # y0, y1, sill, head of both side doors
 RAMP = (-53, -12, 5.0)                                           # y0, y1, half width
@@ -373,14 +376,14 @@ def tails(ship, wreck):
 
 def guns(ship):
     r = lambda y: HULL.point(S(y), .5)[2]+LIFT
-    for name, x, y in (("fore_left", -10, 88), ("fore_right", 10, 88), ("mid", 0, -30), ("stern", 0, -116)):
+    for name, x, y in TURRETS:
         O.turret(ship, name, (x, y, r(y)-(.3 if y > 44 else 0)), 7.5, (-1.7, 1.7), 5, facing=180 if name == "stern" else 0,
                  points=("turret "+name.replace("_", " "),))
     for name, y in (("belly_fore", 72), ("belly_aft", -122)):
         O.turret(ship, name, (0, y, HULL.point(S(y), 0)[2]-LIFT), 6.5, (-1.4, 1.4), 4.4, down=True, points=("turret "+name.replace("_", " "),))
     if detail() < 2:                                             # small guns against missiles
-        for k, (y, x) in enumerate((y, x) for y in (108, 30, -108) for x in (1, -1)):
-            O.turret(ship, f"guard_{k+1}", (x*(11 if y > 44 else 15.5), y, r(y)-.15), 2.2, (0,), 1.3, facing=180 if y < 0 else 0, points=(f"guard {k+1}",))
+        for k, (x, y) in enumerate(GUARDS):
+            O.turret(ship, f"guard_{k+1}", (x, y, r(y)-.15), 2.2, (0,), 1.3, facing=180 if y < 0 else 0, points=(f"guard {k+1}",))
 
 
 def details(ship, wreck):
@@ -463,7 +466,7 @@ def details(ship, wreck):
         if fine():
             out.join(F.landing_light().moved(F.at_basis(p, (0, side, 0), (0, 0, 1))))
         else:
-            out.join(P.box(.8, 3.4, 1.4, "light", 0, p))
+            out.join(P.box(.9, 3.4, 1.4, O.DGREY, 0, p)).join(P.box(.06, 2.8, .30, "light", 0, (p[0]+side*.46, p[1], p[2])))    # as much light as the four lamps near by
         ship.lamp(f"light_landing_{tag}", p, "#FFF4E0", 60, 300, "landing", (side*.2, .5, -.8))
         # heat panels: long flaps on the shoulders that open once clear of the air
         for k, y in enumerate((60, 84)):
@@ -472,6 +475,14 @@ def details(ship, wreck):
             m = O.slab4(q, .55, 0, "armourdark").join(O.slab4(q[::-1], -.15, 0, pal("#4A3A30", .7, .2)))
             O.hinged(ship, f"panel_{'fore' if k else 'mid'}_{tag}", m, a[3], a[2], "panels", -58*side)
             at = lambda u, v, o: np.array(h.point(S(y+20*u), h.cq(3, side < 0)+(h.cq(4, side < 0)-h.cq(3, side < 0))*(.12+.78*v), LIFT+o))
+            edge = h.cq(3, side < 0)+(h.cq(4, side < 0)-h.cq(3, side < 0))*.9
+            rise = (h.cq(4, side < 0)-h.cq(3, side < 0))*.016
+            if detail() < 2:                                     # a sill along the hull that the panel is hinged to, with a pin in it
+                k_ = [np.array(h.point(S(yy), edge+e, LIFT-.05)) for yy, e in ((y+.1, .1*rise), (y+19.9, .1*rise), (y+19.9, rise), (y+.1, rise))]
+                out.join(O.slab4(k_ if side > 0 else k_[::-1], .37, 0, O.DGREY)).join(P.rod(a[3], a[2], .09, STEEL, 8))
+                for u in np.linspace(.06, .94, 6) if fine() else ():     # knuckles
+                    c = a[3]+(a[2]-a[3])*u
+                    out.join(P.rod(c-(a[2]-a[3])*.018, c+(a[2]-a[3])*.018, .17, K.CAST, 10))
             if detail() < 2:                                     # the hot pipes they uncover, between two headers on a dark plate
                 n = 6 if fine() else 2
                 v = [tuple(at(.02+.96*i/n, .02+.96*j/n, .09)) for i in range(n+1) for j in range(n+1)]
@@ -569,7 +580,7 @@ def hangar_doors(ship, wreck):
     r = ship.part("door_ramp", (0, a, fl))
     r.join(P.box(2*w-.1, L-.1, .06, "deckdark", 0, (0, L/2, -.03))).join(P.box(2*w-.1, L-.1, 1.85, "armourbelly", .1, (0, L/2, -1.0)))
     for i in range(int(L/.8) if fine() else 0):
-        r.join(P.box(2*w-1.4, .08, .03, "bare", 0, (0, .6+i*.8, .012)))
+        r.join(P.box(2*w-1.4, .08, .016, O.DGREY, 0, (0, .6+i*.8, .004)))   # low and dull: bright ones broke into black blotches from across the hangar
     for e in (-1, 1):
         r.join(P.box(.25, L-.2, .02, O.YELLOW, 0, (e*(w-.45), L/2, .01)))
         if detail() < 2:                                         # beams under it, and hinges on the sill
@@ -647,7 +658,7 @@ def damage(ship):
     for t in (.08, .2, .33):
         a, b = P_(s0, q0+(q1-q0)*t, -.8), P_(s0+rng.uniform(7, 22), q0+(q1-q0)*t, -.8)
         out.join(O.beam(a, b+rng.uniform(-1, 1, 3), .45, "darkmetal"))
-    n = 46 if fine() else 16
+    tear, n = np.random.default_rng(61), 46 if fine() else 16    # its own dice, so that nothing else in the wreck moves
     for i in range(n):                                           # torn lip
         t = rng.random()
         k = i % 4
@@ -656,10 +667,11 @@ def damage(ship):
         if k == 3 and Q(-30, HANGAR[3]+1.5, True) < q < Q(-30, HANGAR[2]-.7, True):
             continue                                             # that is the open doorway: no plate there to be torn
         w, ln = rng.uniform(1.0, 2.8), rng.uniform(1.2, 4.6)
+        w, ln, lean, curl = w*tear.choice((.4, .7, 1.1, 1.9)), ln*tear.choice((.25, .5, .9, 1.5)), tear.uniform(-1.3, 1.3), tear.uniform(-1, 2.2)    # even ones look like teeth from afar
         per = HULL.perimeter(s)
         a = P_(s-(w if ds == 0 else 0), q-(w/per if dq == 0 else 0))
         b = P_(s+(w if ds == 0 else 0), q+(w/per if dq == 0 else 0))
-        c = P_(s+ds*ln, q+dq*ln/per, rng.uniform(-1.4, 1.8))
+        c = P_(s+ds*ln+(lean*w if ds == 0 else 0), q+dq*ln/per+(lean*w/per if dq == 0 else 0), rng.uniform(-1.4, 1.8)+curl*min(1, ln/2))
         n_ = np.cross(b-a, c-a)
         n_ *= .13/max(1e-6, np.linalg.norm(n_))
         m, e = np.array([a, b, c]), (a+b)*.5+(c-(a+b)*.5)*.62+n_*rng.uniform(2, 5)

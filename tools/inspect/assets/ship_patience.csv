@@ -1,12 +1,12 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/patience/patience_out_lod0.glb,99301,4,16,0,0,no,,,,
+outside,ships/patience/patience_out_lod0.glb,99301,4,16,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience.jpg,"three sides from above and below, a walk round, and underneath (PR 383)",,
 outside from afar 1,ships/patience/patience_out_lod1.glb,26206,,,,,no,,,,
 outside from afar 2,ships/patience/patience_out_lod2.glb,8062,,,,,no,,,,
-"inside, whole",ships/patience/patience_in.glb,247690,0,0,0,0,no,,,,
-hangar,ships/patience/patience_in.glb,,6,1,0,13,no,,,,
+"inside, whole",ships/patience/patience_in.glb,247690,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience.jpg,"every room, four ways, floor and ceiling (PR 383) | doors and moving parts shut and open (PR 383) | no power, alarm (PR 383)",,
+hangar,ships/patience/patience_in.glb,,6,1,0,13,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,,barred strip in the floor breaks into black blotches from a distance
 port_passage,ships/patience/patience_in.glb,,0,0,0,0,no,,,,
 port_lock,ships/patience/patience_in.glb,,1,0,0,0,no,,,,
-stair,ships/patience/patience_in.glb,,2,1,0,3,no,,,,
+stair,ships/patience/patience_in.glb,,2,1,0,3,yes,/mnt/project-files/checks/ships_rebuilt/patience_doors_both_sides.jpg | /mnt/project-files/checks/ships_rebuilt/patience_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,"its doors from both sides, shut and open",,cable pipe crosses the last letter of the MAGAZINE sign
 tower_landing,ships/patience/patience_in.glb,,0,1,0,0,no,,,,
 fuel_dock,ships/patience/patience_in.glb,,2,1,0,0,no,,,,
 magazine,ships/patience/patience_in.glb,,1,1,0,0,no,,,,
@@ -14,7 +14,7 @@ engine_control,ships/patience/patience_in.glb,,1,0,0,0,no,,,,
 engine_deck,ships/patience/patience_in.glb,,5,7,0,0,no,,,,
 ready_room,ships/patience/patience_in.glb,,4,0,0,0,no,,,,
 flight_control,ships/patience/patience_in.glb,,2,0,0,0,no,,,,
-bunks,ships/patience/patience_in.glb,,0,1,0,0,no,,,,
+bunks,ships/patience/patience_in.glb,,0,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,,"wall rail runs across the fire extinguisher, in at least seven rooms"
 sick_bay,ships/patience/patience_in.glb,,0,1,0,0,no,,,,
 washroom,ships/patience/patience_in.glb,,4,0,0,0,no,,,,
 galley,ships/patience/patience_in.glb,,3,1,0,0,no,,,,
