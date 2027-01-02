@@ -5,6 +5,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable; // Made by make_stone.py.
+uniform sampler2D trodden : filter_linear_mipmap_anisotropic, repeat_enable; // Made by make_trodden.py.
 uniform int kind = 0; // Sandstone, ice, flooded, lava, mine.
 uniform vec3 mid : source_color;
 uniform vec3 dark : source_color;
@@ -150,11 +151,24 @@ void fragment() {
 		}
 	}
 
+	// Grit and chips underfoot. The noise alone is a smear at the height of a person's eyes.
+	float tread = floor_part * (1.0 - 0.85 * sill) * (1.0 - smoothstep(9.0, 30.0, far));
+	// Turned and moved a little from place to place, so that the same chips are not seen twice.
+	// Only by the slow part of the noise, or the chips are drawn out into curls.
+	vec4 under = texture(trodden, place.xz / 1.3 + textureLod(noise, place.xz / 37.0, 6.0).rg * 1.5);
+	// Frost covers the chips in ice.
+	float chips = under.g * (kind == 1 ? 0.0 : 1.0);
+	paint *= 1.0 + (under.r - 0.5) * (kind == 1 ? 0.5 : 1.5) * tread;
+	paint = mix(paint, mix(mid, pale, 0.3) * (0.45 + under.r), chips * tread * 0.55);
+
 	// Lampstone: an amber band with ragged edges, brightest in the middle.
 	float across = abs(COLOR.b - 0.5) * 2.0 + (near.r - 0.5) * 0.12 + (grit.r - 0.5) * 0.08;
 	float width = (kind == 4 ? 0.3 : 0.15) * smoothstep(0.05, 0.7, COLOR.g);
 	float seam = smoothstep(width, width * 0.55, across) * smoothstep(0.02, 0.15, COLOR.g);
 	float heart = seam * smoothstep(0.35, 0.65, grit.r * 0.6 + near.g * 0.4);
+	// How its broken faces are read: worked out here, since only rock with a seam reads them.
+	vec3 step_x = dFdx(place);
+	vec3 step_y = dFdy(place);
 	EMISSION = vec3(0.0);
 	if (kind == 4) {
 		// Ore: rust-stained stone with veins and flecks of dull metal in it.
@@ -167,10 +181,29 @@ void fragment() {
 		rough = mix(rough, 0.38, metal);
 		shine = mix(shine, 0.5, metal);
 	} else {
-		paint = mix(paint, mix(vec3(0.30, 0.12, 0.025), vec3(0.75, 0.36, 0.07), heart), seam);
-		rough = mix(rough, 0.28, seam);
-		glow = mix(glow, 0.0, seam);
-		EMISSION = vec3(1.0, 0.42, 0.07) * (0.012 * seam + 0.05 * heart);
+		// Lampstone is a crust of crystals, thick along the middle and scattered far out to both sides. As one band it looked like a stripe of paint.
+		EMISSION = vec3(0.0);
+		if (COLOR.g > 0.02) {
+			vec3 one = step(w.yzx, w) * step(w.zxy, w); // the side it is read from
+			vec2 at = (one.x > 0.5 ? place.zy : (one.y > 0.5 ? place.xz : place.xy)) / 0.8;
+			vec2 at_x = (one.x > 0.5 ? step_x.zy : (one.y > 0.5 ? step_x.xz : step_x.xy)) / 0.8;
+			vec2 at_y = (one.x > 0.5 ? step_y.zy : (one.y > 0.5 ? step_y.xz : step_y.xy)) / 0.8;
+			vec4 face = textureGrad(stone, at, at_x, at_y);
+			vec4 small = textureGrad(stone, at.yx * 2.3 + 0.4, at_x.yx * 2.3, at_y.yx * 2.3);
+			float aside = abs(COLOR.b - 0.5) * 2.0;
+			float held = smoothstep(0.02, 0.5, COLOR.g);
+			float thick = held * (exp(-aside * aside * 30.0) * 0.45 + exp(-aside * aside * 2.6) * smoothstep(1.0, 0.75, aside) * 0.62) * (0.6 + 0.8 * smoothstep(0.35, 0.65, near.r));
+			float crystal = smoothstep(0.0, 0.16, max(face.r, small.r * 0.92) - 1.02 + 0.75 * min(thick, 1.0));
+			float light = 0.25 + 0.75 * smoothstep(0.35, 0.95, small.r * face.r * 1.6);
+			paint = mix(paint, mix(vec3(0.22, 0.075, 0.012), vec3(0.80, 0.40, 0.09), light), crystal);
+			rough = mix(rough, 0.22, crystal);
+			shine = mix(shine, 0.5, crystal);
+			glow = mix(glow, 0.0, crystal);
+			// The rock between the crystals is lit by them.
+			EMISSION = vec3(1.0, 0.40, 0.06) * (1.5 * crystal * light * light * light + 0.16 * thick * (0.25 + paint.r));
+			vec2 faces = (face.ba - 0.502) * 1.6 + (small.ab - 0.502);
+			lean = (one.x > 0.5 ? vec3(0.0, faces.y, faces.x) : (one.y > 0.5 ? vec3(faces.x, 0.0, faces.y) : vec3(faces.x, faces.y, 0.0))) * crystal;
+		}
 	}
 
 	// Light is lost on the way through water, both to the wall and back.
@@ -189,7 +222,8 @@ void fragment() {
 
 	bump *= 1.0 - 0.85 * sill;
 	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
-	uphill = kind == 4 ? lean : uphill;
+	uphill = kind == 4 ? lean : uphill + lean;
+	uphill += vec3(under.b - 0.502, 0.0, under.a - 0.502) * (kind == 1 ? 0.5 : 1.3) * tread;
 	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
 	// Bumps finer than a pixel blur the shine. Left sharp, wet walls and ice sparkle as the eye moves.
 	vec3 across_x = dFdx(bent);
@@ -206,7 +240,11 @@ void light() {
 	// A lamp held near a wall would burn it out to white, so strong light is squeezed, as eyes do.
 	vec3 lit = LIGHT_COLOR * reach;
 	if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.45 / (1.0 + max(lit.r * ALBEDO.r, max(lit.g * ALBEDO.g, lit.b * ALBEDO.b)) / 7.0);
+		float most = max(lit.r * ALBEDO.r, max(lit.g * ALBEDO.g, lit.b * ALBEDO.b));
+		lit *= 1.45 / (1.0 + most / 7.0);
+		// Pale stone a step from a lamp went white even so: past what the eye sees as bright, only a little more gets through.
+		most *= 1.45 / (1.0 + most / 7.0);
+		lit *= most > 1.2 ? (1.2 + (most - 1.2) / (1.0 + (most - 1.2) / 1.2)) / most : 1.0;
 	}
 	// Ice passes some light round corners and back out bluer.
 	float soft = clamp((toward + 0.45) / 1.45, 0.0, 1.0);

@@ -27,6 +27,7 @@ mod tally;
 mod trade;
 mod warder;
 
+use crate::game::copies::{parted, Copy};
 use beds::Supplies;
 use cameras::Camera;
 use data::{FightData, Side};
@@ -472,6 +473,19 @@ impl Fight {
         }
     }
 
+    pub fn set_copy(&mut self, who: AccountId, copy: Option<Copy>) {
+        if let Some(f) = self.fighters.get_mut(&who) {
+            f.copy = copy;
+        }
+    }
+
+    /// Whether two people were in a fight with each other a moment ago, or the first is a marshal on shift
+    /// and the law wants the second.
+    pub fn after_each_other(&self, who: AccountId, other: AccountId, now: u64, tick: Tick) -> bool {
+        let hurt = |a: AccountId, b: AccountId| self.fighters.get(&a).and_then(|f| f.hurt_by).is_some_and(|(by, t)| by == b && t.0 + 60 * SECOND > tick.0);
+        hurt(who, other) || hurt(other, who) || (self.law.office.on_shift(who) && self.law.holds(other, now as i64))
+    }
+
     /// Once everyone has moved.
     pub fn after(&mut self, h: &mut Here) {
         let tick = h.tick();
@@ -565,6 +579,12 @@ impl Fight {
 
     fn who(&self, id: EntityId) -> Result<AccountId, Refusal> {
         self.fighters.iter().find(|(_, f)| f.id == id).map(|(a, _)| *a).ok_or(Refusal::Gone)
+    }
+
+    /// The same, for something done to them by `me`: not across copies of a hall.
+    fn beside(&self, me: AccountId, id: EntityId) -> Result<AccountId, Refusal> {
+        let copy = |who: &AccountId| self.fighters.get(who).and_then(|f| f.copy);
+        self.who(id).ok().filter(|on| !parted(copy(&me), copy(on))).ok_or(Refusal::Gone)
     }
 
     // Requests
@@ -692,7 +712,7 @@ impl Fight {
             A::Answer { how } => self.answer(h, who, tx, how),
             A::Labour { target, point } => self.labour(h, who, target, &point),
             A::Favour { to, seconds } => {
-                let to = self.who(to)?;
+                let to = self.beside(who, to)?;
                 self.law.unsaved = true;
                 self.law.prison.favour(who, to, seconds.into(), h.now).map_err(|_| Refusal::NotAllowed)?;
                 let by = self.fighters[&who].id;
@@ -958,7 +978,7 @@ impl Fight {
         let reach = blade.as_ref().map_or(melee::TAKEDOWN_REACH, |b| b.reach.max(melee::TAKEDOWN_REACH));
         let here = me.foot;
         let ahead = here.view_rot() * DVec3::NEG_Z;
-        let near = self.fighters.iter().filter(|(a, f)| **a != who && !f.body.is_dead());
+        let near = self.fighters.iter().filter(|(a, f)| **a != who && !f.body.is_dead() && !parted(f.copy, me.copy));
         let near = near.filter_map(|(a, f)| {
             let p = h.around.pose_in(&f.foot.pose(), here.frame)?;
             let to = p.pos - here.pos;
@@ -1069,6 +1089,7 @@ impl Fight {
             }
             let Some(effect) = effect else { continue };
             let until = |s: f64| Tick(tick.0 + (s * f64::from(TICK_HZ)) as u64);
+            let copy = self.fighters.get(&t.by).and_then(|f| f.copy);
             match effect {
                 Effect::Frag { .. } => {
                     self.noises.push(Noise { by: t.by, at, reach: 150.0 });
@@ -1079,7 +1100,7 @@ impl Fight {
                 }
                 Effect::Smoke { radius, seconds } => self.smoke.push(Smoke { frame: t.frame, pos: t.fly.pos + DVec3::Y * 1.0, radius, until: until(seconds) }),
                 Effect::Flash { radius, seconds } => {
-                    for f in self.fighters.values_mut() {
+                    for f in self.fighters.values_mut().filter(|f| !parted(f.copy, copy)) {
                         let Some(p) = h.around.pose_in(&Pose { pos: f.eye(), ..f.foot.pose() }, t.frame) else { continue };
                         if p.pos.distance(t.fly.pos) < radius && h.around.clear(t.frame, t.fly.pos, p.pos) {
                             f.blind = until(seconds);
@@ -1087,7 +1108,7 @@ impl Fight {
                     }
                 }
                 Effect::Pulse { radius, seconds } => {
-                    for f in self.fighters.values_mut() {
+                    for f in self.fighters.values_mut().filter(|f| !parted(f.copy, copy)) {
                         if apart(h.around, &f.foot.pose(), &at) < radius {
                             f.dead_power = until(seconds);
                         }
@@ -1113,7 +1134,8 @@ impl Fight {
 
     fn blast(&mut self, h: &mut Here, by: AccountId, frame: FrameId, at: DVec3, effect: &Effect) {
         self.wear_foam(frame, at, 0.5, effect.blast(0.0) * 4.0);
-        let met: Vec<_> = self.fighters.iter().filter(|(_, f)| !f.body.is_dead()).filter_map(|(who, f)| {
+        let copy = self.fighters.get(&by).and_then(|f| f.copy);
+        let met: Vec<_> = self.fighters.iter().filter(|(_, f)| !f.body.is_dead() && !parted(f.copy, copy)).filter_map(|(who, f)| {
             let p = h.around.pose_in(&Pose { pos: f.foot.centre(), ..f.foot.pose() }, frame)?;
             let damage = effect.blast(p.pos.distance(at));
             (damage > 1.0 && h.around.clear(frame, at, p.pos)).then(|| (*who, damage, p.rot.inverse() * (at - p.pos)))
@@ -1295,7 +1317,7 @@ impl Fight {
                 return vec![(Witness::Camera, false)];
             }
             let saw = |(w, f): (&AccountId, &Fighter)| {
-                *w != by && *w != on && f.online && f.body.is_up()
+                *w != by && *w != on && !parted(f.copy, b.copy) && f.online && f.body.is_up()
                     && f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw)
                     && apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS
                     && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot))

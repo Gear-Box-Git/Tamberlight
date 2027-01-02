@@ -129,6 +129,9 @@ pub mod calls;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
+/// Crowded halls, where not everybody sees everybody.
+#[path = "copies.rs"]
+pub mod copies;
 /// Ships that are not out, and whose hangar is whose.
 #[path = "store.rs"]
 mod store;
@@ -303,6 +306,7 @@ pub struct Game<S> {
     /// Another copy keeps the friends and companies, and this one only follows.
     follows: bool,
     menders: hull_work::Menders,
+    copies: copies::Copies,
     patrols: patrols::Patrols,
     rounds: rounds::Rounds,
     patrol_loans: patrol_loans::Loans,
@@ -822,6 +826,7 @@ impl<S: Storage> Game<S> {
             abroad: BTreeMap::new(),
             follows: false,
             menders: Default::default(),
+            copies: Default::default(),
             patrols: Default::default(),
             rounds: Default::default(),
             patrol_loans: Default::default(),
@@ -1484,7 +1489,7 @@ impl<S: Storage> Game<S> {
                     Some(hall) => (hall, None),
                     None => (foot, seat),
                 },
-                None if self.first_step(first).is_some() => (self.first_step(first).ok_or(Refusal::Gone)?, None),
+                None if self.first_step(who, first).is_some() => (self.first_step(who, first).ok_or(Refusal::Gone)?, None),
                 None => {
                     let ship = self.ship(first).map(|(id, _)| id).ok_or(Refusal::Gone)?;
                     let middle = Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
@@ -1507,6 +1512,7 @@ impl<S: Storage> Game<S> {
         }
         self.map_told.remove(&who); // they begin with nothing
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
+        self.tend_copies();
         self.sight = self.list();
         self.look_around(who);
         self.send_starts(who);
@@ -1542,12 +1548,12 @@ impl<S: Storage> Game<S> {
     }
 
     /// Where a new player stands, unless they start at the controls.
-    fn first_step(&self, ship: ItemId) -> Option<FootState> {
+    fn first_step(&self, who: AccountId, ship: ItemId) -> Option<FootState> {
         match self.start {
-            Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(self.stations[0].id),
+            Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(who, self.stations[0].id),
             Start::Seat => None,
-            Start::Flat => self.home(ship),
-            Start::Hall => self.arrivals(),
+            Start::Flat => self.home(who, ship),
+            Start::Hall => self.arrivals(who),
             Start::Vantry(east, south) => {
                 let town = scene().iter().find(|b| b.place.name == "vantry")?;
                 // From well above, down to the ground.
@@ -1559,10 +1565,10 @@ impl<S: Storage> Game<S> {
     }
 
     /// Standing in a free spot of the flat beside a ship's hangar, if that is where the ship is.
-    fn home(&self, ship: ItemId) -> Option<FootState> {
+    fn home(&self, who: AccountId, ship: ItemId) -> Option<FootState> {
         let (_, s) = self.ship(ship)?;
-        let Some(pad) = self.stations[0].pad_under(&self.world, &s.pose, self.tick) else { return self.arrival(self.stations[0].id) };
-        self.free_mark(&scene()[self.bay(0, pad)?], "flat").or_else(|| self.arrival(self.stations[0].id))
+        let Some(pad) = self.stations[0].pad_under(&self.world, &s.pose, self.tick) else { return self.arrival(who, self.stations[0].id) };
+        self.free_mark(&scene()[self.bay(0, pad)?], "flat").or_else(|| self.arrival(who, self.stations[0].id))
     }
 
     /// The first of a place's marks `{mark}_1` to `{mark}_4` where nobody stands.
@@ -2317,7 +2323,7 @@ impl<S: Storage> Game<S> {
         let me = &self.people[&who];
         let (id, here) = (me.id, self.in_system(&me.pose()));
         let to: Vec<_> = match channel {
-            Channel::Nearby => self.people.iter().filter(|(_, p)| self.in_system(&p.pose()).distance(here) < HEAR).map(|(a, _)| *a).collect(),
+            Channel::Nearby => self.people.iter().filter(|(a, p)| self.in_system(&p.pose()).distance(here) < HEAR && !self.copies.apart(who, **a)).map(|(a, _)| *a).collect(),
             Channel::Radio(_) => self.people.keys().copied().collect(),
             Channel::Party if self.circles.is_some() => self.crew(who),
             Channel::Party => return Err(Refusal::Invalid),
@@ -2709,6 +2715,15 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// For tests: their first ship is out of the store and they are at her controls.
+    pub fn put_at_controls(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let item = self.jobs.player(who).ok_or(Refusal::Gone)?.first_ship;
+        self.take_out_of_store(item);
+        let (ship, _) = self.ship(item).ok_or(Refusal::Gone)?;
+        let _ = self.leave_seat(who);
+        self.sit(who, ship, PILOT)
+    }
+
     // Jobs
 
     /// For tests that do not fly.
@@ -3007,6 +3022,7 @@ impl<S: Storage> Game<S> {
             self.with_crates(|w, jobs, near, _| w.follow(jobs, near));
         }
         self.tell_of_straps();
+        self.tend_copies();
         self.sight = self.list();
         self.tell_combat();
         // Spread out, so that players do not all look round on the same tick.
@@ -3573,11 +3589,11 @@ impl<S: Storage> Game<S> {
             let helmet = p.suit.helmet || self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
             let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
-            all.add(Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
+            all.add_in(self.copies.of(*who), Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }
-        for (id, _) in self.work.crates() {
+        for (id, c) in self.work.crates() {
             if let Some(pose) = self.work.pose(id, &self.near()) {
-                all.add(Kind::Crate, sight::still(id, pose));
+                all.add_in(c.held.and_then(|who| self.copies.of(who)), Kind::Crate, sight::still(id, pose));
             }
         }
         for (id, _, pose, foot) in self.fight.iter().flat_map(|f| f.others()) {

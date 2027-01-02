@@ -136,7 +136,7 @@ impl<S: Storage> Game<S> {
                 done("test skip", self.jobs.skip(ctx, id))
             }
             TestAsk::Begin => {
-                let at = self.arrivals().ok_or(Refusal::Gone)?;
+                let at = self.arrivals(who).ok_or(Refusal::Gone)?;
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let item = self.ships[&id].item;
                 if self.jobs.ledger().items_at(&tl_ledger::Place::Ship(item)).next().is_some() {
