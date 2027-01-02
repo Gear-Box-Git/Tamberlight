@@ -17,8 +17,8 @@ const KINDS := {
 
 
 ## Stands the bays that `marks`, the spawns of a port's file, ask for under `under`, in the order of their
-## numbers. Only those up to `most`.
-static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
+## numbers. Only those up to `most`, and a little each frame if `slowly`.
+static func stand(under: Node3D, marks: Array, most := NUMBERS, slowly := false) -> Array[Place]:
 	var found := []
 	for s: Dictionary in marks:
 		var mark: PackedStringArray = s.name.split("_origin_")
@@ -30,6 +30,7 @@ static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
 		var kind: Array = f[1]
 		var h := Place.new()
 		h.place = kind[0]
+		h.slowly = slowly
 		h.openings.assign(kind[1])
 		h.position = Place._v(f[2].at)
 		h.rotation_degrees.y = f[2].yaw
@@ -40,6 +41,12 @@ static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
 		for n in range(1, NUMBERS + 1):  # painted with the number the tower calls it by
 			h.show_group("home_%d" % n, n == f[0])
 	return out
+
+
+## The file of the bay that a mark stands up, or "" if it is a mark for something else.
+static func file_of(mark: String) -> String:
+	var parts := mark.split("_origin_")
+	return KINDS[parts[0]][0] if parts.size() == 2 and KINDS.has(parts[0]) else ""
 
 
 ## All of a bay's rooms and some space to spare, in its own metres.

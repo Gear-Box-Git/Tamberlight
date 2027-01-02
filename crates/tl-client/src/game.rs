@@ -599,6 +599,17 @@ impl Game {
         self.view.is_outpost(body)
     }
 
+    /// The building of a station or outpost: its `file`, and the `marks` in it where its hangars stand.
+    /// Both are empty for a body without one.
+    #[func]
+    fn port_of(&self, body: i64) -> VarDictionary {
+        let at = u16::try_from(body).ok().map(FrameId::Body);
+        let port = tl_sim::scene().iter().find(|b| Some(b.pose.frame) == at && b.bay.is_none());
+        let marks = port.into_iter().flat_map(|p| &p.place.spawns).filter(|s| s.name.contains("_origin_"));
+        let marks: Vec<Value> = marks.map(|s| json!({"name": s.name, "at": s.at.to_array(), "yaw": s.yaw})).collect();
+        to_dict(&json!({"file": port.map_or("", |p| p.name), "marks": marks}))
+    }
+
     /// Whether a body is a town or outpost on a moon, not one in open space.
     #[func]
     fn is_on_ground(&self, body: i64) -> bool {

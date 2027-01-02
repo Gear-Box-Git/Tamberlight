@@ -75,9 +75,12 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		_bring(id, info)
 		return
 	if kind["type"] == "Place":
-		var place := scenery.find(kind["name"], Game.transform_of(id).origin)
-		if place == null and Game.is_outpost(info.get("body", -1)):
-			place = scenery.open(kind["name"], info["body"], Game.is_on_ground(info["body"]))
+		var at := Game.transform_of(id).origin
+		var place: Place
+		if Game.is_outpost(info.get("body", -1)):  # asked first: its hangars share their files with Corrin's
+			place = scenery.open(kind["name"], info["body"], Game.is_on_ground(info["body"]), at)
+		else:
+			place = scenery.find(kind["name"], at)
 		if place == null:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
