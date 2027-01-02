@@ -44,10 +44,11 @@ func _run() -> void:
 	d.captioned.connect(func(t: String) -> void: said.append(t))
 	await process_frame
 	_heard()
-	d.hush()
-	await create_timer(0.2).timeout
 	ok(errors.seen.is_empty(), "script errors: %s" % [errors.seen])
 	print("captions: %d checks, %d failed" % [checks, bad])
+	d.free()
+	SoundBank._shared = null
+	await Ears.let_go(self)
 	quit(1 if bad else 0)
 
 
