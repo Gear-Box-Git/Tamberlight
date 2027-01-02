@@ -498,6 +498,7 @@ fn main() {
     let seconds = word(3, "5").parse().expect("seconds");
     println!("{mode} {scene} {players}");
     if mode == "net" {
+        assert!(scene != "raiders", "raiders are only put into the world alone");
         online(&scene, players, seconds);
     } else if mode == "long" {
         long(&scene, players, seconds);

@@ -1218,7 +1218,7 @@ impl<S: Storage> Game<S> {
     /// is never shared, or throwaway accounts could earn it for someone.
     fn shares(&self, who: AccountId, offer: u64) -> (u16, Vec<tl_jobs::CrewMember>) {
         let Some(c) = &self.circles else { return (1, Vec::new()) };
-        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().jobs[&o.def].paid_by_mint);
+        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().def(&o.def).is_some_and(|d| d.paid_by_mint));
         if minted { (1, Vec::new()) } else { c.split(who, &self.near(), self.now) }
     }
 
