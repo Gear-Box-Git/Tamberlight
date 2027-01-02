@@ -85,11 +85,11 @@ def outside(ship, skin, wing_uv, fin_uv):
     qn = V.q_below(HULL, 15.0, .29)
     for sg, side in ((1, "right"), (-1, "left")):
         hole = skin.cut(14.25, 15.98, *((0, qn) if sg > 0 else (1-qn, 1)))
-        skin.cover(f"gear_door_nose_{side}", hole, "gear", 95, "high" if sg > 0 else "low", 0, .35)
+        skin.cover(f"gear_door_nose_{side}", hole, "gear", 95, "high" if sg > 0 else "low", 0, .35, step=.07)
         q = sorted((V.q_below(HULL, 3.6, sg*.68), Q(3.6, -.62, sg < 0)))
         hole = skin.cut(2.65, 4.72, *q)
         skin.well(hole, .75, top=-.03)
-        skin.cover(f"gear_door_{side}", hole, "gear", 80, "high" if sg > 0 else "low", 0, .35)
+        skin.cover(f"gear_door_{side}", hole, "gear", 80, "high" if sg > 0 else "low", 0, .35, step=.07)
         leg = ship.part(f"gear_{side}", (sg*1.092, y(main_s), -.52))
         leg.join(P.gear_leg(-GROUND-.52, 1, .27, .17, .055, .21))
         V.fold(ship, leg, (-sg*.232, -1.16, .16), .36)
@@ -106,9 +106,9 @@ def outside(ship, skin, wing_uv, fin_uv):
         for sg, side in ((1, "right"), (-1, "left")):
             q = sorted((V.q_below(HULL, s, sg*(LIFT_X-.25)), V.q_below(HULL, s, sg*min(LIFT_X+.25, HULL.params(s)[0]*.985))))
             hole = skin.cut(s-.27, s+.27, *q)
-            out.join(HULL.jamb(*hole, .06, DARK))
+            skin.well(hole, .7, top=-.20)                               # a bay for the whole engine, up inside the casing over it
             end = "aft" if i == 0 else "fore"
-            skin.cover(f"lift_cover_{'aft' if i == 0 else 'fore'}_{side}", hole, "lift", 100, end)
+            skin.cover(f"lift_cover_{'aft' if i == 0 else 'fore'}_{side}", hole, "lift", 100, end, step=.07)
             if detail() < 2:
                 out.join(V.lift_engine(.2, .62).at(sg*LIFT_X, y(s), -.87))
             ship.engine(f"engine_lift_{'aft' if i == 0 else 'fore'}_{side}", (sg*LIFT_X, y(s), -.9), (0, 0, -1), .2, "lift", bay="lift")
@@ -116,14 +116,14 @@ def outside(ship, skin, wing_uv, fin_uv):
     # wings, fins, chines
     def wing(sg, side, flip):
         uv = wing_uv(sg)
-        cuts = ((0, .5, 0, 1), (.5, 4.2, 0, .8), (4.2, 4.4, 0, 1))
-        for u0, u1, c0, c1 in cuts:
-            out.join(flip(WING.piece(u0, u1, c0, c1, uv=uv)))
-        V.control(ship, f"flap_{side}", f"flap_{side}", WING, sg, flip, .5, 2.3, .8, -26, uv)
+        for u0, u1 in ((0, .9), (4.2, 4.4)):                            # the flap starts at the wing's kink
+            out.join(flip(WING.piece(u0, u1, 0, 1, uv=uv)))
+        out.join(flip(V.fixed(WING, .9, 4.2, [(.9, 2.3, .8), (2.3, 4.2, .8)], uv)))
+        V.control(ship, f"flap_{side}", f"flap_{side}", WING, sg, flip, .9, 2.3, .8, -26, uv)
         V.control(ship, f"flap_{side}_tip", f"flap_{side}", WING, sg, flip, 2.3, 4.2, .8, -26, uv)
         for k, p in enumerate(PANELS):
             V.heat_panel(ship, f"panel_{side}_{k+1}", WING, sg, flip, *p, uv, big=.8, ribs=12, text=None if k else "31")
-        out.join(flip(WING.lines((.95, 2.52, 4.1), ((.5, 4.2, .8),), skip=PANELS)))
+        out.join(flip(WING.lines((.95, 2.52, 4.1), ((.9, 4.2, .8),), skip=PANELS)))
         out.join(flip(WING.say("NO STEP", 3.2, .755, .05, V.LINEP, sg)))
         tip = WING.at(4.4, .5)
         out.join(flip(V.tip_pod(.095, 1.9).at(tip[0], tip[1], tip[2])))
@@ -138,7 +138,7 @@ def outside(ship, skin, wing_uv, fin_uv):
                 out.join(flip(bit))
         f = fin_uv(sg)
         paint_ = (V.INKP, V.INKP)
-        out.join(flip(FIN.piece(0, .22, .72, 1, paint_, f))).join(flip(FIN.piece(.27, 1.28, 0, .72, paint_, f)))
+        out.join(flip(FIN.piece(0, .22, .72, 1, paint_, f))).join(flip(V.fixed(FIN, .27, 1.28, [(.22, 1.28, .72)], f, paint_)))
         V.control(ship, f"rudder_{side}", f"rudder_{side}", FIN, sg, flip, .22, 1.28, .72, 25*sg, f, mats=paint_)
         out.join(flip(FIN.lines((.22, .66), ((.22, 1.28, .72),), (.4,), sides=(-1, 1))))
         out.join(flip(FIN.say("31", .60, .42, .34, V.PALE, sg, -1, along="y")))
@@ -285,7 +285,8 @@ def cockpit(ship, skin):
     R.nose_wall(ship, HULL, CANOPY[1]-.012, -.02)
     for sg in (1, -1):                                                  # front lift engines, cased beside the way in
         x, s0 = sg*.90, LIFT_S[1]
-        ins.join(R.cabinet(.74, .69, .46, [(1, 1, "slats")], top=V.TITAN), R.panel_frame((sg*1.12, y(s0), FLOOR), (-sg, 0, 0)))
+        case = R.cabinet(.74, .69, .46, [(1, 1, "slats")], top=V.TITAN).moved(R.panel_frame((sg*1.12, y(s0), FLOOR), (-sg, 0, 0)))
+        ins.join(R.over_engine(case, FLOOR, sg))
         ship.solid((x, y(s0), -.43), (.52, .74, .70), kind="furniture")
     # one seat, on a plinth so the pilot sees over the nose
     ys, up = y(13.35), .57
