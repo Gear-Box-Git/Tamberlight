@@ -137,7 +137,8 @@ fn movement_always_matches_the_act() {
             if let Some(b) = last.insert(a.id, a.clone()) {
                 let moved = a.pos.distance(b.pos) / DT;
                 let spec = c.get(a.kind);
-                if !a.act.is_moving() && !b.act.is_moving() {
+                // The dead skid on, as whoever_is_killed_on_the_run_skids_to_a_stop has it.
+                if a.alive() && !a.act.is_moving() && !b.act.is_moving() {
                     assert!(moved < 0.05, "{:?} slid at {moved:.2} m/s while {:?}", a.kind, a.act);
                 }
                 assert!(moved <= spec.top() * 1.02, "{:?} moved at {moved}", a.kind);
@@ -389,6 +390,31 @@ fn bad_damage_is_ignored() {
         w.hurt(&c, id, d, at(1.0, 0.0), None, &mut Vec::new());
     }
     assert_eq!(w, before);
+}
+
+/// A body that falls on the run skids on and slows all the way, without going where the living may not.
+#[test]
+fn whoever_is_killed_on_the_run_skids_to_a_stop() {
+    let wall = Moon { wall: Some((at(-60.0, 0.0), 25.0)), wind: DVec3::ZERO };
+    for (kind, hab) in [(Kind::DuneGrazer, &CALM), (Kind::PackHunter, &CALM), (Kind::CaveCrab, &CALM), (Kind::DuneGrazer, &wall)] {
+        let (c, mut w) = world(kind, if std::ptr::eq(hab, &wall) { at(-30.0, 0.0) } else { at(0.0, 0.0) }, 1);
+        let up = hab.up(w.animals[0].pos);
+        w.animals[0].heading = DVec3::NEG_X;
+        let fast = if kind == Kind::CaveCrab { 1.5 } else { 8.0 };
+        if kind == Kind::CaveCrab { w.animals[0].slip = fast } else { w.animals[0].speed = fast }
+        let (id, way) = (w.animals[0].id, w.animals[0].velocity(up).normalize());
+        w.hurt(&c, id, 1e4, at(5.0, 0.0), None, &mut Vec::new());
+        let (from, mut was, mut pace) = (w.animals[0].pos, w.animals[0].pos, fast);
+        for _ in 0..90 {
+            w.step(&c, hab, &[], DT, &mut Vec::new());
+            let a = &w.animals[0];
+            let now = a.pos.distance(was) / DT;
+            assert!(now < pace + 0.01 && hab.allowed(kind, a.pos), "{kind:?}: {pace} then {now}");
+            (was, pace) = (a.pos, now);
+        }
+        let gone = (was - from).dot(way);
+        assert!(pace == 0.0 && gone > fast * fast / 40.0 && gone < 5.0, "{kind:?} went {gone} m and ends at {pace} m/s");
+    }
 }
 
 /// Two hundred animals awake at once should cost a small part of a 33 ms server tick.

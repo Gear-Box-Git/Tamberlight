@@ -1,6 +1,7 @@
 //! Bullets, beams and thrown things in flight, and which part of whom they meet.
 
 use super::fighter::Fighter;
+use crate::game::copies::parted;
 use glam::{DQuat, DVec3};
 use std::collections::{BTreeMap, HashMap};
 use tl_core::{AccountId, EntityId, FrameId, Pose, Tick, TICK_DT};
@@ -137,8 +138,9 @@ impl Stood {
             let to = *at - from;
             (to - along * (to.dot(along) * part).clamp(0.0, 1.0)).length_squared() < ARM * ARM
         });
+        let copy = all.get(&but).and_then(|f| f.copy);
         let met = near.filter(|(who, _)| *who != but).filter_map(|(who, _)| {
-            let f = all.get(who).filter(|f| !f.body.is_dead())?;
+            let f = all.get(who).filter(|f| !f.body.is_dead() && !parted(f.copy, copy))?;
             meets(around, f, when, frame, from, along).map(|(s, spot)| (s, *who, spot))
         });
         met.min_by(|a, b| a.0.total_cmp(&b.0))

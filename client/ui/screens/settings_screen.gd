@@ -21,6 +21,7 @@ var _missing: Label
 var _to_missing: Button ## goes to the first action with nothing set
 var _reset: Button
 var _device_buttons := {}
+var _first_stick: Button
 var _dirty := false
 var _save_in := 0.0
 
@@ -76,6 +77,7 @@ func build() -> void:
 		["Page Up / Down", "LB / RB", "Other pages"], ["Esc", "B", "Back"]])
 	UiSettings.shared().changed.connect(_on_changed)
 	UiBindings.shared().changed.connect(_on_bindings)
+	Input.joy_connection_changed.connect(_on_plugged)
 	if controls != null and controls.device in DEVICE_WORDS:
 		device = controls.device
 	open_page(page_names()[0])
@@ -291,6 +293,8 @@ func _fill_keys() -> void:
 		tabs.add_child(b)
 		_device_buttons[d] = b
 	_list.add_child(tabs)
+	if device == "stick":
+		_list_sticks()
 	for c in UiActions.CONTEXT_WORDS:
 		var head := UiKit.label(UiActions.CONTEXT_WORDS[c], "Heading")
 		head.custom_minimum_size.y = UiStyle.px(UiStyle.SIZE_HEADING) * 2.0
@@ -305,6 +309,30 @@ func _fill_keys() -> void:
 				_list.add_child(r)
 				rows[id] = r
 	_bind_words()
+
+
+## What is plugged in, and which of several the usual buttons are for.
+func _list_sticks() -> void:
+	var here := UiSticks.here()
+	for s: Array in here:
+		_list.add_child(UiKit.fact("Device %d" % s[0] if here.size() > 1 else "Connected", s[1]))
+	if here.is_empty():
+		_list.add_child(UiKit.wrapped("No flight stick is connected.", "Quiet"))
+	if here.size() < 2:
+		return
+	_list.add_child(UiKit.wrapped("The usual buttons are for device 1, which should be your stick. Set the others yourself: choose Engines up and push your lever forward, or Turn left and press a pedal.", "Quiet"))
+	_first_stick = UiKit.button("Make %s device 1" % here[1][1], func() -> void:
+		UiSticks.next_first()
+		_mark()
+		_fill()
+		_first_stick.grab_focus())
+	_first_stick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list.add_child(_first_stick)
+
+
+func _on_plugged(_device: int, _on: bool) -> void:
+	if page == KEYS_PAGE and device == "stick" and _listening == "":
+		_fill.call_deferred()
 
 
 func _on_held(_d: String) -> void:
@@ -383,7 +411,7 @@ func _input(event: InputEvent) -> void:
 		var step := 0
 		if event.is_action_pressed("ui_page_down"): step = 1
 		elif event.is_action_pressed("ui_page_up"): step = -1
-		elif event is InputEventJoypadButton and event.pressed and (Input.is_joy_known(event.device) or event.has_meta("pad")):
+		elif event is InputEventJoypadButton and event.pressed and UiSticks.is_pad(event):
 			step = {JOY_BUTTON_RIGHT_SHOULDER: 1, JOY_BUTTON_LEFT_SHOULDER: -1}.get(event.button_index, 0)
 		if step != 0:
 			var all := page_names()
@@ -403,10 +431,7 @@ func hear(event: InputEvent) -> void:
 			and KEY_ESCAPE in [event.physical_keycode, event.keycode] and not (_listening == "menu" and device == "keys"):
 		_stop_listening("Cancelled. Nothing changed.")
 		return
-	var is_pad := true
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		is_pad = Input.is_joy_known(event.device) or event.has_meta("pad")
-	var r := UiBindings.read(event, is_pad)
+	var r := UiBindings.read(event)
 	if r.is_empty(): return
 	var kind: String = r["device"]
 	if ("keys" if kind in ["key", "mouse"] else kind) != device: return

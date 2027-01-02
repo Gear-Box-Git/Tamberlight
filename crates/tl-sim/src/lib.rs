@@ -41,7 +41,7 @@ pub use frames::{change_ship_frame, frame_for, give_pad, pad_frame};
 pub use hull::{balls, caught_in, room_round, ship_in_way, AllDoors, Standing};
 pub use meet::{keep_apart, stop_at_ships, Other, Whereabouts};
 pub use own::Own;
-pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};
+pub use person::{bring_in, first_hit, leave_seat, room_to_stand, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};
 pub use pads::{berths, fits, pad_fits, pad_list, pad_target, pads, towers, Pad, Size};
 pub use scene::{scene, Built};
 pub use suit::{in_storm, pressure_at, Suit};
