@@ -3,9 +3,9 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, align_y, catenary, rx, ry
+from ..kit.mesh import align_y, catenary, rx, ry
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, rocks, valve
+from ..kits.harrow import KIT, Mesh, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, rocks, valve
 from ..vantry import goods as VG
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION

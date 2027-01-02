@@ -1,9 +1,9 @@
 """Harrow rover garage on Oru: four bays, a fuel canopy, a water tower and a cafe that never shuts."""
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
+from ..kit.mesh import rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, name_board, rocks, rooms, scatter, step
+from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, ground, landing, lattice, mast_light, name_board, rocks, rooms, scatter, step
 from ..kits.station import KIT as STATION
 from ..vantry import goods as VG
 
@@ -30,6 +30,7 @@ def garage(p):
         t.slab("wall_panel_dark", X0 + 8 + s_ * 8.05 - 0.05, X0 + 8 + s_ * 8.05 + 0.05, F + 4.5, F + 7.7, z - 0.1, z + 0.1, bevel=0, color=0.7)
         for i in range(5):
             t.box("yellow", (0.14, 3.2, 0.08), (X0 + 4 * i, F + 6.1, z + s_ * 0.21), bevel=0.01, color=OLD)
+        t.slab("steel_dark", X0, X0 + 16, F + 3.79, F + 3.96, *sorted((z + s_ * 0.06, z + s_ * 0.16)), bevel=0)  # the seal over the doors: no slit of daylight
     t.box("yellow", (16.5, 0.14, 0.56), (X0 + 8, F + 7.75, z), bevel=0.02, color=OLD)
     t.box("black", (9.0, 1.5, 0.14), (X0 + 8, F + 5.6, z + 0.24), bevel=0.02)
     t.text("yellow", "HARROW GARAGE", 0.75, (X0 + 8, F + 5.25, z + 0.312), depth=0.03, color=YEL, track=0.12)
@@ -67,11 +68,10 @@ def rover(m, at):
             b.tube("yellow", np.column_stack([s * 0.8 + 0.055 * np.cos(38 * t), 0.78 + 0.34 * t, z + 0.055 * np.sin(38 * t)]), 0.011, 5, YEL)
             b.rod("steel_bright", (s * 0.8, 0.76, z), (s * 0.8, 1.14, z), 0.018, 8)
             # mudguard
-            c = np.linspace(0, np.pi, 9)
-            for i in range(8):
-                p, q = [np.array([s * 0.86, 0.72 + 0.6 * np.sin(e), z + 0.62 * np.cos(e)]) for e in c[i:i + 2]]
-                b.beam("orange", p - (q - p) * 0.04, q + (q - p) * 0.04, 0.022)
-                b.sheet("orange", lambda u, v, p=p, q=q: p + (q - p) * u + np.array([0.36 * (v - 0.5), 0, 0]), 1, 1)
+            arch = lambda a, x, k=0.0, z=z: np.array([x, 0.72 + (0.6 + k) * np.sin(a), z + (0.62 + k) * np.cos(a)])
+            b.sheet("orange", lambda u, v: arch(np.pi * u, s * 0.86 + 0.36 * (v - 0.5)), 20, 1)
+            for x in (-0.18, 0.18):  # its rolled edges
+                b.tube("orange", [arch(a, s * 0.86 + x) for a in np.linspace(0, np.pi, 21)], 0.014, 6)
     for z in (-1.8, -0.6, 0.6, 1.85):
         b.box("steel_dark", (1.1, 0.12, 0.12), (0, 0.88, z), bevel=0)
     # cab, open at the sides: floor, sills, pillars, roof, screens
@@ -105,7 +105,9 @@ def rover(m, at):
         # nose: wings, headlamps
         b.box("orange", (0.05, 0.4, 1.3), (s * 0.62, 1.2, 1.26), bevel=0.012)
         b.lathe("steel_bright", [(0.13, 0), (0.13, 0.04), (0.11, 0.045)], (s * 0.42, 1.22, 1.93), rx(90), 18)
-        b.cyl("glass", 0.115, 0.01, (s * 0.42, 1.22, 1.96), rx(90), 18).cyl("paint_white", 0.1, 0.006, (s * 0.42, 1.22, 1.94), rx(90), 18)
+        b.lathe("steel_bright", [(0.115, 0.034), (0.09, 0.016), (0.05, 0.008), (0, 0.006)], (s * 0.42, 1.22, 1.93), rx(90), 24)  # the mirror
+        b.lathe("paint_white", [(0.018, 0), (0.018, 0.018), (0.01, 0.026), (0, 0.028)], (s * 0.42, 1.22, 1.936), rx(90), 10)
+        b.cyl("glass", 0.118, 0.006, (s * 0.42, 1.22, 1.97), rx(90), 24)
     b.box("orange", (1.29, 0.4, 0.05), (0, 1.2, 1.91), bevel=0.012)
     for k in range(6):
         b.box("black", (0.5, 0.022, 0.01), (0, 1.08 + 0.05 * k, 1.937), bevel=0)
@@ -210,9 +212,18 @@ def inside(p):
     m.collide((1.7, 1.9, 4.1), (cx, F + 0.95, cz))
 
     def tyre(at, r, lay=False):
-        m.lathe("rubber", [(r * 0.55, 0), (r * 0.94, 0), (r, 0.08), (r, 0.28), (r * 0.94, 0.36), (r * 0.55, 0.36), (r * 0.55, 0)], at, np.eye(3) if lay else rx(90), seg=20)
-        if not lay:
-            m.cyl("steel", r * 0.55, 0.3, np.asarray(at) + [0, 0, 0.02], rx(90), seg=14)
+        q = np.eye(3) if lay else rx(90)
+        k = r - 0.022  # the foot of the tread
+        m.lathe("rubber", [(r * 0.55, 0.02), (r * 0.6, 0), (r * 0.8, -0.006), (r * 0.93, 0.015), (k, 0.07), (k, 0.29), (r * 0.93, 0.345), (r * 0.8, 0.366), (r * 0.6, 0.36), (r * 0.55, 0.34), (r * 0.55, 0.02)], at, q, seg=36)
+        for i in range(26):  # lugs, those of one side between those of the other
+            for side in (0, 1):
+                turn = ry(360 * (i + side / 2) / 26)
+                m.box("rubber", (0.05, 0.15, 0.075), np.asarray(at) + q @ turn @ np.array([r - 0.025, 0.105 + 0.15 * side, 0]), q @ turn @ rx(18 - 36 * side), bevel=0, color=1.25, skip="-x")
+        if not lay:  # its wheel: a dished disc with five nuts and a hub cap
+            m.lathe("steel", [(r * 0.56, 0.33), (r * 0.5, 0.345), (r * 0.47, 0.3), (r * 0.3, 0.26), (r * 0.26, 0.29), (r * 0.12, 0.29)], at, q, seg=32)
+            m.lathe("steel_dark", [(r * 0.13, 0.285), (r * 0.12, 0.33), (0, 0.34)], at, q, seg=20)
+            for i in range(5):
+                m.cyl("steel_bright", 0.014, 0.02, np.asarray(at) + q @ ry(72 * i) @ np.array([r * 0.2, 0.3, 0]), q, seg=6)
     for i in range(4):
         tyre((x + 13.8, F + 0.36 * i, z + 9.6), 0.6, True)
         if i < 3:

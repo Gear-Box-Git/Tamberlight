@@ -6,10 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, catenary, ry, rx
+from ..kit.mesh import catenary, ry, rx
 from ..kit.place import Place
 from ..kit.stone import boulder, ground_stone
-from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step
+from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 

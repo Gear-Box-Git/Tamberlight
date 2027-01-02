@@ -6,11 +6,11 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, align_y, ry
+from ..kit.mesh import align_y, ry
 from ..kit import drift
 from ..kit.stone import ground_stone, heap, spoil
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, bake, beacon, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step as door_step
+from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, bake, beacon, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step as door_step
 from ..kits.station import KIT as STATION
 
 U = -24.0  # floor of the workings

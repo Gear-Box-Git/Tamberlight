@@ -3,9 +3,9 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
+from ..kit.mesh import align_y, rx, ry, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, beacon, arrive, flange, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, Mesh, OLD, YEL, beacon, arrive, flange, ground, landing, lattice, mast_light, rail, rooms, scatter
 from ..kits.station import KIT as STATION
 
 P = 8.0  # platform height

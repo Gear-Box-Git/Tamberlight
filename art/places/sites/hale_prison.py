@@ -310,7 +310,7 @@ def cells(p):
         p.collide((0.08, 2.4, 1.5), (x + 0.86, 1.2, -7.85))
         for s in (-1, 1):
             for z in (-12.0, -15.0, -18.0, -21.0, -24.0):
-                p.put("hp_bunk", (x + s * 4.35, 0, z), 90 * s)
+                p.put("hp_bunk", (x + s * 4.35, 0, z), -90 * s)      # their ladders and open sides to the room
         for z in (-14.5, -21.5):
             p.put("hp_table", (x, 0, z), 90)
             lamp(p, m, (x, 3.0, z), WARM, 3.4, 9, cord=2.2)
@@ -372,7 +372,12 @@ def hall(p):
         m.box("yellow", (0.3, 4.2, 0.3), (x + s * 2.3, 2.1, -2.6), bevel=0.015, color=YEL)
         m.box("steel_dark", (0.6, 0.06, 0.6), (x + s * 2.3, 0.03, -2.6), bevel=0.01)
         p.collide((0.32, 4.2, 0.32), (x + s * 2.3, 2.1, -2.6))
-        m.box("lamp_green", (0.14, 0.14, 0.05), (x + s * 2.3, 1.5, -2.43), bevel=0.01)
+        # a green lamp in its housing, fed from above
+        m.box("steel_dark", (0.2, 0.26, 0.05), (x + s * 2.3, 1.5, -2.43), bevel=0.012)
+        m.box("lamp_green", (0.12, 0.12, 0.012), (x + s * 2.3, 1.52, -2.402), bevel=0.004)
+        for dx, dy, w, h in ((0, 0.07, 0.15, 0.018), (0, -0.07, 0.15, 0.018), (-0.068, 0, 0.016, 0.14), (0.068, 0, 0.016, 0.14)):
+            m.box("steel_dark", (w, h, 0.03), (x + s * 2.3 + dx, 1.52 + dy, -2.395), bevel=0.003)
+        m.rod("steel_dark", (x + s * 2.3, 1.62, -2.435), (x + s * 2.3, 4.05, -2.435), 0.012, seg=8)
     m.box("yellow", (5.2, 0.34, 0.34), (x, 4.2, -2.6), bevel=0.015, color=YEL)
     board(p, m, (x, 3.45, -2.6), 0, [("WEIGH YOUR ORE HERE", "lamp_green"), ("10 KG IS 6 SECONDS OFF YOUR TIME", "paint_white"), ("AND 1 SECOND FOR EVERYONE IN YOUR BLOCK", "paint_white")], 3.9, 0.19, rods=0.2)
     del p.hung[-2:]  # from the frame, not the rock

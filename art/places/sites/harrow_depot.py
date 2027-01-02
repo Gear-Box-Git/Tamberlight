@@ -1,14 +1,14 @@
 """Harrow depot: one long warehouse with a loading dock, crate racks, a gantry crane and two small pads."""
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, rz
+from ..kit.mesh import rx, rz
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, name_board, rail, rocks, rooms, scatter, valve
+from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, name_board, rail, rocks, rooms, scatter, valve
 from ..kits.station import KIT as STATION, truss
 
 F, W, D, H = 1.2, 64.0, 32.0, 10.0  # dock height, hall width (x), depth (z), eaves
 Z0, Z1 = -D / 2 - 6, D / 2 - 6  # north and south walls
-DOCKS = (-22.0, -6.0, 10.0, 26.0)
+DOCKS = (-20.0, -4.0, 12.0, 28.0)  # midway between two of the frames, which stand every 8 m
 WARM = "#FFC98A"
 
 
@@ -123,7 +123,7 @@ def inside(p):
     p.own_mesh("hall_lamps", lamps)
     for i, x in enumerate(DOCKS):
         p.volume(f"drop_dock_{i + 1}", "job", (x, F + 1, Z1 + 2.5), (5, 2, 4))
-    p.put("hp_extinguisher", (-29, F, 9.2)).put("pr_tool_cart_yellow", (29.6, F, 6.8), -90)
+    p.put("hp_extinguisher", (-29, F, 9.2)).put("pr_tool_cart_yellow", (31.2, F, 3.4), -90)
     p.probe((0, F + 6, -6), (W, 13, D), "#7A6A55", 0.35)
     p.volume("interior_hall", "interior", (0, F + 5.5, -6), (W, 11, D))
 

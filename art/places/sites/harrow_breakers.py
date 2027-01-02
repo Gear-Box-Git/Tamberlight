@@ -6,9 +6,9 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, catenary, ry, rx, smooth_path
+from ..kit.mesh import catenary, ry, rx, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scrap_heap, step
+from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scrap_heap, step
 from ..kits.station import KIT as STATION
 
 Y = 3.0  # deck of the hull

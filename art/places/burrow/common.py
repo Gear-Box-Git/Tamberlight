@@ -291,7 +291,7 @@ class Walls:
         """Painted boards to waist height under a timber rail. They stop short of the arch, on the sides that have one."""
         h = self.half
         for side in sides:
-            for a, b in ((-h + 0.03, -arch), (arch, h - 0.03)) if side in arches else ((-h + 0.03, h - 0.03),):
+            for a, b in ((-h + 0.002, -arch), (arch, h - 0.002)) if side in arches else ((-h + 0.002, h - 0.002),):  # into the corners: the boards of two walls meet
                 n = round((b - a) / 0.2)
                 w = (b - a) / n
                 self.m.box("timber_dark", (b - a, high - 0.02, 0.016), self.at(side, (a + b) / 2, high / 2, 0.006), ry(self.face[side]), bevel=0, color=0.6)  # dark joints
@@ -299,7 +299,7 @@ class Walls:
                     c = np.asarray(B._rgb(color)) * (0.92 + 0.12 * ((i * 7 + len(side)) % 5) / 4)
                     self.m.box("white", (w - 0.008, high - 0.1, 0.018), self.at(side, a + w * (i + 0.5), 0.1 + (high - 0.1) / 2, 0.011), ry(self.face[side]), bevel=0.003, color=c, skip="-z-y+y")
                 for y, t, d, k in ((0.055, 0.11, 0.026, "timber_dark"), (high + 0.02, 0.05, 0.036, "timber"), (high - 0.05, 0.1, 0.008, "timber_dark")):
-                    self.m.box(k, (b - a, t, d), self.at(side, (a + b) / 2, y, d / 2), ry(self.face[side]), bevel=0.004)
+                    self.m.box(k, (b - a - (0.06 if side in "ns" and side not in arches else 0), t, d), self.at(side, (a + b) / 2, y, d / 2), ry(self.face[side]), bevel=0.004)
 
     def grab_rail(self, side, a, b, y=0.86):
         """A rail to walk along with a bad leg, on brackets, its ends turned back to the wall."""

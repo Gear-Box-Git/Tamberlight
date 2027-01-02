@@ -8,10 +8,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
+from ..kit.mesh import catenary, rx, ry, smooth_path
 from ..kit.place import Place
 from ..kit.stone import ground_stone
-from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
+from ..kits.harrow import KIT, Mesh, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
 
 F, G = 1.2, 5.2

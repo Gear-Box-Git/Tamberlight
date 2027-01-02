@@ -478,11 +478,23 @@ impl Cave {
         let calm = self.mouths.iter().map(|m| smoothstep(5.0, 14.0, m.at.distance(p))).fold(1.0, f64::min);
         let (wall, floor, hang) = (wall * lerp(0.35, 1.0, calm), floor * lerp(0.3, 1.0, calm), hang * calm);
         let q = DVec3::new(p.x + lean.x, p.y, p.z + lean.y);
-        let levels = if self.kind == CaveKind::Mine { Levels::near(part, q) } else { Levels::default() };
-        part.iter().fold(FAR, |all, t| {
-            let one = t.iter().fold(FAR, |d, w| d.min(self.section(w, q, &levels, (wall, floor, hang), d)));
-            smooth_min(all, one, 0.5)
-        })
+        let mine = self.kind == CaveKind::Mine;
+        let levels = if mine { Levels::near(part, q) } else { Levels::default() };
+        let (mut all, mut near, mut foot) = (FAR, FAR, f64::NEG_INFINITY);
+        for t in part {
+            let mut one = FAR;
+            for w in t {
+                let d = self.section(w, q, &levels, (wall, floor, hang), one);
+                one = one.min(d);
+                if mine && d < near {
+                    (near, foot) = (d, levels.at(level(w, q)));
+                }
+            }
+            all = smooth_min(all, one, 0.5);
+        }
+        // Walls run into each other where tunnels meet. Their floors must not: each one more would sink it, and
+        // whatever stands there would hang in the air.
+        all.max(floor + foot - q.y)
     }
 
     /// The field of one stretch of tunnel. Gives up early when it cannot beat `best`.

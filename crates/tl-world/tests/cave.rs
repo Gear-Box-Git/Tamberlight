@@ -127,6 +127,16 @@ fn a_person_can_get_from_every_mouth_to_every_other() {
 }
 
 #[test]
+fn floors_of_the_mine_stay_level_where_tunnels_meet() {
+    let c = caves().iter().find(|c| c.kind == CaveKind::Mine).unwrap();
+    // The weigh hall, the faces of blocks A and C, and the great chamber: five tunnels and more run into each.
+    for (x, y, z) in [(4.0, 0.0, -2.6), (4.0, 0.0, 3.0), (0.0, 0.0, 2.0), (-45.6, 0.0, 25.0), (28.4, 0.0, 25.0), (5.5, -15.0, 60.5), (13.0, -15.0, 48.6), (18.0, -15.0, 58.0)] {
+        let (at, _) = c.floor(DVec3::new(x, y + 1.0, z)).unwrap();
+        assert!((at.y - y).abs() < 0.04, "the floor at ({x}, {z}) is at {:.2}, not {y}", at.y);
+    }
+}
+
+#[test]
 fn the_lava_tube_takes_a_rover_from_mouth_to_mouth() {
     let c = caves().iter().find(|c| c.kind == CaveKind::Lava).unwrap();
     // 6 m across whichever way it turns, and 4 m clear above bumps a wheel rolls over. Slopes to 27 degrees.

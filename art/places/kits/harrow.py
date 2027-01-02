@@ -12,14 +12,46 @@ import numpy as np
 
 from ..vantry import goods as VG
 from ..vantry.cutting import tub
-from ..kit.mesh import I3, Mesh, align_y, rx, ry, rz, smooth_path
+from ..kit import mesh as kit_mesh
+from ..kit.mesh import I3, align_y, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..kit.screens import page
 from ..kit.stone import boulder, ground_stone
 from .station import stairs
 
 KIT = Kit("harrow")
-piece = KIT.piece
+
+
+class Mesh(kit_mesh.Mesh):
+    """Harrow is all tanks, pipes and drums. Whatever is round gets enough sides that none of it bulges more than FLAT
+    metres from flat, however few were asked for: at arm's length a large pipe with ten sides looks like a pencil."""
+    FLAT = 0.004
+
+    def sides(self, r, seg, arc=360.0):
+        if r <= self.FLAT:
+            return seg
+        return max(seg, min(72, math.ceil(math.pi / math.acos(1 - self.FLAT / r) * arc / 360)))
+
+    def lathe(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
+        r, y = [[float(p[k]) for p in profile] for k in (0, 1)]
+        nut = seg == 6 and max(y) - min(y) < 1.5 * max(r)
+        return super().lathe(mat, profile, at, rot, seg if nut else self.sides(max(r), seg, arc), color, arc, crease)
+
+    def sphere(self, mat, r, at=(0, 0, 0), seg=16, rings=8, squash=1.0, color=1.0, half=False):
+        return super().sphere(mat, r, at, seg, max(rings, self.sides(r, seg) // (4 if half else 2)), squash, color, half)
+
+    def tube(self, mat, path, r, seg=8, color=1.0, caps=True):
+        return super().tube(mat, path, r, self.sides(r, seg), color, caps)
+
+
+def piece(name=None, far=0.0):
+    """Decorator: the function fills a fresh Mesh."""
+    def deco(fn):
+        m = Mesh()
+        fn(m)
+        KIT.add(name or fn.__name__, m, far)
+        return fn
+    return deco
 
 SHELL, HOT, DULL = "plate_rust", "glow_hot", "glow_dull"
 YEL = (0.80, 0.72, 0.46)  # brings the shared yellow to Harrow's #C08F2E
@@ -36,7 +68,13 @@ def bolts(m, pts, axis=2, r=0.022, mat="steel_dark"):
 
 def grime(m, top=4.0, floor=0.45):
     """Soot low down and a little overhead, so rooms do not look freshly painted."""
-    return m.shade(lambda p: np.interp(p[:, 1], [0, 0.5, 1.6, 3.0, top], [floor, 0.72, 1, 0.95, 0.7]))
+    soot = lambda y: np.interp(y, [0, 0.5, 1.6, 3.0, top], [floor, 0.72, 1, 0.95, 0.7])
+    m.shade(lambda p: soot(p[:, 1]))
+    for mat, i, y0, y1 in getattr(m, "runs", ()):  # a sheet has corners only, so what runs over it goes by those
+        p, n, uv, c, t = m.parts[mat][i]
+        y = p[:, 1]
+        m.parts[mat][i] = (p, n, uv, c * (np.interp(y, [y0, y1], [soot(y0), soot(y1)]) / soot(y))[:, None], t)
+    return m
 
 
 def flange(m, at, r, axis, mat="steel_dark"):
@@ -128,6 +166,18 @@ def lattice(m, w, y0, y1, mat="steel", color=1.0, n=8, chord=0.14, web=0.07, w1=
 
 
 # ---------------------------------------------------------------- rooms
+STAIN = np.array((0.62, 0.42, 0.30))  # what rust leaves on the sheet it runs over
+
+
+def run(m, mat, x, top, z, side, w, h, color, deep, sheet):
+    """A rust run on a sheet: narrower and fainter all the way down, and at its sides the sheet's own colour, so it has no edges. `sheet` is the foot and top of that sheet."""
+    def tint(u, v):
+        k = deep * v ** 1.3 * (1 - abs(2 * u - 1))
+        return color * (1 - k * (1 - STAIN))
+    m.sheet(mat, lambda u, v: (x + side * (u - 0.5) * w * (0.35 + 0.65 * v), top - h * (1 - v), z), 2, 4, tint, both=False)
+    m.runs = getattr(m, "runs", []) + [(mat, len(m.parts[mat]) - 1, *sheet)]
+
+
 def plate(m, x0, x1, y0, y1, side, mat=SHELL, color=0.62, ribs=True):
     """Bolted steel sheet on one side of a wall, with pressed upright ribs."""
     z = side * (T / 2 - 0.03)
@@ -138,10 +188,11 @@ def plate(m, x0, x1, y0, y1, side, mat=SHELL, color=0.62, ribs=True):
             x = x0 + (x1 - x0) * i / n
             m.box(mat, (0.07, y1 - y0 - 0.16, 0.035), (x, (y0 + y1) / 2, z + side * 0.03), bevel=0.012, color=color * 0.95)
     g = np.random.default_rng(int(1000 * (x1 - x0) + 100 * y0 + 7 * side + 50))
-    for x in x0 + (x1 - x0) * g.random(int(2.2 * (x1 - x0))):  # rust running down from the top bolts
-        h = (y1 - y0) * (0.15 + 0.5 * g.random() ** 2)
-        m.box("rust", (0.02 + 0.05 * g.random(), h, 0.004), (x, y1 - 0.06 - h / 2, z + side * 0.0215), bevel=0,
-              skip="-z+y" if side > 0 else "+z+y", color=0.35 + 0.3 * g.random())
+    bay = (x1 - x0) / max(n, 1)
+    for i in range(max(n, 1)):  # rust running down from the top edge, between the ribs
+        for _ in range(g.integers(0, 3)):
+            x = x0 + bay * (i + 0.5) + (bay / 2 - 0.1) * (2 * g.random() - 1)
+            run(m, mat, x, y1 - 0.02, z + side * 0.0225, side, 0.03 + 0.06 * g.random(), (y1 - y0) * (0.15 + 0.5 * g.random() ** 2), color, 0.4 + 0.6 * g.random(), (y0, y1))
     bolts(m, [(x, y, z + side * 0.02) for x in np.linspace(x0 + 0.06, x1 - 0.06, max(2, n + 1)) for y in (y0 + 0.05, y1 - 0.05)], 2)
 
 
@@ -302,11 +353,15 @@ def step(m, w, d, h, at, solid=True):
 @piece()
 def hw_door_leaf(m):
     """Sliding hatch for hw_wall_door: Place.moving(kind='door', travel 1.45 m sideways)."""
-    m.box("yellow", (1.46, 2.34, 0.07), (0, 1.17, 0), bevel=0.03, color=OLD)
+    m.holed("yellow", -0.73, 0.73, 0, 2.34, -0.035, 0.035, (-0.17, 0.17, 1.43, 1.81), color=OLD)
+    m.box("glass", (0.36, 0.4, 0.016), (0, 1.62, 0), bevel=0)
     for s in (-1, 1):
+        for x in (-0.19, 0.19):  # the window's frame, with a stud in each corner
+            m.box("steel_dark", (0.05, 0.47, 0.03), (x, 1.62, s * 0.042), bevel=0.006)
+        for y in (1.41, 1.83):
+            m.box("steel_dark", (0.33, 0.05, 0.03), (0, y, s * 0.042), bevel=0.006)
         for y in (0.42, 1.2, 1.98):
             m.box("yellow", (1.3, 0.1, 0.03), (0, y, s * 0.045), bevel=0.01, color=YEL)
-        m.box("glass_dark", (0.34, 0.34, 0.09), (0, 1.62, 0), bevel=0.02)
         m.rod("steel_bright", (0.5, 0.95, s * 0.09), (0.5, 1.35, s * 0.09), 0.018, seg=8)
         for x in (-0.55, 0.55):
             m.box("steel_dark", (0.12, 0.2, 0.03), (x, 0.8, s * 0.05), bevel=0.01)
@@ -745,17 +800,49 @@ def hx_pipe_rack_8(m):
 
 @piece()
 def hx_cabin(m):
-    """Yellow site cabin with lit windows, 6 x 2.6 x 2.4 m."""
-    m.box("yellow", (6, 2.4, 2.4), (0, 1.5, 0), bevel=0.06, color=YEL, solid=True)
+    """Yellow site cabin with lit windows, 6 x 2.6 x 2.4 m: pressed walls between steel corners, a door at the +X end of its +Z side."""
+    m.box("yellow", (5.9, 2.36, 2.3), (0, 1.5, 0), bevel=0.02, color=YEL, solid=True)
     m.box("steel_dark", (6.1, 0.12, 2.5), (0, 2.75, 0), bevel=0.02)
+    m.box("steel_dark", (6.0, 0.12, 2.4), (0, 0.34, 0), bevel=0.01)
     for x in (-2.6, 2.6):
         m.box("steel_dark", (0.4, 0.3, 2.3), (x, 0.15, 0), bevel=0)
+    for sx in (-1, 1):
+        for s in (-1, 1):
+            m.box("yellow", (0.14, 2.36, 0.14), (sx * 2.95, 1.5, s * 1.15), bevel=0.012, color=OLD)
+            m.box("steel_dark", (0.17, 0.16, 0.17), (sx * 2.95, 0.4, s * 1.15), bevel=0.01).box("steel_dark", (0.17, 0.16, 0.17), (sx * 2.95, 2.62, s * 1.15), bevel=0.01)
+        for z in np.arange(-0.96, 0.97, 0.24):       # the ends are pressed from top to bottom
+            m.box("yellow", (0.03, 2.1, 0.12), (sx * 2.96, 1.5, z), bevel=0.01, color=YEL)
     for s in (-1, 1):
+        q = ry(0 if s > 0 else 180)
         for i in range(4):
-            m.box("steel_dark", (1.0, 0.8, 0.04), (-2.1 + 1.4 * i, 1.8, s * 1.2), bevel=0.01)
-            m.box("window_warm", (0.88, 0.68, 0.05), (-2.1 + 1.4 * i, 1.8, s * 1.205), bevel=0)
-        for i in range(12):
-            m.box("yellow", (0.06, 0.7, 0.03), (-2.75 + 0.5 * i, 0.85, s * 1.21), bevel=0, color=OLD)
+            x = -2.1 + 1.4 * i
+            at = lambda dx, y, z: q @ np.array([x + dx, y, z])
+            if s > 0 and i == 3:
+                m.box("steel_dark", (0.96, 2.06, 0.05), at(0, 1.45, 1.15), q, bevel=0.008).box("yellow", (0.84, 1.96, 0.05), at(0, 1.44, 1.172), q, bevel=0.008, color=OLD)
+                m.box("steel_dark", (0.42, 0.5, 0.02), at(0, 1.95, 1.195), q, bevel=0.006).box("window_warm", (0.34, 0.42, 0.012), at(0, 1.95, 1.2), q, bevel=0)
+                m.rod("steel_dark", at(0.32, 1.2, 1.25), at(0.32, 1.5, 1.25), 0.014, 8, True)
+                for y in (1.22, 1.48):
+                    m.rod("steel_dark", at(0.32, y, 1.19), at(0.32, y, 1.25), 0.01, 6)
+                m.box("steel_dark", (0.9, 0.04, 0.4), at(0, 0.24, 1.37), q, bevel=0.006)
+                for k in (-0.4, 0.4):
+                    m.box("steel_dark", (0.05, 0.22, 0.34), at(k, 0.11, 1.36), q, bevel=0)
+                continue
+            # the pane sits back in its frame, with a bar across it, a sill and a blind pulled partly down
+            for dx, dy, w, h in ((0, 0.4, 1.04, 0.07), (0, -0.4, 1.04, 0.07), (-0.485, 0, 0.07, 0.8), (0.485, 0, 0.07, 0.8), (0.1, 0, 0.035, 0.76)):
+                m.box("steel_dark", (w, h, 0.09), at(dx, 1.8 + dy, 1.175), q, bevel=0.006)
+            m.box("window_warm", (0.92, 0.74, 0.01), at(0, 1.8, 1.156), q, bevel=0)
+            drop = (0.18, 0.44, 0.1)[(i + (s > 0)) % 3]
+            for k in range(int(drop / 0.04)):
+                m.box("steel_dark", (0.5, 0.03, 0.008), at(-0.19, 2.15 - 0.04 * k, 1.168), q @ rx(25), bevel=0)
+            m.box("steel_dark", (1.1, 0.03, 0.13), at(0, 1.37, 1.2), q, bevel=0.005)
+        for x in np.arange(-2.76, 2.8, 0.24):        # pressed below the windows
+            if not (s > 0 and 1.5 < x < 2.7):
+                m.box("yellow", (0.12, 0.84, 0.03), q @ np.array([x, 0.86, 1.155]), q, bevel=0.01, color=YEL)
+    # what warms it, on the end, and the cable that feeds it
+    m.box("steel_dark", (0.34, 0.5, 0.8), (-3.13, 1.9, 0.2), bevel=0.02, color=1.0)
+    for k in range(7):
+        m.box("steel_dark", (0.012, 0.02, 0.66), (-3.305, 1.74 + 0.055 * k, 0.2), bevel=0)
+    m.tube("steel_dark", [(-3.0, 2.3, 0.75), (-3.06, 2.3, 0.75), (-3.06, 0.05, 0.75), (-3.5, 0.03, 0.8)], 0.018)
 
 
 @piece()
@@ -792,16 +879,27 @@ def hp_bunk(m):
         m.box("linen", (2.0, 0.15, 0.84), (0, y + 0.0, 0), bevel=0.05, color=0.85)
         top, g = y + 0.094, np.random.default_rng(k)
         a = g.random() * 6
-        def quilt(u, v, top=top, a=a):   # tucked at the foot, hanging over the side that you get in from
+        def quilt(u, v, top=top, a=a, lift=0.0, x0=-0.42, x1=0.99):   # tucked at the foot, hanging over the side that you get in from
             q = 1.16 * v
+            x = x0 + (x1 - x0) * u
             z = -0.44 + min(q, 0.89) + 0.02 * max(0, q - 0.89)
-            return (-0.42 + 1.41 * u, top + 0.012 * math.sin(9 * u + a) * math.sin(5 * v + a) - max(0, q - 0.89) - 0.05 * max(0, 0.06 - q) / 0.06 - 0.02 * math.sin(14 * u + a) * (q > 0.95), z)
-        m.sheet("cloth", lambda u, v: quilt(u, 1 - v), 22, 14, c)
-        m.box("linen", (0.16, 0.014, 0.86), (-0.35, top + 0.012, 0), bevel=0.005)
+            on = min(1, max(0, (0.89 - q) / 0.12), q / 0.1)
+            fold = 0.007 * math.sin(7.3 * x + 3.1 * q + a) + 0.005 * math.sin(13 * x - 8 * q + 2 * a) + 0.003 * math.sin(29 * q + 5 * x)
+            body = 0.03 * on * (1 - ((x - 0.25) / 1.0) ** 2)      # it is filled, and nobody has smoothed it
+            hang = max(0, q - 0.89)
+            return (x, top + lift + 0.006 + body + (fold + 0.004) * on - hang * (1 + 0.06 * math.sin(11 * x + a)) - 0.05 * max(0, 0.06 - q) / 0.06,
+                    z + (min(0.022, 0.5 * hang) + 0.012 * math.sin(17 * x + a) * hang / 0.27 if hang else 0))      # clear of the bed's rail
+        m.sheet("cloth", lambda u, v: quilt(u, 1 - v), 28, 16, c)
+        # the sheet turned down over its edge: round at the fold, and it hangs with the blanket
+        def turned(u, v):
+            r = 0.013 * math.sin(math.pi * min(1, u / 0.16)) if u < 0.16 else 0.0
+            x = -0.44 + 0.2 * u
+            return tuple(np.array(quilt((x + 0.42) / 1.41, v)) + [0, 0.005 + r + 0.003 * math.sin(40 * u) * u, 0.006 * (v > 0.76)])
+        m.sheet("linen", lambda u, v: turned(u, 1 - v), 8, 16)
         pil = Mesh()
         for sg in (1, -1):
-            pil.sheet("linen", lambda u, v, sg=sg: (0.4 * (u - 0.5) * (1 if sg > 0 else -1), sg * 0.075 * (math.sin(math.pi * u) * math.sin(math.pi * v)) ** 0.3, 0.62 * (0.5 - v)), 12, 12, both=False)
-        m.merge(pil, (-0.74, top + 0.05, 0.02), rz(5) @ ry(4 - 9 * k))
+            pil.sheet("linen", lambda u, v, sg=sg: (0.4 * (u - 0.5) * (1 if sg > 0 else -1), (0.085 if sg > 0 else -0.012) * (math.sin(math.pi * u) * math.sin(math.pi * v)) ** (0.42 if sg > 0 else 0.3), 0.62 * (0.5 - v)), 12, 12, both=False)
+        m.merge(pil, (-0.74, top - 0.008, 0.02), rz(2) @ ry(4 - 9 * k))
     m.rod("yellow", (-0.6, 1.75, 0.44), (0.5, 1.75, 0.44), 0.018, color=YEL)
     m.rod("yellow", (-0.6, 1.75, 0.44), (-0.6, 1.42, 0.44), 0.016, color=YEL)
     for x in (0.62, 0.98):

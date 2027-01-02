@@ -74,10 +74,17 @@ def fbm(p, octaves=3, seed=0):
     return s / t
 
 
-def skin(m, mat, g, toward, tint=1.0, uv=None):
-    """Surface through a grid of points (nu, nv, 3), seen from `toward` (a point, or one for each grid point)."""
+def smooth(t):
+    return t * t * (3 - 2 * t)
+
+
+def skin(m, mat, g, toward, tint=1.0, uv=None, run=False):
+    """Surface through a grid of points (nu, nv, 3), seen from `toward` (a point, or one for each grid point).
+    `run`: it goes on along Z in the next piece, so at both ends it faces straight across and no edge shows in the light."""
     du, dv = np.gradient(g, axis=0), np.gradient(g, axis=1)
     n = np.cross(du, dv)
+    if run:
+        n[:, [0, -1], 2] = 0
     n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
     n *= np.where(np.sum(n * (np.asarray(toward, float) - g), axis=2, keepdims=True) < 0, -1, 1)
     nu, nv = g.shape[:2]
@@ -156,7 +163,8 @@ def ground(m, w, d, mat="concrete", tint=(0.62, 0.52, 0.42), seed=0, at=(0, 0, 0
     nx, nz = max(2, round(w / 0.8)) + 1, max(2, round(d / 0.8)) + 1
     x, z = np.meshgrid(np.linspace(-w / 2, w / 2, nx), np.linspace(-d / 2, d / 2, nz), indexing="ij")
     p = np.stack([x + at[0], np.full_like(x, at[1]), z + at[2]], 2)
-    k = 0.75 + 0.45 * noise3(p * 0.8, seed + 9)
+    ends = noise3(p * [0.8, 0.8, 0], 9)
+    k = 0.75 + 0.45 * (ends + (noise3(p * 0.8, seed + 9) - ends) * smooth(np.clip((d / 2 - np.abs(z)) / 0.9, 0, 1)))      # alike at both ends, where the next one goes on
     skin(m, mat, p, (at[0], at[1] + 9, at[2]), k[..., None] * np.array(tint), p[..., [0, 2]])
     m.collide((w + 0.6, 0.3, d + 0.1), (at[0], at[1] - 0.15, at[2]))
 
@@ -205,7 +213,11 @@ def tunnel(m, length=4.0, seed=0, lined=False, pr=None):
         d = (rough + ridge) * fade
         d[[0, -1]] *= 0.3
         g = base + np.concatenate([n[:, None] * d[..., None], np.zeros((*d.shape, 1))], 2)
-        skin(m, STONE, g, np.stack([base[..., 0] * 0, np.full(d.shape, 1.2), base[..., 2]], 2), rock_tint(base + seed * 5, seed=seed, floor=0))
+        along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pr, axis=0), axis=1))])
+        uv = np.stack(np.broadcast_arrays(along[:, None], zs[None] + L / 2), 2)
+        own = smooth(np.clip((L / 2 - np.abs(zs)) / 0.9, 0, 1))[None, :, None]        # all pieces have the same colours at their ends
+        ends = rock_tint(base * [1, 1, 0], floor=0)
+        skin(m, STONE, g, np.stack([base[..., 0] * 0, np.full(d.shape, 1.2), base[..., 2]], 2), ends + (rock_tint(base + [0, 0, seed * 5], seed=seed, floor=0) - ends) * own, uv, run=True)
         ground(m, 2 * ARCH_W + 0.5, L, seed=seed, at=(0, -0.006, 0))  # a hair under any room floor it runs into
         for i in range(round(L / 0.5)):  # duckboards
             z = -L / 2 + 0.25 + 0.5 * i
@@ -388,6 +400,15 @@ def room(m, w=8.0, d=8.0, openings="s", h=3.7, dome=1.0, seed=0, wall=WASH, floo
     e = np.clip((1 - (2 * x / w) ** 2) * (1 - (2 * z / d) ** 2), 0, 1)
     g = np.stack([x, h + dome * np.sqrt(e) + 0.25 * e * fbm(np.stack([x, x * 0 + seed, z], 2) * 1.2, 3, seed), z], 2)
     skin(m, STONE, g, (0, 1.5, 0), rock_tint(g, seed=seed), g[..., [0, 2]])
+    if mat == STONE:       # a machine that bores rock leaves no sharp corners
+        r, y = 0.55, np.linspace(0, h + 0.1, round(h / 0.35) + 1)
+        a, Y = np.meshgrid(np.linspace(0, math.pi / 2, 7), y, indexing="ij")
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                ends = np.sin(2 * a)
+                R = r + ends * 0.16 * (fbm(np.stack([a * 2 + sx * 5, Y * 1.3, a * 0 + sz * 3], 2), 3, seed) - 0.5)
+                g = np.stack([sx * (w / 2 - r + R * np.cos(a) - 0.012), Y, sz * (d / 2 - r + R * np.sin(a) - 0.012)], 2)
+                skin(m, STONE, g, (0, h / 2, 0), rock_tint(g, np.array(tint), seed, 0), np.stack([a * r, Y], 2))
     if floor == "timber":
         planks(m, w, d, seed)
     else:
@@ -506,7 +527,8 @@ def ring_wall(m, r, length, lined, seed, n=72):
         skin(m, STONE, g, np.stack([base[..., 0] * 0, base[..., 0] * 0, base[..., 2]], 2), rock_tint(base * 0.35 + seed, WARM * 1.25, seed))
     for a0 in range(24):  # steel hoop at the joint
         q = rz(15 * (a0 + 0.5))
-        m.box("steel_dark" if a0 % 5 else "orange_panel", (0.4, 2 * math.pi * r / 24, 0.5), q @ np.array([r + 0.08, 0, L / 2]), q, bevel=0.04)
+        k = math.tan(math.radians(7.5))        # cut at a slant, so that no gap opens between two of them
+        upright(m, "steel_dark" if a0 % 5 else "orange_panel", [(r - 0.12, -k * (r - 0.12)), (r + 0.28, -k * (r + 0.28)), (r + 0.28, k * (r + 0.28)), (r - 0.12, k * (r - 0.12))], 0.5, (0, 0, L / 2 - 0.25), q)
     for a0 in range(24):
         q = rz(15 * (a0 + 0.5))
         m.collide((0.6, 2 * math.pi * r / 24 + 0.3, L), q @ np.array([r + 0.35, 0, 0]), q)
@@ -903,7 +925,7 @@ def cooker(m, bays, flue_y, seed=0):
         m.tube("steel_clean", [(x, 1.912, 0.075), (x, 1.905, 0.088), (x, 1.88, 0.09), (x, 1.872, 0.078), (x, 1.88, 0.068)], 0.0025, 6)
         k = kinds[(i + seed) % 9]
         if k == "pan":
-            b.frying_pan(m, (x, 1.885, 0.032), 0, 0.1 + 0.015 * (i % 2), True)
+            b.thrift(0.0003)(b.frying_pan)(m, (x, 1.885, 0.032), 0, 0.1 + 0.015 * (i % 2), True)      # hangs at eye height
         else:
             b.utensil(m, (x, 1.878, 0.078), 0, k)
     # hood: folded sheet, hollow, with filters and two lamps inside
