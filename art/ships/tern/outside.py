@@ -517,7 +517,7 @@ def tail(ship, art):
         r = ship.part(f"rudder_{nm}", tuple(hinge0))
         r.join(plate(rud, .10, tuple(hinge0)))
         ship.moves(r, f"rudder_{nm}", turn=25, axis=tuple(hinge1-hinge0))
-        r.join(P.rod((0, 0, 0), tuple(hinge1-hinge0), .05, "tilegrey", 10))      # its hinge tube closes the slot
+        r.join(P.rod((0, 0, 0), tuple(hinge1-hinge0), .085, "tilegrey", 12))      # its hinge tube closes the slot
         if fine():
             for z in (2.75, 3.45, 4.2):
                 s = np.interp(z, [2.6, 4.4], [te[1][0]+cut, te[2][0]+cut*.72])
@@ -811,7 +811,7 @@ def nose_gear(ship, bay):
     ship.outside.join(open_bay(s0, s1, -hx, hx, lambda x, s: HULL.point(s, HULL_Q(s, abs(x)))[2], -1.25))
     piv = (0, Y(NOSE_GEAR_S), -1.75)
     leg = ship.part("gear_leg_nose", piv)
-    leg.join(K.leg(-GROUND-1.75, .42, .26, .08, .46, knee=1))
+    leg.join(K.leg(-GROUND-1.75, .42, .24, .08, .41, knee=1))
     K.leg_brace(ship, "gear_brace_nose", leg, -GROUND-1.75, .08, (.95, .10))
     leg.join(P.cyl(.09, .10, "light", 16).moved(chain(T(0, .12, -.75), rot("x", -80)))) if detail() < 2 else None
     ship.moves(leg, "gear", turn=-90, axis="x", start=.25, end=.9, rest=1)
@@ -828,6 +828,7 @@ def nose_gear(ship, bay):
             for s in np.linspace(s0+.06, s1-.06, 8):
                 d.join(rib(s-.022, s+.022, q(.08), q(.90), -.036, -.060, INNER), T(*[-c for c in h]))
             a = K.door_arms(s1-s0, hx, 4, .055).turned("y", -8)
+            a.f = [f for f in a.f if f[1] not in (K.CHROME, DARK)]         # no push rod: it would stand where the leg does
             d.join(a.mirrored() if sg > 0 else a)
         ship.moves(d, "gear", turn=-sg*92, axis="y", start=0, end=.3)
 

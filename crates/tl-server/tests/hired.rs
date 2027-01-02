@@ -37,7 +37,10 @@ struct Play {
 impl Play {
     /// Ann at the controls with Bob at the turret, outside Corrin with the job in hand.
     fn on(def: &str) -> Self {
-        let mut g = game(&MemoryStorage::new(), &[Preview::Trade, Preview::Combat]);
+        Self::with(def, &[Preview::Trade, Preview::Combat])
+    }
+    fn with(def: &str, previews: &[Preview]) -> Self {
+        let mut g = game(&MemoryStorage::new(), previews);
         // A new player's first job is done alone, in the ship it comes with.
         let alone = g.jobs().content().begun_with(def).map(|s| s.key.clone());
         if let Some(start) = &alone {
@@ -302,6 +305,32 @@ fn pirates_stop_a_freighter_and_take_her_cargo_aboard() {
     assert_eq!((job.stage, job.crates.len()), (5, 3), "loaded, and on to the long burn");
     let hold = Place::Ship(p.item());
     assert!(job.crates.iter().all(|c| p.g.jobs().ledger().holder(*c).unwrap().place == hold));
+}
+
+#[test]
+fn a_hired_pirate_is_only_wanted_if_somebody_saw_it() {
+    let crimes = |seen: bool| {
+        let mut p = Play::with("piracy_three_tonnes_of_lunch", &[Preview::Trade, Preview::Fight]);
+        if seen {
+            p.g.join(AccountId(1002), "Cat").unwrap();
+            let item = p.g.jobs().player(AccountId(1002)).unwrap().first_ship;
+            let at = p.freighter().unwrap().1;
+            let s = p.g.ship_mut(item).unwrap();
+            (s.pose.frame, s.pose.pos, s.vel) = (FrameId::Body(CORRIN), at + DVec3::new(0.0, 4_000.0, 0.0), Velocity::default());
+        }
+        let (me, her) = (p.ship(), p.freighter().unwrap().0);
+        for _ in 0..60 {
+            if p.stage() == Some(3) {
+                break;
+            }
+            p.g.combat_mut().unwrap().harm(me, her, 60.0);
+            p.run(30);
+        }
+        assert_eq!(p.stage(), Some(3), "stopped");
+        p.g.fighting().unwrap().record_of(ANN).crimes.into_iter().map(|c| c.crime).collect::<Vec<_>>()
+    };
+    assert!(crimes(false).is_empty(), "her calls were jammed");
+    assert_eq!(crimes(true), ["Assault", "Piracy"], "another pilot told");
 }
 
 #[test]
