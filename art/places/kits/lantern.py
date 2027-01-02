@@ -233,7 +233,7 @@ for _i in range(3):
 def lg_hoop(m):
     """Cream frame between bays."""
     along = rx(90)
-    m.lathe("white", [(R - 0.1, -0.2), (R + 0.42, -0.2), (R + 0.42, 0.2), (R - 0.1, 0.2)], rot=along, seg=60, color=CREAM)
+    m.lathe("white", [(R - 0.1, -0.2), (R + 0.42, -0.2), (R + 0.42, 0.2), (R - 0.1, 0.2), (R - 0.1, -0.2)], rot=along, seg=60, color=CREAM)
     m.lathe("white", [(R - 0.1, 0.16), (R - 0.55, 0.16), (R - 0.55, -0.16), (R - 0.1, -0.16)], rot=along, seg=60, color=CREAM)
 
 
@@ -686,6 +686,7 @@ def lg_cottage_door(m):
     """Sliding plank door, 1.2 m, hangs in front of the cottage wall. Battened and with a handle on both faces."""
     for i in range(6):
         L.plank(m, "green", (0.196, 2.16, 0.04), (-0.5 + 0.2 * i, 1.14, 0), bevel=0.008, color="#D5E5D0")
+    m.box("green", (1.18, 2.14, 0.012), (0, 1.14, 0), bevel=0, color=0.5)  # the tongues of the planks: no light comes through the joints
     for s in (-1, 1):
         for y in (0.35, 1.9):
             m.box("timber", (1.16, 0.13, 0.022), (0, y, s * 0.03), bevel=0.006)
@@ -708,6 +709,10 @@ for _n, _hole in (("lg_wall", None), ("lg_wall_door", DOOR)):
         for _s in (-1, 1):
             _m.box("yellow", (0.012, _hole[1], 0.34), (_s * (_hole[0] / 2 - 0.004), _hole[1] / 2, -0.145), bevel=0)
         _m.box("yellow", (_hole[0], 0.012, 0.34), (0, _hole[1] - 0.004, -0.145), bevel=0)
+        for _s in (-1, 1):  # the dado runs on to the door frame
+            _a, _b = sorted((_s * (_hole[0] / 2 + 0.12), _s * 2))
+            _m.slab("timber_pale", _a, _b, 0.92, 1.08, -0.005, 0.045, bevel=0.01)
+            _m.slab("green", _a, _b, 0.12, 0.98, 0.002, 0.022, bevel=0, color="#D5E5D0")
     if _hole is None:
         _m.box("timber_pale", (4, 0.16, 0.05), (0, 1.0, 0.02), bevel=0.01)
         _m.box("green", (3.98, 0.86, 0.02), (0, 0.55, 0.012), bevel=0, color="#D5E5D0")
@@ -717,7 +722,12 @@ for _n, _hole in (("lg_wall", None), ("lg_wall_door", DOOR)):
 def lg_door_leaf(m):
     """Airlock leaf for lg_wall_door and lg_cap_door. Slides 2.5 m. The same on both faces."""
     w, h = DOOR
-    m.box("white_panel", (w + 0.1, h + 0.04, 0.1), (0, h / 2, 0), bevel=0.02)
+    # the leaf is open behind its two windows, so that people see who stands on the far side
+    W, y0, y1, top = w / 2 + 0.05, 1.42, 2.08, h + 0.02
+    for x0, x1, a, b in ((-W, W, -0.02, y0), (-W, W, y1, top), (-W, -0.88, y0, y1), (-0.22, 0.22, y0, y1), (0.88, W, y0, y1)):
+        m.slab("white_panel", x0, x1, a, b, -0.05, 0.05, bevel=0)
+    for e in (-1, 1):
+        m.box("glass", (0.66, 0.66, 0.012), (e * 0.55, 1.75, 0), bevel=0)
     m.box("rubber", (0.012, h, 0.07), (-w / 2 - 0.052, h / 2, 0), bevel=0.004)
     for s in (-1, 1):
         f = lambda x, y, z: (x, y, s * z)
@@ -727,9 +737,14 @@ def lg_door_leaf(m):
             for x in (-0.41, 0.41):
                 for y in (0.19, 1.11):
                     m.cyl("steel_satin", 0.011, 0.005, f(e * 0.55 + x, y, 0.06), rx(90 * s), seg=8)
-            m.box("glass_dark", (0.66, 0.66, 0.008), f(e * 0.55, 1.75, 0.051), bevel=0)
+            for x in (-0.355, 0.355):  # screws in the window seals
+                for y in (-0.2, 0.2):
+                    m.cyl("steel_satin", 0.009, 0.004, f(e * 0.55 + x, 1.75 + y, 0.066), rx(90 * s), seg=8)
             for a, b, c, d in ((0, 0.355, 0.77, 0.06), (0, -0.355, 0.77, 0.06), (0.355, 0, 0.06, 0.65), (-0.355, 0, 0.06, 0.65)):
                 m.box("rubber", (c, d, 0.02), f(e * 0.55 + a, 1.75 + b, 0.056), bevel=0.006)
+        for y in (1.34, 2.3):  # joints between the pressed sheets of the leaf
+            m.box("steel_dark", (w + 0.06, 0.006, 0.001), f(0, y, 0.0504), bevel=0)
+        m.text("steel_dark", "PULL TO OPEN BY HAND", 0.022, f(0, 0.875, 0.0505), ry(0 if s > 0 else 180), depth=0.001, track=0.06)
         m.box("yellow", (w + 0.09, 0.05, 0.006), f(0, 1.275, 0.052), bevel=0)
         m.box("steel_dark", (0.11, 0.26, 0.006), f(0, 1.05, 0.052), bevel=0.002)       # emergency pull, in a dished plate
         m.tube("yellow", smooth_path([f(0, 0.96, 0.05), f(0, 0.97, 0.085), f(0, 1.05, 0.09), f(0, 1.13, 0.085), f(0, 1.14, 0.05)], 3), 0.009, 8)
@@ -817,7 +832,7 @@ def lg_stall(m):
     awning(m, 4.4, 2.3, (0, 2.72, -1.9), c1="#4F7A5C", c2="#E4DAC2", drop=0.35)
     for x in (-1.2, 1.2):       # name board on two stands off the front beam
         L.stick(m, "timber", (x, 2.44, 0.34), (x, 3.15, 0.34), 0.05, bevel=0.006)
-    m.box("green", (3.0, 0.5, 0.05), (0, 2.93, 0.39), bevel=0.015, color="#D5E5D0")
+    m.box("green", (3.7, 0.5, 0.05), (0, 2.93, 0.39), bevel=0.015, color="#D5E5D0")
     m.text("paint_white", "THE LONG TABLE", 0.24, (0, 2.82, 0.415), font=SERIF, track=0.06)
     m.collide((4.2, 0.95, 0.85), (0, 0.475, 0)).collide((4.1, 2.4, 0.36), (0, 1.2, -1.85))
 

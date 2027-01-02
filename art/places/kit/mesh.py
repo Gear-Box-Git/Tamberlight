@@ -146,7 +146,7 @@ class Mesh:
         h = np.asarray(size, float) / 2
         b = 0.0 if skip else min(bevel, float(h.min()) * 0.9)
         P, N, U, I = [], [], [], []
-        at = np.asarray(at, float)
+        at, wood = np.asarray(at, float), mat.startswith("timber")
         corner = {}
         for ax in range(3):
             u, v = [(2, 1), (0, 2), (0, 1)][ax]
@@ -164,7 +164,7 @@ class Mesh:
                     n = np.zeros(3)
                     n[ax] = sg
                     N.append(n)
-                    U.append((p[u], -p[v]))
+                    U.append((p[v], p[u]) if wood and h[v] > h[u] else (p[u], -p[v]))  # the grain follows the long side
                 I += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
         if b > 0:
             for a, c in ((0, 1), (0, 2), (1, 2)):

@@ -80,10 +80,26 @@ def dock(p):
     p.put("pr_locker", (7.45, 0, -45.0), -90, tint="#C8D4C4")
     p.put("pr_locker", (7.45, 0, -43.8), -90, tint="#C8D4C4")
     p.put("lg_bench", (-4.8, 0.012, -49.6), 0)
+    p.put("lg_bench", (-3.55, 0.012, -53.1), 90)
     p.put("lg_bench", (4.8, 0.012, -49.6), 0)
     p.put("lg_planter", (-4.8, 0, -43.1), 180)
     p.put("pr_terminal", (4.4, 0, -43.1), 180)
     s = Mesh()
+    for k in (-1, 1):  # the lock: a dado on the end plate as on the other walls, hand rails, and a bench to change shoes on
+        x0, x1 = sorted((k * 1.36, k * 4.0))
+        s.slab("timber_pale", x0, x1, 0.92, 1.08, -55.9, -55.83, bevel=0.01)
+        s.slab("green", x0, x1, 0.0, 0.95, -55.9, -55.855, bevel=0, color="#D5E5D0")
+        s.tube("steel_satin", [(k * 1.75, 1.25, -55.88), (k * 1.75, 1.25, -55.81), (k * 1.77, 1.27, -55.79), (k * 1.77, 1.93, -55.79), (k * 1.75, 1.95, -55.81), (k * 1.75, 1.95, -55.88)], 0.016, 12)
+        for y in (1.25, 1.95):
+            s.cyl("steel_satin", 0.034, 0.012, (k * 1.75, y, -55.88), rx(90), seg=16)
+    s.box("steel", (0.5, 0.34, 0.1), (2.55, 1.62, -55.84), bevel=0.012)  # lock controls by the outer door: a gauge, two buttons, a plate
+    s.cyl("white", 0.075, 0.012, (2.42, 1.65, -55.79), rx(90), seg=28)
+    s.lathe("steel_dark", [(0.075, 0), (0.088, 0), (0.088, 0.02), (0.075, 0.02)], (2.42, 1.65, -55.79), rx(90), seg=28)
+    s.box("red", (0.006, 0.062, 0.002), (2.435, 1.67, -55.777), rz(-28), bevel=0)
+    for x, c in ((2.58, "green"), (2.68, "red")):
+        s.cyl("steel_dark", 0.033, 0.008, (x, 1.65, -55.79), rx(90), seg=20)
+        s.cyl(c, 0.024, 0.02, (x, 1.65, -55.79), rx(90), seg=20, bevel=0.004)
+    s.text("plastic", "LOCK", 0.035, (2.55, 1.50, -55.7895), depth=0.001, track=0.1, color="#26282A")
     s.box("green", (6.4, 0.62, 0.06), (0, 3.2, -41.971), bevel=0.02, color="#D5E5D0")
     s.text("paint_white", "WALK SLOWLY. IT IS ALL ALIVE.", 0.26, (0, 3.08, -41.941), font=SERIF)
     s.box("green", (3.2, 0.5, 0.06), (0, 3.0, -49.971), bevel=0.02, color="#D5E5D0")

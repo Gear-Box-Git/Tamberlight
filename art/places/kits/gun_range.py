@@ -1,4 +1,6 @@
 """Pieces of a firing range: foam, counters, dividers, lamps and lane screens."""
+import numpy as np
+
 from ..kit.mesh import ry, rz
 from ..kit.place import Kit
 
@@ -64,7 +66,20 @@ def fr_counter(m):
 def fr_screen(m):
     """The arm and the case of a lane's screen. The picture is 0.5 m by 0.34 m, its middle at the origin, facing +Z."""
     m.box("steel_dark", (0.56, 0.4, 0.035), (0, 0, -0.022), bevel=0.012)
-    m.beam("steel", (0, 0, -0.04), (-0.42, 0.0, -0.06), 0.04, 0.05)
+    m.box("glass_dark", (0.515, 0.355, 0.004), (0, 0, -0.004), bevel=0)  # dark until a shooter's own lane lights it
+    for i in range(4):
+        m.box("rubber", (0.03, 0.009, 0.006), (-0.2 + 0.045 * i, -0.189, -0.003), bevel=0.001, color=1.5)
+    m.box("steel_dark", (0.3, 0.22, 0.03), (0, 0, -0.053), bevel=0.01)
+    for i in range(6):
+        m.box("black", (0.2, 0.006, 0.002), (0, 0.065 - 0.02 * i, -0.0685), bevel=0)
+    # a jointed arm to a plate on the post of the divider; the screen stands 32 degrees off it
+    end, q = np.array([-0.36, 0.0, -0.283]), ry(-32)
+    m.cyl("steel_dark", 0.028, 0.07, (0, -0.035, -0.085), seg=16, bevel=0.004)
+    m.beam("steel", (0, 0, -0.085), end, 0.03, 0.045)
+    m.cyl("steel_dark", 0.026, 0.07, end + q @ [0.03, -0.035, 0], seg=16, bevel=0.004)
+    m.box("steel_dark", (0.016, 0.16, 0.075), end + q @ [0.004, 0, 0], q, bevel=0.003)
+    for y in (-0.06, 0.06):
+        m.cyl("steel_satin", 0.009, 0.006, end + q @ [0.012, y, 0], q @ rz(-90), seg=8)
 
 
 @KIT.piece("fr_ears", 30)

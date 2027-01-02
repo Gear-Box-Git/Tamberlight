@@ -47,7 +47,7 @@ def shell(p):
         m.box("yellow" if d != 100 else "red", (2 * WIDE - 0.3, 0.004, 0.07), (0, 0.003, z), bevel=0)
         for s in (-1, 1):
             m.box("black", (0.02, 0.56, 1.1), (s * (WIDE - 0.14), 2.3, z), bevel=0.004)
-            m.text("paint_white", str(d), 0.4, (s * (WIDE - 0.152), 2.3, z), ry(-90 * s), depth=0.004)
+            m.text("paint_white", str(d), 0.4, (s * (WIDE - 0.152), 2.1, z), ry(-90 * s), depth=0.004)
     for s in (-1, 1):
         m.box("cloth", (0.06, 0.28, 103.0), (s * (WIDE - 0.03), HIGH - 0.13, 1.0 - 51.5), bevel=0, color=0.3)
         # Felt behind the foam, or the pale wall shines through the joins.
@@ -78,15 +78,18 @@ def shell(p):
     m.box("teal", (1.06, 2.2, 0.06), (0, 1.1, BACK - 0.11), bevel=0.02, color=0.8)
     m.box("glass_dark", (0.5, 0.6, 0.02), (0, 1.6, BACK - 0.14), bevel=0.01)
     m.rod("steel_bright", (0.4, 0.95, BACK - 0.19), (0.4, 1.25, BACK - 0.19), 0.014, caps=True)
+    for y in (1.0, 1.2):  # the handle's feet
+        m.rod("steel_bright", (0.4, y, BACK - 0.19), (0.4, y, BACK - 0.138), 0.01)
+    m.box("steel_dark", (1.0, 0.24, 0.004), (0, 0.16, BACK - 0.1415), bevel=0.001)
     m.box("sign_green", (0.9, 0.24, 0.05), (0, 2.58, BACK - 0.05), bevel=0.01)
-    m.text("paint_white", "GUN SHOP", 0.13, (0, 2.58, BACK - 0.078), ry(180))
+    m.text("paint_white", "GUN SHOP", 0.13, (0, 2.515, BACK - 0.075), ry(180))
     m.box("white", (1.5, 1.0, 0.03), (-2.9, 1.85, BACK - 0.03), bevel=0.006, color=0.92)
     for i, line in enumerate(("ON THE RANGE", "Point it down the lane.", "Finger off until you aim.", "Nobody past the counter.", "Cases go in the tray.")):
         m.text("black" if i else "red", line, 0.13 if i == 0 else 0.085, (-2.9, 2.18 - i * 0.165 - (0.02 if i else 0), BACK - 0.048), ry(180), depth=0.002)
     m.box("timber_dark", (2.2, 0.12, 0.04), (2.9, 1.75, BACK - 0.03), bevel=0.01)
     for i, x in enumerate(LANES):
         m.box("black", (0.44, 0.44, 0.03), (x, 2.84, -1.02), bevel=0.02)
-        m.text("yellow", str(i + 1), 0.32, (x, 2.84, -1.0), depth=0.004)
+        m.text("yellow", str(i + 1), 0.32, (x, 2.68, -1.005), depth=0.004)
     p.own_mesh("lobby", m)
 
 

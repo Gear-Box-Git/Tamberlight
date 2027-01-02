@@ -1435,7 +1435,7 @@ def ob_p_fuel(m):
         q = Mesh()
         O.gauge(q, r=0.085, value=v, name=s)
         m.merge(q, f(x, 1.42, 0.018), r)
-    m.text("paint_white", "FUEL", 0.1, f(0, 1.58, 0.0185), r, depth=0.002)
+    m.text("paint_white", "FUEL", 0.085, f(0, 1.535, 0.0185), r, depth=0.002)
     q = Mesh()
     O.handwheel(q, r=0.13, stem=0.1)
     m.merge(q, f(-0.17, 1.12, 0.018), r)
@@ -1510,7 +1510,7 @@ def ob_p_repair(m):
         h, k = (1.7, 1.55, 1.7, 1.3)[i], (1.4, 1.3, 1.2, 1.35)[i]
         o = [(-k / 2, 0), (k / 2, 0), (k / 2, h - 0.2), (k / 2 - 0.2, h), (-k / 2, h)]
         plate(m, ("grey", "mid", "grey", "sage")[i], o, 0.035, (1.95, 0.117, -0.46 + 0.24 * i), rx(-6), holes=[[(k / 2 - 0.45, h - 0.4), (k / 2 - 0.25, h - 0.4), (k / 2 - 0.25, h - 0.3), (k / 2 - 0.45, h - 0.3)]] if i % 2 else ())
-    m.text("paint_white", "HULL PLATE", 0.09, (1.95, 0.02, 0.5005), depth=0.002)
+    m.text("paint_white", "HULL PLATE", 0.062, (1.95, 0.03, 0.5005), depth=0.002)
     m.collide((1.9, 0.5, 1.9), (0, 0.25, 0)).collide((1.2, 1.2, 1.2), (0, 0.6, 0)).collide((0.8, 3.4, 1.2), (0, 2.6, -0.2)).collide((1.8, 1.9, 1.2), (1.95, 0.95, -0.1))
 
 

@@ -47,6 +47,19 @@ class Walls(unittest.TestCase):
         count = lambda m: sum(len(np.asarray(p[0]).reshape(-1, 3)) for ps in m.parts.values() for p in ps)
         self.assertGreater(count(held), count(bare))
 
+    def test_the_grain_follows_the_long_side(self):
+        """Posts once had it running across them, which looked like stacked bricks."""
+        for size in ((0.1, 2, 0.1), (2, 0.1, 0.1), (0.1, 0.1, 2), (1.2, 2.4, 0.06)):
+            m = Mesh()
+            m.box("timber", size, bevel=0)
+            (p, _, uv, _, idx), = m.parts["timber"]
+            long = int(np.argmax(size))
+            for k in range(0, len(p), 4):
+                e = p[k:k + 4].max(0) - p[k:k + 4].min(0)
+                if e[long] > 0.5:
+                    d = np.ptp(uv[k:k + 4], axis=0)
+                    self.assertGreater(d[0], d[1], f"{size} face {k // 4}")
+
 
 if __name__ == "__main__":
     unittest.main()

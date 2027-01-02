@@ -893,8 +893,7 @@ def donor_wall(m, donor, w=4.0, h=4.0, door=False, t=0.3, take=0):
         strip("steel_dark", 0, 0.14, 0, 0.03)
     if door:
         for s in (-1, 1):
-            # stood up as a lying post, so that the grain of a timber one runs along it
-            m.box(trim, (dh + 0.12, 0.12, t + 0.08), (s * (dw / 2 + 0.06), (dh + 0.12) / 2, 0.02 - t / 2), rz(90), bevel=0.02, color=tint)
+            m.slab(trim, *sorted((s * dw / 2, s * (dw / 2 + 0.12))), 0, dh + 0.12, -t - 0.02, 0.06, bevel=0.02, color=tint)
             for y in np.arange(0.3, dh, 0.55):
                 rivet(m, s * (dw / 2 + 0.06), y, 0.06, 1.0, 0.012, "steel_satin" if trim != "timber" else "gold_foil")
         m.slab(trim, -dw / 2, dw / 2, dh, dh + 0.12, -t - 0.02, 0.06, bevel=0.02, color=tint)
