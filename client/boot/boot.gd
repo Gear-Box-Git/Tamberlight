@@ -253,7 +253,15 @@ func _process(dt: float) -> void:
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
 		part.callv("set_view", place)
-	caves.light_way(camera.global_basis, me["context"] in ["foot", "drive"], guns.watch.hides())
+	var worn: Variant = null
+	if entities.people.has(me["id"]):        # from outside, someone can be looked at from in front, and still looks the other way
+		var body: PersonRig = entities.people[me["id"]]
+		worn = UiSuitLamp.on_suit(body, body.view_basis() if outside else camera.global_basis)
+	caves.light_way(camera.global_basis, me["context"] in ["foot", "drive"], guns.watch.hides(), worn)
+	ui.suit_lamp.worn = worn
+	ui.suit_lamp.spare = caves.is_lit()
+	if worn != null:
+		UiSuitLamp.shine(entities.people[me["id"]], caves.is_lit() or ui.suit_lamp.on)
 
 
 func _look_from(me: Dictionary, dt: float) -> void:

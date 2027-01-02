@@ -78,6 +78,7 @@ var screen: UiScreen
 var screen_name := ""
 ## The 3D slate on the player's arm, once the character has one. Until then a flat one shows.
 var slate: UiWristSlate
+var suit_lamp: UiSuitLamp
 
 var _backdrop: ColorRect
 var _trail: Array[String] = [] # screens to return to
@@ -115,7 +116,8 @@ func _ready() -> void:
 	add_child(controls)
 	link = UiGameLink.new(state)
 	add_child(link)
-	add_child(UiSuitLamp.make(controls, link))
+	suit_lamp = UiSuitLamp.make(controls)
+	add_child(suit_lamp)
 	sound = UiSound.new(state)
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()

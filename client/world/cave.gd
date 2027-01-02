@@ -12,13 +12,14 @@ const LOOKS: Array[Dictionary] = [
 	{"mid": Color("8b8a86"), "dark": Color("5f5e5c"), "pale": Color("b5b3ac"), "ground": Color("8f8d88")},
 ]
 const LINE := Color("8f8a7c")
-const LAMP := 80.0
+const LAMP := 3.6
 ## In a mine, which is narrow and has lamps of its own.
-const MINE_LAMP := 22.0
+const MINE_LAMP := 2.4
 const MINE := 4
-## The lamp turns down for rock nearer than this many metres, which it would burn out to a white sheet.
+## The lamp turns down for rock nearer than this many metres. A real eye would do that by itself.
 const LAMP_NEAR := 7.0
 const MINE_LAMP_NEAR := 3.5
+const CLOSE := 0.35
 ## And for rock that is paler than this, as the ice and the sand of Threadneedle are. How much light it throws back, of 1.
 const PLAIN := 0.15
 ## What a covered lamp still lets out.
@@ -50,21 +51,19 @@ func _ready() -> void:
 		for key: String in LOOKS[kind]:
 			skin.set_shader_parameter(key, LOOKS[kind][key])
 		_walls.skins.append(skin)
-	_lamp.spot_range = 45.0
-	_lamp.spot_attenuation = 1.3
+	UiSuitLamp.even_out(_lamp)
 	_lamp.spot_angle = 48.0
 	_lamp.spot_angle_attenuation = 2.6
 	_lamp.light_size = 0.03
 	_lamp.shadow_bias = 0.08
-	# The lamp sits beside the eye, so every low step of a floor would be drawn round in black.
+	# The lamp sits near the eye, so every low step of a floor would be drawn round in black.
 	_lamp.shadow_normal_bias = 3.0
-	_lamp.light_color = Color(1.0, 0.95, 0.87)
 	_lamp.shadow_enabled = true
 	_lamp.visible = false
 	add_child(_lamp)
 	# What comes back from the walls round about.
 	_spill.omni_range = 14.0
-	_spill.omni_attenuation = 1.4
+	_spill.omni_attenuation = 0.5
 	_spill.light_specular = 0.0
 	_spill.light_color = _lamp.light_color
 	_lamp.add_child(_spill)
@@ -98,8 +97,11 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 
 
 ## The suit's lamp: comes on by itself as it gets dark round someone on foot. Call after `set_view`.
-## `covered` is a hand over its glass, for someone who would rather not be seen.
-func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
+## `covered` is a hand over its glass, for someone who would rather not be seen. `worn` is where the lamp sits in the scene and
+## which way it points; without it, beside the camera.
+func light_way(eyes: Basis, on_foot: bool, covered := false, worn: Variant = null) -> void:
+	if worn is Transform3D:
+		eyes = worn.basis
 	var mine: bool = _dressed.get(surroundings.get("cave", -1), {}).get("kind", -1) == MINE
 	var from := Vector2(0.25, 0.8) if mine else Vector2(0.1, 0.45)  # a cave's mouth has no lamps of its own
 	var dark: float = smoothstep(from.x, from.y, surroundings.get("darkness", 0.0)) if on_foot else 0.0
@@ -113,15 +115,19 @@ func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
 		_near = lerpf(turned_down(_walls.ahead(surroundings.get("cave", -1), -eyes.z, most), most, back), _near, exp(-get_process_delta_time() * 8.0))
 	var bright := (MINE_LAMP if mine else LAMP) * _near
 	_lamp.light_energy = bright * dark
-	_spill.light_energy = bright * 0.02 * dark
-	# At the temple, so that things throw a little shadow.
-	_lamp.global_transform = Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
+	_spill.light_energy = bright * 0.06 * dark
+	_lamp.global_transform = worn if worn is Transform3D else Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
+
+
+## True while it shines by itself, so that the one someone switches on is not added to it.
+func is_lit() -> bool:
+	return _lamp.visible
 
 
 ## How much of its light the lamp gives with rock `ahead` metres off, which throws `back` as much of it back as plain rock.
-## Close by is still a little brighter. Far off it makes up for half of how pale the rock is.
+## Far off it makes up for half of how pale the rock is.
 static func turned_down(ahead: float, most: float, back := 1.0) -> float:
-	return maxf(ahead / most, 0.05) * lerpf(1.0 / back, 1.0 / sqrt(back), ahead / most)
+	return lerpf(CLOSE, 1.0, minf(ahead / most, 1.0)) * lerpf(1.0 / back, 1.0 / sqrt(back), ahead / most)
 
 
 ## How many times as much light a kind of cave throws back as plain rock does, and never less than once.

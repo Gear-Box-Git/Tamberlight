@@ -57,6 +57,7 @@ const SPEC := {
 	"graphics": ["Graphics", "Overall quality", "auto", "choice", {"auto": "Choose for me", "low": "Low", "medium": "Medium", "high": "High", "ultra": "Ultra", "custom": "My own"}, "Sets everything below. Changing one of them makes this your own mix. No choice here lets anyone see more of other players."],
 	"render_scale": ["Graphics", "Render size", 1.0, "range", [0.5, 1.5, 0.05, "%"], "The biggest single cost. Lower is faster. Above 100% is sharper still, for powerful cards. Text stays sharp either way."],
 	"smoothing": ["Graphics", "Smooth edges", "smooth", "choice", {"off": "Off", "fast": "Fast", "smooth": "Smooth", "best": "Best"}, "Best looks sharpest when moving and costs the most."],
+	"bloom": ["Graphics", "Glow round lights", 0.5, "range", [0.0, 1.0, 0.05, "%"], "How much bright lamps, flames and the sun shine into the air around them. At zero they do not."],
 	"q_shadows": ["Graphics", "Shadows", "high", "choice", LEVEL_WORDS, "How sharp shadows are and how far away they are drawn."],
 	"q_lighting": ["Graphics", "Light and reflections", "high", "choice", LEVEL_WORDS, "Light bouncing off surfaces, soft shade in corners, and reflections."],
 	"q_sky": ["Graphics", "Sky and air", "high", "choice", LEVEL_WORDS, "How finely clouds, haze and stars are worked out. Cloud is equally thick at every level."],

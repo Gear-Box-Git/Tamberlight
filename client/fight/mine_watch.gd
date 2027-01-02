@@ -119,15 +119,17 @@ func _process(_dt: float) -> void:
 	for i in near.size():
 		var rig: PersonRig = _entities.people[near[i]]
 		var lamp: SpotLight3D = _lamps[near[i]]
-		lamp.global_transform = rig.eye_transform().translated_local(Vector3(0.0, 0.12, -0.16))
+		lamp.global_transform = UiSuitLamp.on_suit(rig, rig.view_basis())
 		lamp.shadow_enabled = i < SHADOWS
 		lamp.visible = not rig.is_down()
+		UiSuitLamp.shine(rig, lamp.visible)
 
 
 func _lamp(rig: PersonRig) -> SpotLight3D:
 	var lamp := SpotLight3D.new()
+	UiSuitLamp.even_out(lamp)
 	lamp.light_color = LAMP
-	lamp.light_energy = 9.0
+	lamp.light_energy = 2.4
 	lamp.spot_range = 26.0
 	lamp.spot_angle = 30.0
 	lamp.spot_angle_attenuation = 0.7
@@ -138,18 +140,18 @@ func _lamp(rig: PersonRig) -> SpotLight3D:
 	# The glass, to be seen from in front.
 	var bead := MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = 0.028
-	ball.height = 0.04
+	ball.radius = 0.02
+	ball.height = 0.03
 	ball.radial_segments = 10
 	ball.rings = 5
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color.BLACK
 	glow.emission_enabled = true
 	glow.emission = LAMP
-	glow.emission_energy_multiplier = 6.0
+	glow.emission_energy_multiplier = 3.0
 	ball.material = glow
 	bead.mesh = ball
-	bead.position.z = 0.05
+	bead.position.z = 0.03
 	bead.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lamp.add_child(bead)
 	rig.add_child(lamp)

@@ -239,6 +239,7 @@ func _in_the_world() -> void:
 	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
 
 	# A lit screen is about 1.3 bright. The first look put a white cloud over it.
+	ok(env.ssr_depth_tolerance <= 0.01, "a plate's thin rim is not smeared down a shiny worktop")
 	ok(env.glow_hdr_threshold > 1.3, "screens are too dim to glow")
 
 	var settings := UiSettings.shared()
@@ -315,9 +316,34 @@ func _in_the_world() -> void:
 	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
 	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
 	ok(Look.room_eyes(1.0, 0.0) > Look.ROOM_EXPOSURE * 1.5 and Look.room_eyes(1.0, 0.9) == Look.ROOM_EXPOSURE, "but not in a mine, where the suit's lamp is on")
-	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.15 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
+	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.45 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
 	ok(CaveView.thrown_back(1) > 2.5 and CaveView.thrown_back(3) < 1.3, "ice throws far more of it back than grey rock")
 	ok(CaveView.turned_down(0.7, 7.0, 4.0) < CaveView.turned_down(0.7, 7.0) * 0.35 and CaveView.turned_down(7.0, 7.0, 4.0) == 0.5, "so it turns down further there, most of all up close")
+	# A white mug on a table in a mine glowed like a lamp under the suit's own light.
+	var suit := UiSuitLamp.make(UiControls.new())
+	var worst := 0.0
+	for lamp: Array in [[CaveView.MINE_LAMP, suit, Look.ROOM_EXPOSURE], [UiSuitLamp.ENERGY, suit, Look.ROOM_EXPOSURE], [UiSuitLamp.ENERGY, suit, Look.ROOM_EXPOSURE * Look.DIM_ROOM]]:
+		for far: float in [0.25, 0.5, 1.0, 2.0, 4.0]:
+			worst = maxf(worst, lamp[0] * 0.8 * pow(far, -lamp[1].spot_attenuation) * lamp[2])
+	ok(worst < env.glow_hdr_threshold * 1.2, "a white mug under the suit's lamp is as bright as %.1f at most, and glows from %.1f" % [worst, env.glow_hdr_threshold])
+	ok(CaveView.LAMP * 0.8 * CaveView.turned_down(2.0, CaveView.LAMP_NEAR) * Look.NIGHT_EXPOSURE < env.glow_hdr_threshold, "nor does it in a cave")
+	# It hung beside the camera: from behind it burnt the wearer's back white, and a warder's floated before the brow.
+	var body: PersonRig = load("res://character/person.tscn").instantiate()
+	root.add_child(body)
+	body.set_look("res://assets/character/body_f.glb", "res://assets/character/suit_dray_body_f.glb", false)
+	for turn: float in [0.0, 1.3, 3.0]:
+		body.rotation.y = turn
+		body.advance(0.1)
+		var at := UiSuitLamp.on_suit(body, body.view_basis())
+		var ahead := -at.basis.z
+		var head: Vector3 = body.eye_transform().origin
+		ok((head - at.origin).dot(ahead) < 0.0 and head.distance_to(at.origin) < 0.5 and ahead.dot(-body.global_basis.z) > 0.9, "the suit's lamp is at the collar, in front of the face and turned away from it")
+	body.queue_free()
+	suit.controls.free()
+	suit.free()
+	settings.set_value("bloom", 0.0)
+	ok(env.glow_intensity == 0.0, "nothing glows with the setting at zero")
+	settings.set_value("bloom", UiSettings.SPEC["bloom"][2])
 	# At a loaded cave, the rock ahead is found the way the lamp points: straight down is the floor.
 	var cave: CaveView = load("res://world/cave.tscn").instantiate()
 	root.add_child(cave)
