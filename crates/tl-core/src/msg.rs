@@ -106,6 +106,10 @@ pub enum Action {
     /// of the nose and within reach.
     Damp { on: bool },
     Say { channel: Channel, text: String },
+    /// The same for what was said aloud, as the speaker's own computer wrote it down.
+    Spoke { channel: Channel, text: String },
+    /// Listens on this open radio channel from now on, and can talk on it. `None` switches it off.
+    Tune { to: Option<u16> },
     Fight(FightAction),
     /// Trade and contracts.
     Deal(DealAsk),
@@ -132,12 +136,18 @@ pub enum Action {
     Begin { start: String },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Who hears it. All but the first are radio, and carry any distance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Channel {
     Nearby,
     Party,
+    /// An open channel, for everyone tuned to it: one of [`OPEN_CHANNELS`].
     Radio(u16),
+    Company,
 }
+
+/// The numbers of the open radio channels.
+pub const OPEN_CHANNELS: std::ops::RangeInclusive<u16> = 1..=999;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToClient {
@@ -271,7 +281,11 @@ pub enum GameEvent {
     PointChanged { target: EntityId, point: String, open: f32 },
     Seated { who: EntityId, ship: EntityId, seat: String },
     LeftSeat { who: EntityId, ship: EntityId, seat: String },
-    Said { who: EntityId, channel: Channel, text: String },
+    /// `spoken`: what they said aloud, as their own computer understood it.
+    Said { who: EntityId, channel: Channel, text: String, spoken: bool },
+    /// Who it is that is about to be heard on the radio, by name, since they may be anywhere. Once for
+    /// each of them.
+    OnAir { who: EntityId, name: String },
     Tower { station: u16, line: TowerLine },
     /// Everything on the jobs screen. Sent on joining, on `ListJobs` and when a job closes.
     Jobs { offers: Vec<JobCard>, active: Vec<JobCard>, balance: i64 },

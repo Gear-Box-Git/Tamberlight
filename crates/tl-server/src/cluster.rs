@@ -120,6 +120,9 @@ impl<S: Storage> Cluster<S> {
     pub fn game(&self, id: ShardId) -> Option<&Game<S>> {
         self.games.get(&id)
     }
+    pub fn games_mut(&mut self) -> impl Iterator<Item = &mut Game<S>> + '_ {
+        self.games.values_mut()
+    }
     pub fn game_mut(&mut self, id: ShardId) -> Option<&mut Game<S>> {
         self.games.get_mut(&id)
     }

@@ -3,6 +3,7 @@ use crate::{
     congestion::GameWindowFactory,
     identity::{provider, CheckPlayer, Fingerprint, Identity, ALPN},
     input::{check_action, InputBuffer},
+    voice::{Hearing, Over, Talking},
     wire::*,
     NetError, DEFAULT_PORT,
 };
@@ -18,8 +19,8 @@ use std::{
     time::{Duration, Instant},
 };
 use tl_core::{
-    msg::{Action, Control, Refusal, Snapshot, ToClient},
-    AccountId, EntityId, Tick, TxId,
+    msg::{Action, Channel, Control, Refusal, Snapshot, ToClient},
+    AccountId, Tick, TxId,
 };
 use tokio::{sync::mpsc, time::timeout};
 
@@ -110,7 +111,7 @@ struct Shared {
 struct State {
     peers: HashMap<AccountId, Peer>,
     sessions: HashMap<AccountId, Session>,
-    hearing: HashMap<AccountId, (EntityId, Vec<AccountId>)>,
+    hearing: HashMap<AccountId, Hearing>,
     speaking: HashMap<AccountId, Speech>,
     events: std_mpsc::Sender<ServerEvent>,
 }
@@ -125,9 +126,36 @@ struct Peer {
 }
 
 struct Speech {
+    since: Instant,
     last: Instant,
+    over: Over,
+    /// How often they may still go over to another channel, as of `changed`.
+    changes: f64,
+    changed: Instant,
     /// Came before anyone said who can hear it.
-    held: Vec<(u16, Vec<u8>)>,
+    held: Vec<(Over, u16, Vec<u8>)>,
+}
+
+impl Speech {
+    fn new(over: Over) -> Self {
+        let now = Instant::now();
+        Self { since: now, last: now, over, changes: CHANGES, changed: now, held: Vec::new() }
+    }
+
+    /// Whether they may speak on this now. Each change has to be worked out, so there is a limit to them.
+    fn goes_over(&mut self, over: Over) -> bool {
+        self.last = Instant::now();
+        if over == self.over {
+            return true;
+        }
+        self.changes = (self.changes + self.changed.elapsed().as_secs_f64() * CHANGES_PER_SECOND).min(CHANGES);
+        self.changed = self.last;
+        let may = self.changes >= 1.0;
+        if may {
+            (self.over, self.changes) = (over, self.changes - 1.0);
+        }
+        may
+    }
 }
 
 /// Someone silent for this long is no longer speaking.
@@ -150,6 +178,11 @@ const BURST: f64 = 40.0;
 const INPUT_PACKETS_PER_SECOND: u32 = 120;
 /// Speech is 50 a second. The rest is for ones that were held up and come together.
 const VOICE_PACKETS_PER_SECOND: u32 = 75;
+/// Ours takes about 3,000. All of it is sent on to everyone who hears.
+const VOICE_BYTES_PER_SECOND: usize = 10_000;
+/// Changes of channel in the middle of speaking, and how many may be saved up.
+const CHANGES_PER_SECOND: f64 = 2.0;
+const CHANGES: f64 = 6.0;
 const INTRODUCTION: Duration = Duration::from_secs(5);
 
 impl Shared {
@@ -286,24 +319,26 @@ impl Server {
         }
     }
 
-    /// Who is speaking, and whether that includes someone not in the last [`Server::set_hearing`].
-    pub fn speaking(&self) -> (Vec<AccountId>, bool) {
+    /// Who is speaking, who began first coming first, and whether that includes someone not in the last
+    /// [`Server::set_hearing`], or not on that channel.
+    pub fn speaking(&self) -> (Vec<Talking>, bool) {
         let mut state = self.shared.state();
         let state = &mut *state;
         state.speaking.retain(|_, s| s.last.elapsed() < PAUSE);
-        let new = state.speaking.keys().any(|a| !state.hearing.contains_key(a));
-        (state.speaking.keys().copied().collect(), new)
+        let new = state.speaking.iter().any(|(a, s)| state.hearing.get(a).is_none_or(|h| h.over != s.over));
+        let mut all: Vec<_> = state.speaking.iter().map(|(who, s)| (s.since, Talking { who: *who, over: s.over })).collect();
+        all.sort_by_key(|(since, t)| (*since, t.who));
+        (all.into_iter().map(|(_, t)| t).collect(), new)
     }
 
-    /// Who can hear whom from now on: for each player who is speaking, what they are in the world
-    /// and who hears them. Speech is passed on as it arrives, without waiting for a tick. Only the
-    /// first of it waits here for this call.
-    pub fn set_hearing(&self, hearing: HashMap<AccountId, (EntityId, Vec<AccountId>)>) {
+    /// Who can hear whom from now on. Speech is passed on as it arrives, without waiting for a tick,
+    /// for as long as it goes out on what was asked about here. Only the first of it waits for this call.
+    pub fn set_hearing(&self, hearing: HashMap<AccountId, Hearing>) {
         let mut state = self.shared.state();
         state.hearing = hearing;
-        let held: Vec<_> = state.speaking.iter_mut().flat_map(|(a, s)| std::mem::take(&mut s.held).into_iter().map(|(seq, f)| (*a, seq, f))).collect();
-        for (from, seq, frame) in held {
-            to_hearers(&state, from, seq, &frame);
+        let held: Vec<_> = state.speaking.iter_mut().flat_map(|(a, s)| std::mem::take(&mut s.held).into_iter().map(|h| (*a, h))).collect();
+        for (from, (over, seq, frame)) in held {
+            to_hearers(&state, from, over, seq, &frame);
         }
     }
 
@@ -472,16 +507,17 @@ async fn serve(
         }
     };
     let inputs = async {
-        let (mut second, mut count, mut spoken) = (Instant::now(), 0, 0);
+        let (mut second, mut count, mut spoken, mut weight) = (Instant::now(), 0, 0, 0);
         while let Ok(bytes) = link.read_datagram().await {
             if second.elapsed() > Duration::from_secs(1) {
-                (second, count, spoken) = (Instant::now(), 0, 0);
+                (second, count, spoken, weight) = (Instant::now(), 0, 0, 0);
             }
             if let Some(voice) = read_voice_up(&bytes) {
-                let Some((seq, frame)) = voice else { return Some(RefuseReason::BadData) };
+                let Some((over, seq, frame)) = voice else { return Some(RefuseReason::BadData) };
                 spoken += 1;
-                if spoken <= VOICE_PACKETS_PER_SECOND {
-                    pass_on(&shared, account, conn, seq, frame);
+                weight += frame.len();
+                if spoken <= VOICE_PACKETS_PER_SECOND && weight <= VOICE_BYTES_PER_SECOND {
+                    pass_on(&shared, account, conn, over, seq, frame);
                 }
                 continue;
             }
@@ -519,26 +555,30 @@ async fn serve(
     }
 }
 
-fn pass_on(shared: &Shared, account: AccountId, conn: ConnId, seq: u16, frame: &[u8]) {
+fn pass_on(shared: &Shared, account: AccountId, conn: ConnId, over: Over, seq: u16, frame: &[u8]) {
     let mut state = shared.state();
+    let state = &mut *state;
     if !state.peers.get(&account).is_some_and(|p| p.conn == conn && p.accepted) {
         return;
     }
-    let known = state.hearing.contains_key(&account);
-    let speech = state.speaking.entry(account).or_insert_with(|| Speech { last: Instant::now(), held: Vec::new() });
-    speech.last = Instant::now();
-    if known {
-        to_hearers(&state, account, seq, frame);
+    let speech = state.speaking.entry(account).or_insert_with(|| Speech::new(over));
+    if !speech.goes_over(over) {
+        return;
+    }
+    if state.hearing.get(&account).is_some_and(|h| h.over == over) {
+        to_hearers(state, account, over, seq, frame);
     } else if speech.held.len() < 10 {
-        speech.held.push((seq, frame.to_vec()));
+        speech.held.push((over, seq, frame.to_vec()));
     }
 }
 
-fn to_hearers(state: &State, from: AccountId, seq: u16, frame: &[u8]) {
-    let Some((speaker, to)) = state.hearing.get(&from) else { return };
-    let bytes = voice_down(*speaker, seq, frame);
-    for p in to.iter().filter_map(|a| state.peers.get(a)).filter(|p| p.accepted) {
-        let _ = p.link.send_datagram(bytes.clone().into());
+fn to_hearers(state: &State, from: AccountId, over: Over, seq: u16, frame: &[u8]) {
+    let Some(hearing) = state.hearing.get(&from).filter(|h| h.over == over) else { return };
+    // The same bytes for everyone it reaches in the same way.
+    let by = |on| voice_down(hearing.from, on, seq, frame);
+    let (near, radio) = (by(Channel::Nearby), by(over.radio.unwrap_or(Channel::Nearby)));
+    for (p, on) in hearing.to.iter().filter_map(|(a, on)| Some((state.peers.get(a)?, *on))).filter(|(p, _)| p.accepted) {
+        let _ = p.link.send_datagram(if on == Channel::Nearby { near.clone() } else { radio.clone() }.into());
     }
 }
 

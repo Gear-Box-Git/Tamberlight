@@ -1,6 +1,6 @@
 //! Bytes on the wire. Anything a player can send is decoded here and must never panic.
 
-use crate::voice::Heard;
+use crate::voice::{Heard, Over};
 use glam::{DQuat, DVec3};
 use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -9,7 +9,7 @@ use tl_core::{
     fight::{BuildFrom, FightAction, Held},
     deal::DealAsk,
     make::MakeAsk,
-    msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
+    msg::{Action, Channel, EntityState, InputFrame, Request, Snapshot, ToClient, OPEN_CHANNELS, PROTOCOL},
     person::{PersonOwn, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
@@ -19,7 +19,7 @@ use tl_core::{
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 5;
+const FORMAT: u32 = 6;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {
@@ -97,26 +97,57 @@ pub(crate) const INPUTS_PER_PACKET: usize = 8;
 const VOICE: [u8; 2] = [0x80, 0];
 pub(crate) const MAX_VOICE: usize = 400;
 
-/// Speech from a player: a frame number and the frame.
-pub(crate) fn voice_up(seq: u16, frame: &[u8]) -> Vec<u8> {
-    [&VOICE[..], &seq.to_le_bytes(), frame].concat()
+/// Speech from a player: what it goes out on, a frame number and the frame.
+pub(crate) fn voice_up(over: Over, seq: u16, frame: &[u8]) -> Vec<u8> {
+    let [kind, number @ ..] = pack_channel(over.radio.unwrap_or(Channel::Nearby));
+    [&VOICE[..], &[kind << 1 | u8::from(over.near)], &number, &seq.to_le_bytes(), frame].concat()
 }
 
 /// `None` if it is not voice at all, `Some(None)` if it is bad.
-pub(crate) fn read_voice_up(bytes: &[u8]) -> Option<Option<(u16, &[u8])>> {
+pub(crate) fn read_voice_up(bytes: &[u8]) -> Option<Option<(Over, u16, &[u8])>> {
     let rest = bytes.strip_prefix(&VOICE)?;
-    Some(rest.split_first_chunk().map(|(seq, frame)| (u16::from_le_bytes(*seq), frame)).filter(|(_, f)| (1..=MAX_VOICE).contains(&f.len())))
+    let read = || {
+        let ([how, low, high], rest) = rest.split_first_chunk()?;
+        let (seq, frame) = rest.split_first_chunk()?;
+        let radio = Some(read_channel([how >> 1, *low, *high])?).filter(|c| *c != Channel::Nearby);
+        let over = Over { near: how & 1 != 0, radio };
+        ((over.near || over.radio.is_some()) && (1..=MAX_VOICE).contains(&frame.len())).then(|| (over, u16::from_le_bytes(*seq), frame))
+    };
+    Some(read())
 }
 
-/// The same on its way to a listener, with who is speaking.
-pub(crate) fn voice_down(from: EntityId, seq: u16, frame: &[u8]) -> Vec<u8> {
-    [&VOICE[..], &from.0.to_le_bytes(), &seq.to_le_bytes(), frame].concat()
+/// The same on its way to a listener, with who is speaking and how it reaches this listener.
+pub(crate) fn voice_down(from: EntityId, on: Channel, seq: u16, frame: &[u8]) -> Vec<u8> {
+    [&VOICE[..], &from.0.to_le_bytes(), &pack_channel(on), &seq.to_le_bytes(), frame].concat()
 }
 
 pub(crate) fn read_voice_down(bytes: &[u8]) -> Option<Heard> {
     let (from, rest) = bytes.strip_prefix(&VOICE)?.split_first_chunk()?;
+    let (on, rest) = rest.split_first_chunk()?;
     let (seq, frame) = rest.split_first_chunk()?;
-    Some(Heard { from: EntityId(u64::from_le_bytes(*from)), seq: u16::from_le_bytes(*seq), frame: frame.to_vec() })
+    Some(Heard { from: EntityId(u64::from_le_bytes(*from)), on: read_channel(*on)?, seq: u16::from_le_bytes(*seq), frame: frame.to_vec() })
+}
+
+fn pack_channel(c: Channel) -> [u8; 3] {
+    let (kind, number) = match c {
+        Channel::Nearby => (0, 0),
+        Channel::Party => (1, 0),
+        Channel::Company => (2, 0),
+        Channel::Radio(n) => (3, n),
+    };
+    let [low, high] = number.to_le_bytes();
+    [kind, low, high]
+}
+
+/// Every channel has one valid form. Whether somebody may use it is for the game to say.
+fn read_channel([kind, low, high]: [u8; 3]) -> Option<Channel> {
+    match (kind, u16::from_le_bytes([low, high])) {
+        (0, 0) => Some(Channel::Nearby),
+        (1, 0) => Some(Channel::Party),
+        (2, 0) => Some(Channel::Company),
+        (3, n) if OPEN_CHANNELS.contains(&n) => Some(Channel::Radio(n)),
+        _ => None,
+    }
 }
 
 /// Keeps the compiler honest about what a request is made of.
@@ -376,7 +407,7 @@ pub(crate) fn clean_name(name: &str) -> Option<String> {
 pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
-        Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Say { text, .. } | Action::Spoke { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
@@ -620,6 +651,27 @@ mod tests {
     }
 
     #[test]
+    fn speech_says_what_it_goes_out_on_in_one_way_only() {
+        for radio in [None, Some(Channel::Party), Some(Channel::Company), Some(Channel::Radio(1)), Some(Channel::Radio(999))] {
+            for near in [true, false] {
+                let over = Over { near, radio };
+                let sent = voice_up(over, 7, b"abc");
+                let good = near || radio.is_some();
+                assert_eq!(read_voice_up(&sent), Some(good.then_some((over, 7, &b"abc"[..]))), "{over:?}");
+            }
+            let on = radio.unwrap_or(Channel::Nearby);
+            let heard = read_voice_down(&voice_down(EntityId(5), on, 7, b"abc")).unwrap();
+            assert_eq!((heard.from, heard.on, heard.seq, &heard.frame[..]), (EntityId(5), on, 7, &b"abc"[..]));
+        }
+        // Made-up kinds, numbers that no set has, and a number where none belongs.
+        for bad in [[3u8 << 1, 0, 0], [3 << 1, 0xE8, 3], [3 << 1, 255, 255], [4 << 1, 0, 0], [255, 0, 0], [1 << 1, 1, 0], [1, 9, 0]] {
+            assert_eq!(read_voice_up(&[&VOICE[..], &bad, &[0, 0, 1]].concat()), Some(None), "{bad:?}");
+        }
+        assert_eq!(read_voice_up(&voice_up(Over::NEAR, 1, &[])), Some(None));
+        assert_eq!(read_voice_up(&voice_up(Over::NEAR, 1, &[0; MAX_VOICE + 1])), Some(None));
+    }
+
+    #[test]
     fn rubbish_never_panics() {
         let mut rng = rand::rngs::StdRng::seed_from_u64(2);
         let good = encode(&vec![InputFrame { tick: Tick(5), control: tl_core::msg::Control::Foot(Default::default()) }]);
@@ -632,6 +684,8 @@ mod tests {
                 }
             }
             let _ = decode::<Inputs>(&bytes);
+            let voice = [&VOICE[..], &bytes].concat();
+            let _ = (read_voice_up(&voice), read_voice_down(&voice));
             let _ = decode::<Hello>(&bytes);
             let _ = decode::<ClientFrame>(&bytes);
             if let Some(p) = decode::<SnapPacket>(&bytes) {

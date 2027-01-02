@@ -2,7 +2,7 @@ use crate::{
     congestion::GameWindowFactory,
     identity::{provider, CheckServer, Fingerprint, Identity, Trust, ALPN, SERVER_NAME},
     server::RefuseReason,
-    voice::{Heard, Spoken},
+    voice::{Heard, Over, Spoken},
     wire::*,
     NetError,
 };
@@ -202,12 +202,17 @@ impl Client {
 
     /// Sends a frame of speech from [`crate::voice::Microphone`] to whoever is near.
     pub fn say_aloud(&self, spoken: &Spoken) {
+        self.say_over(spoken, Over::NEAR);
+    }
+
+    /// The same by radio. The server decides who that reaches, if anyone.
+    pub fn say_over(&self, spoken: &Spoken, over: Over) {
         if let Some(link) = &*lock(&self.shared.link) {
-            let _ = link.send_datagram(voice_up(spoken.seq, &spoken.frame).into());
+            let _ = link.send_datagram(voice_up(over, spoken.seq, &spoken.frame).into());
         }
     }
 
-    /// Next frame of speech from someone near, for [`crate::voice::Voices::hear`]. Call until `None`.
+    /// Next frame of speech from someone else, for [`crate::voice::Voices::hear`]. Call until `None`.
     pub fn poll_voice(&mut self) -> Option<Heard> {
         self.voices.try_recv().ok()
     }

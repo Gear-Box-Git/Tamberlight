@@ -4,7 +4,7 @@
 
 use opusic_c::{Application, Bitrate, Channels, Decoder, Encoder, SampleRate, Signal};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use tl_core::EntityId;
+use tl_core::{msg::Channel, AccountId, EntityId};
 
 pub const RATE: u32 = 48_000;
 /// Samples in a frame.
@@ -22,6 +22,40 @@ pub fn loudness(metres: f64) -> f32 {
     ((near / metres.max(near)).powf(0.7) * edge) as f32
 }
 
+/// Where somebody's words go: to people near them, out on a radio channel, or both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Over {
+    pub near: bool,
+    /// Never [`Channel::Nearby`].
+    pub radio: Option<Channel>,
+}
+
+impl Over {
+    pub const NEAR: Self = Self { near: true, radio: None };
+
+    /// On this channel and nothing else.
+    pub fn only(channel: Channel) -> Self {
+        if channel == Channel::Nearby { Self::NEAR } else { Self { near: false, radio: Some(channel) } }
+    }
+}
+
+/// Somebody who is speaking, and on what they say that they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Talking {
+    pub who: AccountId,
+    pub over: Over,
+}
+
+/// Who hears somebody, while they speak on exactly this.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hearing {
+    /// What they are in the world.
+    pub from: EntityId,
+    pub over: Over,
+    /// Each listener once, and how it reaches them: through the air, or by radio.
+    pub to: Vec<(AccountId, Channel)>,
+}
+
 /// A frame of our own speech, for [`crate::Client::say_aloud`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spoken {
@@ -34,6 +68,8 @@ pub struct Spoken {
 pub struct Heard {
     /// The person speaking, as in snapshots.
     pub from: EntityId,
+    /// How it reached us.
+    pub on: Channel,
     pub(crate) seq: u16,
     pub(crate) frame: Vec<u8>,
 }
@@ -46,13 +82,18 @@ impl Spoken {
 
     /// What it is to a listener, without a server between.
     pub fn heard_from(self, from: EntityId) -> Heard {
-        Heard { from, seq: self.seq, frame: self.frame }
+        Heard { from, on: Channel::Nearby, seq: self.seq, frame: self.frame }
     }
 }
 
 impl Heard {
     pub fn new(from: EntityId, seq: u16, frame: Vec<u8>) -> Self {
-        Self { from, seq, frame }
+        Self { from, on: Channel::Nearby, seq, frame }
+    }
+
+    /// The same, as it comes over the radio.
+    pub fn by(self, on: Channel) -> Self {
+        Self { on, ..self }
     }
 }
 
@@ -164,7 +205,10 @@ const PATIENCE: u32 = 4;
 
 struct Speaker {
     decoder: Decoder,
-    frames: BTreeMap<u64, Vec<u8>>,
+    /// And what each came in on.
+    frames: BTreeMap<u64, (Channel, Vec<u8>)>,
+    /// What the frame that plays now came in on.
+    on: Channel,
     /// Next to play.
     next: u64,
     playing: bool,
@@ -178,14 +222,14 @@ struct Speaker {
 }
 
 impl Speaker {
-    fn new(first: u16) -> Result<Self, String> {
+    fn new(first: u16, on: Channel) -> Result<Self, String> {
         let decoder = Decoder::new(Channels::Mono, SampleRate::Hz48000).map_err(|e| format!("voice decoder: {e:?}"))?;
         // Far enough from zero to count back from.
         let next = (1 << 32) + u64::from(first);
-        Ok(Self { decoder, frames: BTreeMap::new(), next, playing: false, waited: 0, missing: 0, lead: LEAD, on_time: 0, ready: VecDeque::new() })
+        Ok(Self { decoder, frames: BTreeMap::new(), on, next, playing: false, waited: 0, missing: 0, lead: LEAD, on_time: 0, ready: VecDeque::new() })
     }
 
-    fn put(&mut self, seq: u16, frame: Vec<u8>) {
+    fn put(&mut self, seq: u16, on: Channel, frame: Vec<u8>) {
         let ahead = i64::from(seq.wrapping_sub(self.next as u16) as i16);
         let at = self.next.wrapping_add_signed(ahead);
         if ahead < 0 && (self.playing || self.frames.is_empty()) {
@@ -199,7 +243,7 @@ impl Speaker {
             self.frames.clear();
         }
         if self.frames.len() < 100 {
-            self.frames.insert(at, frame);
+            self.frames.insert(at, (on, frame));
         }
         self.on_time += 1;
         if self.on_time > 500 {
@@ -224,10 +268,10 @@ impl Speaker {
             }
         }
         let mut out = [0.0; FRAME];
-        let done = if let Some(bytes) = self.frames.remove(&self.next) {
-            self.missing = 0;
+        let done = if let Some((on, bytes)) = self.frames.remove(&self.next) {
+            (self.missing, self.on) = (0, on);
             self.decoder.decode_float_to_slice(&bytes, &mut out, false)
-        } else if let Some(after) = self.frames.get(&(self.next + 1)) {
+        } else if let Some((_, after)) = self.frames.get(&(self.next + 1)) {
             self.decoder.decode_float_to_slice(after, &mut out, true)
         } else if self.missing >= PATIENCE {
             self.playing = false;
@@ -264,17 +308,22 @@ impl Voices {
                 let Some(idle) = self.speakers.iter().find(|(_, s)| !s.playing && s.frames.is_empty()).map(|(id, _)| *id) else { return };
                 self.speakers.remove(&idle);
             }
-            let Ok(new) = Speaker::new(heard.seq) else { return };
+            let Ok(new) = Speaker::new(heard.seq, heard.on) else { return };
             self.speakers.insert(heard.from, new);
         }
         if let Some(s) = self.speakers.get_mut(&heard.from) {
-            s.put(heard.seq, heard.frame);
+            s.put(heard.seq, heard.on, heard.frame);
         }
     }
 
     /// Everyone who is talking or about to.
     pub fn talking(&self) -> impl Iterator<Item = EntityId> + '_ {
         self.speakers.iter().filter(|(_, s)| s.playing || !s.frames.is_empty() || !s.ready.is_empty()).map(|(id, _)| *id)
+    }
+
+    /// What this person is heard on now.
+    pub fn on(&self, who: EntityId) -> Option<Channel> {
+        self.speakers.get(&who).map(|s| s.on)
     }
 
     /// Fills `out` with what this person says next. Ask for as much as the sound card has played,
