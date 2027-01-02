@@ -121,7 +121,7 @@ func _run() -> void:
 	main.add_child(d)
 	d.set_process(false)
 	d.listen_to(game)
-	_crowd_of_sounds()
+	await _crowd_of_sounds()
 	_moved_world()
 	_ships()
 	_make_way()
@@ -161,6 +161,9 @@ func _crowd_of_sounds() -> void:
 	d.radio("tower_vantry_landed")
 	for i in 200:
 		d.play("combat/gun")
+	# On a slow computer the click that opens the radio, a quarter of a second, is over by now. The words follow on the next frame.
+	for i in 2:
+		await process_frame
 	ok(d._speaker.playing, "nothing takes the place of speech")
 
 
