@@ -9,7 +9,7 @@
             (model: "tern", price: 0, about: "As Dray & Sons build her: 24 crates, one turret and light on her feet."),
             (model: "tern_cargo", price: 38000, about: "Four side pods, a roof tank and a crane. She carries the most and needs the longest runway."),
             (model: "tern_medical", price: 42000, about: "A sick bay in a pod with a ramp for stretchers, and floodlights. She has no guns at all."),
-            (model: "tern_escort", price: 60000, about: "Two turrets, four missiles and thick plates. She turns slowly and carries eight crates."),
+            (model: "tern_escort", price: 60000, about: "Two turrets, four missiles and thick plates. The turrets need a second person in the right seat. She turns slowly and carries eight crates."),
         ],
     },
 )

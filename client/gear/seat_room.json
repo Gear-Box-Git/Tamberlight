@@ -319,6 +319,39 @@
   "seat_copilot": 0.37,
   "seat_jump": -1
  },
+ "tern_cargo": {
+  "seat_galley_1": 0,
+  "seat_galley_2": 0,
+  "seat_galley_3": 0,
+  "seat_galley_4": 0,
+  "seat_lobby_1": 0.37,
+  "seat_lobby_2": 0.37,
+  "seat_pilot": 0.37,
+  "seat_copilot": 0.37,
+  "seat_jump": -1
+ },
+ "tern_escort": {
+  "seat_galley_1": 0,
+  "seat_galley_2": 0,
+  "seat_galley_3": 0,
+  "seat_galley_4": 0,
+  "seat_lobby_1": 0.37,
+  "seat_lobby_2": 0.37,
+  "seat_pilot": 0.37,
+  "seat_copilot": 0.37,
+  "seat_jump": -1
+ },
+ "tern_medical": {
+  "seat_galley_1": 0,
+  "seat_galley_2": 0,
+  "seat_galley_3": 0,
+  "seat_galley_4": 0,
+  "seat_lobby_1": 0.37,
+  "seat_lobby_2": 0.37,
+  "seat_pilot": 0.37,
+  "seat_copilot": 0.37,
+  "seat_jump": -1
+ },
  "wren": {
   "seat_pilot": 0.41,
   "seat_copilot": 0.41
