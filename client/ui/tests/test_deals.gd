@@ -172,6 +172,50 @@ func test_post_and_sign() -> void:
 	_shut(s)
 
 
+func test_post_and_sign_a_share() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s.group = UiContractScreen.SEND
+	s.refresh()
+	_button(s, "Paid by: Fixed pay").pressed.emit()
+	_button(s, "Paid by: Share of the profit")
+	_set_amount(s, "Share out of 100", 30)
+	_set_amount(s, "Share at least, in credits", 100)
+	_set_amount(s, "Your costs, in credits", 40)
+	var words := _words(s._detail)
+	check("Less 40 credits of costs, 30% is 300 credits. So they get 300 credits." in words, "an example in credits: " + words)
+	check("Only sales within 14 days" in words, "and when it counts")
+	_button(s, "Post it, and set 100 credits aside").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"], form["costs"]], [0, 3000, 100, 40], "a share alone")
+	s.waiting = false
+	_button(s, "Paid by: Share of the profit").pressed.emit()
+	_button(s, "Post it, and set 300 credits aside").pressed.emit()
+	form = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"]], [200, 3000, 100], "both")
+	s.link.on_event({"type": "Reply", "seq": 1, "result": {"Err": "NotAllowed"}})
+	check("ten jobs" in s.answer, "says why a new player cannot: " + s.answer)
+	_button(s, "Paid by: Both").pressed.emit()
+	_button(s, "Post it").pressed.emit()
+	form = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"], form["costs"]], [200, 0, 0, 0], "fixed pay sends no share")
+
+	var deals := UiDemo.deals()
+	var c: Dictionary = deals["contracts"]["open"][0]
+	c.merge({"mine": false, "pay": 0, "share": 0.25, "least_share": 500, "costs": 40}, true)
+	s.state.take({"deals": deals})
+	s.group = UiContractScreen.OPEN
+	s.chosen = str(c["id"])
+	s.refresh()
+	words = _words(s._detail)
+	for part in ["No fixed pay", "25%", "500 credits", "40 credits", "at least 500 credits", "That is under the least, so you get 500 credits."]:
+		check(part in words, "the signer sees %s: %s" % [part, words])
+	s.first_focus()
+	await frames(2)
+	await _walk(s, "a share")
+	_shut(s)
+
+
 func test_hire_a_bodyguard() -> void:
 	var s := UiContractScreen.new()
 	var g: FakeGame = await _deal(s)

@@ -37,6 +37,10 @@ Off unless the server runs with `--preview wick`. `UiState.wick` and `UiState.da
 
 Off unless the server runs with `--preview social`. Then `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
 
+## People near you, money and voices
+
+`UiNearbyScreen` (screen `nearby`, from the menu and the wrist device's crew page) needs no preview. It mutes a voice by name through `UiGameLink.mute`, which holds until the game ends, and sends money with `UiGameLink.send_money`. The link keeps `paying` until the server answers that very request, so nothing can be paid twice. Only crates carried can be paid by a share of the profit: `contract_screen.gd` has the words, and the rules are in `crates/tl-jobs/src/contracts.rs`.
+
 ## A new player's first job
 
 While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job board leads to it and the HUD says to choose. It sends `{"type": "Begin", "start": key}` and closes when `begin` comes back empty. `UiDemo.begin()` shows the shape.
@@ -87,6 +91,8 @@ A third argument to the capture sets text size, such as `2.0`.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
 `tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
+
+`tests/live_money.gd` mutes, sends money, and has a crate carried for a share that is then paid, in about a minute. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
 `tests/live_guard.gd` hires a bodyguard, with a second player who signs and is paid, in about five minutes.

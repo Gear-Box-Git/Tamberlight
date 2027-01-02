@@ -175,6 +175,8 @@ impl Deals {
             "to": self.site(&c.form.to),
             "pay": c.form.flat,
             "share": f64::from(c.form.share_bp) / 10_000.0,
+            "least_share": c.form.least_share,
+            "costs": c.form.costs,
             "bond": c.form.bond,
             "hours": c.form.hours,
             "kind": c.form.kind,
@@ -290,5 +292,14 @@ mod tests {
         for words in [&c["from"], &c["to"], &d.shown()["contracts"]["sites"][0]["name"]] {
             assert!(words.as_str().unwrap().starts_with(char::is_uppercase), "{words}");
         }
+    }
+
+    #[test]
+    fn the_signer_is_told_every_term_of_a_share() {
+        let mut d = deals();
+        let form = ContractForm { kind: "contract_haul".into(), about: String::new(), count: 2, from: "corrin.freight".into(), to: "vantry.pad".into(), crates: vec![BIG], flat: 0, share_bp: 2_500, least_share: 120, costs: 40, bond: 0, hours: 24 };
+        d.hear(&DealNews::Contracts { open: vec![ContractCard { id: 5, poster: "Bob".into(), mine: false, ends: 9, form, goods: vec![] }], sites: vec![], wanted: vec![] });
+        let c = &d.shown()["contracts"]["open"][0];
+        assert_eq!((&c["pay"], &c["share"], &c["least_share"], &c["costs"]), (&json!(0), &json!(0.25), &json!(120), &json!(40)));
     }
 }

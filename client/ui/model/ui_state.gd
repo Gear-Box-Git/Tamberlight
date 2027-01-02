@@ -97,6 +97,7 @@ var law := "" ## "clean"
 var fight := {}
 var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
+var muted: Array = [] ## names of those whose voice you have turned off
 ## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
 ##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
 var places := {}
@@ -168,6 +169,7 @@ func take(from: Dictionary) -> void:
 			"money", "money_log": changed.emit("money")
 			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
+			"muted": changed.emit("muted")
 			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
