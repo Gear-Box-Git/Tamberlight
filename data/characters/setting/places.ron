@@ -18,7 +18,7 @@
         ],
     )),
     (id: "vantry", name: "Vantry", spots: ["port", "tower", "port_clinic", "oda_noodles", "guard_post", "council_hall", "tram", "race_office", "canyon_course", "dray_works", "kettle_pike", "tea_house", "ice_bar", "survey_office", "old_town"], home: (
-        residents: 1858, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
+        residents: 1852, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
         jobs: [
             (id: "port_hand", name: "port hand", at: "port", share: 26, start: 6, hours: 9, rounds: true, boss: "yusuf"),
             (id: "nurse", name: "nurse", at: "port_clinic", share: 6, start: 7, hours: 10, rounds: true, boss: "samir"),
@@ -31,13 +31,15 @@
             (id: "canyon_hauler", name: "hauler", at: "port", share: 9, start: 5, hours: 11, ships: ["tern", "wren", "stray"]),
         ],
     )),
-    (id: "corrin_yards", name: "Corrin Yards", spots: ["harrow_yard", "harrow_office", "committee_room", "slow_lorry", "bunkhouses"], home: (
-        residents: 620, room: 760, beds: "bunkhouses", evenings: ["committee_room"],
+    (id: "corrin_yards", name: "Corrin Yards", spots: ["harrow_yard", "harrow_office", "committee_room", "slow_lorry", "bunkhouses", "ship_hall", "square", "canteen"], home: (
+        residents: 620, room: 760, beds: "bunkhouses", evenings: ["committee_room", "canteen", "ship_hall", "square"],
         jobs: [
-            (id: "welder", name: "welder", at: "harrow_yard", share: 38, start: 6, hours: 10, rounds: true, boss: "gunnar"),
-            (id: "breaker", name: "ship breaker", at: "harrow_yard", share: 24, start: 6, hours: 10, boss: "gunnar"),
-            (id: "yard_miner", name: "miner", at: "harrow_yard", share: 28, start: 5, hours: 10, rounds: true, boss: "rukhsana"),
-            (id: "yard_hauler", name: "hauler", at: "harrow_yard", share: 10, start: 4, hours: 12, ships: ["drudge", "pick"]),
+            (id: "welder", name: "welder", at: "harrow_yard", share: 34, start: 6, hours: 10, rounds: true, boss: "gunnar"),
+            (id: "breaker", name: "ship breaker", at: "harrow_yard", share: 22, start: 6, hours: 10, boss: "gunnar"),
+            (id: "yard_miner", name: "miner", at: "harrow_yard", share: 26, start: 5, hours: 10, rounds: true, boss: "rukhsana"),
+            (id: "yard_hauler", name: "hauler", at: "harrow_yard", share: 8, start: 4, hours: 12, ships: ["drudge", "pick"]),
+            (id: "hall_hand", name: "hall hand", at: "ship_hall", share: 6, start: 5, hours: 10, rounds: true, boss: "gunnar"),
+            (id: "canteen_cook", name: "cook", at: "canteen", share: 4, start: 5, hours: 11, boss: "gunnar"),
         ],
     )),
     (id: "hale_prison", name: "Hale prison", spots: ["gatehouse", "block_two", "staff_house"], home: (
@@ -240,6 +242,13 @@
         jobs: [
             (id: "harrow_garage_garage_hand", name: "garage hand", at: "bays", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
             (id: "harrow_garage_cafe_cook", name: "cafe cook", at: "cafe", share: 35, start: 5, hours: 10, boss: "gunnar"),
+        ],
+    )),
+    (id: "harrow_breakers", name: "Harrow breakers", spots: ["shed", "bunk"], home: (
+        residents: 6, room: 8, beds: "bunk", evenings: ["bunk"],
+        jobs: [
+            (id: "harrow_breakers_cutter", name: "cutter", at: "shed", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
+            (id: "harrow_breakers_night_cutter", name: "night cutter", at: "shed", share: 35, start: 18, hours: 9, boss: "gunnar"),
         ],
     )),
     (id: "harrow_ice_rig", name: "Harrow ice rig", spots: ["rig", "bunks"], home: (

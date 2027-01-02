@@ -34,7 +34,7 @@
     "vex": (body: "m", wear: "work", dye: "#8A6A45", home: (near: Place("vantry"), at: (24.2, 0.0, -14.6), yaw: 60.0)),
     // Everybody else
     "abel": (body: "m2", wear: "dray", dye: "#3C4A5C", busy: Read, home: (near: Place("harrow_breakers"), at: (-11.0, 3.0, -2.5), yaw: -110.0)),
-    "gunnar": (body: "m2", wear: "work", dye: "#C8A02C", busy: Drink, home: (near: Place("corrin_yards"), at: (6.0, 0.0, -56.5), yaw: 150.0), evening: (near: Place("corrin_yards"), at: (-30.2, 0.3, -18.0), yaw: -90.0)),
+    "gunnar": (body: "m2", wear: "work", dye: "#C8A02C", busy: Drink, home: (near: Place("corrin_yards"), at: (6.0, 0.0, -56.5), yaw: 150.0), evening: (near: Place("corrin_yards"), at: (8.0, 0.0, 2.0), yaw: 25.0)),
     "rukhsana": (body: "f", wear: "work", dye: "#7D4E2D", home: (near: Place("corrin_yards"), at: (-36.0, 0.3, -27.2), yaw: 180.0)),
     "bek": (body: "f", wear: "work", dye: "#8C4F6B", home: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0)),
     "dot": (body: "f2", wear: "work", dye: "#8E5A5A"),

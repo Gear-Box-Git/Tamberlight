@@ -43,8 +43,8 @@ fn nobody_in_a_story_waits_in_a_hangar() {
 const STEP: f64 = 0.3;
 /// Room a person needs round their middle, metres.
 const GIRTH: f64 = 0.28;
-/// Nobody in a story walks further than this from the middle of a place, metres.
-const FAR: i32 = 125;
+/// Nobody in a story walks further than this from the middle of a place, metres. The long berth of Corrin Yards is the furthest.
+const FAR: i32 = 140;
 type Cell = (i32, i32, i32);
 
 fn cell(p: DVec3) -> Cell {

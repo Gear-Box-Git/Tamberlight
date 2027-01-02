@@ -670,6 +670,24 @@
             (id: "res_harrow_garage_04", who: "resident", text: "Don't walk under a rover that's up on stands unless somebody's told you to."),
             (id: "res_harrow_garage_05", who: "resident", text: "If the sky goes brown to the south, north, anywhere, get your ship tied down and come in."),
         ]),
+        (when: At("corrin_yards/ship_hall"), lines: [
+            (id: "res_at_yards_hall_01", who: "resident", text: "Ring for your ship, take the lift, and stand behind the yellow line. In that order."),
+            (id: "res_at_yards_hall_02", who: "resident", text: "Those flags are hulls we finished. There's a gap on the end for 212."),
+            (id: "res_at_yards_hall_03", who: "resident", text: "The tea's black, sweet, or both. Nobody has ever asked for neither."),
+        ]),
+        (when: At("corrin_yards/square"), lines: [
+            (id: "res_at_yards_square_01", who: "resident", text: "Yard's through the gate, beds are west, food's east. That's the whole town."),
+            (id: "res_at_yards_square_02", who: "resident", text: "When the gate clock and the furnace bell disagree, go by the bell."),
+        ]),
+        (when: At("corrin_yards/canteen"), lines: [
+            (id: "res_at_yards_canteen_01", who: "resident", text: "First sitting gets the meat. There's a reason we named it Second Sitting."),
+            (id: "res_at_yards_canteen_02", who: "resident", text: "Have the dumplings. Don't ask about the stew until you've finished it."),
+        ]),
+        (when: At("harrow_breakers"), lines: [
+            (id: "res_harrow_breakers_01", who: "resident", text: "They come in as ships and go out as plate. Takes about a month, if nobody gets sentimental."),
+            (id: "res_harrow_breakers_02", who: "resident", text: "Everything we cut goes down to Corrin Yards. Half of it comes back in thirty years."),
+            (id: "res_harrow_breakers_03", who: "resident", text: "Repair desk's in the shed, next to where we take them to bits. We do see the joke."),
+        ]),
         (when: At("harrow_ice_rig"), lines: [
             (id: "res_harrow_ice_rig_01", who: "resident", text: "We drill, they saw. Sill Camp sells its ice by the block, and we sell ours by the metre."),
             (id: "res_harrow_ice_rig_02", who: "resident", text: "Keep your sleeves away from the drill. It has never once stopped to apologise."),
