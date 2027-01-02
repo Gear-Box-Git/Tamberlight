@@ -320,6 +320,14 @@ def again(only=()):
     api("actions/workflows/train.yml/dispatches", "-f", "ref=main", *(("-f", f"inputs[only]={' '.join(map(str, sorted(only)))}") if only else ()))
 
 
+def wake():
+    """Somebody has given the label. A run that waits will see it, and one that has begun may have looked too early."""
+    runs = api("actions/workflows/train.yml/runs?event=workflow_dispatch&per_page=20")["workflow_runs"]
+    if any(r["status"] in ("queued", "pending", "waiting", "requested") for r in runs):
+        return print("A group waits already, and takes this along if it can.")
+    again()
+
+
 def area(job):
     """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, still)`."""
     name = job.removeprefix("check / ").partition(" ")[0]
@@ -387,6 +395,8 @@ def main():
     what, *rest = sys.argv[1:]
     if what == "join":
         join({int(n) for n in rest})
+    elif what == "wake":
+        wake()
     elif what == "landed":
         # Refused if somebody else has changed main meanwhile. Then the same ones go round once more.
         gained = git("diff", "--name-only", "origin/main", f"origin/{rest[0]}").stdout.splitlines()
