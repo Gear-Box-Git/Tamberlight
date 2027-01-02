@@ -770,6 +770,8 @@ def curtain(m, a, b, drop, color, seed=0, up=0.25):
     g = np.random.default_rng(seed)
     k = [g.uniform(0, 6.28), g.uniform(0, 6.28)]
     m.rod("steel_dark", a, b, 0.011, seg=10, caps=True)
+    for p in (a, b):
+        m.sphere("steel_dark", 0.02, p, seg=10, rings=6)
     for p in (a + d * 0.08, b - d * 0.08):
         m.rod("steel_dark", p, p + [0, up, 0], 0.007, seg=8)
         m.cyl("steel_dark", 0.03, 0.008, p + [0, up - 0.008, 0], seg=16)

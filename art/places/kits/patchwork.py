@@ -86,8 +86,15 @@ def _hit(cuts, p):
     return any(((p > lo) & (p < hi)).all(1).any() for lo, hi in cuts)
 
 
-def hull(m, r, z0, z1, seed, seg=24, cuts=(), at=(0, 0), windows=0.12, ribs=True, solid=True, facets=12):
-    """Patched drum along Z. `cuts` are (low, high) boxes where the skin is left out, for tunnels and doors."""
+def _rim(a, b, edge=0.07, step=0.4):
+    """Where the rivets sit round a sheet of a by b metres."""
+    u, v = (np.linspace(edge - k / 2, k / 2 - edge, max(2, round(k / step) + 1)) for k in (a, b))
+    return [(x, s * (b / 2 - edge)) for x in u for s in (-1, 1)] + [(s * (a / 2 - edge), y) for y in v[1:-1] for s in (-1, 1)]
+
+
+def hull(m, r, z0, z1, seed, seg=24, cuts=(), at=(0, 0), windows=0.12, ribs=True, solid=True, facets=12, rivets=None):
+    """Patched drum along Z. `cuts` are (low, high) boxes where the skin is left out, for tunnels and doors. Sheets whose middle
+    lies between the two heights `rivets` show their rivets: give it where somebody can walk up to the skin."""
     g, hue = np.random.default_rng(seed), np.random.default_rng(seed + 900)
     run, tone = 0, None
     cx, cy = at
@@ -131,6 +138,10 @@ def hull(m, r, z0, z1, seed, seg=24, cuts=(), at=(0, 0), windows=0.12, ribs=True
                     run, tone = int(hue.integers(3, 9)), own
                 run -= 1
                 m.box(PAINT, (t, w - 0.05, l2 - 0.05), q @ np.array([c - 0.06 + t / 2, 0, zc]) + [cx, cy, 0], q, skip="-x", color=tone * (0.9 + 0.18 * hue.random()))
+                top = q @ np.array([c - 0.06 + t, 0, zc]) + [cx, cy, 0]
+                if rivets and rivets[0] < top[1] < rivets[1]:
+                    for a_, b_ in _rim(w - 0.05, l2 - 0.05, step=0.65):
+                        m.cyl("steel_satin", 0.014, 0.007, top + q @ np.array([0, a_, b_]), q @ rz(-90), seg=6, color=0.75)
                 if g.random() < windows:
                     m.box("steel_dark", (0.12, w * 0.22 + 0.12, 0.72), q @ np.array([c + 0.06, 0, zc]) + [cx, cy, 0], q, skip="-x", bevel=0.012)
                     m.box("window_warm" if g.random() < 0.7 else "glass_dark", (0.05, w * 0.22, 0.6), q @ np.array([c + 0.1, 0, zc]) + [cx, cy, 0], q, skip="-x", bevel=0)
@@ -1318,6 +1329,8 @@ def stall(m, seed, goods):
             m.lathe("steel_dark", [(0.023, -0.03), (0.03, -0.03), (0.03, 0.03), (0.023, 0.03)], (x, y - 0.03, z), seg=14)
     for y, z in (p0[::-1], p1[::-1]):
         m.rod("steel", (-1.84, y - 0.012, z), (1.92, y - 0.012, z), 0.017, seg=12, caps=True)
+        for x in (-1.84, 1.92):  # rubber ends
+            m.rod("rubber", (x - 0.02, y - 0.012, z), (x + 0.02, y - 0.012, z), 0.021, seg=12, caps=True)
     m.rod("steel", (-1.78, 1.0, p0[0]), (1.86, 1.0, p0[0]), 0.014, seg=10)
 
     def cover(u, v):
@@ -1489,6 +1502,8 @@ def pw_galley(m):
         for y in (1.74, 2.16):
             m.rod("steel_satin", (x - s * 0.386, y - 0.03, 0.02), (x - s * 0.386, y + 0.03, 0.02), 0.006, seg=8, caps=True)
     m.rod("steel_clean", (-1.45, 1.52, -0.19), (0.1, 1.52, -0.19), 0.007, seg=10, caps=True)
+    for x in (-1.45, 0.1):
+        m.sphere("steel_clean", 0.012, (x, 1.52, -0.19), seg=10, rings=6)
     for x in (-1.4, -0.68, 0.05):
         m.beam("steel_clean", (x, 1.52, -0.19), (x, 1.66, -0.19), 0.01)
     for i in range(6):

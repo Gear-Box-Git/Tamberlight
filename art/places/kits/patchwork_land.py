@@ -192,25 +192,39 @@ def lining(m, r, z0, z1, seed, every=4.0, courses=9, color=0.5, high=3.4):
     return m
 
 
-def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5):
-    """Riveted plates on a gable's face, which looks along Z by `way`, cut round its door."""
+def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", edge=0.34):
+    """Riveted plates on a gable's face, which looks along Z by `way`, cut `edge` clear of its door."""
     g = np.random.default_rng(seed)
-    rows = [0.0, 1.25, door[1] + 0.34]
+    rows = [0.0, 1.25, door[1] + edge]
     while rows[-1] + 1.5 < r - 0.3:
         rows.append(rows[-1] + 1.5)
     q = ry(0 if way > 0 else 180)
     for y0, y1 in zip(rows, rows[1:]):
         x = math.sqrt(max(r * r - y1 * y1, 0)) - 0.12
-        spans = [(-x, -door[0] / 2 - 0.34), (door[0] / 2 + 0.34, x)] if y0 < door[1] else [(-x, x)]
+        spans = [(-x, -door[0] / 2 - edge), (door[0] / 2 + edge, x)] if y0 < door[1] else [(-x, x)]
         for a, b in spans:
             n = max(1, round((b - a) / 2.3))
             for i in range(n):
                 x0, x1 = a + (b - a) * i / n + 0.006, a + (b - a) * (i + 1) / n - 0.006
-                m.box("steel", (x1 - x0, y1 - y0 - 0.012, 0.018), ((x0 + x1) / 2, (y0 + y1) / 2, z + 0.009 * way), bevel=0.003, color=color * (0.75 + 0.5 * g.random()))
+                m.box(mat, (x1 - x0, y1 - y0 - 0.012, 0.018), ((x0 + x1) / 2, (y0 + y1) / 2, z + 0.009 * way), bevel=0.003, color=color * (0.75 + 0.5 * g.random()))
                 if y0 < high:
                     for u in np.linspace(x0 + 0.08, x1 - 0.08, max(2, round((x1 - x0) / 0.45))):
                         for v in (y0 + 0.08, y1 - 0.08):
                             m.cyl("steel_satin", 0.016, 0.008, (u, v, z + 0.018 * way), q @ rx(90), seg=6, color=0.7)
+    return m
+
+
+def door_trim(m, z, door, way, mat="rust", w=0.13, color=1.0, t=0.035):
+    """Bolted frame round a doorway on the face of a wall that looks along Z by `way`."""
+    a, h = door
+    q = ry(0 if way > 0 else 180)
+    for s in (-1, 1):
+        m.box(mat, (w, h + w, t), (s * (a + w) / 2, (h + w) / 2, z + way * t / 2), bevel=0.005, color=color)
+        for y in np.linspace(0.15, h - 0.05, 5):
+            m.cyl("steel_satin", 0.012, 0.005, (s * (a + w) / 2, y, z + way * t), q @ rx(90), seg=6)
+    m.box(mat, (a, w, t), (0, h + w / 2, z + way * t / 2), bevel=0.005, color=color)
+    for x in np.linspace(-a / 2 + 0.1, a / 2 - 0.1, 3):
+        m.cyl("steel_satin", 0.012, 0.005, (x, h + w / 2, z + way * t), q @ rx(90), seg=6)
     return m
 
 
@@ -1002,6 +1016,8 @@ def pl_bar(m):
         m.box("timber_dark", (3.8, 0.055, 0.245), (0, 0.9975, -0.2 + 0.25 * i), bevel=0.006, color=(1, 0.88, 0.96)[i])
     m.box("gold_foil", (3.82, 0.02, 0.012), (0, 0.9975, 0.43), bevel=0.003)
     m.rod("gold_foil", (-1.75, 0.2, 0.5), (1.75, 0.2, 0.5), 0.022, seg=16, caps=True)  # foot rail
+    for x in (-1.75, 1.75):
+        m.sphere("gold_foil", 0.03, (x, 0.2, 0.5), seg=14, rings=8)
     for x in (-1.2, 0, 1.2):
         m.beam("steel_dark", (x, 0.12, 0.3), (x, 0.2, 0.5), 0.03)
     b = 1.025

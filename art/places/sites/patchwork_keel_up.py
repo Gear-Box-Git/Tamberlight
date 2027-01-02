@@ -35,12 +35,18 @@ def build():
     p.own_mesh("ground", ground)
 
     # the hull: only its upper half shows
-    m = pw.hull(Mesh(), R + 0.3, -Z, Z, 61, cuts=[((-99, -99, -99), (99, -0.1, 99))], windows=0.05, solid=False)
+    m = pw.hull(Mesh(), R + 0.3, -Z, Z, 61, cuts=[((-99, -99, -99), (99, -0.1, 99))], windows=0.05, solid=False, rivets=(-0.5, 3.2))
     pl.barrel(m, R, -Z, Z, "timber_pale", rib="rust", every=2.6)
     o, d = DOORS["ostrell"][:2], DOORS["dray"][:2]
     pl.gable(m, R + 0.25, -Z, o, color=paint(GREY))
     pl.gable(m, R + 0.25, Z, d, color=paint(CREAM))
-    m.slab("timber", -R + 0.05, R - 0.05, -0.05, 0.012, -Z, Z, bevel=0)
+    for z, door, c, n in ((-Z, o, GREY, 20), (Z, d, CREAM, 30)):       # sheets and a door frame on both faces of both ends
+        for way, r in ((-1, R + 0.2 if z < 0 else R - 0.1), (1, R - 0.1 if z < 0 else R + 0.2)):
+            pl.gable_plates(m, r, z + way * 0.1, door, n + way, way, color=paint(c), mat=PAINT, edge=0.15)
+            pl.door_trim(m, z + way * 0.1, door, way)
+    m.slab("timber", -R - 0.2, R + 0.2, -0.05, 0.012, -Z, Z, bevel=0)
+    for s in (-1, 1):  # a board along the foot of the vault, over the crack between it and the floor
+        m.box("timber", (0.05, 0.16, 2 * Z - 0.3), (s * (R - 0.05), 0.09, 0), bevel=0.006, color=0.7)
     # what is left of the keel, the belly tiles and the landing legs, now in the air
     m.prism(PAINT, [(-9, 0), (7, 0), (9, -2.3), (4, -2.9), (-5, -1.1)], 0.5, (0.25, R + 0.2, 0), ry(-90) @ rx(90), color=paint("#6B655E"))
     for x, z in ((-2.6, -8), (2.6, -8), (0, 9)):
@@ -56,13 +62,16 @@ def build():
         for a in range(8):
             sv.bolt(m, (x + 0.67 * math.cos(a * 0.785), 3.9 + 0.67 * math.sin(a * 0.785), Z + 0.14), rx(90), 0.022)
     pl.board(m, "KEEL UP", (0, 3.7, -Z - 0.2), 180, 0.8, seed=2, gap=0.07)
-    hand(m, "SHUT IT BEHIND YOU", 0.2, (0, 2.45, -Z - 0.102), ry(180), color=ORANGE, seed=3)
+    hand(m, "SHUT IT BEHIND YOU", 0.2, (0, 2.52, -Z - 0.122), ry(180), color=ORANGE, seed=3)
     p.own_mesh("hull", m)
 
     # cold porch, then the long room
     w = Mesh()
     pl.gable(w, R - 0.05, -9.6, DOORS["patch"][:2], mat="timber", t=0.2)
     pl.gable(w, R - 0.05, 9.4, d, mat="timber", t=0.14)
+    for z, t, door in ((-9.6, 0.2, DOORS["patch"][:2]), (9.4, 0.14, d)):
+        for way in (-1, 1):
+            pl.door_trim(w, z + way * t / 2, door, way)
     p.own_mesh("inner_walls", w)
     leaf(p, "door_porch", "ostrell", (0, 0, -Z + 0.18), 0, 1.6)
     leaf(p, "door_warm", "patch", (0, 0, -9.42), 0, 1.6)
@@ -171,6 +180,8 @@ def build():
     p.light((0, 2.6, 11.2), "#FFD8AE", 1.0, 5, far=40)
     p.light((0, 4.8, -14.6), "#FFC98A", 3.0, 14, far=160)
     p.probe((0, 3.3, 0), (13, 6.6, 19), "#A88C70", 0.7)
+    for z in (-11.3, 11.2):       # the porch and the store have their own, or the sky lights their corners
+        p.probe((0, 3.3, z), (13, 6.6, 3.5), "#A88C70", 0.6)
     p.volume("interior", "interior", (0, 3.2, 0), (13, 6.4, 25.8))
     p.view("outside", (-19, 5.5, -33), (0, 3.2, -4), 62)
     p.view("hall", (1.3, 1.7, -8.6), (-0.5, 2.5, 4), 86)
@@ -206,7 +217,7 @@ def porch(p):
         s = Mesh()
         pb.shovel(s, (0, 0, 0))
         m.merge(s, (x, 0.765, face - 0.16), rz(a) @ rx(-7) @ np.column_stack([(0, -1, 0), (1, 0, 0), (0, 0, 1)]) @ rx(-90))
-    hand(m, "STAMP YOUR FEET", 0.17, (0, 2.5, face - 0.001), ry(180), color=ORANGE, seed=8)
+    hand(m, "STAMP YOUR FEET", 0.17, (0, 2.6, face - 0.001), ry(180), color=ORANGE, seed=8)
     for i in range(9):  # duckboards from door to door
         m.box("timber_pale", (1.3, 0.022, 0.16), (0, 0.045, -12.0 + 0.25 * i), bevel=0.004, color=0.7 + 0.08 * (i % 3))
     for x in (-0.5, 0.5):
