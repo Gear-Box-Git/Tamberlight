@@ -27,7 +27,7 @@ def build():
     pl, paint = plan()
     A.outside(ship, HULL, pl, paint, 1, [DOOR, GLASS, *WELL], ORIGIN, CANOPY, 1.62,
               dict(x=1.8, y=4.55, mesh=lambda: O.rotary(.9, length=1.35)))
-    A.nose_gear(ship, HULL, paint.reg.uv, z=-.72, top=-.64, front=5.62, **NOSE)
+    A.nose_gear(ship, HULL, paint.reg.uv, z=-.72, top=-.64, front=5.62, rise=.30, fold=95.5, **NOSE)
     for side, tag in ((-1, "left"), (1, "right")):
         A.main_gear(ship, 1, tag, side, 1.512, -3.74, -1.25, -1.25-GROUND, .2)
 

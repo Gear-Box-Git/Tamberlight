@@ -9,6 +9,7 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
+from ..kit.waymarks import waymarks
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, SLOPE, TALL, armour, bx, plate
 from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
@@ -151,6 +152,9 @@ def build():
     p.put("pr_drum", (-7.1, 0, -11.4), tint="#8E8E86")
     p.put("ob_p_hand_pump", (-6.23, 0.89, -11.12))
     p.point("term_fuel", "terminal", (-6.8, 0, -9.9), 1.8, label="Fuel by the drum")
+    # the way the sledges come in over the snow, from behind
+    waymarks(p, "way_south", [(-9, 18.5), (-10, 30), (-4, 44), (9, 62)])
+    waymarks(p, "way_east", [(43, 5.6), (52, 7.5), (64, 14)])
     p.spawn("npc_lookout", (-17.6, 0, 3.0), 0)
     p.spawn("npc_fence", (3.8, 0, 3.2), 90)
     p.spawn("back_way", (18.4, 0, -9.6), 180)

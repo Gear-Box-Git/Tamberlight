@@ -98,8 +98,9 @@ def section(w, zb, zt, chine, belly=.62, shoulder=.80, roof=.42, up=.62):
 class Plating:
     """Armour laid out once, then used twice: painted on the atlas and built as raised plates."""
 
-    def __init__(self, hull, s0, s1, qs, size=(.9, 2.2), holes=(), seed=3, saw=.22, tooth=.22):
-        """qs: extra q edges on the starboard side; the creases are always edges. size: plate lengths."""
+    def __init__(self, hull, s0, s1, qs, size=(.9, 2.2), holes=(), seed=3, saw=.22, tooth=.22, square_ends=False):
+        """qs: extra q edges on the starboard side; the creases are always edges. size: plate lengths.
+        square_ends: no saw joint where a cut round an opening took away the plate that fits into it."""
         self.h, self.tooth = hull, tooth
         rng = np.random.default_rng(seed)
         half = sorted({round(float(q), 5) for q in qs} | {q for q in hull.corners() if q <= .5})
@@ -122,6 +123,10 @@ class Plating:
                 for port in (False, True):
                     c = (a, b, 1-q1, 1-q0) if port else (a, b, q0, q1)
                     self._place(c, holes, tone if not port else float(rng.normal(0, .05)), teeth[k], teeth[k+1])
+        if square_ends:
+            ends = [{(c[i], c[2], c[3]) for c in self.cells if c[5+i]} for i in (0, 1)]
+            self.cells = [(a, b, q0, q1, tone, t0 and (a, q0, q1) in ends[1], t1 and (b, q0, q1) in ends[0])
+                          for a, b, q0, q1, tone, t0, t1 in self.cells]
 
     def _place(self, c, holes, tone, t0, t1):
         a, b, q0, q1 = c
@@ -574,7 +579,7 @@ def stern(ship, hull, depth, bells, wall=.13):
     out.add(a+b, [(k, (k+1) % n, n+(k+1) % n, n+k) for k in range(n)], DGREY)
     c = hull.outline(s+depth, -wall)
     out.add(b+c, [(k, (k+1) % n, n+(k+1) % n, n+k) for k in range(n)], "darkmetal")
-    out.join(hull.cap(s+depth, "throat", out=-wall))
+    out.join(hull.cap(s+depth, "darkmetal", out=-wall))            # not "throat", which glows with the engine
     if fine():
         for k in range(n):                                      # bolts round the rim, as drawn
             p, q = np.array(a[k]), np.array(a[(k+1) % n])
@@ -608,17 +613,20 @@ def lift_engine(ship, name, x, y, z, r, doors=True, across=False):
         for s in (1, -1):
             if across:
                 d = ship.part(f"panel_{tag}_{'r' if s > 0 else 'l'}", (x, y+s*r*1.08, z-.055))
-                d.join(bay_door(r*1.07, r*2.2).turned("z", 90).moved(np.diag([1, -s, 1, 1])))
+                d.join(bay_door(r*1.08-.001, r*2.2, lip=s > 0).turned("z", 90).moved(np.diag([1, -s, 1, 1])))
                 ship.moves(d, "lift", turn=s*95, axis="x")
                 continue
             d = ship.part(f"panel_{tag}_{'r' if s > 0 else 'l'}", (x+s*r*1.08, y, z-.055))
-            d.join(bay_door(r*1.07, r*2.2).moved(np.diag([-s, 1, 1, 1])))
+            d.join(bay_door(r*1.08-.001, r*2.2, lip=s > 0).moved(np.diag([-s, 1, 1, 1])))
             ship.moves(d, "lift", turn=s*-100, axis="y")
 
 
-def bay_door(reach, length, thick=.03):
-    """Flat armoured door: hinge line on Y at the origin, reaching to +X, outside facing down."""
+def bay_door(reach, length, thick=.03, lip=False):
+    """Flat armoured door: hinge line on Y at the origin, reaching to +X, outside facing down.
+    lip: a strip behind the edge that reaches under the door it meets, so the joint shows nothing."""
     m = P.box(reach-.008, length, thick*.6, DARK, .005, (reach/2, 0, -thick*.45))
+    if lip:
+        m.join(P.box(.045, length-.08, .004, BLACK, 0, (reach-.009, 0, -.002)))
     if detail() == 2:
         return m
     m.join(P.ring(P.rounded(reach-.02, length-.02, .006, 1), P.rounded(reach-.09, length-.09, .004, 1), -thick*.15, thick*.5, DGREY).at(reach/2, 0, 0))
@@ -644,7 +652,7 @@ def leg(ship, name, x, y, z, drop, r, folds, fold_deg=88, pad=None, strut=.07, d
         y0, y1, w = well_box(y, drop, r, folds, pad, half)
         for s in (1, -1):
             d = ship.part(f"{name}_door_{'r' if s > 0 else 'l'}", (x+s*w, (y0+y1)/2, door_z))
-            d.join(bay_door(w-.004, y1-y0-.012, .035).moved(np.diag([-s, 1, 1, 1])))
+            d.join(bay_door(w+.001, y1-y0-.012, .035, lip=s > 0).moved(np.diag([-s, 1, 1, 1])))
             ship.moves(d, group, turn=s*-95, axis="y", end=.3)
 
 

@@ -90,9 +90,9 @@ def build():
     b.finish(.35, 72, body, .035, R.name_cells(HULL, *NAME), NOSE)
     R.name_on(ship, HULL, *NAME)
     R.button_on(ship, HULL, "door_entry", 13.08, -.70)
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045, hull=HULL)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045, hull=HULL, straight=True)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.15, .85)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.66,
-                 rib_r=.03, flap_turn=24)
+                 rib_r=.03, flap_turn=24, straight=True)
 
     R.spine(ship, HULL, 2.0, 13.8, .05, .42)
     # small jets, sensor eyes, lamps
@@ -100,7 +100,7 @@ def build():
         m = lambda v: v if sd > 0 else 1-v
         R.jets(ship, f"jet_nose_{w}", HULL.point, 13.55, m(.31), .3, (sd, 0, .2), .05)
         R.jets(ship, f"jet_tail_{w}", HULL.point, 1.5, m(.33), .3, (sd, 0, .3), .05)
-        R.jets(ship, f"jet_belly_{w}", HULL.point, 10.2, m(.10), .3, (0, 0, -1), .045)
+        R.jets(ship, f"jet_belly_{w}", HULL.point, 9.7, m(.10), .3, (0, 0, -1), .045)
         R.lens(ship, HULL.point, 13.4, m(.405), .13, .035)
         tip = WING.point(.35, .985, 0, 1, sd)
         out.join(P.nav_light("lightgreen" if sd > 0 else "lightred", .05).at(*tip))
