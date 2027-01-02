@@ -32,6 +32,13 @@ fn every_place_is_in_the_world() {
     assert_eq!(stages.missing(world), Vec::<String>::new());
 }
 
+/// A hangar opens only to whoever has a ship of its size in it, so nobody in a story waits in one.
+#[test]
+fn nobody_in_a_story_waits_in_a_hangar() {
+    let wrong: Vec<String> = ALL.2.spots().filter(|(_, s)| matches!(&s.near, Near::Place(p) if p.contains("hangar"))).map(|(what, _)| what).collect();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
 /// One step of the search, metres. Longer steps miss a cabin door, which leaves 0.39 m for somebody's middle.
 const STEP: f64 = 0.3;
 /// Room a person needs round their middle, metres.
@@ -95,11 +102,17 @@ impl Walk {
     /// Everywhere someone can walk to from where ships land. Lifts and ladders are taken too.
     fn reach(&self) -> BTreeSet<Cell> {
         let place = &self.built.place;
-        let starts = place.spawns.iter().filter(|s| ["arriv", "pad", "ship", "hangar", "flat", "camp", "deck", "guest", "yard", "hall", "inside", "market"].iter().any(|n| s.name.starts_with(n)));
+        let starts = place.spawns.iter().filter(|s| ["arriv", "pad", "ship", "hangar", "flat", "camp", "deck", "guest", "yard", "hall", "inside", "market", "dock"].iter().any(|n| s.name.starts_with(n)));
         let mut next: VecDeque<DVec3> = starts.filter_map(|s| self.floor(s.at)).collect();
         for p in place.points.iter().filter(|p| p.kind == "lift" || p.kind == "ladder") {
             let ends = [p.at, p.at + p.travel, p.origin, p.origin + p.travel];
             next.extend(ends.into_iter().flat_map(|e| [DVec3::ZERO, DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].map(|w| e + w)).filter_map(|p| self.floor(p)));
+        }
+        // And out by the doors beside a lift, which may stand a shaft's width from its middle.
+        for lift in place.points.iter().filter(|p| p.kind == "lift") {
+            let stops = [lift.at, lift.at + lift.travel];
+            let doors = place.points.iter().filter(|d| d.kind == "door" && stops.iter().any(|s| s.distance(d.at) < 3.0));
+            next.extend(doors.flat_map(|d| [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].map(|w| d.at + w)).filter_map(|p| self.floor(p)));
         }
         let mut seen = BTreeSet::new();
         // On the grid, or rounding would make two steps look like one.
@@ -109,7 +122,11 @@ impl Walk {
             if !self.room(at) || !seen.insert(cell(at)) {
                 continue;
             }
-            next.extend([DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().filter_map(|w| self.floor(snap(at + w * STEP))).filter(|p| !seen.contains(&cell(*p))));
+            next.extend([DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().filter_map(|w| {
+                // A foot also crosses the crack under a door.
+                let over = || Some(at + w * STEP).filter(|p| self.room(snap(*p))).and_then(|_| self.floor(snap(at + w * 2.0 * STEP)));
+                self.floor(snap(at + w * STEP)).or_else(over)
+            }).filter(|p| !seen.contains(&cell(*p))));
         }
         seen
     }

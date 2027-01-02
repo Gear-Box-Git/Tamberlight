@@ -165,6 +165,13 @@ def leaf_down(ship, hull, hole, name, group, start=0.0, end=1.0, turn=94, hinge=
     """Bay door hinged on its outer edge, hanging down and out when open."""
     port = hole[2]+hole[3] > 1
     d = D.bay_door(ship, hull, hole, name, group, hole[2] if port else hole[3], turn if port else -turn, thick=.07, step=.7, hinge=hinge, start=start, end=end)
+    if d:
+        v = np.array(d.v)
+        n = [np.cross(v[i[1]]-v[i[0]], v[i[-1]]-v[i[0]]) for i, *_ in d.f]
+        n = [a/(np.linalg.norm(a) or 1) for a in n]
+        face = sum(a for a, f in zip(n, d.f) if f[1] == "tile")   # the way the door looks
+        face = face/np.linalg.norm(face)
+        d.f = [(i, BLACK if m == K.IVORY and abs(a @ face) < .5 else m, *r) for a, (i, m, *r) in zip(n, d.f)]
     return d
 
 
@@ -307,12 +314,12 @@ def strakes(ship, strake, pod):
         for s, tag in zip(MAIN_LEGS, ("aft", "mid")):
             a = D.bay(box, STRAKE, s-.6, s+6.02, LEG_X-.42, LEG_X+.50, -6.05, skip=(0,))
             wide = .84 if d else .98                              # the coarser skin leaves less room at the outer edge
-            b = D.bay(box, STRAKE, s+6.02, s+11.2, LEG_X-1.0, LEG_X+wide, -5.95, skip=(2,))
+            b = D.bay(box, STRAKE, s+6.02, s+11.2, LEG_X-1.0, LEG_X+wide, -5.75, skip=(2,))
             qs = np.linspace(0, .25, 200)                          # the step between them is walled on both sides of the leg only
             low = lambda x: float(np.interp(x, [STRAKE.point(s+6.02, q)[0] for q in qs], [STRAKE.point(s+6.02, q)[2] for q in qs]))
             for u, v in ((LEG_X-1.0, LEG_X-.42), (LEG_X+.50, LEG_X+wide)):
-                box.outside.add([(u, s+6.02-STRAKE.o, low(u)), (u, s+6.02-STRAKE.o, -5.95), (v, s+6.02-STRAKE.o, -5.95), (v, s+6.02-STRAKE.o, low(v))], [(0, 1, 2, 3)], "darkmetal")
-            hang = D.bay(Loose(), STRAKE, s+6.02, s+11.2, LEG_X-1.0, LEG_X+.98, -5.95)[0][3] if d else b[0][3]  # one pivot for every level
+                box.outside.add([(u, s+6.02-STRAKE.o, low(u)), (u, s+6.02-STRAKE.o, -5.75), (v, s+6.02-STRAKE.o, -5.75), (v, s+6.02-STRAKE.o, low(v))], [(0, 1, 2, 3)], "darkmetal")
+            hang = D.bay(Loose(), STRAKE, s+6.02, s+11.2, LEG_X-1.0, LEG_X+.98, -5.75)[0][3] if d else b[0][3]  # one pivot for every level
             wells += a+b
             doors += [(f"gear_%s_{tag}_doora", a[0], "gear", 0, .25, a[0][3]), (f"gear_%s_{tag}_doorb", b[0], "gear", 0, .25, hang)]
     sl = STRAKE.lines((3, 9, 18)[d], [e for h in wells for e in h[:2]])
@@ -516,8 +523,11 @@ def nose(ship):
     out = ship.outside
     for port in (False, True):
         tag = "left" if port else "right"
-        for k, z in enumerate((-3.0, -8.2)):
-            D.thruster(ship, HULL, f"engine_small_{tag}_{k+1}", 104.9, Q(104.9, z, port), .75, .26)
+        D.thruster(ship, HULL, f"engine_small_{tag}_1", 104.9, Q(104.9, -3.0, port), .75, .26)
+        m = D.on_hull(HULL, 104.9, Q(104.9, -8.2, port), .1)         # the low pair stands proud: the hull curves into a cup
+        if detail() < 2:
+            out.join(P.thruster_block(2, 2, .75, .26), m)
+        ship.engine(f"engine_small_{tag}_2", m[:3, 3]+m[:3, 2]*.05, m[:3, 2], .26, "small")
         D.thruster(ship, HULL, f"engine_small_{tag}_3", 7.5, Q(7.5, 2.4, port), .75, .26)
         if fine():
             e = -1 if port else 1
@@ -545,7 +555,8 @@ def gear(ship):
                                ("gear_right_mid", SX+LEG_X, 60, -6.6, .9), ("gear_left_mid", -SX-LEG_X, 60, -6.6, .9)):
         p = ship.part(name, (x, Y(s), piv))
         ln = piv-GROUND
-        ship.moves(p, "gear", turn=-88, axis="x", rest=1, start=.25)
+        fold = 89.4 if x else 88                                   # the bogies go up far enough to clear their doors
+        ship.moves(p, "gear", turn=-fold, axis="x", rest=1, start=.25)
         ship.foot(name, (x, Y(s), GROUND))
         if detail() == 2:
             p.join(P.rod((0, 0, 0), (0, 0, r-ln), .3, WHITE, 6)).join(P.cyl(r, 1.6, "rubber", 10).turned("y", 90).at(-.8, 0, r-ln))
@@ -554,7 +565,7 @@ def gear(ship):
         if x:
             g = ship.part(f"{name}_bogie", (x, Y(s), GROUND+r), parent=name)
             g.join(bogie(r, .5))
-            ship.moves(g, "gear", turn=88, axis="x", rest=1, start=.25)
+            ship.moves(g, "gear", turn=fold, axis="x", rest=1, start=.25)
         else:
             for e in (-1, 1):
                 p.join(wheel(r, .5, e).at(e*.42, 0, r-ln))
@@ -612,7 +623,7 @@ def belly_ramp(ship):
     d = detail()
     out = ship.outside
     ln = s1-s0
-    v = [(x, y, z) for z in (zb, top) for x, y in ((-RAMP_X+.03, 0), (RAMP_X-.03, 0), (RAMP_X-.03, ln-.03), (-RAMP_X+.03, ln-.03))]
+    v = [(x, y, z) for z in (zb, top) for x, y in ((-RAMP_X+.008, 0), (RAMP_X-.008, 0), (RAMP_X-.008, ln-.008), (-RAMP_X+.008, ln-.008))]  # no wider, or light comes through
     p.add([(a, b, c-piv[2]) for a, b, c in v], [(3, 2, 1, 0)], "tile")
     p.add([(a, b, c-piv[2]) for a, b, c in v], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], pal("#5F5F5C", .7, .2))
     if d < 2:
@@ -620,7 +631,7 @@ def belly_ramp(ship):
             p.join(P.box(.10, ln-.08, .12, YELLOW, .02, (x*(RAMP_X-.09), ln/2-.01, .21)))                       # kerbs
         for k in range(19):                                    # grip bars
             p.join(P.box(2*RAMP_X-.5, .06, .03, DARK, 0, (0, .4+k*.56, .162)))
-        p.join(P.box(2*RAMP_X-.12, .22, .10, "rubber", .03, (0, ln-.10, .10)))
+        p.join(P.box(2*RAMP_X-.12, .22, .10, "rubber", .03, (0, ln-.12, .10)))
     if fine():
         for x in (-1.8, -.6, .6, 1.8):                         # hinge barrels, ribs below them
             p.join(P.cyl(.09, .7, STEEL, 14, bevel=.01).turned("y", 90).at(x-.35, 0, .0))
@@ -639,8 +650,11 @@ def belly_ramp(ship):
         ship.solid((x+e*.1, Y((s0+s1)/2-1), (zb+F1)/2), (.2, s1-s0+2, F1-zb))
         if fine():
             for s in np.arange(s0+.6, s1, 1.35):
-                out.join(P.box(.05, .09, F1-zb-.10, GREY, .01, (x-e*.02, Y(float(s)), (zb+F1)/2+.02)))
+                out.join(P.box(.05, .09, F1-top-.08, GREY, .01, (x-e*.015, Y(float(s)), (top+F1)/2-.01)))   # ends over the ramp's edge
     out.add([(-RAMP_X, Y(s1), zb), (RAMP_X, Y(s1), zb), (RAMP_X, Y(s1), F1), (-RAMP_X, Y(s1), F1)], [(0, 1, 2, 3)], DARK)
+    for x in (-1, 1):                                          # seals just over the shut ramp, so no light comes round it
+        out.join(P.box(.035, ln, .02, "rubber", 0, (x*(RAMP_X-.0175), Y(s0)+ln/2, top+.012)))
+    out.join(P.box(2*RAMP_X, .035, .02, "rubber", 0, (0, Y(s1)-.0175, top+.012)))
     ship.lamp("light_ramp", (0, Y(s1)-.5, zb-.3), "#FFF4E0", 5, 14, "landing", (0, -.3, -1))
     # the control for people on the ground hangs on a pole that folds up against the belly with the wheels
     x, yy, hang = RAMP_X+.9, foot-1.2, GROUND+1.45

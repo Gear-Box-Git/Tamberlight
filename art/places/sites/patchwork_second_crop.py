@@ -8,7 +8,7 @@ from ..kit import borrow
 from ..kit.drift import SAND, lie, tongues
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_patchwork as sv
+from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_lantern as L, props_patchwork as sv
 from ..kits.patchwork import BONE, CREAM, DOORS, GREEN, ORANGE, PAINT, SAGE, hand, leaf, paint, room
 from ..kits.station import KIT as STATION
 
@@ -171,6 +171,18 @@ def bunk_room(p):
         sv.crate_box(m, (x - 1.3, 0, 3.66 * s), 90, (0.42, 0.3, 0.36), fill=("#A9402C", "#C8A23A") if i == 1 else None, seed=i + 3)
     p.put("pw_table", (26.9, 0, 0.5), 35, scale=0.82)
     p.put("pr_locker", (25.6, 0, -3.68)).put("pr_locker", (26.84, 0, -3.68))
+    for i, (x, z, c) in enumerate(((24.6, 1.75, "#8A3B2A"), (29.4, 1.75, "#5E6E4E"), (29.4, -1.75, "#4C5A70"))):      # something warm to step out on
+        L.rug(m, (x, 0.002, z), (3, -4, 5)[i], 1.5, 0.72, c, seed=i)
+    # by the door, above the boots: work clothes on a rail
+    m.box("timber", (0.022, 0.1, 1.5), (23.071, 1.86, 0.1), bevel=0.004, color=0.85)
+    for i, z in enumerate((-0.5, -0.1, 0.3, 0.7)):
+        m.rod("steel_dark", (23.08, 1.87, z), (23.16, 1.89, z), 0.008, seg=8, caps=True)
+        if i != 2:
+            m.merge(borrow.garment(dye=("#8A5A34", "", "", "#5E6E4E")[i] or "#4C5A66", part="jacket" if i else "coverall"), (23.15, 1.86, z), ry(-90))
+    for i, z in enumerate((-0.62, -0.28, 0.1, 0.62)):
+        L.boot_pair(m, (23.3, 0.008, z), (82, 96, 88, 70)[i], i, tall=(0.2, 0, 0.2, 0.14)[i])
+    m.box("rubber", (0.42, 0.008, 1.7), (23.3, 0.004, 0.0), bevel=0)
+    m.printed("patchwork", "w_teach", at=(28.5, 1.5, -3.9), rot=ry(0), hold="tape", pins=7)
     for i, (x, z, r) in enumerate(((30.45, 1.4, 0.26), (30.5, 0.3, 0.22), (23.55, 1.5, 0.28))):
         pb.planter(m, (x, 0, z), 70 * i, r, 0.4, 0.66, i + 3, 24, ("#A65E3C", "#5E6E4E", "#C9B295")[i])
         m.collide((2 * r, 0.9, 2 * r), (x, 0.45, z))

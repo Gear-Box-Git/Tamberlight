@@ -189,7 +189,7 @@ fn ships_parked_on_the_pads_of_outposts_stay_there() {
     let mut g = open(&disk, true);
     let spec = ShipSpec::tern();
     let mut parked = vec![];
-    for (i, b) in scene().iter().filter(|b| b.is_outpost() && b.name != "false_bottom").enumerate() {
+    for (i, b) in scene().iter().filter(|b| b.is_outpost() && b.bay.is_none() && b.name != "false_bottom").enumerate() {
         let FrameId::Body(id) = b.pose.frame else { panic!() };
         let Some(pad) = tl_sim::pads(id).first().copied() else { continue };
         g.join(who(i), &format!("P{i}")).unwrap();

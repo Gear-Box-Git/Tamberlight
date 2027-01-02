@@ -81,6 +81,9 @@ func _run() -> void:
 	expect(offer(hands, full, -1, door + Vector3(0, 0, 1), door), ["Put down", "Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Petra Kaplan"])
+	# Of two in a story, whoever it waits for, even when the other stands a step nearer.
+	passing.all = [{"at": door + Vector3(0.2, 0, 0.1), "name": "Ines Marrow", "who": "ines"}, {"at": door + Vector3(-0.3, 0, -0.7), "name": "Sefa Marrow", "who": "sefa", "awaited": true}]
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Sefa Marrow"])
 	hands.scene = null
 	passing.free()
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
@@ -270,6 +273,10 @@ func _run() -> void:
 	all.add_child(outpost)
 	all.places[6] = outpost
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Buy and sell"])
+	# But a weather post can be read, and that asks the server.
+	outpost.desk = "term_weather"
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Read the weather"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 6, "point": "term_weather"})
 	outpost.desk = "term_map"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
 	expect(hands.press(me, -1, use), {"screen": "map"})
@@ -799,7 +806,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Look at the clothes", "Look at the job board", "Look at the map", "Repair your ship", "See to your ships", "Ship desk"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the clothes", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Ship desk"])
 	# A repair desk names the price once the server has said it, and not while the work is going on.
 	var shop := Place.new()
 	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
@@ -869,7 +876,7 @@ func _outposts() -> void:
 	var refinery: Place = scenery.open("harrow_refinery", 49, false)
 	while not refinery.is_built:
 		await process_frame
-	scenery.run_to(10.0, refinery.global_position)
+	scenery.run_to(10.0, 10.0, refinery.global_position)
 	expect(refinery.residents._who.all(func(w: Dictionary) -> bool: return w.has("pose")), true)
 
 

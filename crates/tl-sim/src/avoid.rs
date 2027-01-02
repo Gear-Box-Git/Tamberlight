@@ -298,7 +298,7 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
 }
 
 /// How far the rim that turns round a station reaches. 0 for one without.
-fn rim(station: FrameId) -> f64 {
+pub(crate) fn rim(station: FrameId) -> f64 {
     if station == FrameId::Body(body::CORRIN) { 245.0 } else { 0.0 }
 }
 

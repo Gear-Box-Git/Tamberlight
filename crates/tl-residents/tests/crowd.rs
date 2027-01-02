@@ -165,3 +165,31 @@ fn on_a_wheel_everyone_stands_on_the_floor_and_straight_towards_the_axle() {
     }
     assert!(seen > 35, "{seen}");
 }
+
+/// 46 outposts had pads, desks and beds, and nobody in them.
+#[test]
+fn somebody_is_about_at_every_outpost_at_any_hour() {
+    let library = library();
+    let setting = &library.setting;
+    let people = Population::new(setting, 7);
+    let name = |near: &Near| if let Near::Place(n) = near { n.clone() } else { String::new() };
+    // Nobody has lived in these for a long time.
+    let ruins = ["first_landing", "the_patience"];
+    let outposts: Vec<_> = tl_sim::scene().iter().filter(|b| b.is_outpost() && b.bay.is_none() && !ruins.contains(&b.name)).map(|b| b.name).collect();
+    assert!(outposts.len() > 50, "{}", outposts.len());
+    let spots = |o: &str| (0u16..).zip(&setting.stands).filter(|(_, s)| name(&s.spot.near) == o).map(|(i, _)| i).collect::<Vec<u16>>();
+    // What is there, its spots, who is seen, how many at most, and for how long there is nobody.
+    let mut all: Vec<_> = outposts.iter().map(|o| (*o, spots(o), Crowd::default(), 0, 0)).collect();
+    const STEP: usize = 10;
+    for minute in (0..tl_residents::residents::DAY).step_by(STEP) {
+        let awake = Awake::at(&people, setting, minute);
+        for (_, spots, crowd, most, empty) in &mut all {
+            crowd.refresh(setting, &awake, spots, 0, 1, minute);
+            let here = crowd.iter().count();
+            (*empty, *most) = (*empty + if here == 0 { STEP } else { 0 }, here.max(*most));
+        }
+    }
+    // Two or three people may all be asleep for a while.
+    let wrong: Vec<_> = all.iter().filter(|a| a.3 < 2 || a.4 > 6 * 60).map(|a| format!("{}: up to {} seen, nobody for {} minutes", a.0, a.3, a.4)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

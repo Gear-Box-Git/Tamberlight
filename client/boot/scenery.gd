@@ -22,10 +22,12 @@ var _traffic := Traffic.new()
 ## By the file of the outpost itself.
 var _outposts: Dictionary[String, StationPort] = {}
 var rare: Dictionary[String, Place] = {}
+var guides := GuideLamps.new()
 
 
 func _ready() -> void:
 	add_child(ring)
+	add_child(guides)
 	vantry.place = "vantry"
 	vantry.finished.connect(func() -> void:
 		_vantry_light = PlaceGlow.from_space(vantry)
@@ -43,7 +45,7 @@ func _ready() -> void:
 	Game.follow_body(VANTRY, vantry)
 
 
-func run_to(seconds: float, eye: Vector3) -> void:
+func run_to(seconds: float, tram_seconds: float, eye: Vector3) -> void:
 	ring.visible = ring.global_position.distance_to(eye) < SIGHT
 	vantry.visible = vantry.global_position.distance_to(eye) < PlaceGlow.SPACE
 	if _vantry_light:
@@ -56,7 +58,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 			h.run_to(seconds, eye)
 		ring.hall.run_to(seconds, eye)
 	if vantry.visible:
-		_tram.run_to(seconds)
+		_tram.run_to(tram_seconds)
 		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
 		port.look_from(eye)
@@ -66,6 +68,16 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	for p: StationPort in _outposts.values():
 		p.look_from(eye)
 		p.run_to(seconds, eye)
+
+
+## Shows the lights that a tower told this player's ship to follow. `number` is `lamps` of Game.local_state().
+func light_way(number: int, seconds: float) -> void:
+	if number != guides.number:
+		var way: Dictionary = Game.guide_lamps() if number != 0 else {}
+		guides.change(number, way)
+		if guides.hung:
+			Game.follow_body(way["body"], guides.hung)
+	guides.run_to(seconds, get_process_delta_time())
 
 
 ## Starts building an outpost. `body` is the frame it stands in; one on the ground

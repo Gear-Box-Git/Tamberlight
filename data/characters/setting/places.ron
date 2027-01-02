@@ -5,7 +5,7 @@
 #![enable(implicit_some)]
 [
     (id: "corrin_ring", name: "Corrin Ring", spots: ["repair_dock", "tower", "harbour_board", "hiring_hall", "marshals_office", "calloway_salon", "tamber_mutual", "long_table", "rim_flats"], home: (
-        residents: 900, room: 1080, beds: "rim_flats", evenings: ["long_table", "hiring_hall"],
+        residents: 779, room: 1080, beds: "rim_flats", evenings: ["long_table", "hiring_hall"],
         jobs: [
             (id: "dockhand", name: "dockhand", at: "repair_dock", share: 30, start: 6, hours: 8, rounds: true, boss: "rosa"),
             (id: "traffic_clerk", name: "traffic clerk", at: "tower", share: 6, start: 7, hours: 8, rounds: true, boss: "hollis"),
@@ -18,7 +18,7 @@
         ],
     )),
     (id: "vantry", name: "Vantry", spots: ["port", "tower", "port_clinic", "oda_noodles", "guard_post", "council_hall", "tram", "race_office", "canyon_course", "dray_works", "kettle_pike", "tea_house", "ice_bar", "survey_office", "old_town"], home: (
-        residents: 2150, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
+        residents: 1858, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
         jobs: [
             (id: "port_hand", name: "port hand", at: "port", share: 26, start: 6, hours: 9, rounds: true, boss: "yusuf"),
             (id: "nurse", name: "nurse", at: "port_clinic", share: 6, start: 7, hours: 10, rounds: true, boss: "samir"),
@@ -76,7 +76,7 @@
     (id: "lantern_gardens", name: "Lantern Gardens", spots: ["drum_two", "public_walk", "cottages"], home: (
         residents: 170, room: 230, beds: "cottages", evenings: ["public_walk"],
         jobs: [
-            (id: "grower", name: "grower", at: "drum_two", share: 90, start: 5, hours: 8, boss: "hana"),
+            (id: "grower", name: "grower", at: "drum_two", share: 90, start: 5, hours: 8, rounds: true, boss: "hana"),
             (id: "produce_hauler", name: "produce hauler", at: "drum_two", share: 10, start: 5, hours: 10, ships: ["tern", "relay"]),
         ],
     )),
@@ -90,7 +90,7 @@
     (id: "patchwork_wheel", name: "Patchwork Wheel", spots: ["salvage_yard", "union_hall", "hulls"], home: (
         residents: 150, room: 240, beds: "hulls", evenings: ["union_hall"],
         jobs: [
-            (id: "salvager", name: "salvager", at: "salvage_yard", share: 62, start: 8, hours: 9, boss: "bek"),
+            (id: "salvager", name: "salvager", at: "salvage_yard", share: 62, start: 8, hours: 9, rounds: true, boss: "bek"),
             (id: "union_clerk", name: "union clerk", at: "union_hall", share: 10, start: 9, hours: 7, boss: "dot"),
             (id: "scrap_pilot", name: "scrap pilot", at: "salvage_yard", share: 28, start: 7, hours: 11, ships: ["stray", "magpie"]),
         ],
@@ -98,7 +98,7 @@
     (id: "reefwright_shell", name: "Reefwright shell", spots: ["new_chamber", "old_chambers"], home: (
         residents: 60, room: 90, beds: "old_chambers", evenings: ["new_chamber"],
         jobs: [
-            (id: "shell_grower", name: "shell grower", at: "new_chamber", share: 82, start: 9, hours: 8, boss: "isolde"),
+            (id: "shell_grower", name: "shell grower", at: "new_chamber", share: 82, start: 9, hours: 8, rounds: true, boss: "isolde"),
             (id: "shell_scout", name: "survey pilot", at: "new_chamber", share: 18, start: 8, hours: 12, ships: ["fry", "conger"]),
         ],
     )),
@@ -124,4 +124,317 @@
     (id: "patience", name: "Wreck of the Patience", spots: ["approach", "engine_deck", "port_side", "galley", "stores", "captains_cabin", "fuel_dock"]),
     (id: "slow_lorry", name: "Aboard the Slow Lorry", spots: ["spine", "hold_nine"]),
     (id: "player_ship", name: "Aboard your ship", spots: ["cell"]),
+    // The outposts of data/world/sites.ron, by the names of their scenes. So few live at each that everybody who is up is seen.
+    (id: "ostrell_canyon_fort", name: "Rimwatch", spots: ["gate", "hall", "bunks"], home: (
+        residents: 18, room: 20, beds: "bunks", evenings: ["hall"],
+        jobs: [
+            (id: "ostrell_canyon_fort_gate_guard", name: "gate guard", at: "gate", share: 60, start: 6, hours: 8, rounds: true, boss: "ames"),
+            (id: "ostrell_canyon_fort_armourer", name: "armourer", at: "hall", share: 20, start: 8, hours: 8, boss: "ames"),
+            (id: "ostrell_canyon_fort_cook", name: "cook", at: "hall", share: 20, start: 5, hours: 9, boss: "ames"),
+        ],
+    )),
+    (id: "ostrell_high_watch", name: "High Watch", spots: ["watch", "desk", "bunks"], home: (
+        residents: 5, room: 7, beds: "bunks", evenings: ["desk"],
+        jobs: [
+            (id: "ostrell_high_watch_signaller", name: "signaller", at: "watch", share: 70, start: 6, hours: 8, rounds: true, boss: "ames"),
+            (id: "ostrell_high_watch_rigger", name: "rigger", at: "desk", share: 30, start: 8, hours: 8, boss: "ames"),
+        ],
+    )),
+    (id: "ostrell_dust_clinic", name: "Leeward", spots: ["ward", "triage", "bunks"], home: (
+        residents: 12, room: 14, beds: "bunks", evenings: ["triage"],
+        jobs: [
+            (id: "ostrell_dust_clinic_dust_nurse", name: "dust nurse", at: "ward", share: 60, start: 7, hours: 10, rounds: true, boss: "samir"),
+            (id: "ostrell_dust_clinic_dispenser", name: "dispenser", at: "triage", share: 40, start: 8, hours: 9, boss: "samir"),
+        ],
+    )),
+    (id: "ostrell_ice_shelter", name: "Last Light", spots: ["stores", "stove"], home: (
+        residents: 3, room: 5, beds: "stove", evenings: ["stove"],
+        jobs: [
+            (id: "ostrell_ice_shelter_trail_hand", name: "trail hand", at: "stores", share: 100, start: 8, hours: 8, rounds: true, boss: "ames"),
+        ],
+    )),
+    (id: "ostrell_cold_battery", name: "Cold Battery", spots: ["front", "den"], home: (
+        residents: 7, room: 9, beds: "den", evenings: ["den"],
+        jobs: [
+            (id: "ostrell_cold_battery_lookout", name: "lookout", at: "front", share: 60, start: 16, hours: 8, rounds: true, boss: "magda"),
+            (id: "ostrell_cold_battery_fixer", name: "fixer", at: "den", share: 40, start: 14, hours: 9, boss: "magda"),
+        ],
+    )),
+    (id: "ostrell_motor_pool", name: "Motor Pool 3", spots: ["bays", "office", "bunks"], home: (
+        residents: 9, room: 11, beds: "bunks", evenings: ["office"],
+        jobs: [
+            (id: "ostrell_motor_pool_vehicle_fitter", name: "vehicle fitter", at: "bays", share: 70, start: 6, hours: 9, rounds: true, boss: "gunnar"),
+            (id: "ostrell_motor_pool_pool_clerk", name: "pool clerk", at: "office", share: 30, start: 8, hours: 8, boss: "gunnar"),
+        ],
+    )),
+    (id: "reefwright_spire", name: "Reefwright weather post", spots: ["instruments", "table", "bunks"], home: (
+        residents: 4, room: 6, beds: "bunks", evenings: ["table"],
+        jobs: [
+            (id: "reefwright_spire_weather_keeper", name: "weather keeper", at: "instruments", share: 70, start: 6, hours: 8, rounds: true, boss: "isolde"),
+            (id: "reefwright_spire_balloon_hand", name: "balloon hand", at: "table", share: 30, start: 8, hours: 8, boss: "isolde"),
+        ],
+    )),
+    (id: "reefwright_terraces", name: "Reefwright farm", spots: ["terraces", "house", "bunks"], home: (
+        residents: 11, room: 13, beds: "bunks", evenings: ["house"],
+        jobs: [
+            (id: "reefwright_terraces_terrace_farmer", name: "terrace farmer", at: "terraces", share: 100, start: 5, hours: 9, rounds: true, boss: "isolde"),
+        ],
+    )),
+    (id: "reefwright_fan", name: "Reefwright garage", spots: ["bays", "counter", "bunks"], home: (
+        residents: 9, room: 11, beds: "bunks", evenings: ["counter"],
+        jobs: [
+            (id: "reefwright_fan_shell_fitter", name: "shell fitter", at: "bays", share: 70, start: 7, hours: 9, rounds: true, boss: "isolde"),
+            (id: "reefwright_fan_counter_hand", name: "counter hand", at: "counter", share: 30, start: 8, hours: 9, boss: "isolde"),
+        ],
+    )),
+    (id: "reefwright_limpet", name: "Reefwright clinic", spots: ["ward", "desk", "staff"], home: (
+        residents: 10, room: 12, beds: "staff", evenings: ["desk"],
+        jobs: [
+            (id: "reefwright_limpet_ward_nurse", name: "ward nurse", at: "ward", share: 70, start: 7, hours: 10, rounds: true, boss: "noor"),
+            (id: "reefwright_limpet_ward_clerk", name: "ward clerk", at: "desk", share: 30, start: 8, hours: 8, boss: "noor"),
+        ],
+    )),
+    (id: "reefwright_cowrie", name: "Reefwright shelter", spots: ["stores", "stove"], home: (
+        residents: 4, room: 6, beds: "stove", evenings: ["stove"],
+        jobs: [
+            (id: "reefwright_cowrie_shelter_warden", name: "shelter warden", at: "stores", share: 100, start: 7, hours: 8, rounds: true, boss: "isolde"),
+        ],
+    )),
+    (id: "reefwright_urchin", name: "Reefwright relay", spots: ["relay", "table", "bunks"], home: (
+        residents: 4, room: 6, beds: "bunks", evenings: ["table"],
+        jobs: [
+            (id: "reefwright_urchin_relay_tuner", name: "relay tuner", at: "relay", share: 100, start: 7, hours: 8, rounds: true, boss: "isolde"),
+        ],
+    )),
+    (id: "reefwright_husk", name: "The Husk", spots: ["counter", "hold", "bunks"], home: (
+        residents: 8, room: 10, beds: "bunks", evenings: ["hold"],
+        jobs: [
+            (id: "reefwright_husk_husk_trader", name: "husk trader", at: "counter", share: 50, start: 14, hours: 9, boss: "magda"),
+            (id: "reefwright_husk_husk_lookout", name: "husk lookout", at: "hold", share: 50, start: 16, hours: 8, rounds: true, boss: "magda"),
+        ],
+    )),
+    (id: "harrow_pithead", name: "Harrow pithead", spots: ["face", "hut", "bunks"], home: (
+        residents: 18, room: 20, beds: "bunks", evenings: ["hut"],
+        jobs: [
+            (id: "harrow_pithead_hewer", name: "hewer", at: "face", share: 70, start: 5, hours: 9, rounds: true, boss: "rukhsana"),
+            (id: "harrow_pithead_winder", name: "winder", at: "face", share: 15, start: 6, hours: 8, rounds: true, boss: "rukhsana"),
+            (id: "harrow_pithead_hut_cook", name: "hut cook", at: "hut", share: 15, start: 5, hours: 9, boss: "rukhsana"),
+        ],
+    )),
+    (id: "harrow_depot", name: "Harrow depot", spots: ["docks", "office", "bunks"], home: (
+        residents: 14, room: 16, beds: "bunks", evenings: ["office"],
+        jobs: [
+            (id: "harrow_depot_depot_loader", name: "depot loader", at: "docks", share: 70, start: 6, hours: 9, rounds: true, boss: "ruben"),
+            (id: "harrow_depot_tally_clerk", name: "tally clerk", at: "office", share: 30, start: 7, hours: 9, boss: "ruben"),
+        ],
+    )),
+    (id: "harrow_relay_nineteen", name: "Relay nineteen", spots: ["relay", "records", "bunks"], home: (
+        residents: 3, room: 5, beds: "bunks", evenings: ["records"],
+        jobs: [
+            (id: "harrow_relay_nineteen_lamp_keeper", name: "lamp keeper", at: "relay", share: 70, start: 6, hours: 8, rounds: true, boss: "gunnar"),
+            (id: "harrow_relay_nineteen_log_keeper", name: "log keeper", at: "records", share: 30, start: 9, hours: 8, boss: "gunnar"),
+        ],
+    )),
+    (id: "harrow_garage", name: "Harrow garage", spots: ["bays", "cafe"], home: (
+        residents: 11, room: 13, beds: "cafe", evenings: ["cafe"],
+        jobs: [
+            (id: "harrow_garage_garage_hand", name: "garage hand", at: "bays", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
+            (id: "harrow_garage_cafe_cook", name: "cafe cook", at: "cafe", share: 35, start: 5, hours: 10, boss: "gunnar"),
+        ],
+    )),
+    (id: "harrow_ice_rig", name: "Harrow ice rig", spots: ["rig", "bunks"], home: (
+        residents: 6, room: 8, beds: "bunks", evenings: ["bunks"],
+        jobs: [
+            (id: "harrow_ice_rig_driller", name: "driller", at: "rig", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
+            (id: "harrow_ice_rig_night_hand", name: "night hand", at: "rig", share: 35, start: 18, hours: 9, boss: "gunnar"),
+        ],
+    )),
+    (id: "harrow_storm_shelter", name: "Harrow storm shelter", spots: ["radio", "beds"], home: (
+        residents: 5, room: 7, beds: "beds", evenings: ["beds"],
+        jobs: [
+            (id: "harrow_storm_shelter_storm_warden", name: "storm warden", at: "radio", share: 100, start: 6, hours: 8, rounds: true, boss: "gunnar"),
+        ],
+    )),
+    (id: "lantern_quiet_lawn", name: "The Quiet Lawn", spots: ["ward", "lawn", "reception"], home: (
+        residents: 16, room: 18, beds: "reception", evenings: ["lawn"],
+        jobs: [
+            (id: "lantern_quiet_lawn_lawn_nurse", name: "lawn nurse", at: "ward", share: 60, start: 7, hours: 10, rounds: true, boss: "hana"),
+            (id: "lantern_quiet_lawn_gardener", name: "gardener", at: "lawn", share: 25, start: 6, hours: 8, boss: "hana"),
+            (id: "lantern_quiet_lawn_receptionist", name: "receptionist", at: "reception", share: 15, start: 8, hours: 9, boss: "hana"),
+        ],
+    )),
+    (id: "lantern_long_acre", name: "Long Acre", spots: ["hall", "house", "bunks"], home: (
+        residents: 12, room: 14, beds: "bunks", evenings: ["house"],
+        jobs: [
+            (id: "lantern_long_acre_field_hand", name: "field hand", at: "hall", share: 100, start: 5, hours: 9, rounds: true, boss: "hana"),
+        ],
+    )),
+    (id: "lantern_sunken_acre", name: "The Sunken Acre", spots: ["acre", "pool", "porch"], home: (
+        residents: 9, room: 11, beds: "porch", evenings: ["pool"],
+        jobs: [
+            (id: "lantern_sunken_acre_water_grower", name: "water grower", at: "acre", share: 100, start: 6, hours: 8, rounds: true, boss: "hana"),
+        ],
+    )),
+    (id: "lantern_seed_vault", name: "The Seed Vault", spots: ["vault", "shelter"], home: (
+        residents: 4, room: 6, beds: "shelter", evenings: ["shelter"],
+        jobs: [
+            (id: "lantern_seed_vault_seed_keeper", name: "seed keeper", at: "vault", share: 100, start: 8, hours: 8, rounds: true, boss: "hana"),
+        ],
+    )),
+    (id: "lantern_warm_pools", name: "The Warm Pools", spots: ["watch", "pool", "bunks"], home: (
+        residents: 6, room: 8, beds: "bunks", evenings: ["pool"],
+        jobs: [
+            (id: "lantern_warm_pools_pool_keeper", name: "pool keeper", at: "watch", share: 100, start: 7, hours: 8, rounds: true, boss: "hana"),
+        ],
+    )),
+    (id: "stack_halfway", name: "Halfway", spots: ["desk", "diner", "rooms"], home: (
+        residents: 13, room: 15, beds: "rooms", evenings: ["diner"],
+        jobs: [
+            (id: "stack_halfway_motel_clerk", name: "motel clerk", at: "desk", share: 50, start: 7, hours: 9, rounds: true, boss: "fen"),
+            (id: "stack_halfway_diner_cook", name: "diner cook", at: "diner", share: 50, start: 6, hours: 9, rounds: true, boss: "fen"),
+        ],
+    )),
+    (id: "stack_pound", name: "The Pound", spots: ["customs", "cabin"], home: (
+        residents: 11, room: 13, beds: "cabin", evenings: ["cabin"],
+        jobs: [
+            (id: "stack_pound_customs_officer", name: "customs officer", at: "customs", share: 75, start: 6, hours: 8, rounds: true, boss: "ilse"),
+            (id: "stack_pound_evidence_clerk", name: "evidence clerk", at: "cabin", share: 25, start: 8, hours: 8, boss: "ilse"),
+        ],
+    )),
+    (id: "stack_pithead", name: "Stackhouse pithead", spots: ["face", "canteen", "bunks"], home: (
+        residents: 18, room: 20, beds: "bunks", evenings: ["canteen"],
+        jobs: [
+            (id: "stack_pithead_belt_miner", name: "belt miner", at: "face", share: 80, start: 5, hours: 9, rounds: true, boss: "rukhsana"),
+            (id: "stack_pithead_canteen_cook", name: "canteen cook", at: "canteen", share: 20, start: 5, hours: 9, boss: "rukhsana"),
+        ],
+    )),
+    (id: "stack_breakers", name: "Breakers", spots: ["yard", "office", "bunks"], home: (
+        residents: 9, room: 11, beds: "bunks", evenings: ["office"],
+        jobs: [
+            (id: "stack_breakers_scrap_cutter", name: "scrap cutter", at: "yard", share: 70, start: 6, hours: 9, rounds: true, boss: "fen"),
+            (id: "stack_breakers_weigh_clerk", name: "weigh clerk", at: "office", share: 30, start: 8, hours: 8, boss: "fen"),
+        ],
+    )),
+    (id: "stack_clinic", name: "Stackhouse clinic", spots: ["ward", "hall", "staff"], home: (
+        residents: 11, room: 13, beds: "staff", evenings: ["hall"],
+        jobs: [
+            (id: "stack_clinic_stack_nurse", name: "stack nurse", at: "ward", share: 65, start: 7, hours: 10, rounds: true, boss: "noor"),
+            (id: "stack_clinic_porter", name: "porter", at: "hall", share: 35, start: 7, hours: 9, boss: "noor"),
+        ],
+    )),
+    (id: "stack_greens", name: "Greens", spots: ["tubes", "packing", "home"], home: (
+        residents: 12, room: 14, beds: "home", evenings: ["packing"],
+        jobs: [
+            (id: "stack_greens_tube_grower", name: "tube grower", at: "tubes", share: 70, start: 5, hours: 9, rounds: true, boss: "fen"),
+            (id: "stack_greens_packer", name: "packer", at: "packing", share: 30, start: 7, hours: 9, boss: "fen"),
+        ],
+    )),
+    (id: "stack_needle", name: "Needle", spots: ["radio", "store"], home: (
+        residents: 5, room: 7, beds: "radio", evenings: ["store"],
+        jobs: [
+            (id: "stack_needle_radio_operator", name: "radio operator", at: "radio", share: 70, start: 6, hours: 8, rounds: true, boss: "fen"),
+            (id: "stack_needle_dish_rigger", name: "dish rigger", at: "store", share: 30, start: 8, hours: 8, boss: "fen"),
+        ],
+    )),
+    (id: "burrow_cellars", name: "The Cellars", spots: ["cellar", "home"], home: (
+        residents: 9, room: 11, beds: "home", evenings: ["home"],
+        jobs: [
+            (id: "burrow_cellars_mushroom_grower", name: "mushroom grower", at: "cellar", share: 100, start: 5, hours: 9, rounds: true, boss: "philippa"),
+        ],
+    )),
+    (id: "burrow_through", name: "Through Road", spots: ["garage", "home"], home: (
+        residents: 9, room: 11, beds: "home", evenings: ["home"],
+        jobs: [
+            (id: "burrow_through_road_fitter", name: "road fitter", at: "garage", share: 100, start: 6, hours: 9, rounds: true, boss: "philippa"),
+        ],
+    )),
+    (id: "burrow_ledges", name: "The Ledges", spots: ["ward", "medicines", "rooms"], home: (
+        residents: 12, room: 14, beds: "rooms", evenings: ["medicines"],
+        jobs: [
+            (id: "burrow_ledges_ledge_nurse", name: "ledge nurse", at: "ward", share: 70, start: 7, hours: 10, rounds: true, boss: "samir"),
+            (id: "burrow_ledges_stretcher_hand", name: "stretcher hand", at: "medicines", share: 30, start: 7, hours: 9, rounds: true, boss: "samir"),
+        ],
+    )),
+    (id: "picked_clean", name: "Picked Clean", spots: ["yard", "office", "bunks"], home: (
+        residents: 8, room: 10, beds: "bunks", evenings: ["office"],
+        jobs: [
+            (id: "picked_clean_picker", name: "picker", at: "yard", share: 75, start: 7, hours: 9, rounds: true, boss: "bek"),
+            (id: "picked_clean_ledger_clerk", name: "ledger clerk", at: "office", share: 25, start: 9, hours: 8, boss: "bek"),
+        ],
+    )),
+    (id: "slow_puncture", name: "Slow Puncture", spots: ["garage", "shop", "bunks"], home: (
+        residents: 6, room: 8, beds: "bunks", evenings: ["shop"],
+        jobs: [
+            (id: "slow_puncture_patcher", name: "patcher", at: "garage", share: 70, start: 7, hours: 9, rounds: true, boss: "bek"),
+            (id: "slow_puncture_shopkeeper", name: "shopkeeper", at: "shop", share: 30, start: 8, hours: 10, boss: "bek"),
+        ],
+    )),
+    (id: "second_crop", name: "Second Crop", spots: ["rows", "market", "house"], home: (
+        residents: 10, room: 12, beds: "house", evenings: ["market"],
+        jobs: [
+            (id: "second_crop_crop_hand", name: "crop hand", at: "rows", share: 80, start: 5, hours: 9, rounds: true, boss: "bek"),
+            (id: "second_crop_market_hand", name: "market hand", at: "market", share: 20, start: 8, hours: 8, boss: "bek"),
+        ],
+    )),
+    (id: "keel_up", name: "Keel Up", spots: ["rescue", "table", "loft"], home: (
+        residents: 5, room: 7, beds: "loft", evenings: ["table"],
+        jobs: [
+            (id: "keel_up_rescue_hand", name: "rescue hand", at: "rescue", share: 100, start: 6, hours: 8, rounds: true, boss: "bek"),
+        ],
+    )),
+    (id: "windfall", name: "Windfall", spots: ["instruments", "bunk"], home: (
+        residents: 5, room: 7, beds: "bunk", evenings: ["bunk"],
+        jobs: [
+            (id: "windfall_wind_reader", name: "wind reader", at: "instruments", share: 100, start: 7, hours: 8, rounds: true, boss: "bek"),
+        ],
+    )),
+    (id: "tall_story", name: "Tall Story", spots: ["relay", "power", "bunk"], home: (
+        residents: 4, room: 6, beds: "bunk", evenings: ["power"],
+        jobs: [
+            (id: "tall_story_story_teller", name: "story teller", at: "relay", share: 100, start: 8, hours: 8, rounds: true, boss: "bek"),
+        ],
+    )),
+    (id: "ostrell_picket", name: "Picket 9", spots: ["booth", "hall", "bunks"], home: (
+        residents: 10, room: 12, beds: "bunks", evenings: ["hall"],
+        jobs: [
+            (id: "ostrell_picket_picket_officer", name: "picket officer", at: "booth", share: 100, start: 6, hours: 8, rounds: true, boss: "ilse"),
+        ],
+    )),
+    (id: "lantern_high_table", name: "The High Table", spots: ["kitchen", "tables", "sleep"], home: (
+        residents: 10, room: 12, beds: "sleep", evenings: ["tables"],
+        jobs: [
+            (id: "lantern_high_table_table_host", name: "table host", at: "tables", share: 50, start: 9, hours: 9, rounds: true, boss: "hana"),
+            (id: "lantern_high_table_table_cook", name: "table cook", at: "kitchen", share: 50, start: 7, hours: 9, rounds: true, boss: "hana"),
+        ],
+    )),
+    (id: "lantern_lost_drum", name: "The Lost Drum", spots: ["camp", "fire"], home: (
+        residents: 7, room: 9, beds: "fire", evenings: ["fire"],
+        jobs: [
+            (id: "lantern_lost_drum_drum_hand", name: "drum hand", at: "camp", share: 100, start: 15, hours: 9, rounds: true, boss: "magda"),
+        ],
+    )),
+    (id: "burrow_prospect", name: "The Prospect", spots: ["claim", "home"], home: (
+        residents: 6, room: 8, beds: "home", evenings: ["home"],
+        jobs: [
+            (id: "burrow_prospect_prospector", name: "prospector", at: "claim", share: 100, start: 6, hours: 9, rounds: true, boss: "philippa"),
+        ],
+    )),
+    (id: "burrow_listener", name: "The Listener", spots: ["post", "home"], home: (
+        residents: 5, room: 7, beds: "home", evenings: ["home"],
+        jobs: [
+            (id: "burrow_listener_listener", name: "listener", at: "post", share: 100, start: 6, hours: 8, rounds: true, boss: "philippa"),
+        ],
+    )),
+    (id: "burrow_old_four", name: "Old Four", spots: ["counter", "den"], home: (
+        residents: 7, room: 9, beds: "den", evenings: ["den"],
+        jobs: [
+            (id: "burrow_old_four_old_four_hand", name: "old four hand", at: "counter", share: 100, start: 15, hours: 9, rounds: true, boss: "magda"),
+        ],
+    )),
+    (id: "burrow_hollow", name: "The Hollow", spots: ["desk", "hall"], home: (
+        residents: 13, room: 15, beds: "hall", evenings: ["hall"],
+        jobs: [
+            (id: "burrow_hollow_hollow_host", name: "hollow host", at: "desk", share: 100, start: 7, hours: 9, rounds: true, boss: "philippa"),
+        ],
+    )),
 ]

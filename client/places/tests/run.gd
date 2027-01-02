@@ -37,12 +37,32 @@ func _initialize() -> void:
 	_shades()
 	_crowd()
 	_glows()
+	_tram()
 	await _unseen()
 	_floods()
+	_guides()
 	_drifting()
 	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Every car, door and gate that the rules move is there to be drawn, and no car moves with its doors open.
+func _tram() -> void:
+	var town := Place.new()
+	town.place = "vantry"
+	root.add_child(town)
+	var tram := Tram.new()
+	town.add_child(tram)
+	var nodes := tram.find_children("*", "MeshInstance3D", true, false)
+	check(nodes.size() == 6 * 3 + 4 * 2 and nodes.all(func(n: MeshInstance3D) -> bool: return n.mesh != null), "every car, door, number and gate is drawn: %d" % nodes.size())
+	for t in 1020:
+		var cars := TramLine.cars(t * 0.5)
+		var doors := TramLine.doors(t * 0.5)
+		var next := TramLine.cars(t * 0.5 + 0.1)
+		for i in cars.size():
+			check(doors[i] == 0.0 or cars[i].origin.distance_to(next[i].origin) < 0.001, "car %d moves with open doors at %.1f" % [i + 1, t * 0.5])
+	town.queue_free()
 
 
 ## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.
@@ -458,6 +478,25 @@ func _manners() -> void:
 	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
 
 
+## The lights a tower says to follow: one for each lamp, the ring last, and light that runs the way the ship has to go.
+func _guides() -> void:
+	for leaving: bool in [false, true]:
+		var way := {"body": 7, "leaving": leaving, "rows": PackedVector3Array(), "edge": PackedVector3Array([Vector3(3, 0, 0), Vector3(-3, 0, 0)])}
+		for i in 6:
+			way.rows.append_array([Vector3(-10, 0, -40 * i), Vector3(10, 0, -40 * i)])
+		var g := GuideLamps.new()
+		g.change(1, way)
+		var mm: MultiMesh = (g.hung.get_node("Lights") as MultiMeshInstance3D).multimesh
+		check(mm.instance_count == 14 and g.hung.get_node("Flying").multimesh.instance_count == 12 and g.hung.get_node("Lying").multimesh.instance_count == 2, "every lamp has a light")
+		var pad_end := GuideLamps.turn_of(0, 6, leaving)
+		var far_end := GuideLamps.turn_of(5, 6, leaving)
+		check(pad_end < far_end if leaving else pad_end > far_end, "light runs %s" % ("out" if leaving else "in"))
+		var old := g.hung
+		g.change(0, {})
+		check(g.hung == null and old.is_queued_for_deletion(), "and they go out")
+		g.free()
+
+
 ## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.
 func _floods() -> void:
 	var p := Place.new()
@@ -509,8 +548,21 @@ func _wear() -> void:
 	p.set_quality(2, 2, 2)
 	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
 	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	# Laid on thick, the wear hid every bump and joint below it: walls were smoother on High than on Low.
+	var flat: Array[String] = []
+	for name: String in PlaceMaterials._worn:
+		var m: StandardMaterial3D = PlaceMaterials._worn[name]
+		var covers := m.detail_albedo.get_image()
+		if covers.is_compressed():
+			covers.decompress()
+		if absf(m.normal_scale * (1.0 - covers.get_pixel(9, 9).a) - PlaceMaterials.get_material(name).normal_scale) > 0.02:
+			flat.append(name)
+	check(flat.is_empty(), "wear leaves the bumps below it as they were made: %s" % [flat])
+	for name: String in PlaceMaterials.COARSE + PlaceMaterials.COARSE_ROCK:
+		check(PlaceMaterials.worn(name).detail_normal != null, "%s has a grain up close" % name)
 	p.set_quality(1, 1, 1)
 	check(not own.any(worn), "no wear on Medium")
+	check(PlaceMaterials._worn.keys().all(func(n: String) -> bool: return is_equal_approx(PlaceMaterials._worn[n].normal_scale, PlaceMaterials.get_material(n).normal_scale)), "without wear the bumps are as made")
 	p.set_quality(2, 2, 2)
 	check(own.any(worn), "wear comes back")
 	p.free()

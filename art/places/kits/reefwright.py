@@ -493,6 +493,9 @@ def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
     return m
 
 
+PORT = 1.58        # middle of a door's porthole over the floor
+
+
 def leaf(m, w=2.4, h=2.7, seed=1):
     """Door for a septum: a ridged scallop with a copper pull. It hangs from rail() and rolls sideways. Its copper edge
     lies well behind the wall all round, so that no strip of it shows beside the doorway."""
@@ -508,6 +511,12 @@ def leaf(m, w=2.4, h=2.7, seed=1):
         m.lathe("steel_satin", [(0.155, -0.03), (0.155, 0.018), (0.145, 0.026), (0.128, 0.026), (0.12, 0.018), (0.09, 0.004), (0, 0.0)], c, q, 40, COPPER, crease=60)
         vine(m, "steel_satin", [c + [0, -0.125, sg * 0.015], c + [0, -0.09, sg * 0.045], c + [0, 0, sg * 0.055], c + [0, 0.09, sg * 0.045], c + [0, 0.125, sg * 0.015]], 0.014, 12, COPPER)
         m.box("rubber", (w + 0.38, 0.05, 0.012), (0, 0.027, sg * 0.062), bevel=0.003)
+        eye = np.array([0, PORT, sg * 0.100])  # a porthole at the height of the eyes: who stands close still sees a door
+        m.lathe("steel_satin", [(0.205, -0.045), (0.205, 0.012), (0.19, 0.026), (0.155, 0.026), (0.142, 0.014), (0.142, 0.0)], eye, q, 40, COPPER, crease=60)
+        m.lathe("glass_dark", [(0.143, 0.003), (0.09, 0.012), (0, 0.016)], eye, q, 32)
+        for k in range(8):
+            d = np.array([math.cos(k * math.pi / 4 + 0.39), math.sin(k * math.pi / 4 + 0.39), 0])
+            m.lathe("steel_satin", [(0.011, 0.020), (0.010, 0.032), (0, 0.034)], eye + d * 0.173, q, 8, BONE_DIM)
     e = np.column_stack([H, np.zeros(65)])
     vine(m, "steel_satin", e, 0.062, 12, COPPER, exact=True)
     m.box("steel_satin", (w + 0.4, 0.02, 0.11), (0, 0.012, 0), bevel=0.004, color=COPPER)

@@ -159,7 +159,7 @@
             banned: [],
         ),
         (
-            key: "sill_camp", name: "Sill camp", till: 250000, till_max: 600000,
+            key: "sill_camp", name: "Sill Camp", till: 250000, till_max: 600000,
             shelves: [
                 (good: "drinking_water", stock: 2400000, price: 9, empty_price: 24, room: 3400000),
                 (good: "core_ice", stock: 1150000, price: 38, empty_price: 85, room: 1800000),

@@ -322,7 +322,7 @@ impl Fight {
         if let Some((b, s)) = hall.and_then(|b| Some((b, b.place.spawn(&format!("arrive_{}", who.0 % 12 + 1))?))) {
             self.moves.push((who, b.out(s.at, s.rot())));
         }
-        self.me(who, FightEvent::Freed { place: "your flat at Corrin".into() });
+        self.me(who, FightEvent::Freed { place: "the arrivals hall at Corrin".into() });
     }
 
     // Work

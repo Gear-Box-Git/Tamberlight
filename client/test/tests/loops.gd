@@ -288,7 +288,7 @@ func _lift() -> void:
 func _talk_to(people: Array) -> bool:
 	# Others stand about too. The marker has the name of the one to talk to, and goes out within arm's reach.
 	var led: Array = game.local_state().get("markers", []).filter(func(m: Dictionary) -> bool: return m.get("goal", false)).map(func(m: Dictionary) -> String: return m["name"])
-	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led else 100.0)
+	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led or p.get("awaited", false) else 100.0)
 	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
@@ -297,6 +297,8 @@ func _talk_to(people: Array) -> bool:
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
+	if far.call(people[0]) < 100.0 and boot.hands.use["text"] != "Talk to " + str(people[0]["name"]):
+		return false  # somebody else is in reach, and the one to talk to is further on
 	note(boot.hands.use["text"])
 	await press("use")
 	await until(func() -> bool: return ui.screen != null, 4)
@@ -1550,7 +1552,9 @@ func ship() -> Node3D:
 
 func place(name: String) -> Node3D:
 	var all: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.data.get("name", "") == name)
-	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if at(a).length() < at(b).length() else b)
+	# Hangars stand on top of each other, and the next one up can be nearer than the far end of ours.
+	var off := func(p: Node3D) -> float: return (at(p) * Vector3(1, 5, 1)).length()
+	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if off.call(a) < off.call(b) else b)
 
 
 func me() -> int:
