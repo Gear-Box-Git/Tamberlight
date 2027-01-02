@@ -1,28 +1,34 @@
 shader_type spatial;
 // Inside of a rocket nozzle. Each point glows with the engine nearest to it, hottest deep in the throat.
+// A point outside that engine's reach is no part of a nozzle (the wall behind the engines, a dark well in a deck) and stays dark.
 
 uniform vec4 base : source_color = vec4(0.1, 0.09, 0.09, 1.0);
 uniform float roughness = 0.7;
 uniform int count = 0;
 uniform vec4 mouths[48];   // xyz centre of the mouth, w radius
-uniform vec3 fires[48];
+uniform vec4 fires[48];   // xyz the way it blows, w how far from its middle line it still glows, in radii
 uniform float levels[48];
 
-varying flat float level;
-varying float depth;
+varying flat int near;
+varying vec3 place;
 
 void vertex() {
 	float best = 1e9;
-	int at = 0;
+	near = 0;
 	for (int i = 0; i < count; i++) {
 		float d = distance(VERTEX, mouths[i].xyz) / mouths[i].w;
-		if (d < best) { best = d; at = i; }
+		if (d < best) { best = d; near = i; }
 	}
-	level = count > 0 ? levels[at] : 0.0;
-	depth = clamp(dot(mouths[at].xyz - VERTEX, fires[at]) / (mouths[at].w * 1.6), 0.0, 1.0);
+	place = VERTEX;
 }
 
 void fragment() {
+	vec3 from = (mouths[near].xyz - place) / mouths[near].w;
+	float up = dot(from, fires[near].xyz);
+	float reach = fires[near].w * (1.0 - 0.13 * clamp(up, 0.0, 2.0));        // a bell narrows towards its throat
+	bool inside = count > 0 && up < 3.8 && length(from - fires[near].xyz * up) < reach;
+	float level = inside ? levels[near] : 0.0;
+	float depth = clamp(up / 1.6, 0.0, 1.0);
 	ALBEDO = base.rgb;
 	ROUGHNESS = roughness;
 	METALLIC = 0.3;
