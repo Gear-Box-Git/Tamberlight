@@ -416,7 +416,7 @@ func _carry(goal: String, here: Callable) -> void:
 		return
 	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
 	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
-	if carrying and there and goal != "Load" and _flat(to["position"]).length() < ((0.8 if _whole else 2.0) if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Beside the crate that already lies there, if that is in the way. Goods for the shop must not lie over its edge
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < ((0.8 if _whole else 1.6) if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Beside the crate that already lies there, if that is in the way. Goods for the shop must not lie over its edge
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
@@ -424,7 +424,12 @@ func _carry(goal: String, here: Callable) -> void:
 			await _wait(1.2)
 			_hold(KEY_W, false)
 		return
-	if goal == "Deliver" and not carrying and not inside:
+	var aboard: bool = boot.entities.crates.keys().any(func(id: int) -> bool: return Game.ship_of(id) >= 0)
+	var left_outside: bool = not carrying and not aboard and to["name"] == _job().get("cargo", "")
+	if goal == "Deliver" and inside and left_outside:
+		await _off()
+		return
+	if goal == "Deliver" and not carrying and not inside and not left_outside:
 		await _board()
 		return
 	if goal == "Deliver" and carrying and inside:
@@ -924,7 +929,7 @@ func _fly(here: Callable) -> void:
 		_trigger(false)
 		if not next.is_empty():
 			to = next[0]["position"]
-		elif not me["markers"].is_empty():
+		elif not me.get("markers", []).is_empty():
 			to = me["markers"][0]["position"]
 			# The marker of a ship moves once a second. The sights show where she is now.
 			for c: Dictionary in boot.ui.state.combat.get("contacts", []):

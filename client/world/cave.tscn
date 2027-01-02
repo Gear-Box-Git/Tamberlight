@@ -6,11 +6,13 @@
 [ext_resource type="Texture2D" path="res://world/ground_noise.png" id="4"]
 [ext_resource type="Shader" path="res://world/cave_line.gdshader" id="5"]
 [ext_resource type="Texture2D" path="res://world/broken_stone.png" id="6"]
+[ext_resource type="Texture2D" path="res://world/trodden.png" id="7"]
 
 [sub_resource type="ShaderMaterial" id="rock"]
 shader = ExtResource("2")
 shader_parameter/noise = ExtResource("4")
 shader_parameter/stone = ExtResource("6")
+shader_parameter/trodden = ExtResource("7")
 
 [sub_resource type="ShaderMaterial" id="water"]
 shader = ExtResource("3")

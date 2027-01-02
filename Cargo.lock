@@ -2501,10 +2501,13 @@ dependencies = [
  "tl-foot",
  "tl-gear",
  "tl-jobs",
+ "tl-ledger",
  "tl-market",
  "tl-net",
  "tl-residents",
+ "tl-server",
  "tl-sim",
+ "tl-social",
  "tl-systems",
  "tl-world",
 ]
@@ -2515,6 +2518,7 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "postcard",
+ "rayon",
  "ron",
  "serde",
  "serde_json",
