@@ -91,7 +91,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
-		if not me["rover"].is_empty():
+		if not me.get("rover", {}).is_empty():
 			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
