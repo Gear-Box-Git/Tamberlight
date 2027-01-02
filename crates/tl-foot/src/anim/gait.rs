@@ -108,7 +108,7 @@ fn tread(at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> Option<
     // How far the floor under some part of the foot is above the floor under the ankle.
     let above = |p: DVec3, n: DVec3, ahead: f64| {
         let q = p + dir.reject_from(n).normalize_or(dir) * ahead * size;
-        look(q).map(|(h, m)| ((h - q).dot(up), m))
+        look(q).map(|(h, m)| ((h - q).dot(up), m)).filter(|a| a.0 < HIGH * size)
     };
     // The ball, and where it is on short feet: a low sill can lie between the two.
     let ball = [0.12, 0.165].map(|far| above(p, n, far));
@@ -144,7 +144,7 @@ fn tread(at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> Option<
         });
         (p, n) = out.unwrap_or((p + up * high, level));
     }
-    Some((p, n))
+    Some((p, ankle(n, dir, up)))
 }
 
 /// How far the toes reach ahead of the ankle, and the rest of the foot to any side, for legs of 0.92 m.
@@ -174,7 +174,36 @@ fn short_of_walls(from: DVec3, mut at: DVec3, dir: DVec3, up: DVec3, size: f64, 
         }
         at += out * short;
     }
+    // Nor up on the side of a bank or on anything higher than a step: nearer, where a foot can stand.
+    let most = (at - from).dot(up).max(0.0) + HIGH * size;
+    let steep = |p: DVec3| {
+        ground(p + up * 0.6, up * -1.5).is_some_and(|(q, n)| n.dot(up) < BANK || (q - from).dot(up) > most || (q - p).dot(up) > 0.6 - 1e-4)
+    };
+    let way = (at - from).reject_from(up);
+    if steep(at) {
+        let nearer = [0.75, 0.5, 0.25].map(|k| at - way * (1.0 - k));
+        at = nearer.into_iter().find(|p| !steep(*p)).unwrap_or(at);
+    }
     at
+}
+
+/// Upward part of the normal of ground that a foot keeps off if there is better close by.
+const BANK: f64 = 0.8;
+/// Higher than this over the body's own place is no step, for legs of 0.92 m.
+const HIGH: f64 = 0.4;
+/// How fast a foot goes up or down at the most, standing, metres a second.
+const QUICK: f32 = 5.0;
+/// How far an ankle gives to lay the foot along the ground, radians: toes up or down, and onto its side.
+const ANKLE: (f64, f64) = (0.6, 0.3);
+
+/// The way the top of a foot faces on ground with this normal: no further over than an ankle gives.
+fn ankle(n: DVec3, dir: DVec3, up: DVec3) -> DVec3 {
+    let Some(ahead) = dir.reject_from(up).try_normalize() else { return n };
+    let side = ahead.cross(up);
+    let high = n.dot(up).max(0.05);
+    let (pitch, roll) = ((n.dot(ahead) / high).atan(), (n.dot(side) / high).atan());
+    let soft = |a: f64, most: f64| a.clamp(-most, most).tan();
+    (up + ahead * soft(pitch, ANKLE.0) + side * soft(roll, ANKLE.1)).normalize()
 }
 
 /// Strides per second, and the share of a stride each foot spends on the ground.
@@ -523,6 +552,13 @@ impl Gait {
                 let e = along(s.t).0;
                 foot.at = path(s.t) + up * (s.hump * arc(s.t)) as f64;
                 foot.at += clear_of(foot.at, 0.12) * f64::from(arc(s.t));
+                // Where the ground breaks off or starts high the way changes at once, and no foot does.
+                let rose = (foot.at - self.feet[i].at).dot(up);
+                let most = f64::from((QUICK + 2.0 * self.pace) * dt);
+                if rose.abs() > most {
+                    foot.at -= up * (rose - rose.clamp(-most, most));
+                    s.t = s.t.min(0.97);
+                }
                 let flat = s.from_dir.reject_from(up).normalize_or(dir);
                 let twist = flat.cross(dir).dot(up).atan2(flat.dot(dir));
                 s.twist = twist + TAU as f64 * ((s.twist - twist) / TAU as f64).round();

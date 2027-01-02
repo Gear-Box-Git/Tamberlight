@@ -13,6 +13,10 @@ const AIR_ACCEL: f64 = 3.0;
 const JUMP: f64 = 3.13;
 const LATE_JUMP: f64 = 0.12;
 const STEP: f64 = 0.42;
+/// How far a wall that leans can hold someone off the floor beside it with their feet still on it.
+const HELD: f64 = 0.15;
+/// Most that someone slides off such a wall in one tick.
+const DROP: f64 = 0.3;
 /// Upward part of a floor's normal. A shade past 45 degrees.
 const WALKABLE: f64 = 0.695;
 /// Gap kept from every surface.
@@ -551,12 +555,15 @@ impl Mover<'_> {
                 centre = to;
                 break;
             };
+            let began = centre;
             rest -= to - centre;
             centre = to;
             let mut normal = hit.normal;
             if let Some(up) = feet {
                 if normal.dot(up) >= WALKABLE {
                     rest = along_slope(rest, normal, up);
+                    // A hair higher, or a floor that bends up would stop them again at once, and again.
+                    centre = self.advance(centre, up * (SKIN * 2.0)).0;
                 } else {
                     if steps > 0 {
                         steps -= 1;
@@ -568,11 +575,19 @@ impl Mover<'_> {
                         }
                     }
                     normal = flat(normal, up).try_normalize().unwrap_or(normal);
+                    if (to - began).length() < 1e-5 {
+                        // Held where they were, as between a floor and a wall that leans over it: a hair off it.
+                        centre = self.advance(centre, normal * (SKIN * 2.0)).0;
+                    }
                 }
             }
             planes[n] = normal;
             n += 1;
             rest = clip(rest, &planes[..n]);
+            if let Some(up) = feet.filter(|_| rest.dot(hit.normal) < -1e-9 && normal != hit.normal) {
+                // Downhill past a low edge, or uphill under an overhang: along it on the level, or they stick to it.
+                rest = flat(rest, up);
+            }
             let floor = feet.is_some_and(|up| normal.dot(up) >= WALKABLE);
             if !floor {
                 *vel = clip(*vel - hit.surface_velocity, &planes[n - 1..n]) + hit.surface_velocity;
@@ -650,6 +665,49 @@ impl Mover<'_> {
         )
     }
 
+    /// What someone who walks stands on.
+    fn footing(&self, up: DVec3) -> Option<Floor> {
+        self.floor(self.s.centre(), up, STEP + SKIN).or_else(|| self.foot_of_bank(up))
+    }
+
+    /// The floor at the foot of something too steep to stand on, for someone who walks along it and has
+    /// one side up on it: down its face, a little way. Or, held up a little, where they are.
+    fn foot_of_bank(&self, up: DVec3) -> Option<Floor> {
+        let start = self.s.centre();
+        let held = |centre: DVec3, most: f64| {
+            let h = self.space.ray(self.sole(centre, up).1, up * -(FootState::RADIUS + most))?;
+            (h.normal.dot(up) >= WALKABLE).then_some(Floor { centre, normal: h.normal, vel: h.surface_velocity, point: h.point })
+        };
+        // Sliding off every small thing would undo each step of someone who walks uphill.
+        if let Some(f) = held(start, HELD * 0.5) {
+            return Some(f);
+        }
+        let mut centre = start;
+        for _ in 0..6 {
+            let left = DROP - (start - centre).dot(up);
+            if left <= SKIN {
+                break;
+            }
+            let (to, hit) = self.advance(centre, up * -left);
+            let n = hit?.normal;
+            let Some(face) = (n * n.dot(up) - up).try_normalize() else { break };
+            // Longer than the way straight down, as a face leans.
+            let left = DROP - (start - to).dot(up);
+            // A little off it first, or a face that is not quite flat stops them again at once.
+            let to = self.advance(to, n * (SKIN * 4.0)).0;
+            let next = self.advance(to, face * (left.max(0.0) / (-face.dot(up)).max(0.5))).0;
+            if flat(next - start, up).length() > FootState::RADIUS {
+                break;
+            }
+            centre = next;
+            let left = DROP - (start - centre).dot(up);
+            if let Some(f) = self.floor(centre, up, left.max(SKIN * 3.0)) {
+                return Some(f);
+            }
+        }
+        held(centre, HELD)
+    }
+
     /// Direction of the view along the ground.
     fn heading(&self, up: DVec3) -> DQuat {
         let view = self.s.basis * DQuat::from_rotation_y(self.s.look_yaw);
@@ -676,7 +734,7 @@ impl Mover<'_> {
         let mut target = self.heading(up) * dir * (top * self.s.speed_scale * wade);
 
         let floor = if self.s.grounded {
-            self.floor(self.s.centre(), up, STEP + SKIN)
+            self.footing(up)
         } else {
             None
         };
@@ -731,7 +789,7 @@ impl Mover<'_> {
             Some(up),
         );
         own = flat(own, up);
-        match self.floor(self.s.centre(), up, STEP + SKIN) {
+        match self.footing(up) {
             Some(f) => {
                 self.set_centre(f.centre);
                 self.s.floor_vel = f.vel;
