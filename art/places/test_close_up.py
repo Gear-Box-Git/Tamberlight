@@ -110,6 +110,18 @@ class CloseUp(unittest.TestCase):
                             ("mess table", ostrell.KIT.pieces["ob_p_table"]), ("scanner", ostrell.KIT.pieces["ob_p_scan_gate"])):
             self.assertEqual(sharing(piece), {}, name)
 
+    def test_steel_corners_stand_proud_of_a_crates_lid(self):
+        for color in ("green", "orange", "white", "teal"):
+            tops = defaultdict(float)
+            for p, n, _, c, i in station.KIT.pieces[f"pr_crate_{color}"].parts["plastic"]:
+                up = n[i].mean(1)[:, 1] > 0.99
+                t = p[i][up]
+                area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+                for y, k, a in zip(t[..., 1].mean(1), c[i][up].mean(1), area):
+                    tops[(round(float(y), 3), tuple(np.round(k, 1).tolist()))] += a
+            high = [(y, k) for (y, k), a in tops.items() if a > 0.01 and y > 1.2]
+            self.assertEqual([1 for y, k in high for z, q in high if k < q and abs(y - z) < 0.0015], [], color)
+
     def test_patchwork_door_leaves_do_not_flicker(self):
         for donor in patchwork.DOORS:
             self.assertEqual(sharing(patchwork.door_leaf(donor), 0.018), {}, donor)  # smaller ones are backs of plates, hidden

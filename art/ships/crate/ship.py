@@ -26,7 +26,7 @@ def crate(color):
         for x in (-1, 1):
             for y in (-1, 1):
                 m.join(P.box(.05, .05, t-.08, dark, .008, (x*(a-.028), y*(a-.028), t/2)))
-                for z in (.035, t-.035):                  # steel corners
+                for z in (.035, t-.0335):                 # steel corners, the upper ones proud of the lid or the two flicker
                     m.join(P.box(.066, .066, .070, STEEL, .009, (x*(a-.033), y*(a-.033), z)))
     for y in (-1, 1):
         m.join(P.box(LABEL[0], .008, LABEL[1], pal("#D9D4C6", .8), .001, (0, y*(b+.003), LABEL_Z)))

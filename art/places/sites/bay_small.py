@@ -99,9 +99,9 @@ def room(p, g):
     # dark band under the roof, skirting, and one sheet behind the joints of every wall
     for s in (-1, 1):
         m.slab("wall_panel_dark", *sorted((s * (b.x - 0.02), s * (b.x + 0.06))), 3 * P, b.h, -b.z, b.z, bevel=0)
-        m.slab("steel_dark", *sorted((s * (b.x + 0.07), s * (b.x + 0.13))), -0.1, b.h + 0.05, b.front + 0.3, b.z + 0.13, bevel=0)
+        m.slab("wall_panel_dark", *sorted((s * (b.x + 0.07), s * (b.x + 0.13))), -0.1, b.h + 0.05, b.front + 0.3, b.z + 0.13, bevel=0)
         m.slab("steel_dark", *sorted((s * w, s * (b.x + 0.1))), -0.1, b.h + 0.05, b.z + 0.07, b.z + 0.13, bevel=0)
-        m.slab("steel_dark", *sorted((s * (b.door_w + 0.02), s * (b.x + 0.1))), -0.1, b.h + 0.05, -b.z - 0.13, -b.z - 0.07, bevel=0)
+        m.slab("wall_panel_dark", *sorted((s * (b.door_w + 0.02), s * (b.x + 0.1))), -0.1, b.h + 0.05, -b.z - 0.13, -b.z - 0.07, bevel=0)
         m.slab("wall_panel_dark", *sorted((s * (b.door_w + FRAME), s * b.x)), 3 * P, b.h, -b.z - 0.06, -b.z + 0.02, bevel=0)
         m.slab("rubber", *sorted((s * (b.x - 0.03), s * b.x)), -0.01, 0.2, -b.z, b.z, bevel=0)
         m.slab("rubber", *sorted((s * (w + 0.12), s * b.x)), -0.01, 0.2, b.z - 0.03, b.z, bevel=0)
