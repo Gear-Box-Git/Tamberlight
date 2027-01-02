@@ -18,6 +18,8 @@ use tl_ledger::{Holder, MINT};
 /// Seconds to answer a stop, and the first of them, in which nobody is taken to be walking off.
 const TO_ANSWER: u64 = 20;
 const TO_HALT: u64 = 4;
+/// Seconds to answer a patrol ship.
+const TO_ANSWER_HER: u64 = 30;
 /// Going further than this from where they were stopped is running, metres.
 const WALKS_OFF: f64 = 12.0;
 /// How near a marshal has to be to stop someone, and a guard to look at what they carry, metres.
@@ -41,6 +43,9 @@ const NOT_ON_TOP: f64 = 10.0;
 /// The most names on the wanted list.
 const LISTED: usize = 30;
 
+/// Who stops a ship: nobody on foot.
+const NOBODY: AccountId = AccountId(0);
+
 /// Someone who has been stopped and not answered yet.
 struct Stopped {
     by: AccountId,
@@ -48,6 +53,26 @@ struct Stopped {
     load: Load,
     at: Pose,
     since: Tick,
+    /// Stopped by a patrol ship while flying this one.
+    flying: Option<Flying>,
+}
+
+/// A ship told to hold still. Whatever her pilot says is acted on once the patrol is alongside.
+#[derive(Clone, Copy)]
+struct Flying {
+    ship: EntityId,
+    said: Option<(StopAnswer, TxId)>,
+}
+
+/// How a ship's stop stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShipStop {
+    /// Nothing said yet.
+    Waits,
+    /// They have answered, or had their chance to, and the patrol may come alongside.
+    Board,
+    /// It is over, in this way.
+    Over(StopEnd),
 }
 
 /// What a look at someone's goods showed.
@@ -91,6 +116,8 @@ pub struct Police {
     edition: u64,
     /// Whose goods are to be taken from them. The game sees to it.
     seized: Vec<AccountId>,
+    /// Stops of ships that are over, by the ship.
+    let_go: BTreeMap<EntityId, StopEnd>,
 }
 
 /// How closely a search is made, 0 to 1000.
@@ -268,8 +295,16 @@ impl Fight {
             return;
         }
         let level = self.law.book.known(self.area_of(h, who)).level;
-        let shows = self.roll() < scan_chance(&load, SCANNER + care(level) * 4 / 10);
+        let shows = self.scan_shows(&load, level);
         self.police.scans.insert(who, Scan { load, in_hands, shows, until: h.now + SCAN_LASTS });
+    }
+
+    pub(super) fn scan_shows(&mut self, load: &Load, level: Level) -> bool {
+        load.kg > 0 && self.roll() < scan_chance(load, SCANNER + care(level) * 4 / 10)
+    }
+
+    pub(super) fn police_busy(&self, who: AccountId) -> bool {
+        self.police.alone.contains_key(&who) || self.police.stopped.contains_key(&who)
     }
 
     pub fn take_seized(&mut self) -> Vec<AccountId> {
@@ -338,7 +373,7 @@ impl Fight {
             StopWhy::Goods | StopWhy::Checkpoint => self.law.book.spec().crime(Crime::Smuggling).fine,
         };
         let (id, at) = (self.fighters[&by].id, self.fighters[&on].foot.pose());
-        self.police.stopped.insert(on, Stopped { by, why, load, at, since: h.tick() });
+        self.police.stopped.insert(on, Stopped { by, why, load, at, since: h.tick(), flying: None });
         self.me(on, FightEvent::Stopped { by: id, why, seconds: TO_ANSWER as f32, fine });
     }
 
@@ -365,6 +400,15 @@ impl Fight {
 
     /// The player says what they do about being stopped.
     pub(super) fn answer(&mut self, h: &mut Here, who: AccountId, tx: TxId, how: StopAnswer) -> Result<(), Refusal> {
+        let s = self.police.stopped.get_mut(&who).ok_or(Refusal::Gone)?;
+        if let Some(f) = s.flying.as_mut().filter(|_| how != StopAnswer::Run) {
+            f.said = Some((how, tx));
+            return Ok(());
+        }
+        self.answer_now(h, who, tx, how)
+    }
+
+    fn answer_now(&mut self, h: &mut Here, who: AccountId, tx: TxId, how: StopAnswer) -> Result<(), Refusal> {
         let s = self.police.stopped.get(&who).ok_or(Refusal::Gone)?;
         if matches!(s.why, StopWhy::Wanted | StopWhy::Report) {
             return match how {
@@ -410,8 +454,9 @@ impl Fight {
     }
 
     fn stop_over(&mut self, h: &Here, who: AccountId, how: StopEnd) {
-        if self.police.stopped.remove(&who).is_none() {
-            return;
+        let Some(stop) = self.police.stopped.remove(&who) else { return };
+        if let Some(f) = stop.flying {
+            self.police.let_go.insert(f.ship, how);
         }
         if matches!(how, StopEnd::Waved | StopEnd::Fined | StopEnd::Caught) {
             self.police.alone.insert(who, h.now + LEFT_ALONE);
@@ -431,6 +476,69 @@ impl Fight {
         }
     }
 
+    /// A patrol ship tells a pilot to hold still.
+    pub fn stop_ship(&mut self, h: &Here, ship: EntityId, who: AccountId, by: EntityId, why: StopWhy, load: Load) {
+        let Some(f) = self.fighters.get(&who) else { return };
+        let fine = if load.kg > 0 { self.law.book.spec().crime(Crime::Smuggling).fine } else { 0 };
+        self.police.let_go.remove(&ship);
+        let flying = Some(Flying { ship, said: None });
+        self.police.stopped.insert(who, Stopped { by: NOBODY, why, load, at: f.foot.pose(), since: h.tick(), flying });
+        self.me(who, FightEvent::Stopped { by, why, seconds: TO_ANSWER_HER as f32, fine });
+    }
+
+    pub fn ship_stop(&self, ship: EntityId, tick: Tick) -> ShipStop {
+        let Some(s) = self.police.stopped.values().find(|s| s.flying.is_some_and(|f| f.ship == ship)) else {
+            return ShipStop::Over(self.police.let_go.get(&ship).copied().unwrap_or(StopEnd::Off));
+        };
+        let answered = s.flying.is_some_and(|f| f.said.is_some()) || tick.0 > s.since.0 + TO_ANSWER_HER * SECOND;
+        if answered { ShipStop::Board } else { ShipStop::Waits }
+    }
+
+    /// The patrol is alongside, and what the pilot said is acted on. Silence is a search.
+    pub fn board_ship(&mut self, h: &mut Here, ship: EntityId) {
+        let Some((who, said)) = self.ship_stopped_who(ship) else { return };
+        let (how, tx) = said.unwrap_or((StopAnswer::Hide, TxId(rand::random())));
+        if self.answer_now(h, who, tx, how).is_err() {
+            // They cannot pay after all.
+            let _ = self.answer_now(h, who, TxId(rand::random()), StopAnswer::Hide);
+        }
+    }
+
+    /// She did not stop.
+    pub fn ship_runs(&mut self, h: &Here, ship: EntityId) {
+        if let Some((who, _)) = self.ship_stopped_who(ship) {
+            self.runs(h, who);
+        }
+    }
+
+    /// The patrol went away, or somebody else has her now.
+    pub fn let_ship_go(&mut self, h: &Here, ship: EntityId) {
+        if let Some((who, _)) = self.ship_stopped_who(ship) {
+            self.stop_over(h, who, StopEnd::Off);
+        }
+        self.police.let_go.remove(&ship);
+    }
+
+    /// Whether a patrol ship waits for their answer, which they give over the radio.
+    pub(super) fn flying_stopped(&self, who: AccountId) -> bool {
+        self.police.stopped.get(&who).is_some_and(|s| s.flying.is_some())
+    }
+
+    fn ship_stopped_who(&self, ship: EntityId) -> Option<(AccountId, Option<(StopAnswer, TxId)>)> {
+        self.police.stopped.iter().find_map(|(w, s)| s.flying.filter(|f| f.ship == ship).map(|f| (*w, f.said)))
+    }
+
+    /// Somebody who ran was caught with this aboard.
+    pub fn caught_running(&mut self, h: &Here, who: AccountId, load: &Load) {
+        if load.kg > 0 {
+            let area = self.area_of(h, who);
+            self.law.report(Crime::Smuggling, who, None, area, false, vec![(Witness::Scan, false)], h.now);
+            self.police.seized.push(who);
+            self.me(who, FightEvent::StopOver { how: StopEnd::Caught });
+        }
+        self.police.alone.insert(who, h.now + LEFT_ALONE);
+    }
+
     /// Ends stops that somebody walked away from, gave up in, or never answered.
     fn see_stops_through(&mut self, h: &mut Here) {
         let now = h.tick().0;
@@ -441,6 +549,9 @@ impl Fight {
                 self.stop_over(h, who, StopEnd::Off);
                 continue;
             };
+            if s.flying.is_some() {
+                continue; // the patrol ship sees to it
+            }
             let on_it = self.fighters.get(&s.by).is_some_and(|b| b.able(h.tick()) && apart(h.around, &b.foot.pose(), &f.foot.pose()) < 4.0 * STOP_REACH);
             let (here, went) = (f.foot.pose(), now - s.since.0);
             if apart(h.around, &here, &s.at) > WALKS_OFF {
@@ -458,6 +569,16 @@ impl Fight {
     }
 
     // Marshals
+
+    pub fn on_shift(&self, who: AccountId) -> bool {
+        self.law.office.on_shift(who)
+    }
+
+    /// Whether this marshal may take out a patrol ship of this kind now.
+    pub fn may_borrow(&self, who: AccountId, model: &str) -> bool {
+        let free = self.law.prison.block(who).is_none() && !self.law.book.is_outlaw(who);
+        free && self.on_shift(who) && self.law.office.rank(who).is_some_and(|r| r.ships().contains(&model))
+    }
 
     /// Everyone on shift and able to do something.
     fn on_duty(&self, tick: Tick) -> Vec<AccountId> {
@@ -600,6 +721,11 @@ impl Fight {
                 self.police.calls.push(call);
             }
             LawScene::Lockdown => self.law.book.set_points(area, i64::MAX, h.now),
+            LawScene::Checkpoint => {
+                let from = self.law.book.spec().level(Level::Crackdown).from;
+                self.law.book.set_points(area, from + 20, h.now);
+                self.police.alone.remove(&who);
+            }
         }
         self.law.unsaved = true;
         Ok(())

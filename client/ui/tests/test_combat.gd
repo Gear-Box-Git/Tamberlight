@@ -287,7 +287,7 @@ func test_the_pilot_is_told_to_ready_the_power() -> void:
 
 
 func test_a_stop_stays_clear_of_the_hud() -> void:
-	for scene: String in ["root_stopped", "root_stopped_wanted"]:
+	for scene: String in ["root_stopped", "root_stopped_wanted", "root_stopped_flying"]:
 		for text: float in [1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
 			tree.root.size = Vector2i(UiStyle.REF)

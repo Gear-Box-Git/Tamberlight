@@ -27,11 +27,13 @@ const RANGE := {
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
 ## What a level means, as data/law/law.ron has it. The tax is filled in from the server.
 const MEANS := {
-	"Calm": "Trade tax %d%%. Few guards, and the usual sentences.",
-	"Watch": "Trade tax %d%%. More guards, and sentences a quarter longer.",
-	"Crackdown": "Trade tax %d%%. Heavy guards and checkpoints, and sentences half as long again.",
-	"Lockdown": "Trade tax %d%%. Guards everywhere, and sentences doubled.",
+	"Calm": "Trade tax %d%%. Few guards and patrols, and the usual sentences.",
+	"Watch": "Trade tax %d%%. More guards and patrols, and sentences a quarter longer.",
+	"Crackdown": "Trade tax %d%%. Heavy guards, checkpoints for people and ships, and sentences half as long again.",
+	"Lockdown": "Trade tax %d%%. Guards and patrols everywhere, and sentences doubled.",
 }
+## What a marshal can borrow.
+const PATROL_SHIPS := {"stoat": "Stoat, one seat", "mastiff": "Mastiff gunship, for a crew"}
 ## Why the law stops someone.
 const WHY := {
 	"Goods": "Their scanner shows goods you may not carry.",
@@ -59,6 +61,10 @@ static func stopped_by(name: String) -> String:
 static func stop_note(why: String, seconds: float) -> String:
 	var silent := "you are refusing" if why in ["Wanted", "Report"] else "they search you"
 	return "Walk 12 m off and you are running. Say nothing for %d s and %s." % [roundi(seconds), silent]
+
+
+static func ship_note(seconds: float) -> String:
+	return "Hold still until they are alongside. Fly on and you are running. Say nothing for %d s and they search the hold." % roundi(seconds)
 
 
 static func stop_end(how: String, why: String, given_up: bool) -> String:
