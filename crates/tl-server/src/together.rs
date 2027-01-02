@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::circle::{Abroad, Town as _};
-use tl_core::social::{SocialNews, Whom};
+use tl_core::{social::{SocialNews, Whom}, war::WarAsk};
 use tl_ledger::{parcel::Parcel, Asset, Holder};
 use tl_social::{company_account, Copied, Social};
 
@@ -87,7 +87,7 @@ impl<S: Storage> Game<S> {
         self.people.iter().filter(|(_, p)| p.gone.is_none()).map(move |(a, p)| {
             let (at, doing) = near.whereabouts(*a);
             let rides_with = near.rides_with(*a).map(|o| (o, self.jobs.owe_each_other(*a, o)));
-            (*a, Abroad { copy, name: p.name.clone(), body: p.id, at, doing, rides_with, new: self.jobs.is_new(*a) })
+            (*a, Abroad { copy, name: p.name.clone(), body: p.id, at, doing, rides_with, new: self.jobs.is_new(*a), holds: self.front.place_of(*a) })
         })
     }
     pub fn set_abroad(&mut self, all: BTreeMap<AccountId, Abroad>) {
@@ -119,6 +119,7 @@ impl<S: Storage> Game<S> {
             SocialAsk::Invite(w) => SocialAsk::Invite(known(w)?),
             SocialAsk::Link(w) => SocialAsk::Link(known(w)?),
             SocialAsk::Recruit(w) => SocialAsk::Recruit(known(w)?),
+            SocialAsk::War(WarAsk::AskAlly { war, whom }) => SocialAsk::War(WarAsk::AskAlly { war, whom: known(whom)? }),
             other => other,
         };
         if Circles::saves(&asked) {

@@ -4,11 +4,11 @@
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! The server uses friends, parties, companies and mentors in every shared world. Wars, and a company's
-//! hangar, paint and station, are not joined to it yet.
+//! The server uses all of it in every shared world, except a company's paint and station.
 
 mod company;
 mod friend;
+mod hold;
 mod mentor;
 mod names;
 mod party;

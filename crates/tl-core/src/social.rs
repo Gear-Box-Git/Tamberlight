@@ -1,6 +1,6 @@
 //! Friends, parties and companies, as they cross the network.
 
-use crate::{EntityId, Pose};
+use crate::{war::{WarAsk, WarNews}, EntityId, Pose};
 use serde::{Deserialize, Serialize};
 
 /// A player, in the way other players are told of them. Not their account, which stays on the server.
@@ -70,6 +70,8 @@ pub enum SocialAsk {
     /// Puts on a look you earned for teaching, instead of any other of its kind, or takes it off. The kind is
     /// the first word of its key: `patch`, `paint` or `jacket`.
     WearLook { look: String, on: bool },
+    /// Wars between companies.
+    War(WarAsk),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -95,6 +97,7 @@ pub enum SocialNews {
     /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until
     /// they put on their first. Looks change nothing but how somebody looks.
     Wears { who: EntityId, looks: Vec<String> },
+    War(WarNews),
 }
 
 /// About a ship that somebody other than its owner flies.

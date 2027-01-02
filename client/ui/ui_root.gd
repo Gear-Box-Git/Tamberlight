@@ -37,6 +37,7 @@ const SCREENS := {
 	"stories": preload("res://ui/screens/stories_screen.gd"),
 	"talk": preload("res://ui/screens/talk_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
+	"war": preload("res://ui/screens/war_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),

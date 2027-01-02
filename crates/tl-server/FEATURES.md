@@ -151,6 +151,17 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 
 Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so. Company wars, and a company's hangar, paint and station, have rules in `tl-social` but are not joined to the server, and no screen offers them.
 
+## Wars between companies
+
+Comes with friends and companies (`social`), so it is on in every shared world. The rules are in `tl-social/src/war.rs`, the messages in `tl-core/src/war.rs` (`SocialAsk::War`, `SocialNews::War`), what players ask and hear and the score in `src/wars.rs`, and what happens in the world in `src/war_world.rs`.
+
+- **Who is an enemy:** `Circles::ties` says so for everybody, on foot and in ships. For a ship it is whoever sits at the controls, or her owner when nobody does (`Game::who_flies`), so a bystander flying an enemy's ship is still a bystander. Players get `WarNews::Foes`, the people and ships in sight that they may fire on. People count only with nothing solid between, because a mark must not give away who hides.
+- **Places:** `war_world::PLACES` lists the outposts that can be fought over. Never add a port, a town, a clinic, a shelter or a place that a story needs. Without `outposts` the only goal is cargo.
+- **Score:** holding a place is saved by the full minute. Cargo is saved after the lost ship is saved as back home, so a crash can lose a score but never count it twice. Who keeps a station is saved when it changes and once a minute. Time in which the server stood still counts for nobody, and after a start people have five minutes to come back.
+- **Ships at stake:** a company's ships stay in the store `ships`, and in `war.N` while they are at stake. Anything in a store is nowhere in the world (`add_ship`).
+- **Several copies of the world:** the first keeps the wars. The others know who may fight, and send it who stands at a place (`Abroad::holds`) and what was sunk (`Game::take_sunk`). Ships can only be given to a company, or taken, by someone in the first copy.
+- **Not told:** what another company has in its bank, who of it is online, and that somebody blocked the one who asked for help.
+
 ## Everyday clothes
 
 `src/clothes.rs`, always on. `data/clothes/clothes.ron` lists every piece and the two counters that sell them, the `term_outfitter` of Corrin's hall and of Vantry, where armour is sold too once `fight` is on. What a player bought and has on is in their `SavedPerson`, and the price leaves in the same save. The server never decides whether clothes show: the client does, from the helmet, the armour and `Outfit::on`.
@@ -162,8 +173,8 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 | Channel | Who hears it | Needs |
 |---|---|---|
 | `Nearby` | In speech: people within 30 m who can see each other. In text: within 40 m | |
-| `Party` | The party and those linked with it, at any distance | `--preview social` |
-| `Company` | Its members, at any distance | `--preview social` |
+| `Party` | The party and those linked with it, at any distance | `social`, in every shared world |
+| `Company` | Its members, at any distance | `social`, in every shared world |
 | `Radio(n)`, 1 to 999 | Everyone tuned to that number, at any distance | `Action::Tune`. One number at a time, and only those on it may use it |
 
 - `tl_net` passes speech on as it arrives, by what `Game::on_air` says once every six ticks, and whenever somebody begins or changes channel. Each packet says what it goes out on (`voice::Over`: near, a radio channel, or both). That is only a wish: `on_air` reaches nobody on a channel the speaker is not on. A channel that cannot exist ends the connection.

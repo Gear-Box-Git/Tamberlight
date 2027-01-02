@@ -14,6 +14,7 @@ use tl_core::{
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
     social::{Right, SocialAsk, Whom},
+    war::{WarAsk, WarGoal, WarTerms},
     story::StoryAsk,
     EntityId, FrameId, Pose, Tick, Velocity,
 };
@@ -494,6 +495,23 @@ fn social_ok(ask: &SocialAsk) -> bool {
         SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
         SocialAsk::WearLook { look, .. } => look.len() <= MAX_LABEL,
         SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
+        SocialAsk::War(ask) => war_ok(ask),
+        _ => true,
+    }
+}
+
+fn war_ok(ask: &WarAsk) -> bool {
+    let terms = |t: &WarTerms| {
+        let site = match &t.goal {
+            WarGoal::HoldPlace { site } | WarGoal::TakeStation { site, .. } => site.len(),
+            WarGoal::SinkCargo => 0,
+        };
+        site <= MAX_POINT && t.yours.ships.len() + t.theirs.ships.len() <= MAX_ITEMS
+    };
+    match ask {
+        WarAsk::List { find } => find.len() <= MAX_LABEL,
+        WarAsk::Offer { terms: t, .. } | WarAsk::Change { terms: t, .. } | WarAsk::Sign { terms: t, .. } => terms(t),
+        WarAsk::AskAlly { whom: Whom::Named(n), .. } => n.len() <= MAX_NAME,
         _ => true,
     }
 }
@@ -576,6 +594,15 @@ mod tests {
         both(mark(MAX_LABEL, 1.0), mark(MAX_LABEL + 1, 1.0));
         both(mark(0, 1.0), mark(0, f64::NAN));
         both(SocialAsk::Found { name: long(3), tag: long(3) }, SocialAsk::Found { name: long(3), tag: long(MAX_LABEL + 1) });
+        let war = |n: usize, ships: usize| {
+            use tl_core::war::WarStake;
+            let stake = |n| WarStake { credits: 1, ships: vec![tl_core::ItemId(1); n] };
+            SocialAsk::War(WarAsk::Offer { against: 1, terms: WarTerms { goal: WarGoal::HoldPlace { site: long(n) }, hours: 1, allies: 1, yours: stake(ships), theirs: stake(0) } })
+        };
+        both(war(MAX_POINT, MAX_ITEMS), war(MAX_POINT + 1, 0));
+        both(war(1, 0), war(1, MAX_ITEMS + 1));
+        both(SocialAsk::War(WarAsk::List { find: long(MAX_LABEL) }), SocialAsk::War(WarAsk::List { find: long(MAX_LABEL + 1) }));
+        both(SocialAsk::War(WarAsk::AskAlly { war: 1, whom: by_name(MAX_NAME) }), SocialAsk::War(WarAsk::AskAlly { war: 1, whom: by_name(MAX_NAME + 1) }));
         both(SocialAsk::WearLook { look: long(MAX_LABEL), on: true }, SocialAsk::WearLook { look: long(MAX_LABEL + 1), on: true });
         let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
         both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));

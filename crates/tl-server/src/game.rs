@@ -100,6 +100,9 @@ mod wild;
 mod traffic_calls;
 #[path = "together.rs"]
 mod together;
+/// What companies at war do to each other in the world.
+#[path = "war_world.rs"]
+mod war_world;
 use together::Wide;
 #[path = "travel.rs"]
 mod travel;
@@ -299,6 +302,7 @@ pub struct Game<S> {
     patrols: patrols::Patrols,
     /// Who put each player's ship out of action last.
     downed: BTreeMap<EntityId, EntityId>,
+    front: war_world::Front,
 }
 
 struct Person {
@@ -785,6 +789,7 @@ impl<S: Storage> Game<S> {
             menders: Default::default(),
             patrols: Default::default(),
             downed: Default::default(),
+            front: Default::default(),
         };
         let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
         game.jobs.open_ports(&ports);
@@ -853,7 +858,9 @@ impl<S: Storage> Game<S> {
             }
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
-                self.circles = Some(Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?);
+                let mut circles = Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?;
+                circles.contest(war_world::sites(&self.world));
+                self.circles = Some(circles);
             }
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
@@ -1307,10 +1314,9 @@ impl<S: Storage> Game<S> {
     /// Does nothing for things that are not ships, or that are in the world already.
     fn add_ship(&mut self, item: ItemId, saved: Option<&[u8]>) -> Result<(), String> {
         let Some(ItemKind::Ship { model }) = self.jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
-        if self.ships.values().any(|s| s.item == item) || self.jobs.in_store(item) {
-            return Ok(());
-        }
-        let Some(owner) = self.jobs.ledger().holder(item).map(|h| h.owner) else { return Ok(()) };
+        // Ships in store, or at stake in a war, are nowhere in the world.
+        let held = self.jobs.ledger().holder(item).filter(|h| !matches!(h.place, tl_ledger::Place::Store(_)));
+        let Some(owner) = held.map(|h| h.owner).filter(|_| self.ships.values().all(|s| s.item != item)) else { return Ok(()) };
         let spec = self.specs.get(&model).ok_or(format!("no ship data for {model}"))?;
         let saved = saved.and_then(|b| match serde_json::from_slice::<SavedShip>(b) {
             // One left at an outpost, in a world without them, goes back to a pad.
@@ -1481,6 +1487,7 @@ impl<S: Storage> Game<S> {
         self.repeat_clearance(who);
         self.pass_on_notices();
         let ctx = tl_social::Ctx::new(TxId(rand::random()), self.now);
+        self.front.forget(who);
         if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
             log("remembering a name", e);
         }
@@ -2857,6 +2864,7 @@ impl<S: Storage> Game<S> {
                 log("parties", e);
             }
             self.end_loans();
+            self.step_war();
             if tick.0.is_multiple_of(crate::events::EVERY * SECOND) {
                 self.with_events(|d, jobs, residents, here| d.step_events(jobs, residents, here, now));
             }

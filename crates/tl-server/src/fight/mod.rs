@@ -293,7 +293,7 @@ fn sees(around: &Around, from: &FootState, to: &FootState) -> Option<f64> {
     [to.height * 0.61, to.height - 0.15].into_iter().find(clear)
 }
 
-fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
+pub(crate) fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
     sees(around, from, to).is_some()
 }
 

@@ -6,7 +6,7 @@ use crate::wire;
 use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::social::*;
-use tl_core::{EntityId, FrameId, Pose};
+use tl_core::{war::{WarBoard, WarNews}, EntityId, FrameId, Pose};
 
 /// Nearer than this, people need no marker to be found, metres.
 const HERE: f64 = 12.0;
@@ -21,6 +21,11 @@ pub struct Friends {
     circle: Option<Circle>,
     crew: Vec<Whereabouts>,
     company: Option<CompanyCard>,
+    war: Option<WarBoard>,
+    /// Companies that ours could challenge, as last asked for.
+    rivals: Vec<CompanyTag>,
+    /// Whom in sight a war lets us fire on.
+    foes: Vec<EntityId>,
 }
 
 impl Friends {
@@ -34,11 +39,15 @@ impl Friends {
             }
             SocialNews::Crew(all) => self.crew.clone_from(all),
             SocialNews::Company(card) => self.company = card.as_deref().cloned(),
-            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::CrewSaid { .. } | SocialNews::FirmSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Loan(_) | SocialNews::Wears { .. } => {}
+            SocialNews::War(WarNews::Board(b)) => self.war = Some((**b).clone()),
+            SocialNews::War(WarNews::Companies(all)) => self.rivals.clone_from(all),
+            SocialNews::War(WarNews::Foes(all)) => self.foes.clone_from(all),
+            SocialNews::War(WarNews::Told { .. }) | SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::CrewSaid { .. } | SocialNews::FirmSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Loan(_) | SocialNews::Wears { .. } => {}
         }
     }
 
-    /// `UiState.social`: the fields of `Circle`, and `roster`, those of `CompanyCard` once asked for.
+    /// `UiState.social`: the fields of `Circle`, `roster`, those of `CompanyCard` once asked for, `war`, those of
+    /// `WarBoard`, and `rivals`, the companies to challenge.
     /// Empty while the server has this switched off.
     pub fn shown(&self) -> Value {
         let Some(c) = &self.circle else { return json!({}) };
@@ -47,7 +56,29 @@ impl Friends {
         if let Some(card) = &self.company {
             v["roster"] = wire::to_script(card);
         }
+        if let Some(board) = &self.war {
+            v["war"] = wire::to_script(board);
+            v["rivals"] = wire::to_script(&self.rivals);
+        }
         v
+    }
+
+    /// Marks those a war lets us fire on. Ships on the combat screens are marked there.
+    pub fn show_foes(&self, view: &View, me: EntityId, into: &mut Value) {
+        for id in &self.foes {
+            if let Some(c) = into["combat"]["contacts"].as_array_mut().and_then(|all| all.iter_mut().find(|c| c["id"] == id.0)) {
+                c["foe"] = true.into();
+                continue;
+            }
+            let (Some(at), Some(what)) = (view.pose(*id), view.latest(*id)) else { continue };
+            let (name, up) = if what.ship.is_some() { ("Enemy ship", 0.0) } else { ("Enemy", HEAD) };
+            let Some(mark) = marker(view, me, Pose { pos: at.pos + at.up() * up, ..at }, name, "danger", 0.0) else { continue };
+            if let Some(all) = into["markers"].as_array_mut() {
+                all.push(mark);
+            } else {
+                into["markers"] = json!([mark]);
+            }
+        }
     }
 
     /// Fills the `crew` key and adds to `markers`.
@@ -174,6 +205,28 @@ mod tests {
         f.show(&v, EntityId(1), &mut out);
         assert_eq!(out["crew"][1], json!({ "name": "Bob", "where": "", "doing": ELSEWHERE, "online": true, "leader": false, "you": false }));
         assert_eq!(out["markers"], json!([]));
+    }
+
+    #[test]
+    fn enemies_in_sight_are_marked_and_no_one_else() {
+        let vantry = FrameId::Body(body::VANTRY);
+        let mut v = View::default();
+        for (id, x) in [(1, 0.0), (2, 5.0), (3, 8.0)] {
+            person(&mut v, id, vantry, DVec3::X * x);
+        }
+        v.heard(Tick(0));
+        v.centre_on(EntityId(1));
+        let mut f = Friends::default();
+        f.hear(&SocialNews::War(WarNews::Foes(vec![EntityId(2), EntityId(9), EntityId(40)])));
+        let mut out = json!({ "combat": { "contacts": [{ "id": 9 }, { "id": 10 }] } });
+        f.show_foes(&v, EntityId(1), &mut out);
+        let marks = out["markers"].as_array().unwrap();
+        assert_eq!((marks.len(), &marks[0]["name"], &marks[0]["tone"]), (1, &json!("Enemy"), &json!("danger")), "one that is not drawn yet has no mark");
+        assert_eq!(out["combat"]["contacts"], json!([{ "id": 9, "foe": true }, { "id": 10 }]));
+        f.hear(&SocialNews::War(WarNews::Foes(vec![])));
+        let mut out = json!({});
+        f.show_foes(&v, EntityId(1), &mut out);
+        assert_eq!(out, json!({}));
     }
 
     #[test]

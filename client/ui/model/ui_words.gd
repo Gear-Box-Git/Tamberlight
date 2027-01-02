@@ -193,6 +193,7 @@ const ASKED := {
 	"Party": "asks you to join their party",
 	"Link": "asks your party to join up with theirs",
 	"Company": "asks you to join their company",
+	"War": "asks you to fight for their company",
 }
 
 

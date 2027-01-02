@@ -326,7 +326,7 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    fn act_on(&mut self, what: Happened) {
+    pub(super) fn act_on(&mut self, what: Happened) {
         self.hired_news(&what);
         if let Happened::Struck { by, victim, .. } = &what {
             self.in_trouble([*by, *victim]);
@@ -340,6 +340,7 @@ impl<S: Storage> Game<S> {
         if let Happened::Struck { victim, .. } = &what {
             self.damper_struck(*victim);
         }
+        self.war_news(&what);
         match what {
             Happened::Beaten { bounty, by, tag, .. } | Happened::Away { bounty, by, tag, .. } => {
                 let mut crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
@@ -359,12 +360,15 @@ impl<S: Storage> Game<S> {
             }
             Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
+                let sunk = self.cargo_lost(ship);
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
                 self.bring_home(ship);
+                // Once she is saved as back, so that a crash in between counts nothing twice.
+                self.count_cargo(sunk);
                 let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
                     eprintln!("a rescue bill: {e:?}");

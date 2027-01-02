@@ -319,11 +319,11 @@ impl Social {
 
     /// A company must not be a way round the rule that mentors take nothing from their students: none
     /// of `givers` has a mentor in it.
-    fn no_mentor(&self, x: &Company, givers: &[AccountId], now: u64) -> Result<(), Refusal> {
+    pub(crate) fn no_mentor(&self, x: &Company, givers: &[AccountId], now: u64) -> Result<(), Refusal> {
         if self.may_all_take(|m| x.members.contains_key(&m), givers, now) { Ok(()) } else { Err(Refusal::NotAllowed) }
     }
     /// The other way round: none of `takers` teaches anyone in it.
-    fn no_student(&self, x: &Company, takers: &[AccountId], now: u64) -> Result<(), Refusal> {
+    pub(crate) fn no_student(&self, x: &Company, takers: &[AccountId], now: u64) -> Result<(), Refusal> {
         if self.may_all_take(|m| takers.contains(&m), x.givers(), now) { Ok(()) } else { Err(Refusal::NotAllowed) }
     }
 
