@@ -259,3 +259,16 @@ class SmallOutpostRooms(unittest.TestCase):
                 near = (np.hypot(d[:, 0], d[:, 2]) < 3.2) & (d[:, 1] > -0.01)
                 self.assertTrue((near & (d[:, 1] > 0.3)).any(), f"{name}: no trunk or bag")
                 self.assertTrue((near & (d[:, 1] < 0.03)).any(), f"{name}: no rug")
+
+    def test_long_walls_at_the_motor_pool_and_the_pound_are_not_bare(self):
+        """Forty metres of plain plate, and a guards' corridor with nothing in it."""
+        from .kit.borrow import Model
+        from .test_places import corners
+        for name, part, wall, along, ends, racks, most in (      # racks stand on the floor there, in front of the wall
+                ("ostrell_motor_pool", "wall_things", lambda q: q[:, 0] < -15, 2, (-19, 19), (-13.6, 13.8), 6.5),
+                ("ostrell_motor_pool", "wall_things", lambda q: q[:, 0] > 15, 2, (-19, -4), (-17.4, -15.2, -13.0), 6.5),
+                ("stack_pound", "cell_things", lambda q: q[:, 2] < 38.6, 0, (-0.9, 7.8), (), 2.6)):
+            q = corners(Model(f"assets/places/{name}.glb"), part).reshape(-1, 3)
+            q = q[wall(q) & (q[:, 1] > 1.1) & (q[:, 1] < 2.5)][:, along]
+            q = np.sort(np.concatenate([q[(q > ends[0]) & (q < ends[1])], ends, racks]))
+            self.assertLess(np.diff(q).max(), most, name)
