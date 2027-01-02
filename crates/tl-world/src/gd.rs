@@ -3,7 +3,7 @@
 use crate::data::Kind;
 use crate::boulder::{self, Boulder, SHAPES};
 use crate::coarser::{coarser, Coarser};
-use crate::terrain::{choose, Piece, PieceId, Prop, BIG_FROM, FINEST};
+use crate::terrain::{Piece, PieceId, Prop, Settling, BIG_FROM, FINEST};
 use crate::{body, Environment, World};
 use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
@@ -63,10 +63,15 @@ impl Queue {
 
 type Built = (u16, PieceId, Option<(Piece, Vec<Coarser>)>);
 
+/// The part of a piece that throws its shadow.
+const CASTER: &str = "Caster";
+
 struct Drawn {
     node: Gd<MeshInstance3D>,
     origin: DVec3,
     last_used: u64,
+    /// How much of the coarser shape it is drawn in: see [`Settling`].
+    still: f32,
 }
 
 /// How far a piece's stones are drawn, from its middle. Never so near that they go from underfoot.
@@ -143,6 +148,11 @@ struct TamberWorld {
     done: mpsc::Receiver<Built>,
     threads: Threads,
     building: HashSet<PieceId>,
+    settling: Settling,
+    /// Nothing slides: the camera has just come here.
+    fresh: bool,
+    /// Where the camera was last time.
+    camera: DVec3,
     pieces: HashMap<PieceId, Drawn>,
     ground: u16,
     /// Pieces are placed relative to this point, which jumps now and then to keep numbers small.
@@ -177,6 +187,9 @@ impl INode3D for TamberWorld {
             done,
             threads,
             building: HashSet::new(),
+            settling: Settling::default(),
+            fresh: true,
+            camera: DVec3::ZERO,
             pieces: HashMap::new(),
             ground: body::ORU,
             anchor: DVec3::ZERO,
@@ -401,6 +414,8 @@ impl TamberWorld {
         for (_, d) in self.pieces.drain() {
             d.node.free();
         }
+        self.settling = Settling::default();
+        self.fresh = true;
         self.unfinished = 0;
     }
 
@@ -450,7 +465,7 @@ impl TamberWorld {
                 node.set_visible(false);
                 node.set_lod_bias(self.care);
                 self.base_mut().add_child(&node);
-                self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame });
+                self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame, still: 0.0 });
             }
         }
 
@@ -466,6 +481,7 @@ impl TamberWorld {
             }
         }
         let detail = self.detail * (1.0 + 1.8 * crate::noise::smoothstep(4_000.0, 40_000.0, up));
+        let seconds = self.base().get_process_delta_time().clamp(0.001, 0.1);
         let mut wanted = Vec::new();
         let frame = self.frame;
         let world = self.world.clone();
@@ -476,14 +492,28 @@ impl TamberWorld {
                 true
             })
         };
-        let draw: HashSet<PieceId> = choose(&world, on, camera, detail, &mut ready, &mut wanted).into_iter().collect();
+        // After a jump, and until the first ground is there, it comes as it is.
+        let moved = (camera - self.camera).length();
+        self.camera = camera;
+        self.fresh |= moved > 1_000.0;
+        let step = (!self.fresh).then_some((seconds, moved / seconds));
+        let draw: HashMap<PieceId, f32> = self.settling.choose(&world, on, camera, detail, step, &mut ready, &mut wanted).into_iter().collect();
+        self.fresh &= !wanted.is_empty();
         for (id, d) in &mut self.pieces {
-            let show = draw.contains(id);
-            if d.node.is_visible() != show {
-                d.node.set_visible(show);
+            let still = draw.get(id);
+            if d.node.is_visible() != still.is_some() {
+                d.node.set_visible(still.is_some());
+            }
+            if let Some(still) = still.filter(|s| **s != d.still) {
+                d.still = *still;
+                d.node.set_instance_shader_parameter("still", &still.to_variant());
+                // Its shadow goes with it.
+                if let Some(mut caster) = d.node.try_get_node_as::<MeshInstance3D>(CASTER) {
+                    caster.set_instance_shader_parameter("still", &still.to_variant());
+                }
             }
         }
-        self.unfinished = wanted.len();
+        self.unfinished = wanted.len() + self.settling.moving;
         // Workers take from the end, and each keeps the one it has started.
         wanted.retain(|id| !self.building.contains(id));
         wanted.reverse();
@@ -532,9 +562,13 @@ impl TamberWorld {
         arrays.set(ArrayType::NORMAL.ord() as usize, &normals.to_variant());
         arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
         arrays.set(ArrayType::CUSTOM0.ord() as usize, &custom.to_variant());
+        arrays.set(ArrayType::CUSTOM1.ord() as usize, &before(piece, 0..piece.points.len()).to_variant());
+        // Custom format 0, which needs no bits: four bytes, like the colour itself.
+        let was: Vec<u8> = (0..piece.points.len()).flat_map(|k| piece.before.get(k).map_or([0; 4], |b| b.cover.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))).collect();
+        arrays.set(ArrayType::CUSTOM2.ord() as usize, &PackedByteArray::from(was.as_slice()).to_variant());
         arrays.set(ArrayType::INDEX.ord() as usize, &order.to_variant());
         // Custom format 7 is four floats.
-        let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord());
+        let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord() | HALVES << ArrayFormat::CUSTOM1_SHIFT.ord());
         let mut mesh = ArrayMesh::new_gd();
         mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&levels).flags(format).done();
         let mut node = MeshInstance3D::new_alloc();
@@ -557,6 +591,11 @@ impl TamberWorld {
             }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
+            caster.set_name(CASTER);
+            // It slides into its shape with the ground, or the one would shade the other.
+            if let Some(m) = &self.ground_material {
+                caster.set_material_override(m);
+            }
             node.add_child(&caster);
         }
         if piece.id.depth == FINEST {
@@ -626,6 +665,7 @@ impl TamberWorld {
 fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
     let mut to = vec![-1; piece.points.len()];
     let mut points = PackedVector3Array::new();
+    let mut used = Vec::new();
     let mut order = |all: &[u32]| {
         // Godot wants clockwise.
         all.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|k| {
@@ -633,6 +673,7 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
             if to[k] < 0 {
                 to[k] = points.len() as i32;
                 points.push(vec32(piece.points[k]));
+                used.push(k);
             }
             to[k]
         }).collect::<PackedInt32Array>()
@@ -646,9 +687,19 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
     arrays.set(ArrayType::INDEX.ord() as usize, &first.to_variant());
+    arrays.set(ArrayType::CUSTOM1.ord() as usize, &before(piece, used.into_iter()).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).done();
+    let format = ArrayFormat::from_ord(HALVES << ArrayFormat::CUSTOM1_SHIFT.ord());
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).flags(format).done();
     mesh
+}
+
+/// Custom format 3 is four numbers of half the usual size.
+const HALVES: u64 = 3;
+
+/// The ground each of these points slides away from: see [`Piece::packed`].
+fn before(piece: &Piece, points: impl Iterator<Item = usize>) -> PackedByteArray {
+    points.flat_map(|k| piece.packed(k)).collect::<Vec<u8>>().as_slice().into()
 }
 
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.
