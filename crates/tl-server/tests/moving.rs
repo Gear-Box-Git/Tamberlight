@@ -2,7 +2,8 @@
 //! things and their jobs goes along, and what they cannot take or may not run from keeps them.
 
 use std::{collections::{BTreeMap, HashMap}, path::{Path, PathBuf}, sync::LazyLock};
-use tl_core::{fight::FightAction, msg::*, ship::PilotInput, story::StoryAsk, AccountId, ItemId, TxId};
+use glam::{DQuat, DVec3};
+use tl_core::{fight::FightAction, msg::*, ship::PilotInput, story::StoryAsk, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{Batch, Entry, Holder, Ledger, MemoryStorage, Place, RecordChange, MINT};
@@ -25,7 +26,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
 });
 
 fn open(disk: &MemoryStorage) -> G {
-    let mut g = Game::open(disk.clone(), CONTENT.clone(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000_000).unwrap();
+    let mut g = Game::open(disk.clone(), CONTENT.clone(), HashMap::from([("tern".to_string(), ShipSpec::tern()), ("linnet".to_string(), tl_sim::cabin::ship_spec("linnet").unwrap().clone())]), 1_000_000).unwrap();
     g.start = Start::Seat;
     g.data = Some(data());
     g.social = Some(tl_social::Rules::load(&data()).unwrap());
@@ -153,4 +154,48 @@ fn the_law_and_a_fight_hold_people_where_they_are() {
     assert_eq!(g.may_leave(&[ANN]), Err(Refusal::Busy));
     wait(&mut g, 61 * 30);
     assert_eq!(g.held(ANN), None, "a minute later it is over");
+}
+
+/// The ships of a kind that someone was told of, and not told are gone.
+fn told_of(g: &mut G, known: &mut Vec<EntityId>, who: AccountId, model: &str) {
+    for (_, m) in g.take_out().into_iter().filter(|(a, _)| *a == who) {
+        match m {
+            ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, .. } if m == model => known.push(id),
+            ToClient::Despawn { id } => known.retain(|i| *i != id),
+            _ => {}
+        }
+    }
+}
+
+/// A ship on loan is nobody's property, so it is put away when whoever borrowed it goes.
+#[test]
+fn a_borrowed_ship_is_put_away_when_its_borrower_moves() {
+    let (mut a, mut b) = (open(&MemoryStorage::new()), open(&MemoryStorage::new()));
+    let borrow = |g: &mut G| g.request(ANN, tx(), Action::Say { channel: Channel::Nearby, text: "/ship linnet".into() }).unwrap();
+    let (mut terns, mut linnets, mut there) = (vec![], vec![], vec![]);
+    a.join(ANN, "Ann").unwrap();
+    wait(&mut a, 60);
+    told_of(&mut a, &mut terns, ANN, "tern");
+    a.join(BOB, "Bob").unwrap();
+    borrow(&mut a);
+    wait(&mut a, 60);
+    told_of(&mut a, &mut linnets, ANN, "linnet");
+    assert!(a.ship_pose(linnets[0]).is_some());
+    a.move_person(ANN, Pose { frame: FrameId::Interior(linnets[0]), pos: DVec3::new(0.0, -0.9, 0.5), rot: DQuat::IDENTITY });
+    assert_eq!(a.may_leave(&[ANN]), Err(Refusal::Busy), "she is in it");
+    a.move_person(ANN, Pose { frame: FrameId::Interior(terns[0]), pos: DVec3::new(0.0, -0.9, 0.5), rot: DQuat::IDENTITY });
+    wait(&mut a, 30);
+    let parcel = a.pack(&[ANN], tx(), "b").unwrap();
+    b.unpack(&parcel).unwrap();
+    a.delivered(parcel.id).unwrap();
+    b.join(ANN, "Ann").unwrap();
+    wait(&mut a, 60);
+    wait(&mut b, 60);
+    told_of(&mut b, &mut there, ANN, "linnet");
+    assert_eq!(a.ship_pose(linnets[0]), None, "left behind");
+    assert!(there.is_empty(), "came along");
+    borrow(&mut b);
+    wait(&mut b, 60);
+    told_of(&mut b, &mut there, ANN, "linnet");
+    assert_eq!(there.len(), 1, "she cannot borrow another there");
 }

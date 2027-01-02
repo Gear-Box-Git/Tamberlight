@@ -21,10 +21,12 @@ var _tram := Tram.new()
 var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
 var rare: Dictionary[String, Place] = {}
+var guides := GuideLamps.new()
 
 
 func _ready() -> void:
 	add_child(ring)
+	add_child(guides)
 	vantry.place = "vantry"
 	vantry.finished.connect(func() -> void:
 		_vantry_light = PlaceGlow.from_space(vantry)
@@ -60,6 +62,16 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		vantry.run_to(seconds, eye)
 		port.look_from(eye)
 		port.run_to(seconds, eye)
+
+
+## Shows the lights that a tower told this player's ship to follow. `number` is `lamps` of Game.local_state().
+func light_way(number: int, seconds: float) -> void:
+	if number != guides.number:
+		var way: Dictionary = Game.guide_lamps() if number != 0 else {}
+		guides.change(number, way)
+		if guides.hung:
+			Game.follow_body(way["body"], guides.hung)
+	guides.run_to(seconds, get_process_delta_time())
 
 
 ## Starts building an outpost. `body` is the frame it stands in; one on the ground

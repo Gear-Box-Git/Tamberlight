@@ -428,7 +428,7 @@ def wings(ship, sh):
 def tail(ship, sh):
     out = ship.outside
     P0, P1, P2, P3 = (8.6, 1.95), (4.5, 1.95), (3.75, 5.85), (4.7, 5.85)     # fixed part: front foot, hinge foot, hinge top, front top
-    H = [(4.4, 2.1), (2.35, 2.35), (2.45, 5.75), (3.68, 5.85)]
+    H = [(4.356, 2.33), (2.35, 2.43), (2.45, 5.75), (3.68, 5.85)]           # its foot clears the steel hoop round the hull
     fin = [(P0, .06), (P1, .2), (P2, .09), (P3, .04)]
     p3 = lambda e, w: (w, y(e[0]), e[1])
     for sg in (1, -1):

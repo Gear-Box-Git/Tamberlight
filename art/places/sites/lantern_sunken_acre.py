@@ -8,11 +8,12 @@ import math
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import Mesh, rx, ry
+from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits.burrow import fbm
 from ..kits import lantern_domes as ld
 from ..kits import props_lantern as L
+from ..kits import props_patchwork as sv
 from ..kits.lantern import CROPS, KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
 from ..kits.lantern_domes import BRONZE, CREAM, side
 from ..kits.station import KIT as STATION
@@ -34,6 +35,37 @@ def bank(u, v):
     line += on * 0.5 * (fbm(at * r / 5, 3, 7) - 0.5)
     flat = 0.06 - 0.5 * max(r - 45.3, 0)
     return at * r * 1.004 + [0, max(line, flat) + max(0.6 - abs(line - flat), 0) ** 2 / 2.4, 0]
+
+
+def porch_sides(m, z):
+    """Outside the porch, either side: the air and water it runs on, for anyone who walks round it."""
+    for s in (-1, 1):
+        f = s * 2.70                                # face of the wall
+        out = ry(90 * s)                            # +Z of a thing on the wall points away from it
+        for y, r, c in ((0.34, 0.055, CREAM), (0.56, 0.035, BRONZE), (0.70, 0.022, BRONZE)):
+            a, b = z - 2.3, z + 2.2
+            m.tube("steel", [(f - s * 0.02, y, a), (f + s * 0.13, y, a), (f + s * 0.13, y, a + 0.12), (f + s * 0.13, y, b - 0.12), (f + s * 0.13, y, b), (f - s * 0.02, y, b)], r, seg=14, color=c)
+            for e in (a, b):
+                sv.collar(m, (f, y, e), out @ rx(90), r)
+        for k in np.linspace(z - 1.8, z + 1.7, 4):   # brackets
+            m.box("steel_dark", (0.2, 0.5, 0.04), (f + s * 0.1, 0.5, k), bevel=0.004)
+        m.box("white_panel", (0.16, 0.62, 0.5), (f + s * 0.08, 1.16, z + 0.9), bevel=0.02, color="#7C9A86")      # meters
+        for j, n in ((-0.11, 35), (0.11, -60)):
+            sv.dial(m, (f + s * 0.16, 1.28, z + 0.9 + j), out, 0.075, n)
+        m.box("steel_dark", (0.012, 0.16, 0.34), (f + s * 0.162, 1.0, z + 0.9), bevel=0.004)
+        for j in (-0.15, 0.15):
+            m.rod("steel", (f + s * 0.1, 0.70, z + 0.9 + j), (f + s * 0.1, 0.87, z + 0.9 + j), 0.016, seg=10, color=BRONZE)
+        sv.handwheel(m, (f + s * 0.25, 0.34, z - 0.5), out @ rx(90), 0.12)
+        m.rod("steel_dark", (f + s * 0.13, 0.34, z - 0.5), (f + s * 0.25, 0.34, z - 0.5), 0.016, seg=10)
+        m.box("steel_dark", (0.03, 0.44, 0.9), (f + s * 0.015, 1.3, z - 0.9), bevel=0.006)      # air grille
+        for j in range(7):
+            m.box("white_panel", (0.05, 0.012, 0.84), (f + s * 0.035, 1.12 + 0.06 * j, z - 0.9), rz(-35 * s), bevel=0, color=CREAM)
+        m.collide((0.3, 0.9, 4.6), (f + s * 0.12, 0.45, z))
+        for j in range(3):                          # spare air, strapped to the wall
+            sv.gas_bottle(m, (f + s * 0.34, 0.06, z + 1.25 + 0.27 * j), 90 * s, 1.25, 0.12, ("#33604F", "#33604F", "#8E221A")[j])
+        m.box("steel_dark", (0.5, 0.06, 0.9), (f + s * 0.27, 0.03, z + 1.52), bevel=0.006)
+        m.box("cloth", (0.014, 0.05, 0.86), (f + s * 0.465, 0.82, z + 1.52), bevel=0, color="#C8A23A")
+        m.collide((0.5, 1.3, 0.9), (f + s * 0.27, 0.65, z + 1.52))
 
 
 def build():
@@ -114,6 +146,7 @@ def build():
     L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
     for s in (-1, 1):       # pressed plants from the terraces, under the sill
         L.specimens(m, (s * 2.499, 1.32, R + 3.0), -90 * s, 7, 1, 50 if s < 0 else 60)
+    porch_sides(m, R + 3.24)
     p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
     m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")
     ld.sign(m, "THE SUNKEN ACRE", 0.4, (0, 3.45, R + 6.34), w=5.0, sub="MIND THE STEPS")

@@ -6,6 +6,7 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
+from ..kit.waymarks import waymarks
 from ..kits import reefwright as rf
 from ..kits import reefwright_ground as rg
 from ..kits.reefwright_ground import pol
@@ -128,6 +129,7 @@ def build():
     for x in (-14, 14):
         p.put("rg_lamp", (x, 0, 31), 180)
         p.light((x, 4.3, 29.7), "#FFC98A", 3, 12, far=120)
+    waymarks(p, "way_south", [(6, 78), (10, 92), (4, 104)], color="#8A3B2A")
     p.put("rg_beacon", (31, 0, 8), 0)
     p.spawn("front", (0, 0, 31), 0)
     p.spawn("npc_farmer", (-3.5, RISE, 18.5), 150)

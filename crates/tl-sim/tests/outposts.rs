@@ -329,6 +329,22 @@ fn only_the_whole_rooms_of_the_wreck_have_air() {
     }
 }
 
+/// Two lift engines once stood up through the deck of her hangar. They are below it now, and nothing unseen is left in the way.
+#[test]
+fn the_hangar_deck_of_the_wreck_is_clear_over_the_lift_engines() {
+    let (world, all) = open();
+    let b = *all.iter().find(|b| b.name == "the_patience").unwrap();
+    for (x, yaw) in [(18.0, -PI / 2.0), (-18.0, PI / 2.0)] {
+        let from = DVec3::new(x, -16.45, 52.6);
+        let mut me = FootState::new(b.pose.frame, from, DVec3::Y, 0.0);
+        for t in 0..30 * 12 {
+            let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
+            step_person(&mut me, &input, &Around { world: &world, doors: &AllDoors::default(), ships: Vec::new(), crates: vec![], tick: Tick(t) });
+        }
+        assert!((me.pos.x - x).abs() > 13.0 && me.grounded, "stopped at {:.1} on the way out from {from:.1}", me.pos);
+    }
+}
+
 /// A story turns on it: First Landing's fifth wing was sealed on purpose with its people in it, its roof is sound, and nobody
 /// has been in since. So no way leads in, and there is no gap to look in by. A way does lead to its door.
 #[test]
