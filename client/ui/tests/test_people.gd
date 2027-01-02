@@ -12,20 +12,12 @@ class FakeGame:
 	func request(a: Dictionary) -> int:
 		asked.append(a.get("value"))
 		return 1
+	var hushed: Array = []
+	func mute_person(id: int, on: bool) -> void:
+		hushed.append([id, on])
 	func mark_here(_label: String) -> int:
 		asked.append("mark")
 		return 1
-
-
-## Keeps the whole request, to see what kind it was sent as.
-class GiftGame:
-	extends RefCounted
-	var sent: Array
-	func _init(into: Array) -> void:
-		sent = into
-	func request(a: Dictionary) -> int:
-		sent.append(a)
-		return sent.size()
 
 
 func _people(facts := UiDemo.social()) -> UiPeopleScreen:
@@ -207,64 +199,6 @@ func test_blocking_asks_first() -> void:
 	same(_asked(s), null, "not yet")
 	s._confirm.yes.pressed.emit()
 	same(_asked(s), {"type": "Block", "who": {"type": "Near", "value": 14}, "yes": true}, "now")
-	_shut(s)
-
-
-func test_money_is_given_only_after_asking() -> void:
-	var s := await _people()
-	s.state.take({"deals": {"open": true}})
-	var sent: Array = []
-	s.link.game = GiftGame.new(sent)
-	_go(s, UiPeopleScreen.NEAR, "near:14")
-	_press(s, "Give them 100 credits")
-	same(sent, [], "not before they say yes")
-	s._confirm.yes.pressed.emit()
-	same(sent, [{"type": "Deal", "value": {"type": "Pay", "to": 14, "amount": 100}}], "sent as trade")
-	check(s.waiting, "waits for the answer")
-	s.link._on_reply(1, "")
-	check(not s.waiting, "a plain yes is an answer")
-	for refusal: Array in [["TooFar", "Walk up to them first."], ["NotAllowed", "You cannot give them that."], ["Gone", "They are not here any more."]]:
-		_press(s, "Give them")
-		s._confirm.yes.pressed.emit()
-		s.link._on_reply(2, refusal[0])
-		check(s.answer.begins_with(refusal[1]), "%s: %s" % [refusal[0], s.answer])
-	_shut(s)
-
-
-func test_money_goes_only_to_someone_in_sight() -> void:
-	var s := await _people()
-	s.state.take({"deals": {"open": true}})
-	s.link.names[102] = "Ari" # the demo's friend record has a body of its own
-	var offered := func() -> bool: return _buttons(s).any(func(b: String) -> bool: return b.begins_with("Give them"))
-	_go(s, UiPeopleScreen.FRIENDS, "who:2")
-	check(offered.call(), "a friend in sight")
-	_go(s, UiPeopleScreen.PARTY, "who:2")
-	check(offered.call(), "and in the party")
-	_go(s, UiPeopleScreen.PARTY, "who:1")
-	check(not offered.call(), "not yourself")
-	_go(s, UiPeopleScreen.FRIENDS, "who:4")
-	check(not offered.call(), "not a friend who is away")
-	_go(s, UiPeopleScreen.PARTY, "who:3")
-	check(not offered.call(), "nor a mate out of sight")
-	_shut(s)
-
-
-func test_giving_needs_the_money_and_trade() -> void:
-	var s := await _people()
-	var give := func() -> Button:
-		for c in s._foot.get_children():
-			if c is Button and c.text.begins_with("Give them"):
-				return c
-		return null
-	_go(s, UiPeopleScreen.NEAR, "near:14")
-	check(give.call().disabled, "trade is off here")
-	s.state.take({"deals": {"open": true}})
-	_go(s, UiPeopleScreen.FRIENDS)
-	_go(s, UiPeopleScreen.NEAR, "near:14")
-	check(not give.call().disabled, "trade is on")
-	s.state.take({"money": 50})
-	await frames(2)
-	check(give.call().disabled, "more than they have")
 	_shut(s)
 
 
@@ -574,3 +508,151 @@ func test_buttons_that_are_off_say_why() -> void:
 	_go(s, UiPeopleScreen.COMPANY, "new")
 	check("enough credits" in said.call(s), "why Start is off: %s" % said.call(s))
 	_shut(s)
+
+
+## The players you can see, with friends and parties switched off.
+func _nearby() -> UiNearbyScreen:
+	var m: UiTest = Menus.new()
+	m.tree = tree
+	var s := UiNearbyScreen.new()
+	await m._open(s)
+	s.link.game = FakeGame.new()
+	s.link.me = 11
+	for p: Array in [[11, "Sam", true], [12, "Ari", true], [14, "Teo", true], [15, "Guard", false]]:
+		_spawn(s.link, p[0], p[1], p[2])
+	s.state.take({"money": 300, "connected": true, "player_name": "Sam"})
+	s.refresh()
+	await frames(2)
+	s.first_focus()
+	await frames(1)
+	return s
+
+
+func _spawn(link: UiGameLink, id: int, name: String, player := true) -> void:
+	link._on_spawned(id, {"kind": {"type": "Person", "name": name, "player": player}})
+
+
+func _click(s: UiDealScreen, words: String) -> void:
+	for c in s._foot.get_children():
+		if c is Button and c.text.begins_with(words) and not c.disabled:
+			c.pressed.emit()
+			return
+	check(false, "no button '%s' to press" % words)
+
+
+func _said(s: UiDealScreen) -> String:
+	var all := PackedStringArray()
+	for l: Label in s._detail.find_children("*", "Label", true, false) + s._foot.find_children("*", "Label", true, false):
+		all.append(l.text)
+	return " ".join(all)
+
+
+func test_a_stranger_can_be_muted_and_stays_muted() -> void:
+	var s := await _nearby()
+	same(s.people().map(func(r: Array) -> String: return r[0]), ["Ari", "Teo"], "players only, without yourself")
+	_click(s, "Mute their voice")
+	same(s.link.game.hushed, [[12, true]], "the game is told")
+	same(s.state.muted, ["Ari"], "and the screens")
+	same(s._status("Ari", s.people()[0][1]), "Muted", "says who is muted")
+	# They walk off, and come back under another number.
+	s.link._on_despawned(12)
+	await frames(2)
+	check(s.people().any(func(r: Array) -> bool: return r[0] == "Ari"), "still listed, to be undone")
+	_spawn(s.link, 22, "Ari")
+	same(s.link.game.hushed[-1], [22, true], "muted again at once")
+	s.chosen = "Ari"
+	s.refresh()
+	_click(s, "Unmute their voice")
+	same(s.link.game.hushed.slice(-2), [[12, false], [22, false]], "undone for every number they had")
+	same(s.state.muted, [], "nobody muted")
+	# Someone far away, heard only by radio.
+	s.link.on_event({"type": "OnAir", "who": 90, "name": "Far Away"})
+	s.link.mute("Far Away", true)
+	same(s.link.game.hushed[-1], [90, true], "a voice on the radio is muted too")
+	s.link.on_event({"type": "OnAir", "who": 91, "name": "Far Away"})
+	same(s.link.game.hushed[-1], [91, true], "and when they come back under another number")
+	s.link.mute("Far Away", false)
+	s.link.mute("Teo", true)
+	s.link._on_ended("")
+	same(s.state.muted, [], "mutes last until the game ends")
+	_shut_any(s)
+
+
+func test_money_is_asked_for_twice_and_sent_once() -> void:
+	var s := await _nearby()
+	var g: FakeGame = s.link.game
+	_click(s, "Send money")
+	for c in s._foot.get_children():
+		if c is UiAmount:
+			c.set_to(120)
+	_click(s, "Send 120 credits to Ari")
+	same(g.asked, [], "nothing goes before you say yes")
+	check("Send 120 credits to Ari?" in _words_of(s._confirm), "the question names them and the sum: %s" % _words_of(s._confirm))
+	var yes: Button = s._confirm.yes
+	yes.pressed.emit()
+	yes.pressed.emit() # a double press
+	same(g.asked, [{"type": "Pay", "to": 12, "amount": 120}], "paid once")
+	check("Sending 120 credits to Ari." in _said(s), "says it is on its way")
+	# News about something else is no answer, and closing the screen does not open the way to pay again.
+	s.state.take({"deals": {"open": true}})
+	check(not s.link.send_money(12, 120), "no second payment while one waits")
+	s.link.paying["since"] -= 60_000
+	await frames(2)
+	check("No answer yet" in _said(s), "a lost answer is said: %s" % _said(s))
+	var again: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button and c.text == "Send money")
+	check(not again.is_empty() and again[0].disabled, "and sending stays off")
+	s.link._on_reply(1, "")
+	await frames(2)
+	check("Sent 120 credits to Ari." in _said(s), "the answer, when it comes: %s" % _said(s))
+	check(s.link.paying.is_empty() and g.asked.size() == 1, "still paid once")
+	_shut_any(s)
+
+
+func test_a_refusal_to_send_says_why() -> void:
+	var s := await _nearby()
+	for why: String in UiWords.PAY:
+		_click(s, "Send money")
+		_click(s, "Send ")
+		s._confirm.yes.pressed.emit()
+		s.link._on_reply(1, why)
+		await frames(2)
+		same(s.answer, UiWords.PAY[why], why)
+	_click(s, "Send money")
+	_click(s, "Send ")
+	s.link._on_despawned(12)
+	s._confirm.yes.pressed.emit()
+	same(s.link.game.asked.size(), UiWords.PAY.size(), "nothing is sent to someone who has gone")
+	_shut_any(s)
+
+
+func test_nearby_can_be_walked_and_is_on_the_people_screen() -> void:
+	var s := await _nearby()
+	var m: UiTest = Menus.new()
+	m.tree = tree
+	var walker: UiTest = load("res://ui/tests/test_menus.gd").new()
+	walker.tree = tree
+	await walker._walk(s, "nearby")
+	_click(s, "Send money")
+	await frames(2)
+	await walker._walk(s, "sending")
+	failures.append_array(walker.failures)
+	check(s.back() and not s.sending, "back leaves the form first")
+	_shut_any(s)
+	var p := await _people()
+	_go(p, UiPeopleScreen.NEAR, "near:14")
+	_press(p, "Mute their voice")
+	same(p.link.game.hushed, [[14, true]], "muted from the people screen")
+	_press(p, "Unmute their voice")
+	same(p.link.game.hushed[-1], [14, false], "and back")
+	_press(p, "Send money")
+	same(UiNearbyScreen.start_with, "Teo", "money is sent on the other screen, with them chosen")
+	UiNearbyScreen.start_with = ""
+	_shut(p)
+
+
+func _words_of(under: Node) -> String:
+	return " ".join(under.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+
+
+func _shut_any(s: UiScreen) -> void:
+	_menus(func(m: UiTest) -> void: m._shut(s))

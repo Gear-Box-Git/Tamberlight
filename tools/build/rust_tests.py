@@ -19,8 +19,9 @@ from touches import tell
 ROOT = Path(__file__).resolve().parents[2]
 # These hold a real server to real seconds, so nothing else may run beside them.
 ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
-# Seconds after which a test program hangs. The longest takes 480 on Windows and 370 on Linux.
-LONGEST = 1200 if sys.platform == "win32" else 600
+# Seconds after which a test program hangs. The longest take 480 on most machines, but some of GitHub's are half as
+# fast as others: 600 once stopped one that was only slow.
+LONGEST = 1500
 # Seconds that the long ones take on a machine of GitHub's, to share them out fairly. The others take about REST.
 TAKES = {
     "tl-bots": {"server": 366, "fleet": 205, "previews": 132, "fortune": 123, "careless": 120, "nonsense": 290, "walk": 94, "trip": 82, "scramble": 73},

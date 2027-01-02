@@ -20,6 +20,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `.github/workflows/long-tests.yml` runs both of these every night, and a count of what 13 fixed views draw, and from its page on GitHub at any time. The crowd test also runs after a landing that changes how ships or people move, and the count after one that changes `client/`, each at most every four hours. Such a run has the name of the one test it was for, and says nothing about the others. When one of these, the nightly build or the checks on `main` fails, an issue with the label `failing` opens for that job, and closes when the job passes again.
 
+**`crowds.rs`: many players at once.** 50 ships fight in one spot and the server has to keep time, and 500 with `--release`. Thirty players with a crate each lose their lines, meet a full server and taken pads, get stuck, give up and have the server killed under them, and every credit and crate is counted after each.
+
 **`delivery.rs`: the stand-in.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a grey box, so that storage can fail at any save. A pass says nothing about the real server, flight or places.
 
 `tests/makers.rs` has bots refine at Corrin Ring, and claim and build bases on Oru, while lines drop and the server is killed every 47 s. They start where they work: nobody flies there.

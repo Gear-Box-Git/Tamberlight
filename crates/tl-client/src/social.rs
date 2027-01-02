@@ -1,6 +1,6 @@
 //! Friends, party and company in the interface's words, and where the party is.
 
-use crate::nav::where_is;
+use crate::nav::{town_at, where_is};
 use crate::view::View;
 use crate::wire;
 use glam::DVec3;
@@ -15,6 +15,9 @@ const HEAD: f64 = 1.2;
 
 /// The screens know by these words that somebody has to be fetched: `UiWords.ELSEWHERE`.
 const ELSEWHERE: &str = "In another copy of the world";
+
+/// People by name, and the body each is at.
+pub type Spots = Vec<(u16, String)>;
 
 #[derive(Default)]
 pub struct Friends {
@@ -79,6 +82,19 @@ impl Friends {
                 into["markers"] = json!([mark]);
             }
         }
+    }
+
+    /// Who of the party, and of the friends in sight, is where. Nothing while you have no party.
+    pub fn there(&self, view: &View) -> (Option<Spots>, Spots) {
+        let Some(c) = &self.circle else { return (None, vec![]) };
+        let at = |who: Who, body: Option<EntityId>| {
+            let near = view.pose(body?);
+            town_at(view, near.or_else(|| self.crew.iter().find(|w| w.who == who)?.at)?)
+        };
+        let mates = || c.parties.iter().flat_map(|p| &p.members).filter(|m| m.who != c.you);
+        let party = (!c.parties.is_empty()).then(|| mates().filter_map(|m| Some((at(m.who, m.body)?, m.name.clone()))).collect());
+        let others = c.friends.iter().filter(|f| !mates().any(|m| m.who == f.who));
+        (party, others.filter_map(|f| Some((at(f.who, f.body)?, f.name.clone()))).collect())
     }
 
     /// Fills the `crew` key and adds to `markers`.

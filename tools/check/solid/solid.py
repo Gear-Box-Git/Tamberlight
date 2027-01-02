@@ -113,12 +113,22 @@ class Walk:
                 good = (j >= 0) & (j < self.shape[1])
                 for who, row in by.each(to[good]):
                     up = h[row] - h[edge[good][who]]
-                    row = row[(up <= STEP) & (up >= -DROP)]
+                    ok = (up <= STEP) & (up >= -DROP)
+                    row = row[ok][~self.shut(h[edge[good][who[ok]]], col[row[ok]], h[row[ok]])]
                     row = row[~seen[row]]
                     seen[row] = True
                     new.append(row)
             edge = np.unique(np.concatenate(new)) if new else []
         self.col, self.h, self.at, self.by = col[seen], h[seen], at[seen], ByColumn(col[seen])
+
+    def shut(self, above, col, h):
+        """Whether a floor or a ledge in that column stops someone who steps off `above` from landing at `h`."""
+        out = np.zeros(len(col), bool)
+        down = np.nonzero(above - h > 0.05)[0]
+        for who, row in self.plain_by.each(col[down]):
+            k = down[who]
+            out[k] |= (self.plain[row, 2] > h[k] + 0.05) & (self.plain[row, 1] < above[k] + TALL)
+        return out
 
     def blocked(self, col, h):
         """No room for someone standing here."""

@@ -102,6 +102,8 @@ func _process(dt: float) -> void:
 		names.append(who)
 		if _is_radio(_speakers[id]):
 			on[who] = UiRadio.heard(game.heard_on(id))
+		if ui.link.names.has(id) or ui.link.callsigns.has(id):
+			ui.link.heard[id] = who
 	ui.state.talking = names
 	ui.state.talking_on = on
 

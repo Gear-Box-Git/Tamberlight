@@ -216,6 +216,11 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None, still=None):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
 
+def share(todo, part):
+    """What still1 or still2 does of it: every other one, so that the long ones are shared too. Anyone else does all."""
+    return todo[int(part[-1]) - 1::2] if part in ("still1", "still2") else todo
+
+
 def ships_by_size():
     """The names of all ships, the one that takes longest to test first."""
     weight = {d.name: sum(f.stat().st_size for f in d.glob("*.glb")) for d in (CLIENT / "assets/ships").iterdir() if d.is_dir()}
@@ -271,9 +276,9 @@ def licences(out, engine):
 
 
 def import_script_changed():
-    """Has Godot import models again if the script that finishes them has changed, which it does not notice itself.
+    """Has Godot import models again if the scripts that finish them or the materials have changed, which it does not notice itself.
     Returns what to call once they are imported."""
-    now = hashlib.md5(b"".join((CLIENT / "places" / f).read_bytes().replace(b"\r", b"") for f in ("shades.gd", "shade_import.gd"))).hexdigest()
+    now = hashlib.md5(b"".join((CLIENT / f).read_bytes().replace(b"\r", b"") for f in ("places/shades.gd", "places/shade_import.gd", "places/place_glow.gd", "assets/places/materials.json"))).hexdigest()
     last = CLIENT / ".godot/imported/shades.md5"
     if not last.exists() or last.read_text() != now:
         for how in CLIENT.glob("assets/**/*.glb.import"):
@@ -308,7 +313,7 @@ def main():
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
-    p.add_argument("--part", choices=("live", "live1", "live2", "still"))
+    p.add_argument("--part", choices=("live", "live1", "live2", "still", "still1", "still2"))
     a = p.parse_args()
     library(a.release or a.export, ["-p", "tl-update"] if a.export else [])
     g = godot()
@@ -379,13 +384,13 @@ def main():
                 except SystemExit as e:
                     sys.exit(f"failed: the export: {e}")
                 tried([exe, "--headless", "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
-        if a.part in (None, "still"):
+        if a.part in (None, "still", "still1", "still2"):
             # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
             ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
             # The short ones come first, because most faults show there.
             todo = [(path,) for path in still if path not in live] + ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"]
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
-                list(many.map(lambda what: script(*what), todo))
+                list(many.map(lambda what: script(*what), share(todo, a.part)))
         if failed:
             sys.exit(tell(", ".join(failed)))
     if a.capture:

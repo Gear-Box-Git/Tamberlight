@@ -98,8 +98,11 @@ var law := "" ## "clean"
 var fight := {}
 var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
-## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
+var muted: Array = [] ## names of those whose voice you have turned off
+## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law" or "threat" (a level, or null for no law),
+##  "crew" and "friends": [names], "people" (at least so many players, 0 when too few to say), "note",
 ##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
+## Outposts and stations are there by their number as well, such as "53".
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
@@ -169,6 +172,7 @@ func take(from: Dictionary) -> void:
 			"money", "money_log": changed.emit("money")
 			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
+			"muted": changed.emit("muted")
 			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")

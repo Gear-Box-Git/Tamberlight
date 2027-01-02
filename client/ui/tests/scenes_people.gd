@@ -57,3 +57,39 @@ static func people_new_company(root: Node) -> void:
 	facts["company"] = null
 	facts.erase("roster")
 	_open(root, UiPeopleScreen.COMPANY, "", facts)
+
+
+static func _nearby(root: Node) -> UiNearbyScreen:
+	var s := UiNearbyScreen.new()
+	Menus._put(root, s)
+	s.link.names = {11: "Sam", 12: "Ari", 14: "Teo", 15: "Alexandria Featherstonehaugh"}
+	s.link.me = 11
+	s.link.heard = {14: "Teo", 16: "Wren"}
+	s.link.mute("Wren", true)
+	s.state.take({"money": 8450, "player_name": "Sam", "talking": ["Teo"]})
+	s.chosen = "Ari"
+	s.refresh()
+	return s
+
+
+static func nearby(root: Node) -> void:
+	_nearby(root)
+
+
+static func nearby_money(root: Node) -> void:
+	var s := _nearby(root)
+	s.sending = true
+	s.refresh()
+
+
+static func nearby_confirm(root: Node) -> void:
+	var s := _nearby(root)
+	s.sending = true
+	s.refresh()
+	s._ask_send(12, "Ari")
+
+
+static func nearby_waiting(root: Node) -> void:
+	var s := _nearby(root)
+	s.link.paying = {"seq": 1, "name": "Ari", "amount": 50, "since": -60_000}
+	s.refresh()

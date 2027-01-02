@@ -102,7 +102,7 @@ impl<S: Storage> Game<S> {
         let (id, here) = (me.id, self.in_system(&me.pose()));
         let to: Vec<_> = match channel {
             Channel::Nearby if spoken => self.in_earshot(who, &self.bodies()).map(|(a, _)| a).chain([who]).collect(),
-            Channel::Nearby => self.people.iter().filter(|(_, p)| self.in_system(&p.pose()).distance(here) < HEAR).map(|(a, _)| *a).collect(),
+            Channel::Nearby => self.people.iter().filter(|(a, p)| self.in_system(&p.pose()).distance(here) < HEAR && !self.copies.apart(who, **a)).map(|(a, _)| *a).collect(),
             radio => self.on_channel(who, radio)?,
         };
         let to: Vec<_> = to.into_iter().filter(|a| !self.blocked(who, *a)).collect();

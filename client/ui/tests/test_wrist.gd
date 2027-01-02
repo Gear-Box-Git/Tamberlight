@@ -246,6 +246,27 @@ func test_map_course_and_unknown_facts() -> void:
 	_done()
 
 
+## As `map.rs` in tl-client sends it.
+func test_the_map_says_who_is_there_and_how_the_law_is() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	await frames()
+	state.take({"here": "corrin", "sites": [{"body": 12, "name": "Cold Battery", "at": "oru"}, {"body": 53, "name": "The High Table", "at": "the"}], "places": {
+		"oru": {"trip_min": 4.0, "weather": "A dust storm", "weather_tone": "", "crew": ["Moss", "Juno"], "friends": [], "people": 15, "threat": "Crackdown"},
+		"vantry": {"weather": "Clear, light wind", "weather_tone": "", "crew": ["Juno"], "friends": ["Ari"], "people": 0, "threat": "Calm"},
+		"grindstone": {"crew": [], "friends": [], "people": 0, "threat": null},
+		"12": {"weather": "In a dust storm", "weather_tone": "danger", "crew": ["Moss"], "friends": [], "people": 0},
+		"53": {"trip_min": 2.0, "crew": [], "friends": [], "people": 0, "threat": null}}})
+	m.town = {}
+	same(m.facts("oru"), [["Trip from here", "4 min", ""], ["Weather", "A dust storm", ""], ["Law", "Crackdown", "attention"], ["Your crew there", "Moss, Juno", ""], ["Players there", "15 or more", ""]], "a moon")
+	same(m.facts("vantry"), [["Trip from here", "4 min", ""], ["Weather", "Clear, light wind", ""], ["Law", "Calm", ""], ["Your crew there", "Juno", ""], ["Friends there", "Ari", ""]], "the city has its own, and the trip of its moon")
+	same(m.facts("grindstone"), [["Law", "None here", ""], ["Your crew there", "Nobody", ""]], "the belt")
+	m.town = state.sites[0]
+	same(m.facts("oru").slice(1, 2) + m.facts("oru").slice(3, 4), [["Weather", "In a dust storm", "danger"], ["Your crew there", "Moss", ""]], "an outpost has the weather over its own roof")
+	m.town = state.sites[1]
+	same(m.facts("ondra")[0], ["Trip from here", "2 min", ""], "and a station with no mark its own trip")
+	_done()
+
+
 func test_map_crossing() -> void:
 	var m := _show(UiMapScreen.new()) as UiMapScreen
 	await frames()

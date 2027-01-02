@@ -6,6 +6,7 @@ version.workspace = true
 [dependencies]
 glam.workspace = true
 postcard.workspace = true
+rayon.workspace = true
 ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
