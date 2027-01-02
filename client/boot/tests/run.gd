@@ -775,6 +775,9 @@ func _run() -> void:
 			told.append(away)
 			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
 	expect(told, [0.3, 0.9, 1.5])
+	st.jobs = [{"goal": "Burn"}]
+	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
+	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
 	# A site that only the job's own card knows. It led to the pilot's seat.
 	st.jobs = [{"goal": "Deliver", "good": "parcel", "to": "vantry.port", "drops": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
 	var desk_way: Dictionary = guide.markers(st, all, vantry.global_position, -1, true)[0]
@@ -783,8 +786,6 @@ func _run() -> void:
 	st.jobs = [{"goal": "Load", "good": "no_such_good", "waits": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
 	expect(guide.markers(st, all, vantry.global_position, -1, false)[0]["name"], "Port desk")
 	st.jobs = [{"goal": "Burn"}]
-	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
-	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
 	# The marker led through the hull of a ship that was shut, with no word of how to get in.
 	var into := func(carrying: bool) -> Array:
 		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]
