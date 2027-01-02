@@ -347,10 +347,13 @@ fn killing_the_server_loses_nothing() {
         let Some(since) = back.map(|b| t - b) else { return false };
         if kills < 5 && since > 2.0 {
             kills += 1;
+            let begun = Instant::now();
             server.take().unwrap().kill();
             server = Some(Program::start(&folder.0, addr.port()));
-            // Starting it held this loop up, so the next step counts from there.
-            (up, back) = (t + 2.0, None);
+            // Starting it held this loop up, for longer on a busy computer, so the next step counts from there.
+            let took = begun.elapsed().as_secs_f64();
+            println!("started again in {took:.1} s");
+            (up, back) = (t + took, None);
             return false;
         }
         // Quiet at the end, so that the last balance told is the last there is.
