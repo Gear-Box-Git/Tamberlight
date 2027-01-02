@@ -5,7 +5,7 @@ Frame: origin under the tower. Path to the gate and pad at -Z, house at +X, cold
 import numpy as np
 
 from ..kit import borrow
-from ..kit.drift import SAND, lie
+from ..kit.drift import SAND, lie, tongues
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_patchwork as sv
@@ -27,6 +27,7 @@ def build():
     pl.ramp(g, 0, -48, 180, 8, **DIRT)
     pl.ramp(g, -28, -10, -90, 5, **DIRT)
     pl.pad(p, g, "pad_1", 0, -36, 10)
+    tongues(g, (-13, 13, -47, -24), 5, 82, **lie(p, SAND))
     # raked paths
     ring = lambda r: [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 40, endpoint=False)]
     g.prism("concrete", ring(8.6), 0.0, (0, 0.012, 0), holes=[ring(6.2)], bottom=False, color=0.9)
