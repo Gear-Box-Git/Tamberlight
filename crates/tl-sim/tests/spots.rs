@@ -7,6 +7,7 @@ use tl_world::World;
 /// A row that named the ship seller's desk was refused, and left the player in their seat.
 #[test]
 fn every_row_of_the_test_menu_goes_to_a_place_that_is_there() {
+    tl_world::set_outposts(true); // test mode has every preview on
     let (world, rows, mut seen) = (World::current(), include_str!("../../../client/test/try_list.gd"), 0);
     for what in ["foot", "ship"] {
         for to in rows.split(&format!("[\"{what}\", \"")).skip(1).map(|r| r.split('"').next().unwrap()) {
