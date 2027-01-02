@@ -28,6 +28,6 @@ pub use crew::{order, Job, No, Order, Person};
 pub use hull::HullJob;
 pub use damage::{hit, Damage, Hit, HitResult};
 pub use parts::{Consumer, Grade, Maker, Part, PartKind};
-pub use spec::{Preset, Role, SystemsSpec};
+pub use spec::{Hatch, Preset, Role, SystemsSpec};
 pub use state::{Condition, Event, Status, Systems};
 pub use step::{heat_share, step, Outside, FUSE_TEMP};
