@@ -8,7 +8,7 @@ use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
 use tl_sim::lamps::{lamps, Lamps};
-use tl_sim::{berths, mated, pad_frame, pad_list, pads, ports, ship_docks};
+use tl_sim::{berths, mated, pad_frame, pad_list, pads, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
 
