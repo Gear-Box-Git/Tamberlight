@@ -339,6 +339,12 @@ static func time_left(seconds: float) -> String:
 	return "%d s" % s if s < 60 else "%d:%02d" % [s / 60, s % 60]
 
 
+## "50 seconds", "3 min 40 s", for a wait that is quoted rather than counted down.
+static func wait(seconds: float) -> String:
+	var s := maxi(0, ceili(seconds))
+	return crates(s, "second") if s < 60 else "%d min" % (s / 60) if s % 60 == 0 else "%d min %d s" % [s / 60, s % 60]
+
+
 static func minutes(m: float) -> String:
 	return "%d min" % roundi(m) if m < 90.0 else "%.1f h" % (m / 60.0)
 

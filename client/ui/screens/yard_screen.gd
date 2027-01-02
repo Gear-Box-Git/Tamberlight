@@ -4,6 +4,7 @@ extends UiDealScreen
 
 const SALE := "For sale"
 const YOURS := "Your ships"
+const LOST_FIRST := "One of your ships was destroyed with crates aboard. Settle that first, under Your ships in the menu."
 
 var group := SALE
 var chosen := ""
@@ -12,7 +13,15 @@ var painting := false ## choosing paint for `chosen`
 var trying := {} ## the scheme being tried on
 var fitting := false ## looking at what else `chosen` could be
 var wanted := "" ## the model looked at
+var insuring := false ## looking at the insurance of `chosen`
+var level := "" ## the one looked at
 var stage: UiShipStage
+## For each level: its name, what comes back after a wait, and what does not.
+const COVER := {
+	"Hull": ["Hull", "The ship comes back as its maker builds it, and painted as it was.", "What the yard fitted, the shells and missiles in it, and your crates aboard are gone."],
+	"Parts": ["Hull and parts", "The ship comes back with what the yard fitted, and with the shells, missiles and decoys that were in it.", "Your crates aboard are gone."],
+	"Cargo": ["Hull, parts and cargo", "The ship comes back with everything that was in it: what the yard fitted, its shells and missiles, and your crates.", ""],
+}
 const PLACES: Array[String] = ["Main colour", "Second colour", "Trim"]
 
 
@@ -39,11 +48,13 @@ func explain(words: String) -> String:
 		UiWords.REFUSALS["NotAllowed"] when fitting: return "It has to stand in a hangar here. Land it here, or bring it out of store."
 		UiWords.REFUSALS["Busy"] when fitting: return "It has someone or something aboard. Empty it first."
 		UiWords.REFUSALS["Invalid"] when fitting: return "It is damaged, or short of shells. Have the dock put that right first."
+		UiWords.REFUSALS["NotAllowed"] when insuring: return "It can only be insured in a hangar here or in store."
 		UiWords.REFUSALS["NotAllowed"] when painting: return "It can only be painted in a hangar here or in store."
 		UiWords.REFUSALS["Invalid"] when painting: return "It is painted like that already."
 		UiWords.REFUSALS["TooFar"]: return "Ships are sold at Corrin Ring only."
 		UiWords.REFUSALS["NoSpace"]: return "You own as many ships as one person may." if group == SALE else "Someone is standing where it goes. Step back from the pad and try again."
 		UiWords.REFUSALS["NotAllowed"]: return "Your other ship is away. Land it in a hangar here first."
+		UiWords.REFUSALS["Busy"] when group == YOURS and _one_lost(): return LOST_FIRST
 		UiWords.REFUSALS["Busy"] when group == YOURS: return "The ship in your hangar has someone or something aboard. Empty it first."
 	return super(words)
 
@@ -77,6 +88,10 @@ func fill_lists() -> void:
 		_fit_lists()
 		return
 	fitting = false
+	if insuring and not _own().is_empty() and _own().get("lost") == null:
+		_cover_list()
+		return
+	insuring = false
 	group_row(SALE, listed(SALE).size(), group == SALE, _pick_group.bind(SALE))
 	group_row(YOURS, listed(YOURS).size(), group == YOURS, _pick_group.bind(YOURS))
 	var gap := Control.new()
@@ -94,7 +109,7 @@ func fill_lists() -> void:
 		if group == SALE:
 			list_row(r[0], s["name"], _room(s), [["price", UiWords.number(s["price"])]], r[0] == chosen, _pick.bind(r[0]))
 		else:
-			list_row(r[0], s["name"], "In store" if s["in_store"] else "Out in the world", [], r[0] == chosen, _pick.bind(r[0]))
+			list_row(r[0], s["name"], "Destroyed" if s.get("lost") != null else "In store" if s["in_store"] else "Out in the world", [], r[0] == chosen, _pick.bind(r[0]))
 
 
 func _own() -> Dictionary:
@@ -123,6 +138,9 @@ func fill_detail() -> void:
 		return
 	if fitting:
 		_fit_page(_own())
+		return
+	if insuring:
+		_cover_page(_own())
 		return
 	for r: Array in listed(group):
 		if r[0] == chosen:
@@ -190,6 +208,60 @@ func _fit_page(s: Dictionary) -> void:
 	foot_button("Back to your ships", _stop_fitting)
 
 
+# ---------------------------------------------------------------- insurance
+
+func _one_lost() -> bool:
+	return ships().get("mine", []).any(func(s: Dictionary) -> bool: return s.get("lost") != null)
+
+
+func _start_insuring(s: Dictionary) -> void:
+	insuring = true
+	var better: Array = s["covers"]
+	level = better[0]["cover"] if not better.is_empty() else s["cover"]
+	answer = ""
+	refresh()
+
+
+func _stop_insuring() -> void:
+	insuring = false
+	answer = ""
+	refresh()
+
+
+## What a level costs this ship now, or -1 when it has it already or cannot have it.
+func _cover_price(s: Dictionary, name: String) -> int:
+	for c: Dictionary in s["covers"]:
+		if c["cover"] == name:
+			return int(c["price"])
+	return -1
+
+
+func _cover_list() -> void:
+	var s := _own()
+	var has := COVER.keys().find(s["cover"])
+	for name: String in COVER:
+		var price := _cover_price(s, name)
+		var line := "As it is now" if name == s["cover"] else "You have this and more" if COVER.keys().find(name) < has else "" if price >= 0 else "It has no room for crates"
+		list_row("cover:" + name, COVER[name][0], line, [["price", UiWords.number(price)]] if price >= 0 else [["price", "Free"]] if name == "Hull" and has == 0 else [], name == level, func() -> void: level = name)
+
+
+func _cover_page(s: Dictionary) -> void:
+	_detail.add_child(UiKit.wrapped("Insure your %s" % s["name"], "Heading"))
+	_detail.add_child(UiKit.wrapped(COVER[level][0], "Strong"))
+	_detail.add_child(UiKit.wrapped("If it is destroyed: " + COVER[level][1][0].to_lower() + COVER[level][1].substr(1)))
+	if COVER[level][2] != "":
+		_detail.add_child(UiKit.wrapped(COVER[level][2]))
+	_detail.add_child(UiKit.fact("You wait", UiWords.wait(s["wait"])))
+	_detail.add_child(UiKit.wrapped("The wait goes on while you are away. Or pay up to 400 credits then, and have everything back at once, whatever the insurance.", "Quiet"))
+	var price := _cover_price(s, level)
+	if price >= 0:
+		var short: bool = state.money != null and price > state.money
+		foot_button("Insure it for %s" % UiWords.credits(price), func() -> void:
+			ask({"type": "Insure", "ship": s["ship"], "cover": level, "at_most": price}), short)
+		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(price - state.money) if short else "You pay once. It lasts until you claim on it.", "Quiet"))
+	foot_button("Back to your ships", _stop_insuring)
+
+
 # ---------------------------------------------------------------- paint
 
 func _start_painting(s: Dictionary) -> void:
@@ -211,6 +283,9 @@ func back() -> bool:
 		return true
 	if fitting:
 		_stop_fitting()
+		return true
+	if insuring:
+		_stop_insuring()
 		return true
 	return super()
 
@@ -308,9 +383,16 @@ func _one(s: Dictionary) -> void:
 			ask({"type": "BuyShip", "model": s["model"], "at_most": s["price"]}), short)
 		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(s["price"] - state.money) if short else "It waits in store. Bring it to your hangar from Your ships.", "Quiet"))
 		return
+	if s.get("lost") != null:
+		_detail.add_child(UiKit.wrapped("It was destroyed. Say how you want it back under Your ships.", "Body"))
+		foot_button("Open Your ships", func() -> void: go.emit("ships"))
+		return
+	_detail.add_child(UiKit.fact("Insured", COVER[s["cover"]][0]))
+	_detail.add_child(UiKit.fact("Wait if destroyed", UiWords.wait(s["wait"])))
 	foot_button("Paint it", _start_painting.bind(s))
 	if not s.get("fits", []).is_empty():
 		foot_button("Fit it for other work", _start_fitting.bind(s))
+	foot_button("Insurance", _start_insuring.bind(s))
 	if not s["in_store"]:
 		_detail.add_child(UiKit.wrapped("Only one of your ships is out at a time. Bring another out here and this one goes into store.", "Quiet"))
 		return

@@ -80,3 +80,29 @@ static func ships_fit(root: Node) -> void:
 	s._start_fitting(s._own())
 	s._look_at("tern_escort")
 	s.stage.still = true
+
+
+static func _insure(root: Node, id: String) -> UiYardScreen:
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick(id)
+	s.state.take({"money": 1500})
+	s._start_insuring(s._own())
+	return s
+
+
+static func ships_insure(root: Node) -> void:
+	_insure(root, "301")
+
+
+static func ships_insure_more(root: Node) -> void:
+	_insure(root, "302")
+
+
+static func ships_own_lost(root: Node) -> void:
+	var ships := UiDemo.ships()
+	ships["mine"][0]["lost"] = {"cover": "Hull", "seconds": 184, "fee": 0, "whole": 400, "fit": false, "shells": true, "crates": 6}
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": ships}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("301")
+	s.refresh()

@@ -28,6 +28,10 @@ const ALL: Array[Dictionary] = [
 		"then": "Use the ship yard desk and press Paint beside your ship. Choose colours, wear and a number, look at her, then pay. Take any lift to your hangar to see her."},
 	{"title": "Fitting out your Tern", "about": "At the ship yard in Corrin's hall, with a Tern in Hangar 1 and 200,000 credits.", "asks": [["mend"], ["money", 200000], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
 		"then": "Use the ship yard desk, open your ships and press Fit it for other work. Look at the Cargo, Medical and Escort Tern and at what each changes, then pay for one. Take any lift to your hangar to see her."},
+	{"title": "Insuring your ship", "about": "At the ship yard in Corrin's hall, with an Escort Tern in Hangar 1, two crates aboard and 50,000 credits.", "asks": [["mend"], ["money", 50000], ["empty"], ["model", "tern_escort"], ["crates", "tea_and_coffee", 2], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
+		"then": "Use the ship yard desk, open your ships and press Insurance. Look at the three levels and at the wait, and pay for one. Then start Losing your ship."},
+	{"title": "Losing your ship", "about": "In the hall at Corrin, just after your ship was destroyed. In test mode the wait is five seconds.", "asks": [["ship", "flight/near"], ["wreck"]],
+		"then": "Open Your ships from the menu. See what is insured and what would be gone, then pay for everything or take what is insured. Look in your hangar at what came back."},
 	{"title": "The Medical Tern", "about": "In Hangar 1 at Corrin, beside a Tern with a sick bay in her side.", "asks": [["mend"], ["empty"], ["model", "tern_medical"], ["ship", "pad/5/0"], ["foot", "corrin_hangar/hangar"]],
 		"then": "Press the button under her right wing to let down the stretcher ramp. Walk up it into the treatment bay, and through the door into the hold."},
 	{"title": "The Cargo Tern", "about": "In Hangar 1 at Corrin, beside a Tern with four pods and 20 crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern_cargo"], ["crates", "tea_and_coffee", 20], ["ship", "pad/5/0"], ["foot", "corrin_hangar/hangar"]],
@@ -197,8 +201,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model", "wreck"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin", "wreck"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -224,6 +228,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"wreck": value = "Wreck"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

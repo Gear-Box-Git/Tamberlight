@@ -1,6 +1,6 @@
 class_name UiShipsScreen
 extends UiDealScreen
-## Your ships: where each one is, and having one brought to the port you are at. The server flies it
+## Your ships: where each one is, what becomes of one that was destroyed, and having one brought to the port you are at. The server flies it
 ## in and sets the price; this only shows and asks.
 
 const LOOK_S := 4.0 ## how often to ask again while one is on its way
@@ -15,6 +15,8 @@ const TITLES := {"stoat_crew": "Crew Stoat", "tern_cargo": "Cargo Tern", "tern_m
 
 var chosen := "" ## item id of the ship
 var pump := {} ## the request that fills its tank, when opened at a ship desk
+
+var sure := false ## the next press gives up what is not insured
 
 var _since := 0.0
 
@@ -53,6 +55,7 @@ func explain(words: String) -> String:
 	match UiWords.REFUSALS.find_key(words):
 		"TooFar": return WHY_NOT["NoPort"]
 		"NoSpace": return WHY_NOT["Full"]
+		"Busy" when _chosen_lost(): return "It is not ready yet. Look again in a moment."
 		"Busy": return "It cannot be done now. Look again."
 		"Gone": return "That ship is not yours any more."
 	return words
@@ -63,7 +66,7 @@ func _process(dt: float) -> void:
 	_since += dt
 	if _since > LOOK_S:
 		_since = 0.0
-		if not waiting and ships().any(func(s: Dictionary) -> bool: return UiGameLink.variant(s["call"])[0] in ["Waiting", "Queued", "Landing"]):
+		if not waiting and ships().any(func(s: Dictionary) -> bool: return UiGameLink.variant(s["call"])[0] in ["Waiting", "Queued", "Landing", "Lost"]):
 			link.request({"type": "Ships", "value": "List"})
 
 
@@ -79,8 +82,11 @@ func fill_lists() -> void:
 		chosen = str(ships()[0]["ship"])
 	for s: Dictionary in ships():
 		var key := str(s["ship"])
-		list_row(key, title_of(s["model"]), line_of(s, state.fleet.get("port")), [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
-			func() -> void: chosen = key)
+		var lost: bool = UiGameLink.variant(s["call"])[0] == "Lost"
+		list_row(key, title_of(s["model"]), line_of(s, state.fleet.get("port")), [] if lost else [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
+			func() -> void:
+				chosen = key
+				sure = false)
 
 
 ## One line on where a ship is or what it is doing, from a tl_core ShipCard.
@@ -90,6 +96,7 @@ static func line_of(s: Dictionary, port: Variant) -> String:
 		"Waiting": return "On its way to you"
 		"Queued": return "%s in line for a hangar" % UiWords.ordinal(int(call[1]["place"]))
 		"Landing": return "Coming in to land"
+		"Lost": return "Destroyed. Ready for you" if int(call[1]["seconds"]) <= 0 else "Destroyed. Another in %s" % UiWords.time_left(call[1]["seconds"])
 	return where(s["at"], port)
 
 
@@ -102,10 +109,15 @@ func fill_detail() -> void:
 func _ship(s: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(title_of(s["model"]), "Heading"))
 	var port: Variant = state.fleet.get("port")
+	var call := UiGameLink.variant(s["call"])
+	if call[0] == "Lost":
+		_lost(s, call[1])
+		return
 	var at := where(s["at"], port)
 	_detail.add_child(UiKit.fact("Where", at))
 	_detail.add_child(UiKit.fact("Crates aboard", str(int(s["crates"]))))
-	var call := UiGameLink.variant(s["call"])
+	_detail.add_child(UiKit.fact("Insured", UiYardScreen.COVER[s["cover"]][0]))
+	_detail.add_child(UiKit.fact("Wait if destroyed", UiWords.wait(s["wait"])))
 	var it: Variant = call[1]
 	match call[0]:
 		"Can":
@@ -145,6 +157,56 @@ func _ship(s: Dictionary) -> void:
 				foot_button("Fill its tank, up to 200 credits", _fill)
 
 
+func _chosen_lost() -> bool:
+	return ships().any(func(s: Dictionary) -> bool: return str(s["ship"]) == chosen and UiGameLink.variant(s["call"])[0] == "Lost")
+
+
+## What is gone for good if only the insured part comes back, from a tl_core Claim.
+static func gone_for_good(c: Dictionary) -> Array:
+	var out := []
+	if c["fit"]:
+		out.append("what the yard fitted")
+	if c["shells"]:
+		out.append("its shells and missiles")
+	if int(c["crates"]) > 0:
+		out.append("your " + UiWords.crates(int(c["crates"])))
+	return out
+
+
+## It was destroyed: everything at once for money, or what is insured after the wait.
+func _lost(s: Dictionary, c: Dictionary) -> void:
+	var left := int(c["seconds"])
+	var whole := int(c["whole"])
+	var fee := int(c["fee"])
+	var gone := gone_for_good(c)
+	_detail.add_child(UiKit.wrapped("It was destroyed. You have two ways to have it back, at Corrin Ring.", "Body"))
+	_detail.add_child(UiKit.fact("Insured", UiYardScreen.COVER[c["cover"]][0]))
+	_detail.add_child(UiKit.fact("Wait", UiWords.time_left(left) if left > 0 else "Over"))
+	_detail.add_child(UiKit.wrapped("Pay, and it is back at once with everything that was in it. Your insurance stays.", "Body"))
+	var then := "The wait is over, and you can have" if left <= 0 else "Or wait for"
+	_detail.add_child(UiKit.wrapped("%s what is insured%s. %s" % [then, ", for the repairs it needed before: " + UiWords.credits(fee) if fee > 0 else ", for nothing",
+		"Everything that was in it comes back." if gone.is_empty() else "Gone for good then: %s." % UiWords.list(gone)], "Body"))
+	if c["cover"] != "Hull":
+		_detail.add_child(UiKit.wrapped("That uses up your insurance. The hull is always insured.", "Body"))
+	if left > 0:
+		_detail.add_child(UiKit.wrapped("The wait goes on while you are away. You can take work on foot, go with somebody else, or bring out another ship of yours at the yard.", "Quiet"))
+	var short: bool = state.money != null and whole > state.money
+	foot_button("Have everything back now for %s" % UiWords.credits(whole), func() -> void:
+		ask({"type": "Settle", "ship": s["ship"], "whole": true, "at_most": whole}), short)
+	if short:
+		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(whole - state.money), "Quiet"))
+	var words := "Take what is insured%s" % (" for " + UiWords.credits(fee) if fee > 0 else ". Free")
+	if sure and not gone.is_empty():
+		words = "Press again to give up " + UiWords.list(gone)
+	foot_button(words, func() -> void:
+		if sure or gone.is_empty():
+			ask({"type": "Settle", "ship": s["ship"], "whole": false, "at_most": fee})
+			sure = false
+		else:
+			sure = true
+			_redraw(), left > 0)
+
+
 func _fill() -> void:
 	link.request(pump, {"TooFar": "Your ship is not in this hangar.", "NoSpace": "Its tank is full."})
 	link.request({"type": "Ships", "value": "List"})
@@ -159,8 +221,15 @@ static func news(v: Array) -> Array:
 		"Here": return ["Your %s is down on pad %d" % [title_of(b["model"]), int(b["pad"]) + 1], "good"]
 		"Stored": return ["Your %s is in the store at %s. Call it at a ship desk for nothing." % [title_of(b["model"]), UiGameLink.BODIES.get(int(b["station"]), "the port")], ""]
 		"Off": return ["Your %s is not coming. %s" % [title_of(b["model"]), WHY_NOT.get(b["why"], "")], "attention"]
+		"Saved": return ["The %s you were in was destroyed. You were brought to Corrin Ring." % title_of(b["model"]), "attention"]
+		"Rebuilt": return ["Your %s is ready at Corrin Ring. Open Your ships in the menu to have it back." % title_of(b["model"]), "good"]
 		"Yours" when b["told"] and not b["ships"].is_empty():
 			var s: Dictionary = b["ships"][0]
+			var call := UiGameLink.variant(s["call"])
+			if call[0] == "Lost":
+				var left := int(call[1]["seconds"])
+				return ["Your %s was destroyed. %s Open Your ships in the menu to choose how to have it back." % [title_of(s["model"]),
+					"Another is ready." if left <= 0 else "Another is ready in %s, or at once for %s." % [UiWords.wait(left), UiWords.credits(int(call[1]["whole"]))]], "attention"]
 			var more: String = "Open Your ships in the menu to have it flown to you" if b["port"] != null else "At a port you can have it flown to you, under Your ships in the menu"
 			var at := where(s["at"])
 			return ["Your %s is %s. %s" % [title_of(s["model"]), at[0].to_lower() + at.substr(1), more], ""]
