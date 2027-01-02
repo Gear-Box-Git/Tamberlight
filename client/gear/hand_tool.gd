@@ -31,14 +31,14 @@ func select(kind: StringName) -> void:
 	var to := HEADS.find(kind)
 	if to < 0 or to == head:
 		return
-	var steps := wrapi(to - head, -3, 3)
 	head = to
 	if _turn:
 		_turn.kill()
 	_turn = create_tween()
 	_turn.tween_property(_lever, "rotation:x", deg_to_rad(28), SWAP_SECONDS * 0.2)
-	_turn.tween_property(_drum, "rotation:z", drum_angle(to - steps) + steps * TAU / 6, SWAP_SECONDS * 0.6)\
-			.from(_drum.rotation.z).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# From wherever the drum is now, which may be between two heads.
+	_turn.tween_property(_drum, "rotation:z", _drum.rotation.z + wrapf(drum_angle(to) - _drum.rotation.z, -PI, PI), SWAP_SECONDS * 0.6)\
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_turn.tween_property(_lever, "rotation:x", 0.0, SWAP_SECONDS * 0.2)
 	_turn.tween_callback(func() -> void: _drum.rotation.z = drum_angle(head))
 
