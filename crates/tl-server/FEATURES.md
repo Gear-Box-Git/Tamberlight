@@ -110,6 +110,16 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
+## Halls that open a copy
+
+The arrivals hall holds 100. Whoever comes when it is full is in a copy of it (`copies.rs`, NET-007): the same place, with the same floor, where people of the other copy are not. `Game::copies` knows who is in which. Outside a hall everybody is together.
+
+- People are kept apart by what they are sent: list a person, or anything they carry, with `Sight::add_in`, and nobody in another copy hears of it.
+- Anything that looks for people near by has to leave out those for whom `Copies::apart` is true. Talk, voices, shots, blades, blasts, witnesses, care and arrests do.
+- Doors, lifts, counters and the computer's people are one for all copies. So are crates that stand on the floor.
+- A party comes together in one copy, and whoever is after somebody, in a fight or as a marshal, comes to theirs, full or not. So nobody gets away by going in.
+- Whoever steps out has 30 seconds to come back to the same copy.
+
 ## Civil ships at the ports
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
