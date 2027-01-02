@@ -916,6 +916,10 @@ impl Game {
             Jobs::first_fly_to(name, &mut v);
         }
         let job = elsewhere.or(job);
+        let stands = v["ship"]["docked"].as_str().and_then(|s| s.split(", ").next()).map(str::to_owned);
+        if let Some(port) = stands.filter(|p| job.and_then(|b| self.view.name(b)).is_some_and(|to| to != p.as_str())) {
+            self.jobs.first_leave(&port, &mut v);
+        }
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));

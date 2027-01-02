@@ -2087,6 +2087,11 @@ impl<S: Storage> Game<S> {
             let wanted = self.fight.as_ref().is_some_and(|f| f.is_wanted(s.pilot.unwrap_or(s.owner)));
             w.leave_ember(id, ember, s.owner, wanted, tick);
         }
+        // It does for a job what a long burn does.
+        let item = s.item;
+        if news == WickNews::Crossed {
+            self.report(Fact::Burning { ship: item });
+        }
     }
 
     /// Tells people which embers they have come close enough to read, and puts out old ones.
@@ -2236,7 +2241,10 @@ impl<S: Storage> Game<S> {
         let (item, model, was_at) = (s.item, s.model.clone(), s.at);
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
-        let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
+        // Further out she goes on to where her job does, if home is further.
+        let far = |i: usize| self.stations[i].nearest(&self.world, &s.state.pose, self.tick).map_or(f64::MAX, |n| n.1);
+        let bound = self.jobs.bound_for(item).filter_map(|key| self.stations.iter().position(|s| s.key == key)).find(|i| far(*i) < far(0));
+        let spot = near.into_iter().chain(bound).chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
         if spot.is_none() && s.in_store() {
             return Err(Refusal::NoSpace); // it is safe where it is
         }
@@ -2277,9 +2285,7 @@ impl<S: Storage> Game<S> {
             self.stations[station].park(item, pad);
             self.main_door(station, pad, false);
             self.tower_says(station, id, TowerLine::Landed);
-            if was_at != Some(station) {
-                self.report(Fact::Landed { ship: item, station: self.stations[station].key });
-            }
+            self.report(Fact::Landed { ship: item, station: self.stations[station].key });
         }
         Ok(())
     }
@@ -2778,7 +2784,7 @@ impl<S: Storage> Game<S> {
     fn report(&mut self, fact: Fact<'_>) {
         let ship = match fact {
             Fact::Entered { .. } => None,
-            Fact::Sat { ship, .. } | Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } => Some(ship),
+            Fact::Sat { ship, .. } | Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } | Fact::Near { ship, .. } => Some(ship),
         };
         if (self.fleet.is_some() || !self.prizes.is_empty()) && self.ships.values().any(|s| s.lent && Some(s.item) == ship) {
             return;
@@ -3463,6 +3469,11 @@ impl<S: Storage> Game<S> {
             if let Some(b) = self.world.nearest_body(sys, self.tick).and_then(|b| self.world.body(b)) {
                 let name = b.name.to_lowercase();
                 self.report(Fact::InAir { ship: item, body: &name });
+            }
+        }
+        if at.is_none() && !burning && self.tick.0.is_multiple_of(30) {
+            if let Some((i, _)) = self.nearest_port(&pose).filter(|n| n.1 < TOW_NEAR) {
+                self.report(Fact::Near { ship: item, station: self.stations[i].key });
             }
         }
         if let Some(i) = at {

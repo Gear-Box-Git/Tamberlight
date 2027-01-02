@@ -183,6 +183,20 @@ impl Jobs {
         }
     }
 
+    /// Standing at a port that the job in hand has only to pass or has left, after a tow for instance: says to leave it.
+    pub fn first_leave(&self, port: &str, v: &mut Value) {
+        if !matches!(v["jobs"][0]["goal"].as_str(), Some("Burn" | "Air" | "Land")) {
+            return;
+        }
+        let leave = format!("Leave {port}");
+        v["jobs"][0]["goal"] = "Leave".into();
+        v["jobs"][0]["hint"] = "Call the tower, then lift off.".into();
+        v["jobs"][0]["now"] = leave.as_str().into();
+        if let Some(step) = v["objective"]["steps"].as_array_mut().and_then(|s| s.last_mut()) {
+            step["text"] = leave.into();
+        }
+    }
+
     /// The key of the port that the first job in hand goes to next.
     pub fn bound_for(&self) -> Option<&str> {
         let c = self.active.first()?;
@@ -544,6 +558,24 @@ mod tests {
         assert_eq!(time_left(&c, tea, 20), "3:00 left, then no pay");
         let race = jobs.content.def("racing_round_the_ring").unwrap().score.as_ref().unwrap();
         assert_eq!([9, 100, 999].map(|s| race_time(s, race)), ["0:09. Full pay until 1:20", "1:40. 85% of the pay until 1:45", "16:39. 50% of the pay"]);
+    }
+
+    #[test]
+    fn a_tow_to_another_port_says_to_leave_it_first() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let steps = jobs.content.def("canteen_tea").unwrap().steps.clone();
+        for (i, s) in steps.iter().enumerate() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, "canteen_tea", i as u8)], balance: 0 });
+            let mut v = json!({});
+            jobs.show(&mut v);
+            let was = v["jobs"][0].clone();
+            jobs.first_leave("Hale Yard", &mut v);
+            if matches!(s.goal, Goal::Burn | Goal::Air(_) | Goal::Land(_)) {
+                assert_eq!((&v["jobs"][0]["goal"], &v["objective"]["steps"][0]["text"]), (&json!("Leave"), &json!("Leave Hale Yard")));
+            } else {
+                assert_eq!(v["jobs"][0], was);
+            }
+        }
     }
 
     #[test]
