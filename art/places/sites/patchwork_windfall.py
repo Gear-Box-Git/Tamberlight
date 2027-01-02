@@ -4,7 +4,7 @@ Frame: origin on the ice under the room, ladder at +Z, cargo basket at -Z.
 """
 import numpy as np
 
-from ..kit.drift import ICE, lie
+from ..kit.drift import ICE, lay, lie
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -19,9 +19,10 @@ def build():
     p = Place("windfall", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     g = Mesh()
-    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over=lie(p, ICE), lap=0, **snow)
+    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over={**lie(p, ICE), "wide": (4.0, 11.0)}, lap=0, **snow)
     pl.ramp(g, -9, 0, -90, 4, **snow)
     pl.ramp(g, 33, 0, 90, 6, **snow)
+    lay(g, lie(p, ICE)["turn"])       # the yard is snow too, and its rows run on into the drifts
     pl.pad(p, g, "pad_1", 21, 0, 9.5, (24, 24, 24))
     p.own_mesh("ground", g)
     m = Mesh()

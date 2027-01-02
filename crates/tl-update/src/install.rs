@@ -177,10 +177,13 @@ impl Home {
     /// Fetches the description of a release.
     pub fn feed(&self, site: &Site, release: &Release) -> Result<Feed> {
         let name = self.product.feed_name();
-        let data = again(&Progress::default(), || site.file(&release.tag, &name, LARGEST_FEED))?;
-        if release.sha.is_some_and(|sha| sha != Sha::of(&data)) {
-            return Err(Error::Damaged(name));
-        }
+        let data = again(&Progress::default(), || {
+            let data = site.file(&release.tag, &name, LARGEST_FEED)?;
+            if release.sha.is_some_and(|sha| sha != Sha::of(&data)) {
+                return Err(Error::Damaged(name.clone()));
+            }
+            Ok(data)
+        })?;
         Feed::read(&data)
     }
 

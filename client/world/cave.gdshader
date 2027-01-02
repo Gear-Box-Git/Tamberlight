@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable; // Made by make_stone.py.
 uniform int kind = 0; // Sandstone, ice, flooded, lava, mine.
 uniform vec3 mid : source_color;
 uniform vec3 dark : source_color;
@@ -31,6 +32,15 @@ void vertex() {
 
 vec4 around(vec3 p, vec3 w, float size) {
 	return texture(noise, p.zy / size) * w.x + texture(noise, p.xz / size) * w.y + texture(noise, p.xy / size) * w.z;
+}
+
+// The same for broken stone, and into `slope` which way its faces lean.
+vec4 stone_around(vec3 p, vec3 w, float size, out vec3 slope) {
+	vec4 a = texture(stone, p.zy / size);
+	vec4 b = texture(stone, p.xz / size + 0.37);
+	vec4 c = texture(stone, p.xy / size + 0.71);
+	slope = vec3(0.0, a.a, a.b) * w.x + vec3(b.b, 0.0, b.a) * w.y + vec3(c.b, c.a, 0.0) * w.z - vec3(0.502) * (1.0 - w);
+	return a * w.x + b * w.y + c * w.z;
 }
 
 // The same, and which way the noise slopes there, in the cave's own axes, so that bumps are lit from the right side.
@@ -68,6 +78,8 @@ void fragment() {
 	float rough = 0.9;
 	float shine = 0.25;
 	glow = 0.0;
+	vec3 lean = vec3(0.0);
+	float crack = 0.0;
 
 	if (kind == 1) {
 		// Clear blue ice: dark where it is deep, white where it is broken.
@@ -92,15 +104,26 @@ void fragment() {
 		rough = mix(0.62, 0.95, floor_part);
 		bump = 1.2;
 	} else if (kind == 4) {
-		// Hale's own pale grey stone, freshly broken: dark stains, thin pale beds, and trodden dust underfoot.
-		vec4 beds = texture(noise, vec2(wide.r * 0.05 + 0.4, (place.y + near.r * 0.3) / 7.0));
-		paint = mix(mid, dark, smoothstep(0.3, 0.8, wide.r * 0.6 + near.g * 0.4) * 0.6);
-		paint = mix(paint, pale, smoothstep(0.45, 0.8, beds.r) * 0.5 + smoothstep(0.4, 0.95, near.r) * 0.25);
-		paint *= 0.8 + 0.4 * mix(0.5, grit.r, grit_fade);
+		// Hale's own pale grey stone, freshly broken: flat faces with sharp edges, cracks, dark stains, thin pale beds, and trodden dust underfoot.
+		vec3 v = pow(abs(n), vec3(9.0)); // one side at a time, so that faces stay flat
+		v /= v.x + v.y + v.z;
+		vec3 big_slope;
+		vec3 small_slope;
+		vec3 turned = place.zxy * vec3(1.0, 1.0, -1.0);
+		vec4 big = stone_around(place, v, 4.7, big_slope);
+		vec4 small = stone_around(turned, v.zxy, 1.3, small_slope);
+		small_slope = vec3(small_slope.y, -small_slope.z, small_slope.x);
+		lean = big_slope * 1.7 * (1.0 - smoothstep(40.0, 120.0, far)) + small_slope * 1.1 * grit_fade;
+		lean *= mix(1.0, 0.22, floor_part);
+		crack = smoothstep(0.25, 0.8, max(big.g, small.g * 0.7 * grit_fade)) * (1.0 - floor_part);
+		vec4 beds = texture(noise, vec2(wide.r * 0.05 + 0.4, (place.y + big.r * 0.3) / 7.0));
+		paint = mix(mid, dark, smoothstep(0.35, 0.75, wide.r) * 0.6);
+		paint = mix(paint, pale, smoothstep(0.45, 0.8, beds.r) * 0.5 + smoothstep(0.5, 1.0, big.r) * 0.25);
+		paint *= 0.72 + 0.35 * big.r + 0.2 * mix(0.5, small.r, grit_fade);
 		paint = mix(paint, ground * (0.78 + 0.4 * near.r) * (1.0 + (grit.r - 0.5) * 0.35 * grit_fade), floor_part);
+		paint *= 1.0 - 0.7 * crack;
 		rough = 0.94;
 		shine = 0.2;
-		bump = mix(0.7, 0.4, floor_part); // walls are an arm's length from a lamp on the brow
 	} else {
 		// Bands of sandstone, sagging a little from place to place.
 		float h = place.y + (sag - 0.5) * 3.0 + (near.r - 0.5) * 0.10;
@@ -136,7 +159,7 @@ void fragment() {
 	if (kind == 4) {
 		// Ore: rust-stained stone with veins and flecks of dull metal in it.
 		float stain = smoothstep(width * 3.0 + 0.02, width, across) * smoothstep(0.02, 0.2, COLOR.g);
-		float vein = max(line_of(near.g, 0.06), line_of(grit.g, 0.07) * grit_fade) * stain;
+		float vein = smoothstep(0.1, 0.5, crack) * stain;
 		float metal = clamp(max(vein, heart), 0.0, 1.0);
 		paint = mix(paint, paint * vec3(0.78, 0.6, 0.45), stain * 0.8);
 		paint = mix(paint, vec3(0.62, 0.45, 0.22), metal);
@@ -166,6 +189,7 @@ void fragment() {
 
 	bump *= 1.0 - 0.85 * sill;
 	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
+	uphill = kind == 4 ? lean : uphill;
 	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
 	// Bumps finer than a pixel blur the shine. Left sharp, wet walls and ice sparkle as the eye moves.
 	vec3 across_x = dFdx(bent);

@@ -9,7 +9,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, plate
 from ..kits.station import KIT as STATION
-from ..ostrell.common import DOOR_HOLE, UP, bxrim, ground, inside, lift, octagon, outer_door, pad, rail, ramp, room, shell, slab
+from ..ostrell.common import DOOR_HOLE, UP, bxrim, ground, inside, lift, octagon, outer_door, deck, pad, rail, ramp, room, shell, slab
 
 Y = 36.0
 
@@ -22,6 +22,8 @@ def build():
     slab(m, -22.5, 22.5, -60, 16, depth=4.0, mat="pad_dry", color=1.0, edge="yellow")
     ramp(m, 22.5, -10, -90)
     drift.round_yards(m, [(-22.5, 22.5, -60, 16)], 8, lap=1.2, **drift.lie(p, drift.SAND))
+    deck(m, -22.5, 22.5, -60, -14, (0, 0, -37), seams=False)
+    drift.tongues(m, (-22.5, 22.5, -60, -16), 8, 74, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -37, 42, 42, "HW")
     # ground hall: power and stores round the foot of the lift
     room(p, -6, 6, -6.4, 1.6, doors=(("n", 1),), special={("s", 1): None, ("w", 0): "ob_wall_service", ("e", 1): "ob_wall_rail"})
