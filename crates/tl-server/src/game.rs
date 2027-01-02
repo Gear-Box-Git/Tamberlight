@@ -1,7 +1,7 @@
 use crate::{
     animals::{Animals, Scanner, KIND_NOTES},
     cases::Cases,
-    fight::{care::air_at, Fight, Here, Say},
+    fight::{care::air_at, survive::Breath, Fight, Here, Say},
     circle::{self, Circles},
     deals::{Deals, Town},
     make::{Land, Making},
@@ -68,7 +68,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts, PUFFING,
 };
 use tl_world::{body, Environment, World};
 
@@ -228,6 +228,8 @@ pub struct Game<S> {
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
+    /// Warmth, hunger and the rest matter on foot.
+    survival: bool,
     /// Crates that players have been told are strapped, in order.
     strapped: Vec<EntityId>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
@@ -742,6 +744,7 @@ impl<S: Storage> Game<S> {
             rides: BTreeMap::new(),
             work,
             fight: None,
+            survival: false,
             strapped: Vec::new(),
             crates_lost: false,
             knocks: BTreeMap::new(),
@@ -818,6 +821,11 @@ impl<S: Storage> Game<S> {
             Preview::Fight => {
                 let fight = self.here(Vec::new(), Fight::open)?;
                 self.fight = Some(Box::new(fight));
+                self.fight.as_mut().expect("just set").survival = self.survival;
+            }
+            Preview::Survival => {
+                self.survival = true;
+                self.fight.iter_mut().for_each(|f| f.survival = true);
             }
             // `open` has switched it on already: the name is still accepted, and does nothing.
             Preview::Combat => return Ok(()),
@@ -2795,9 +2803,9 @@ impl<S: Storage> Game<S> {
         self.move_people(&walks);
         self.show_beasts();
         if self.fight.is_some() {
-            let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot)).collect();
+            let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot, f64::from(p.suit.air))).collect();
             self.fight(|f, h| {
-                feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
+                feet.iter().for_each(|(who, foot, air)| f.moved(*who, foot, *air));
                 f.after(h);
             });
             if tick.0.is_multiple_of(SECOND) {
@@ -2994,6 +3002,10 @@ impl<S: Storage> Game<S> {
         let Some(fight) = &mut self.fight else { return };
         for (who, p) in &mut self.people {
             p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), walks.get_mut(who), self.tick);
+            p.foot.spring = fight.spring(*who);
+            if let Some(s) = p.seat.as_ref().and_then(|s| self.ships.get(&s.ship)) {
+                fight.strain(*who, s.state.telemetry.felt_g.length());
+            }
         }
     }
 
@@ -3190,7 +3202,9 @@ impl<S: Storage> Game<S> {
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
             let held = held.map(|(id, _)| id);
             let Some(p) = self.people.get_mut(&who) else { continue };
-            told.extend(p.suit.step(pressure, foul, puffing).map(|news| (who, news)));
+            let breath = self.fight.as_ref().map_or(Breath { uses: 1.0, leaks: 0.0 }, |f| f.breath(who));
+            let uses = breath.uses * if puffing { PUFFING } else { 1.0 };
+            told.extend(p.suit.step(pressure, foul, uses, breath.leaks).map(|news| (who, news)));
             p.homing = homing.then(|| p.homing.unwrap_or(self.tick));
             p.astray = lost.then(|| p.astray.unwrap_or(self.tick));
             match (p.foot.frame, foot.frame) {

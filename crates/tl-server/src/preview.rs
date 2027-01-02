@@ -13,6 +13,8 @@ pub enum Preview {
     Combat,
     /// Guns on foot, injuries and the law.
     Fight,
+    /// Warmth, dose, hunger, breath and blacking out in turns. Nothing without `fight`.
+    Survival,
     /// The outposts beyond Corrin and Vantry.
     Outposts,
     /// The faster-than-light drive.
@@ -34,7 +36,7 @@ pub enum Preview {
 }
 
 impl Preview {
-    pub const ALL: [Self; 12] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life];
+    pub const ALL: [Self; 13] = [Self::Trade, Self::Combat, Self::Fight, Self::Survival, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life];
 
     /// Finished. They keep their names, so that tests can run without them and the game can ask.
     pub const OPEN: &[Self] = &[
@@ -57,6 +59,7 @@ impl Preview {
             Self::Trade => "trade",
             Self::Combat => "combat",
             Self::Fight => "fight",
+            Self::Survival => "survival",
             Self::Outposts => "outposts",
             Self::Wick => "wick",
             Self::Craft => "craft",

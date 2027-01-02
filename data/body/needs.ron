@@ -1,0 +1,51 @@
+// Warmth, dose, food, water and wind. First guesses, to be tuned by play. Times are in seconds.
+(
+    // A suit that is this many degrees out of its depth lets the cold or heat all the way in after `gap_s`
+    // seconds. Twice as far out takes half as long, but never less than `quickest`.
+    gap: 10.0,
+    gap_s: 1500.0,
+    quickest: 150.0,
+    // From chilled or overheated to right again, somewhere fit to live in.
+    recover: 90.0,
+    // How far in it is when hands begin to shake and legs to tire, 0 to 1. Harm to the chest a second once all the way in.
+    felt: 0.5,
+    harm: 0.35,
+    // Degrees C that standing in the star's light adds, where there is air to walk in.
+    sunlight: 30.0,
+    // Degrees C in rooms, ships and towns.
+    room: 21.0,
+    // Hours outdoors for a full dose: in open space, on ground with next to no air, and in Ondra's belt.
+    // A ship's hull lets this share through.
+    dose_space: 4.0,
+    dose_bare: 3.0,
+    dose_belt: 0.3,
+    hull: 0.15,
+    // Hours for a dose to clear by itself, and seconds in a hospital bed. Poorer beds take longer.
+    dose_clears: 8.0,
+    dose_bed: 30.0,
+    // Hours of play from full to empty. Nobody ever dies of it.
+    food_h: 6.0,
+    water_h: 4.5,
+    // Below this, getting breath back is slower. At nothing, they tire this much sooner.
+    low: 0.25,
+    weak: 1.6,
+    // A hot meal: how long it does good, and how much less running tires then.
+    meal_s: 2700.0,
+    meal: 0.85,
+    meal_price: 15,
+    // Points where there is something hot to eat.
+    kitchens: ["term_galley", "term_kitchen", "term_mess_food", "term_food", "term_tea", "term_bar", "term_kettle"],
+    // Seconds of running with nothing on, and how much sooner a load at the limit tires them. Getting breath back.
+    run_s: 150.0,
+    load: 1.5,
+    breath_s: 15.0,
+    // Out of breath until this much of it is back.
+    winded: 0.25,
+    // Share of a jump lost under a load at the limit. It goes on falling with more, down to half a jump.
+    jump: 0.2,
+    // g a pilot stands for good in a suit that costs nothing, and how many g over that, held for a second, put them out.
+    turning: 9.0,
+    grey: 5.0,
+    grey_back: 2.0,
+    out_s: 4.0,
+)

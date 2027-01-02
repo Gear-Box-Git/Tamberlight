@@ -41,6 +41,8 @@ pub enum Cause {
     Burn,
     Bleeding,
     Air,
+    /// Heat, cold or a dose.
+    Weather,
 }
 
 impl Cause {

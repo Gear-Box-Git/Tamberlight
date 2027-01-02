@@ -104,9 +104,10 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Law(scene) => {
                 // They may have been moved here in this very tick.
-                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
+                let p = self.people.get(&who).ok_or(Refusal::Gone)?;
+                let (foot, air) = (p.foot, f64::from(p.suit.air));
                 self.fight(|f, h| {
-                    f.moved(who, &foot);
+                    f.moved(who, &foot, air);
                     f.law_scene(h, who, scene)
                 }).unwrap_or(Err(Refusal::NotAllowed))
             }

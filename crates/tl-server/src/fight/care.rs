@@ -5,15 +5,9 @@ use fighter::Doing;
 use tl_core::fight::Work;
 
 /// Seconds to seal a suit by hand.
-const PATCH: f64 = 3.0;
+const PATCH: f64 = 10.0;
 /// The dead who were nobody's player lie this long.
 const LIES: u64 = 60 * SECOND;
-/// Seconds in which a torn suit loses all its air, and in which a pack fills in good air.
-const LEAK: f64 = 90.0;
-const FILL: f64 = 20.0;
-/// Harm to the chest each second without air, or in thin or bad air.
-const CHOKE: f64 = 8.0;
-const THIN: f64 = 1.0;
 /// Someone hurt this lately before dying was killed by whoever did it.
 const ANSWERS: u64 = 300 * SECOND;
 
@@ -75,10 +69,13 @@ impl Fight {
                 f.body.rest(&self.body, grade, TICK_DT);
             }
             let effort = f.body.symptoms(&self.body).breath;
-            let choke = breathe(f, &self.data, effort);
+            let choke = survive::choke(f, &self.data, effort);
+            let worn_down = self.survive(h, who);
+            let f = self.fighters.get_mut(&who).expect("just seen");
             let mut then = f.body.step(&self.body, TICK_DT);
-            if choke > 0.0 && then != Some(Hurt::Died) {
-                let worse = f.body.harm_by(&self.body, Limb::Chest, choke * TICK_DT, 0.0, Cause::Air);
+            if choke + worn_down > 0.0 && then != Some(Hurt::Died) {
+                let cause = if choke > 0.0 { Cause::Air } else { Cause::Weather };
+                let worse = f.body.harm_by(&self.body, Limb::Chest, (choke + worn_down) * TICK_DT, 0.0, cause);
                 then = Some(worse).filter(|w| *w != Hurt::Harmed).or(then);
             }
             match then {
@@ -136,6 +133,7 @@ impl Fight {
                 }
             }
             Work::PatchingSuit => self.fighters.get_mut(&d.on).expect("near").torn = false,
+            Work::Eating => self.eaten(h, who),
             Work::Digging | Work::Mending | Work::Cooking => self.labour_done(h, who, d.work),
         }
     }
@@ -263,22 +261,4 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
         _ if id == body::SILL || air < 0.8 => Outside::Thin,
         _ => Outside::Safe,
     }
-}
-
-/// Uses or fills the suit's air. Returns harm a second from having none.
-fn breathe(f: &mut Fighter, data: &FightData, effort: f64) -> f64 {
-    let suited = f.kit.worn.get(PieceSlot::Pressure).is_some() && f.kit.worn.get(PieceSlot::Helmet).is_some();
-    if f.outside == Outside::Safe {
-        f.air = (f.air + TICK_DT / FILL).min(1.0);
-        return 0.0;
-    }
-    if suited {
-        let litres = if f.hold.holding { tl_gear::hold::AIR_HELD } else { tl_gear::hold::AIR_CALM } * effort;
-        let leak = if f.torn { 1.0 / LEAK } else { 0.0 };
-        f.air = (f.air - TICK_DT * (litres / data.air + leak)).max(0.0);
-        if f.air > 0.0 {
-            return 0.0;
-        }
-    }
-    if f.outside == Outside::Thin { THIN } else { CHOKE }
 }

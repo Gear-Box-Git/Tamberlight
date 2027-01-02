@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{BagCard, Burst, CrewCard, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
+    fight::{BagCard, Burst, CrewCard, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, NeedsCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, FrameId, ItemId, Tick,
 };
@@ -353,6 +353,8 @@ pub struct SavedFighter {
     pub air: f64,
     #[serde(default)]
     pub torn: bool,
+    #[serde(default)]
+    pub needs: tl_body::Needs,
     /// They took their crew's paint off and wear their own.
     #[serde(default)]
     pub own_paint: bool,
@@ -398,7 +400,13 @@ pub struct Fighter {
     /// Which of the buildings of its name holds their own flat.
     pub home: usize,
     pub outside: Outside,
-    pub stamina: f64,
+    pub needs: tl_body::Needs,
+    /// What is round them, as of a moment ago.
+    pub round: tl_body::Surroundings,
+    /// What they bear, against what a person can carry.
+    pub load: f64,
+    /// What the meal they are eating costs.
+    pub bill: i64,
     /// The gun lies on something while they aim.
     pub rested: bool,
     pub next_swing: Tick,
@@ -445,6 +453,7 @@ pub struct Told {
     pub hurt: Option<([bool; 6], i32, i32, i32, bool)>,
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
+    pub needs: NeedsCard,
     pub record: RecordCard,
     pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
@@ -483,7 +492,10 @@ impl Fighter {
             ore: 0,
             home: 0,
             outside: Outside::Safe,
-            stamina: 1.0,
+            needs: saved.needs,
+            round: tl_body::Surroundings { felt: None, dose: 0.0 },
+            load: 0.0,
+            bill: 0,
             rested: false,
             next_swing: Tick(0),
             next_throw: Tick(0),
@@ -508,7 +520,7 @@ impl Fighter {
     }
 
     pub fn saved(&self) -> SavedFighter {
-        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn, own_paint: self.own_paint }
+        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn, needs: self.needs, own_paint: self.own_paint }
     }
 
     /// What is really theirs, whatever they have been lent.
@@ -555,7 +567,7 @@ impl Fighter {
 
     pub fn holder(&self, shake: f64) -> hold::Holder {
         let moving = (self.foot.vel - self.foot.floor_vel).length() > 0.4;
-        hold::Holder { stamina: self.stamina, moving, rested: self.rested, hands_c: 15.0, wants_breath: self.input.breath, shake }
+        hold::Holder { stamina: self.needs.stamina, moving, rested: self.rested, hands_c: 15.0 + 60.0 * self.needs.core.min(0.0), wants_breath: self.input.breath, shake }
     }
 
     pub fn draw(&mut self, cat: &Catalogue, gun: Option<usize>) {
@@ -636,7 +648,7 @@ impl Fighter {
         self.stats = None;
         self.air = 1.0;
         self.torn = false;
-        self.stamina = 1.0;
+        self.needs.wake();
         self.past.clear();
         self.unsaved = true;
         self.untold = true;

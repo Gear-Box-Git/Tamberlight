@@ -18,7 +18,7 @@ const ROOM: f64 = 101_000.0;
 const LASTS: f32 = 900.0;
 const FILLS: f32 = 20.0;
 /// Hard work uses this much more.
-const PUFFING: f32 = 1.5;
+pub const PUFFING: f32 = 1.5;
 /// The helmet comes off by itself after this long in good air, seconds.
 const TRUST: f32 = 3.0;
 /// From the last breath to blacking out, seconds.
@@ -56,8 +56,9 @@ impl Default for Suit {
 
 impl Suit {
     /// One tick with this pressure round the wearer, Pa. `foul` is air that presses well enough but
-    /// cannot be breathed, such as smoke.
-    pub fn step(&mut self, pressure: f64, foul: bool, puffing: bool) -> Option<SuitNews> {
+    /// cannot be breathed, such as smoke. They breathe `uses` times as much as when calm, and a tear
+    /// `leaks` this share of a full suit each second.
+    pub fn step(&mut self, pressure: f64, foul: bool, uses: f32, leaks: f32) -> Option<SuitNews> {
         let dt = TICK_DT as f32;
         self.outside = match pressure {
             p if p >= GOOD && foul => Pressure::Foul,
@@ -77,7 +78,7 @@ impl Suit {
         self.good = 0.0;
         self.helmet = true;
         let was = self.air;
-        self.air = (was - dt / LASTS * if puffing { PUFFING } else { 1.0 }).max(0.0);
+        self.air = (was - dt * (uses / LASTS + leaks)).max(0.0);
         if self.air > 0.0 {
             self.faint = (self.faint - dt).max(0.0);
             return (was >= LOW && self.air < LOW).then_some(SuitNews::AirLow);
@@ -146,7 +147,7 @@ mod tests {
     use super::*;
 
     fn seconds(s: &mut Suit, n: f64, pressure: f64) -> Vec<SuitNews> {
-        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false, false)).collect()
+        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false, 1.0, 0.0)).collect()
     }
 
     #[test]
@@ -177,7 +178,7 @@ mod tests {
     fn smoke_shuts_the_helmet_and_uses_the_suits_air() {
         let mut s = Suit::default();
         for _ in 0..30 * 60 {
-            s.step(ROOM, true, false);
+            s.step(ROOM, true, 1.0, 0.0);
         }
         assert!(s.helmet && !s.wear(false) && s.air < 0.95 && s.own().outside == Outside::Bad);
         seconds(&mut s, 30.0, ROOM);

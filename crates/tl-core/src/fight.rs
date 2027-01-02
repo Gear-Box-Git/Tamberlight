@@ -46,6 +46,9 @@ pub enum FightAction {
     Treat { who: EntityId },
     /// Seal a torn suit by hand.
     PatchSuit { who: EntityId },
+    /// Something hot to eat, where there is a kitchen: a point of a building, or in a ship its stove or, in one
+    /// without, the room people live in.
+    Eat { target: EntityId, point: String },
     /// Take what lies with a body.
     Search { who: EntityId },
     /// Lie down in a bed: it mends, and it is where they wake after dying.
@@ -469,6 +472,7 @@ pub enum Work {
     Dressing,
     HelpingUp,
     PatchingSuit,
+    Eating,
     Digging,
     Mending,
     Cooking,
@@ -516,12 +520,39 @@ pub struct RecordCard {
     pub on_shift: bool,
 }
 
+/// Warmth, dose, food and breath. Shares go from 0 to 100, in steps, so that this is sent only now and then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NeedsCard {
+    /// Whether any of it matters in this world. `cell` always does.
+    pub on: bool,
+    /// Degrees C as it feels here. `None` in vacuum.
+    pub felt: Option<i16>,
+    /// What the suit stands.
+    pub coldest: i16,
+    pub hottest: i16,
+    /// -100 frozen through, 0 right, 100 overheated.
+    pub core: i8,
+    pub dose: i8,
+    /// It is rising here.
+    pub dosing: bool,
+    pub food: i8,
+    pub water: i8,
+    /// Minutes that the last hot meal still does good.
+    pub fed: u8,
+    pub breath: i8,
+    /// How near blacking out in a hard turn.
+    pub grey: i8,
+    /// Charge of a powered suit.
+    pub cell: Option<i8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FightEvent {
     // About the player themselves.
     Kit(Box<KitCard>),
     Hands(Hands),
     /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
+    Needs(NeedsCard),
     Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },
     /// Something that takes time has started, or `None` when it stops or is done.
     Doing { work: Option<Work>, seconds: f32 },

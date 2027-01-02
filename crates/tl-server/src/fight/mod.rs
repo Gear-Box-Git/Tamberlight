@@ -22,6 +22,7 @@ pub mod scheme;
 mod shop;
 mod shots;
 mod stuck;
+pub(crate) mod survive;
 mod tactics;
 mod tally;
 mod tooled;
@@ -211,6 +212,9 @@ struct SavedRemains {
 
 pub struct Fight {
     body: BodySpec,
+    needs: tl_body::NeedsSpec,
+    /// Warmth, dose, food and breath matter.
+    pub survival: bool,
     cat: Catalogue,
     data: FightData,
     fighters: BTreeMap<AccountId, Fighter>,
@@ -332,6 +336,8 @@ impl Fight {
         }
         let mut fight = Self {
             body: BodySpec::standard(),
+            needs: tl_body::NeedsSpec::standard(),
+            survival: false,
             posts: npc::posts(&data),
             cat,
             data,
@@ -442,7 +448,7 @@ impl Fight {
             if !able {
                 *i = FootInput { yaw: i.yaw, pitch: i.pitch, seen: i.seen, ..FootInput::default() };
             }
-            i.run &= s.can_run;
+            i.run &= s.can_run && !f.needs.winded;
             f.input = *i;
             f.just_here &= i.move_dir == DVec3::ZERO;
         } else {
@@ -452,6 +458,7 @@ impl Fight {
             return 0.0;
         }
         let load = f.kit.worn.totals(&self.cat.armour, f.kit.load_kg(&self.cat) + f.ore as f64 / 1000.0);
+        f.load = load.borne / load.limit_kg;
         s.speed * (1.0 - load.slower) * f.stats.map_or(1.0, |g| 1.0 - (1.0 - g.walk) * f.hold.aimed)
     }
 
@@ -471,9 +478,10 @@ impl Fight {
         self.fighters.get(&who).is_none_or(calm) && !self.is_wanted(who) && self.law.prison.left(who, now as i64).is_none()
     }
 
-    pub fn moved(&mut self, who: AccountId, foot: &FootState) {
+    /// `air` is what is left in their suit, 0 to 1.
+    pub fn moved(&mut self, who: AccountId, foot: &FootState, air: f64) {
         if let Some(f) = self.fighters.get_mut(&who) {
-            f.foot = *foot;
+            (f.foot, f.air) = (*foot, air);
         }
     }
 
@@ -655,6 +663,7 @@ impl Fight {
             A::Throw { kind, dir } => self.throw(h, who, &kind, dir),
             A::Treat { who: on } => self.treat(h, who, on),
             A::PatchSuit { who: on } => self.patch(h, who, on),
+            A::Eat { target, point } => self.eat(h, who, target, &point),
             A::Search { who: on } => {
                 let r = self.remains.iter().find(|r| r.entity == on).ok_or(Refusal::Gone)?;
                 if apart(h.around, &r.pose, &self.fighters[&who].foot.pose()) > REACH {
@@ -774,8 +783,7 @@ impl Fight {
         let tick = h.tick();
         let mut shots = Vec::new();
         for (who, f) in &mut self.fighters {
-            let running = f.input.run && f.foot.grounded;
-            f.stamina = (f.stamina + if running { -TICK_DT / 40.0 } else { TICK_DT / 15.0 }).clamp(0.0, 1.0);
+            Self::pant(f, &self.needs, self.survival);
             if tick >= f.tell_at && f.burst.is_some() {
                 self.say.extend(f.tell_burst(*who));
                 f.tell_at = Tick(tick.0 + BURST);
@@ -1355,7 +1363,7 @@ impl Fight {
         for (who, (from, amount)) in std::mem::take(&mut self.stung) {
             self.me(who, FightEvent::Stung { from, hard: (amount / 40.0).min(1.0) as f32 });
         }
-        let Self { fighters, law, cat, body, say, .. } = self;
+        let Self { fighters, law, cat, body, say, survival, .. } = self;
         for (who, f) in fighters.iter_mut() {
             let id = f.id;
             let mut seen = |e| say.push(Say::Seen(id, GameEvent::Fight(e)));
@@ -1414,13 +1422,20 @@ impl Fight {
             let left = if let Life::Down { left } = f.body.life { Some(left as f32) } else { None };
             let s = f.body.symptoms(body);
             // Someone down is told that by `left`; their legs may be sound.
-            let can_run = s.can_run || !f.body.is_up();
+            let can_run = s.can_run && !f.needs.winded || !f.body.is_up();
             let blur = s.blur.max(f64::from(tick < f.blind)) as f32;
             let blood = f.body.blood as f32;
             let coarse = (f.body.bleeding(), (blood * 50.0) as i32, (blur * 20.0) as i32, left.map_or(-1, |l| l as i32), can_run);
             if f.told.hurt != Some(coarse) {
                 f.told.hurt = Some(coarse);
                 me(FightEvent::Hurt { bleeding: coarse.0, blood, blur, can_run, left });
+            }
+            if tick.0.is_multiple_of(5) {
+                let needs = Self::needs_card(f, cat, *survival);
+                if f.told.needs != needs {
+                    f.told.needs = needs;
+                    me(FightEvent::Needs(needs));
+                }
             }
             if tick.0.is_multiple_of(3) {
                 let hands = hands(cat, f, body);
