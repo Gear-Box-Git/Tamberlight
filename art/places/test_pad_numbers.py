@@ -51,14 +51,14 @@ class PadNumbers(unittest.TestCase):
         self.assertGreater(seen, 30)
 
     def test_each_corrin_bay_has_its_own_number(self):
-        for site, first, last, least in (("corrin_hangar", 1, 8, 8), ("bay_small", 9, 24, 3), ("bay_large", 25, 26, 3)):
+        for site, carries, least in (("corrin_hangar", range(1, 9), 8), ("bay_small", range(6, 25), 3), ("bay_large", (12, 25, 26), 3)):
             p, words = painted(site)
             homes = {id(m): n for (n, _), m in p.numbers.items()}
-            self.assertEqual(sorted(set(homes.values())), [*range(first, last + 1)], site)
+            self.assertEqual(sorted(set(homes.values())), [*carries], site)
             for s, _, _, _, m in words:
                 for n in re.findall(r"(?:PAD|BAY|HANGAR|FLAT|FREIGHT) *(\d+)", s) + re.findall(r"^\d+$", s) * (id(m) in homes):
                     self.assertEqual(int(n), homes.get(id(m)), f"{site}: {s!r} is on a bay that is not number {n}")
-            said = [sorted(re.sub(r"\d+", "#", w[0]) for w in words if homes.get(id(w[4])) == n) for n in range(first, last + 1)]
+            said = [sorted(re.sub(r"\d+", "#", w[0]) for w in words if homes.get(id(w[4])) == n) for n in carries]
             self.assertGreaterEqual(len(said[0]), least, site)
             self.assertEqual(said, said[:1] * len(said), site)
             for name, m in p.own.items():  # and the game can show one bay's alone

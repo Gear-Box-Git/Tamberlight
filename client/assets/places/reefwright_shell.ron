@@ -2654,6 +2654,7 @@
         (name: "term_call_6", kind: "terminal", at: (2.0748, 0.0, -24.2271), radius: 1.3, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
     ],
     spawns: [
+        (name: "new_chamber", at: (13.5021, 0.0, -30.3261), yaw: 66.0),
         (name: "hangar_origin_2", at: (-112.0, 12.0, -123.6), yaw: 0.0),
         (name: "hangar_origin_3", at: (48.0, 12.0, -123.6), yaw: 0.0),
         (name: "hangar_origin_4", at: (-112.0, -22.0, -123.6), yaw: 0.0),
@@ -2681,7 +2682,6 @@
         (name: "arrive_10", at: (5.9515, 0.0, -35.9499), yaw: 260.6),
         (name: "arrive_11", at: (6.1475, 0.0, -37.1338), yaw: 260.6),
         (name: "arrive_12", at: (6.3435, 0.0, -38.3177), yaw: 260.6),
-        (name: "new_chamber", at: (13.5021, 0.0, -30.3261), yaw: 66.0),
         (name: "ship_tern", at: (35.745, 0.0, -19.8138), yaw: 202.0),
         (name: "market", at: (-4.1891, 0.0, -34.1178), yaw: 97.0),
         (name: "old_chambers", at: (15.91, 0.0, 10.7314), yaw: 326.0),

@@ -50,7 +50,7 @@ class Ostrell(unittest.TestCase):
         for n in SITES:
             solid = {c["point"] for c in load(n)["colliders"]}
             for p in load(n)["points"]:
-                if p["moves"]:
+                if p["moves"] and not p["name"].startswith("ride_"):  # lamps that slide past behind the glass of a lift
                     self.assertIn(p["name"], solid, n)
 
     def test_pads_take_a_tern_and_nothing_stands_on_them(self):
