@@ -58,20 +58,20 @@ class Merging(unittest.TestCase):
     def test_keeps_new_functions_that_two_put_in_the_same_place(self):
         start, end = "def a():\n    pass\n\n\n", "def z():\n    pass\n"
         one, two = ("def {}():\n    {}\n\n\n".format(*x) for x in (("one", "x = 1\n    return x"), ("two", "return 2")))
-        self.commit({"f.py": start + end, "g.py": "a = 1\n"})
-        self.branch("one", {"f.py": start + one + end, train.VERSION: CODE.format(2)})
-        self.branch("two", {"f.py": start + two + end, train.VERSION: CODE.format(2)})
-        self.branch("again", {"f.py": start + one.replace("1", "3") + end})
-        self.branch("changed", {"f.py": start.replace("pass", "return 5") + end})
-        self.branch("other", {"f.py": start.replace("pass", "return 6") + end})
+        self.commit({"art/f.py": start + end, "g.py": "a = 1\n"})
+        self.branch("one", {"art/f.py": start + one + end, train.VERSION: CODE.format(2)})
+        self.branch("two", {"art/f.py": start + two + end, train.VERSION: CODE.format(2)})
+        self.branch("again", {"art/f.py": start + one.replace("1", "3") + end})
+        self.branch("changed", {"art/f.py": start.replace("pass", "return 5") + end})
+        self.branch("other", {"art/f.py": start.replace("pass", "return 6") + end})
         self.assertIsNone(self.merge("one"))
+        self.git("sparse-checkout", "set", "crates")  # as train.yml does: most files are not written out
         self.assertIsNone(self.merge("two"))
-        with open("f.py") as f:
-            self.assertEqual(f.read(), start + one + two + end)
+        self.assertEqual(self.git("show", "HEAD:art/f.py"), start + one + two + end)
         self.assertEqual(train.version_at("HEAD"), 3)
-        self.assertEqual(self.merge("again"), ["f.py"])  # two ways of doing the same thing
+        self.assertEqual(self.merge("again"), ["art/f.py"])  # two ways of doing the same thing
         self.assertIsNone(self.merge("changed"))
-        self.assertEqual(self.merge("other"), ["f.py"])
+        self.assertEqual(self.merge("other"), ["art/f.py"])
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def failing(self, times):

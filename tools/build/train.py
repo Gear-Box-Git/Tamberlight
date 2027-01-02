@@ -146,7 +146,7 @@ def merge(number, head, title):
         git("merge", "--abort", check=False)
         git("reset", "--hard", check=False)
     if clashes and all([settled(c) for c in clashes]):
-        git("add", *clashes)
+        git("add", "--sparse", *clashes)  # most of them lie outside what is written out here
         git("commit", "--no-edit")
         print(f"#{number}: kept what both added in {', '.join(clashes)}")
     elif clashes:
