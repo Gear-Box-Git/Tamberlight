@@ -68,6 +68,37 @@ impl Fight {
         built.chain(aboard).collect()
     }
 
+    /// What people call the place a building is part of. A hangar has the name of the outpost it belongs to.
+    fn town_of(&self, b: &tl_sim::Built) -> Option<&str> {
+        if b.bay.is_none() {
+            return self.towns.get(b.name).map(String::as_str);
+        }
+        let port = scene().iter().filter(|o| o.pose.frame == b.pose.frame).find_map(|o| self.towns.get(o.name));
+        Some(port.map_or("Corrin", String::as_str))
+    }
+
+    /// The beds at the outposts and in the crew rooms of hangars: clinics, and bunks for whoever is passing.
+    fn guest_berths(&self) -> impl Iterator<Item = Berth> + '_ {
+        scene().iter().enumerate().filter_map(|(i, b)| Some((i, b, self.town_of(b)?))).flat_map(move |(i, b, town)| {
+            b.place.points.iter().filter(|p| p.kind == "bed").map(move |p| {
+                let ward = self.data.wards.iter().find(|w| w.place == b.name && p.name.starts_with(&w.beds)).filter(|w| w.grade != Grade::Cot);
+                let what = match ward.map(|w| w.grade) {
+                    Some(Grade::Hospital) => "the hospital at",
+                    Some(_) => "the clinic at",
+                    None if b.bay.is_some() => "the crew room of a hangar at",
+                    None => "a bunk at",
+                };
+                Berth {
+                    bed: Bed { place: b.name.into(), ship: None, nth: nth(i), point: p.name.clone() },
+                    pose: b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians())),
+                    name: format!("{what} {town}"),
+                    grade: ward.map_or(Grade::Cot, |w| w.grade),
+                    stock: ward.map(|w| (w.stock.0, Some(w.stock.1))),
+                }
+            })
+        })
+    }
+
     /// What is left at a bed now. None never runs out.
     fn stock(&self, h: &Here, b: &Berth) -> Option<Supplies> {
         let (most, each) = b.stock?;
@@ -101,7 +132,7 @@ impl Fight {
         } else {
             let i = self.at_point(h, who, target, point)?;
             let here = |b: &Berth| b.bed.place == scene()[i].name && b.bed.nth == nth(i) && b.bed.point == point;
-            berths.into_iter().find(here).ok_or(Refusal::Invalid)?
+            berths.into_iter().chain(self.guest_berths()).find(here).ok_or(Refusal::Invalid)?
         };
         // What they brought goes in the cupboard first.
         let mut left = self.stock(h, &found);
@@ -145,6 +176,9 @@ impl Fight {
             Berth { bed: Bed { place: BASE.into(), ship: None, nth: 0, point }, pose, name, grade: Grade::Cot, stock: None }
         });
         let mut all: Vec<_> = self.berths(h).into_iter().chain(homes).filter(open).map(|b| (apart(h.around, &here, &outside(h.around, &b.pose)), b)).collect();
+        // At an outpost only the bed they lay down in last, or a clinic close by. Nobody wakes on a strange moon, far from their ship.
+        let guests = self.guest_berths().map(|b| (apart(h.around, &here, &outside(h.around, &b.pose)), b));
+        all.extend(guests.filter(|(far, b)| mine(b) || b.grade > Grade::Cot && *far < self.data.near));
         let ready = |(far, b): &(f64, Berth)| *far < self.body.bed(b.grade).reach && self.stock(h, b).is_none_or(|s| s.left > 0);
         let rank = |(far, b): &(f64, Berth)| (mine(b) || b.bed.place == BASE, b.grade, -far);
         let order = |a: &(f64, Berth), b: &(f64, Berth)| {

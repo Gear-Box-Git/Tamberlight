@@ -218,6 +218,8 @@ pub struct Fight {
     smoke: Vec<Smoke>,
     /// Supplies left at each medical bed that has been used, and when that was counted.
     supplies: BTreeMap<String, Supplies>,
+    /// What people call each outpost, by the name of its file.
+    towns: BTreeMap<String, String>,
     stuck: Vec<Stuck>,
     cameras: Vec<Camera>,
     growing: Vec<Growing>,
@@ -336,6 +338,12 @@ impl Fight {
             tossed: Vec::new(),
             smoke: Vec::new(),
             supplies,
+            towns: if tl_world::outposts_open() {
+                let world = tl_world::World::with_sites();
+                world.bodies().iter().filter_map(|b| Some((b.scene.clone()?, b.name.replacen("The ", "the ", 1)))).collect()
+            } else {
+                BTreeMap::new()
+            },
             stuck: Vec::new(),
             cameras,
             growing: Vec::new(),

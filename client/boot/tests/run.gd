@@ -838,7 +838,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Ship desk"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Send your crates to Corrin", "Ship desk", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
 	# A repair desk names the price once the server has said it, and not while the work is going on.
 	var shop := Place.new()
 	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
