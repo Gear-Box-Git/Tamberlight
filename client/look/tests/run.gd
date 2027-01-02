@@ -55,6 +55,15 @@ func _stones() -> void:
 	for i in points.size():
 		out += int(normals[i].dot(points[i] - Vector3(0, 0.16, 0)) > 0.0)
 	ok(out == points.size(), "every face of a stone is lit from outside, %d of %d" % [out, points.size()])
+	# The shader wears down the edges between the same faces that the stone was cut with. As many as it has room for.
+	var skin: ShaderMaterial = world._stone(2).surface_get_material(0)
+	var cuts: PackedVector4Array = skin.get_shader_parameter("cuts")
+	var code: String = load("res://world/stone.gdshader").code
+	ok(cuts.size() > 0 and code.contains("uniform vec4 cuts[%d];" % cuts.size()) and code.contains("i < %d;" % cuts.size()), "the shader knows all %d faces of a stone" % cuts.size())
+	var on := 0
+	for p in points:
+		on += int(range(cuts.size()).any(func(i: int) -> bool: return absf(cuts[i].x * p.x + cuts[i].y * p.y + cuts[i].z * p.z - cuts[i].w) < 0.002))
+	ok(on == points.size(), "and where they are, %d of %d" % [on, points.size()])
 	for level in 3:
 		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
 		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
