@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use tl_core::{
     ship::{FlightMode, PilotInput},
-    FrameId, ItemId, Pose, TxId, Velocity,
+    AccountId, FrameId, ItemId, Pose, TxId, Velocity,
 };
 use tl_flight::{ShipSpec, ShipState};
 use tl_ledger::{Batch, RecordChange, Storage};
@@ -129,6 +129,9 @@ pub struct SavedShip {
     /// What to plot when the burn under way has taken it round a moon, as in `game::Ship`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onward: Option<(u16, Option<DVec3>, (u16, DVec3))>,
+    /// Who flew it last, if that was not its owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub borrower: Option<AccountId>,
     /// Pressure in the rooms that are not full of air.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub air: Vec<(String, f64)>,
@@ -153,6 +156,7 @@ impl SavedShip {
             lane: None,
             along: None,
             onward: None,
+            borrower: None,
             air: Vec::new(),
             burn: s.burn.and_then(|b| serde_json::to_value(b).ok()),
             fuel: s.fuel,

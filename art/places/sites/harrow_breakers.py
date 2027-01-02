@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, scrap_heap, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scrap_heap, step
 from ..kits.station import KIT as STATION
 
 Y = 3.0  # deck of the hull
@@ -171,7 +171,7 @@ def yard(p):
     p.put("hp_fuel_pump", (-10, 0, 16.5), 180 - 180)
     p.point("term_fuel", "terminal", (-10, 0, 17.7), 2.0, label="Fuel pump")
     p.put("hx_silo_rust", (-50, 0, -10)).put("hx_silo_white", (-50, 0, -5.5))
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-54, 20), (-50, 38), (54, -30), (56, 30), (-30, 44)], 3, (0.5, 1.6))
+    rocks(p, "hale", [(-54, 20), (-50, 38), (54, -30), (56, 30), (-30, 44)], 3, (0.5, 1.6))
     p.light((-3, 24, -11), "#E8EEFF", 12.0, 26, far=500)
     mast_light(p, 36, 14, (14, 0))
     mast_light(p, -36, 14, (-14, 4))

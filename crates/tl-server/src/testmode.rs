@@ -475,7 +475,7 @@ impl<S: Storage> Game<S> {
 }
 
 /// How far a flap of a test sticks up, radians.
-const STUCK: f64 = 0.15;
+const STUCK: f64 = 0.25;
 
 fn mend(s: &mut ShipState, spec: &ShipSpec) {
     let new = ShipState::new(s.pose, spec);

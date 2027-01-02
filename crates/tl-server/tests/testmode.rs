@@ -492,7 +492,7 @@ fn trouble_to_fly_with_is_there_and_is_mended_again() {
     let trouble = |g: &mut World_, model: &str, what| {
         ask(g, TestAsk::Mend).unwrap();
         ask(g, TestAsk::Ship { model: model.into() }).unwrap();
-        go(g, "flight/vantry", true);
+        go(g, "flight/salt", true);
         ask(g, TestAsk::Trouble(what))
     };
     trouble(&mut g, "tern", Trouble::JammedFlap).unwrap();

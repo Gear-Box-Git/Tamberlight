@@ -7,9 +7,10 @@ import math
 import numpy as np
 
 from ..kit.mesh import Mesh, align_y, ry
-from ..kit.stone import heap
+from ..kit import drift
+from ..kit.stone import ground_stone, heap, spoil
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, beacon, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step as door_step
+from ..kits.harrow import KIT, OLD, YEL, arrive, bake, beacon, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step as door_step
 from ..kits.station import KIT as STATION
 
 U = -24.0  # floor of the workings
@@ -252,19 +253,11 @@ def surface(p):
         p.put("hx_silo_rust", (x, 0, z))
     p.put("hx_cabin", (-16, 0, -12), 12)
     m = Mesh()  # spoil heaps
-    g = np.random.default_rng(3)
-    for cx, cz, r, h in ((-44, -22, 13, 7), (-50, -4, 9, 5), (46, -26, 14, 8)):
-        n = 28
-        a = np.linspace(0, 2 * math.pi, n + 1)
-        j = 1 + 0.08 * g.normal(size=n + 1)
-        j[-1] = j[0]
-        m.sheet("concrete", lambda u, v: (cx + r * (1 - 0.96 * v) * j[round(u * n)] * math.cos(a[round(u * n)]), h * v ** 1.1, cz + r * (1 - 0.96 * v) * j[round(u * n)] * math.sin(a[round(u * n)])),
-                n, 4, color=0.3)
-        for k in range(4):
-            q = r * (1 - 0.96 * (k + 0.5) / 4) * 1.55
-            m.collide((q, h / 4, q), (cx, h * (k + 0.5) / 4, cz), ry(20 * k))
+    dust = drift.lie(p, drift.DUST)
+    for k, (cx, cz, r, h) in enumerate(((-44, -22, 13, 7.5), (-50, -4, 9, 5.2), (46, -26, 14, 8))):
+        spoil(m, (cx, 0, cz), r, h, 3 + k, dust["mat"], np.array(dust["color"]) * 0.92, ground_stone("hale"), turn=dust["turn"])
     p.own_mesh("spoil", m)
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-36, -16), (-34, -28), (36, -20), (48, -10), (-46, 14), (-48, 26), (-8, 34), (-30, 24)], 5, (0.5, 1.6))
+    rocks(p, "hale", [(-36, -16), (-34, -28), (36, -20), (48, -10), (-46, 14), (-48, 26), (-8, 34), (-30, 24)], 5, (0.5, 1.6))
     scatter(p, ["pr_crate_orange", "pr_crate_white"], [(-10, 9), (-8.4, 9.3), (-10, 11)], 6, tint=(0.7, 0.9))
     mast_light(p, -10, -16, (4, 4))
     mast_light(p, 2, 14, (24, 30))

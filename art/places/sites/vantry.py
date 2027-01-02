@@ -7,13 +7,14 @@ import importlib
 import os
 
 from ..kit.place import Place
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
 PARTS = ["port", "street", "cutting", "bays", "canyon"]
 
 
 def build():
-    p = Place("vantry", [STATION])
+    p = Place("vantry", [STATION, SCREENS])
     for n in os.environ.get("VANTRY_PARTS", ",".join(PARTS)).split(","):
         importlib.import_module(f"art.places.vantry.{n}").add(p)
     return p

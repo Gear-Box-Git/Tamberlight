@@ -819,7 +819,10 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
 /// Height, m, that the emergency burn needs to stop a fall, and how fast the ground comes up, m/s.
 fn reserve_needs(state: &ShipState, env: &Env, spec: &ShipSpec) -> Option<(f64, f64)> {
     let (ground, l) = (env.ground?, spec.lift.as_ref()?);
-    let sink = -(state.vel.linear - env.rest).dot(ground.normal);
+    let vel = state.vel.linear - env.rest;
+    let up = env.up();
+    // Flying on over rising ground, it comes up faster than she falls.
+    let sink = (-vel.dot(up)).max(-vel.dot(ground.normal) / ground.normal.dot(up).max(0.5));
     let push = l.engine.thrust / state.mass(spec) * 0.8 - env.gravity.length();
     (push > 0.0).then(|| (sink * sink / (2.0 * push) + sink * 0.5 + 3.0, sink))
 }
