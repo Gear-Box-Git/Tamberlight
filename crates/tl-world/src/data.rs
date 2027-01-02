@@ -137,9 +137,21 @@ pub enum GroundKind {
     Hale,
 }
 
+/// What a storm carries.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum StormKind {
+    #[default]
+    Dust,
+    Ice,
+    /// Filings off Hale's mined ground. They rub each other up, so there are sparks in it.
+    Metal,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Storm {
     pub body: u16,
+    #[serde(default)]
+    pub kind: StormKind,
     /// Centre at tick 0, degrees.
     pub lat: f64,
     pub lon: f64,

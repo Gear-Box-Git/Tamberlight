@@ -79,5 +79,47 @@ class Inside(unittest.TestCase):
         self.assertGreater(len(back), 20)
 
 
+class Outside(unittest.TestCase):
+    def setUp(self):
+        self.ships = {wreck: ship.build(wreck) for wreck in (False, True)}
+
+    def hull(self, made):
+        """What does not fold or swing, to be measured."""
+        from mathutils.bvhtree import BVHTree
+        v, f, mats = [], [], []
+        for p in made.parts:
+            if p.where == "outside" and not p.name.startswith("panel_"):
+                f += [[len(v)+i for i in g[0]] for g in p.f]
+                mats += [g[1] for g in p.f]
+                v += [tuple(np.add(q, p.pivot)) for q in p.v]
+        return BVHTree.FromPolygons(v, f), mats
+
+    def test_a_look_up_a_lift_engine_ends_in_her_throat(self):
+        for wreck, made in self.ships.items():
+            tree, mats = self.hull(made)
+            lifts = [e for e in made.data["engines"] if "lift" in e["name"]]
+            self.assertEqual(len(lifts), 8)
+            for e in lifts:
+                x, y, z = e["pos"][0], -e["pos"][2], e["pos"][1]
+                for a, b in ((0, 0), (.9, 0), (-.9, 0), (0, .9), (0, -.9), (2, 0), (0, -2)):
+                    i = tree.ray_cast((x+a, y+b, z), (0, 0, 1))[2]
+                    self.assertFalse(i is None or mats[i].startswith("armour"), (wreck, e["name"], a, b))
+
+    def test_every_panel_hangs_on_a_hinge(self):
+        for wreck, made in self.ships.items():
+            tree, _ = self.hull(made)
+            panels = [p for p in made.parts if p.name.startswith("panel_")]
+            self.assertEqual(len(panels), 20)
+            for p in panels:
+                self.assertLess(tree.find_nearest(p.pivot)[3], .1, (wreck, p.name))
+
+    def test_every_gun_has_a_deck_under_it(self):
+        for x, y in [t[1:] for t in ship.TURRETS]+ship.GUARDS:
+            z = ship.HULL.point(ship.S(y), .5)[2]
+            for c in ship.GONE:
+                box = np.array([ship.HULL.point(a, b) for a in c[:2] for b in c[2:4]])
+                self.assertFalse(np.all(box.min(0) < (x, y, z+.1)) and np.all(box.max(0) > (x, y, z-.1)), (x, y))
+
+
 if __name__ == "__main__":
     unittest.main()

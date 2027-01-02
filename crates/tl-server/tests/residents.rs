@@ -129,3 +129,29 @@ fn a_day_without_water_is_remembered_after_a_restart() {
     v.run(2);
     assert_eq!((moods(&v), names(&v)), (second, who));
 }
+
+/// The car they were in is somewhere else when they are back, high over the canyon or not.
+#[test]
+fn whoever_leaves_the_game_in_a_tram_is_back_at_a_stop() {
+    use tl_core::{FrameId, Tick};
+    use tl_sim::tram::line;
+    use tl_world::body::VANTRY;
+    let disk = MemoryStorage::new();
+    let mut v = open(&disk, START);
+    let on_the_way = |t: u64| line().stops.iter().all(|s| line().car(0, Tick(t)).pos.distance(s.at.into()) > 60.0);
+    while !on_the_way(v.g.tick().0) {
+        v.run(30);
+    }
+    let car = line().car(0, v.g.tick());
+    v.g.move_person(ANN, Pose { frame: FrameId::Body(VANTRY), pos: car.floor(0.5, 0.0), rot: car.rot });
+    v.run(5);
+    let riding = |v: &Visit| line().riding(v.g.where_is(ANN).unwrap().pos, v.g.tick().0 as f64 * tl_core::TICK_DT).is_some();
+    assert!(riding(&v), "still aboard, out of sight of the stops");
+    v.g.save();
+    drop(v);
+    let mut v = open(&disk, START + 60);
+    v.run(60);
+    let feet = v.g.where_is(ANN).unwrap();
+    let off = line().stops.iter().map(|s| feet.pos.distance(s.at.into())).fold(f64::MAX, f64::min);
+    assert!(feet.frame == FrameId::Body(VANTRY) && off < 2.0, "{off:.1} m from the nearest stop, {feet:?}");
+}

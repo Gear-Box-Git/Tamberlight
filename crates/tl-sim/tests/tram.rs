@@ -56,6 +56,22 @@ fn cars_keep_to_the_cable_and_never_jump() {
     }
 }
 
+/// A car hangs along its cable. At the bends beside two stops it once went 26 degrees off its length. Either end may lead.
+#[test]
+fn cars_go_along_their_length() {
+    let mut worst = (0.0, 0.0);
+    for step in 0..(line().lap_seconds * 5.0) as u64 {
+        let t = step as f64 * 0.2;
+        let (a, b) = (line().at(t), line().at(t + 0.1));
+        let way = a.rot.inverse() * (b.pos - a.pos).with_y(0.0);
+        if way.length() > 0.02 {
+            let off = way.z.abs().atan2(way.x.abs()).to_degrees();
+            worst = if off > worst.0 { (off, t) } else { worst };
+        }
+    }
+    assert!(worst.0 < 3.0, "{:.1} degrees at {:.1} s", worst.0, worst.1);
+}
+
 #[test]
 fn the_rules_the_models_and_the_drawing_agree_on_where_a_car_is() {
     assert!(line().samples.len() > 90);

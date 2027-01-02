@@ -408,3 +408,29 @@ fn a_crowd_is_cheap() {
     println!("{ms:.2} ms a tick for {} animals", w.animals.len());
     assert!(ms < 60.0, "{ms} ms (unoptimised build)");
 }
+
+/// A crab that has finished feeding stands a moment. Standing for one step only, it showed as a hitch.
+#[test]
+fn a_crab_does_not_stop_and_start_feeding_in_one_breath() {
+    let (c, mut w) = world(Kind::CaveCrab, at(0.0, 0.0), 6);
+    let mut stood: std::collections::BTreeMap<AnimalId, (bool, f64)> = Default::default();
+    let mut again = 0;
+    for _ in 0..(600.0 / DT) as usize {
+        w.step(&c, &CALM, &[person(at(60.0, 0.0))], DT, &mut Vec::new());
+        for a in &w.animals {
+            let s = stood.entry(a.id).or_insert((false, 0.0));
+            match a.act {
+                Act::Stand => s.1 += DT,
+                Act::Feed => {
+                    if s.0 && s.1 > 0.0 {
+                        assert!(s.1 > 0.5, "fed again after {:.2} s", s.1);
+                        again += 1;
+                    }
+                    *s = (true, 0.0);
+                }
+                _ => *s = (false, 0.0),
+            }
+        }
+    }
+    assert!(again > 10, "only {again}");
+}
