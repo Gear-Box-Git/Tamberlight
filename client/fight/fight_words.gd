@@ -17,7 +17,11 @@ const SHELVES := {
 	"term_wardrobe": ["Open the wardrobe", "Wardrobe"],
 	"term_gunsmith": ["Look at the guns", "Gunsmith"],
 	"term_outfitter": ["Look at the suits", "Suits and armour"],
-	"term_clinic": ["Buy medical supplies", "Port Clinic"],
+	"term_clinic": ["Buy medical supplies", "Clinic"],
+	"term_surgery": ["See the surgeon", "Surgery"],
+	"term_heal": ["Buy medical supplies", "Clinic"],
+	"term_treatment": ["See the doctor", "Treatment room"],
+	"term_medical": ["Open the medical cupboard", "Medical cupboard"],
 }
 ## Counters that open as a suit locker even with nothing for sale.
 const SUITS := ["term_wardrobe", "term_outfitter"]

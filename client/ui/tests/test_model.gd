@@ -51,7 +51,7 @@ func test_tower_words_match_the_voices() -> void:
 	for m in find.search_all(file):
 		same(UiWords.TOWER[m.get_string(1)].get(m.get_string(2).to_pascal_case()), m.get_string(3), m.get_string(1) + " " + m.get_string(2))
 		n += 1
-	same(n, UiWords.TOWER["corrin"].size() + UiWords.TOWER["vantry"].size(), "every line compared")
+	same(n, UiWords.TOWER["corrin"].size() + UiWords.TOWER["vantry"].size() + UiWords.TOWER["port"].size(), "every line compared")
 
 
 func test_every_refusal_has_words() -> void:

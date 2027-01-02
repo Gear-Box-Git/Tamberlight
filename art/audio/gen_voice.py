@@ -14,14 +14,15 @@ import numpy as np
 from scipy import signal
 from tl_audio import OUT, ROOT, SR, Bank, band, noise, soft
 
-PADS, QUEUE = range(1, 21), range(1, 13)  # spoken as painted, from 1. The game counts pads from 0 and adds one
+PADS, QUEUE = {"corrin": range(1, 27), "vantry": range(1, 23), "port": range(1, 13)}, range(1, 13)  # spoken as painted, from 1. The game counts pads from 0 and adds one
 # (voice blend, speed). Hollis: unhurried, every word separate. Yusuf: chatty and quick.
-# Rosa: low, dry and brisk.
-CAST = {"hollis": ({"bm_george": 0.65, "bm_lewis": 0.35}, 0.9), "yusuf": ({"am_puck": 0.6, "am_michael": 0.4}, 1.08),
+# Rosa: low, dry and brisk. Port: the towers of all other stations, friendly and even.
+CAST = {"port": ({"af_heart": 0.6, "bf_emma": 0.4}, 1.0), "hollis": ({"bm_george": 0.65, "bm_lewis": 0.35}, 0.9), "yusuf": ({"am_puck": 0.6, "am_michael": 0.4}, 1.08),
         "rosa": ({"af_alloy": 0.6, "af_kore": 0.4}, 0.98)}
 # Words the model reads the wrong way: here "close" is something you do.
 SAY = {"klˈoʊs ðə": "klˈoʊz ðə"}
 WORDS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+WORDS += [f"twenty-{n}" for n in WORDS[1:7]]
 
 
 def lines():
@@ -33,7 +34,7 @@ def lines():
         if not slot:
             yield sid, who, words
         else:
-            for n in PADS if slot[1] == "pad" else QUEUE:
+            for n in PADS[sid.split("_")[1]] if slot[1] == "pad" else QUEUE:
                 yield f"{sid}_{n}", who, words.replace(slot[0], WORDS[n])
 
 

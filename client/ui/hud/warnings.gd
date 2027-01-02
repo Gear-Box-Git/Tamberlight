@@ -64,7 +64,7 @@ static func of(s: UiState) -> Array:
 		if v.get("panels_lost", false): mild.append("Heat panels torn off. No long burns")
 		if v.get("flap_jammed", false): mild.append("A flap is jammed. Steer gently")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
-	elif s.context == "foot":
+	elif s.in_the_open():
 		var p := s.person
 		var outside: String = p.get("outside", "")
 		if outside in ["none", "bad"] and p.has("helmet") and not p["helmet"]: bad.append("Put your helmet on")
@@ -73,6 +73,8 @@ static func of(s: UiState) -> Array:
 			elif p["air"] < 0.25: mild.append("Air low, %s" % UiWords.percent(p["air"]))
 		if p.get("health") != null and p["health"] < 0.25: bad.append("Badly hurt. Find a medical bed")
 		_needs(s.needs, bad, mild)
+	if s.context in ["pilot", "gunner"]:
+		_seated(s, bad)
 	_combat(s.combat, bad, mild)
 	if not s.dampeners and not UiFlightHints.dampeners(s).is_empty(): mild.append("Inertial dampeners off")
 	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
@@ -99,6 +101,17 @@ static func _needs(n: Dictionary, bad: Array, mild: Array) -> void:
 	if n["breath"] < 25: mild.append("Out of breath")
 	if n["water"] <= 10: mild.append("Thirsty. Find a galley or a food counter")
 	elif n["food"] <= 10: mild.append("Hungry. Find a galley or a food counter")
+
+
+## Nobody can dress a wound or reach for a helmet in a seat, and the body is not drawn there. Said first: a
+## wound from a splinter kills in a few minutes.
+static func _seated(s: UiState, bad: Array) -> void:
+	var p := s.person
+	if p.get("health") != null and p["health"] < 0.25: bad.push_front("Badly hurt. Find a medical bed")
+	if int(s.fight.get("bleeding", 0)) > 0: bad.push_front("You are bleeding. Leave the seat and dress the wound")
+	if p.get("outside", "safe") in ["none", "thin", "bad"]:
+		if not p.get("helmet", true): bad.push_front("No good air here. Leave the seat and put your helmet on")
+		elif p.get("air") != null and p["air"] < 0.25: bad.push_front("Air nearly gone, %s" % UiWords.percent(p["air"]))
 
 
 static func _combat(c: Dictionary, bad: Array, mild: Array) -> void:

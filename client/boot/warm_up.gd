@@ -61,6 +61,7 @@ func _ready() -> void:
 	var mirror := ReflectionProbe.new()
 	mirror.size = Vector3.ONE * 10.0
 	mirror.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	Mirrors.keep(mirror)
 	add_child(mirror)
 
 

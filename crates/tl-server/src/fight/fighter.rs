@@ -400,8 +400,6 @@ pub struct Fighter {
     pub resting: Option<Grade>,
     /// Ore dug in the Hale mine and not yet weighed, grams.
     pub ore: i64,
-    /// Which of the buildings of its name holds their own flat.
-    pub home: usize,
     pub outside: Outside,
     pub needs: tl_body::Needs,
     /// What is round them, as of a moment ago.
@@ -494,7 +492,6 @@ impl Fighter {
             up_at: Tick(0),
             resting: None,
             ore: 0,
-            home: 0,
             outside: Outside::Safe,
             needs: saved.needs,
             round: tl_body::Surroundings { felt: None, dose: 0.0 },

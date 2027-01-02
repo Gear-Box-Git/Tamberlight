@@ -83,6 +83,10 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Rover { model, load } => {
+                self.bring_rover(who, ctx, &model)?;
+                load.map_or(Ok(()), |good| self.load_rover(who, &good))
+            }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
             TestAsk::Wear => {
                 let needs = self.fight.as_mut().filter(|f| f.survival).and_then(|f| f.needs_mut(who)).ok_or(Refusal::NotAllowed)?;

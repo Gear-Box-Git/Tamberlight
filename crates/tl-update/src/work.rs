@@ -11,6 +11,7 @@ use std::{
 use tl_update::{
     http::Release,
     install::{Home, Progress, Step},
+    patience::{self, note, patient, Stop},
     size, Error, Product, Result,
 };
 
@@ -49,6 +50,7 @@ impl Shared {
     }
 
     pub fn show(&self, stage: Stage) {
+        note(&format!("{stage:?}"));
         *self.stage.lock().unwrap_or_else(|e| e.into_inner()) = stage;
     }
 }
@@ -57,10 +59,10 @@ impl Shared {
 fn bring_up_to_date(o: &Options, home: &Home, check: bool, shared: &Shared) -> Result<Option<String>> {
     shared.show(Stage::Looking);
     let lock = home.lock()?;
-    home.recover(&lock)?;
+    home.recover(&lock, &shared.progress)?;
     let installed = home.installed();
     let site = o.site();
-    let releases = match site.releases(home.product) {
+    let releases = match home.releases(&site, &shared.progress) {
         // Playing needs no connection.
         Err(Error::Offline(_) | Error::TooMany) if installed.is_some() && !check => return Ok(None),
         other => other?,
@@ -94,31 +96,33 @@ fn bring_up_to_date(o: &Options, home: &Home, check: bool, shared: &Shared) -> R
 fn settle(o: &Options, home: &Home, release: &Release, feed: &tl_update::feed::Feed, shared: &Shared) {
     let own = home.root.join(if cfg!(windows) { format!("{AT_HOME}.exe") } else { AT_HOME.into() });
     let Ok(running) = std::env::current_exe() else { return };
-    if !own.exists() && std::fs::copy(&running, &own).is_err() {
-        return;
+    if !own.exists() {
+        if let Err(e) = patient(&shared.progress, &own, patience::LONG, Stop::Heed, || std::fs::copy(&running, &own)) {
+            return note(&format!("the launcher was not put beside the game: {e}"));
+        }
     }
     if let Err(e) = home.launcher(&o.site(), release, feed, &own, &shared.progress) {
-        eprintln!("the launcher itself was not updated: {e}");
+        note(&format!("the launcher itself was not updated: {e}"));
     }
     // Tests leave the desktop alone.
     if o.shortcuts {
         if let Err(e) = system::settle(&own, &home.root, feed.size()) {
-            eprintln!("no shortcut was made: {e}");
+            note(&format!("no shortcut was made: {e}"));
         }
     }
 }
 
-fn start(home: &Home) -> Result<Child> {
+fn start(home: &Home, progress: &Progress) -> Result<Child> {
     let program = home.program().ok_or(Error::Damaged("the game is not whole".into()))?;
     let folder = home.current();
-    Command::new(&program).current_dir(folder).spawn().map_err(|e| Error::Disk(format!("{}: {e}", program.display())))
+    patient(progress, &program, patience::LONG, Stop::Ignore, || Command::new(&program).current_dir(&folder).spawn())
 }
 
 /// Starts the game and says how that went. The window hides meanwhile.
 fn play(home: &Home, shared: &Shared) {
     shared.show(Stage::Starting);
     let began = Instant::now();
-    let mut game = match start(home) {
+    let mut game = match start(home, &shared.progress) {
         Ok(game) => game,
         Err(e) => return shared.show(Stage::Failed { why: e.to_string(), can_play: false }),
     };
@@ -127,6 +131,7 @@ fn play(home: &Home, shared: &Shared) {
         match game.try_wait() {
             Ok(None) => thread::sleep(Duration::from_millis(200)),
             Ok(Some(how)) if !how.success() => {
+                note(&format!("the game ended at once: {how}"));
                 let why = "Tamberlight closed by itself. It needs a graphics card with Vulkan: try the newest driver from the card's maker, \
                            or let Check files look for damage."
                     .into();
@@ -142,6 +147,8 @@ fn play(home: &Home, shared: &Shared) {
 pub fn go(o: Arc<Options>, shared: Arc<Shared>, folder: PathBuf, check: bool) {
     shared.progress.stop.store(false, Relaxed);
     shared.play_now.store(false, Relaxed);
+    patience::open_log(&folder);
+    note(&format!("--- {} {}, {} {}, folder {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, folder.display()));
     shared.show(Stage::Looking);
     thread::spawn(move || {
         let home = Home::new(folder, o.home.product);
@@ -164,16 +171,19 @@ pub fn only_play(o: &Options, shared: Arc<Shared>, folder: PathBuf) {
 
 pub fn remove(o: Arc<Options>, shared: Arc<Shared>) {
     shared.show(Stage::Removing);
-    thread::spawn(move || match uninstall(&o) {
+    thread::spawn(move || match uninstall(&o, &shared.progress) {
         Ok(()) => shared.show(Stage::Removed),
         Err(e) => shared.show(Stage::Failed { why: e.to_string(), can_play: false }),
     });
 }
 
-fn uninstall(o: &Options) -> Result<()> {
+fn uninstall(o: &Options, progress: &Progress) -> Result<()> {
+    patience::open_log(&o.home.root);
     let lock = o.home.lock()?;
-    o.home.uninstall(&lock)?;
+    o.home.uninstall(&lock, progress)?;
     drop(lock);
+    patience::close_log();
+    let _ = std::fs::remove_file(o.home.root.join(patience::LOG_NAME));
     if o.home.product == Product::Game {
         system::unsettle(&o.home.root, AT_HOME, o.shortcuts);
     }
@@ -183,7 +193,7 @@ fn uninstall(o: &Options) -> Result<()> {
 pub fn in_terminal(o: &Options) -> ExitCode {
     let shared = Shared::new(Stage::Looking);
     if o.uninstall {
-        return match uninstall(o) {
+        return match uninstall(o, &shared.progress) {
             Ok(()) => {
                 println!("Removed. Anything of yours that was in {} is still there.", o.home.root.display());
                 ExitCode::SUCCESS
@@ -216,9 +226,10 @@ pub fn in_terminal(o: &Options) -> ExitCode {
         };
     }
     println!("Folder: {}", o.home.root.display());
+    patience::open_log(&o.home.root);
     let done = thread::scope(|s| {
         let all = s.spawn(|| bring_up_to_date(o, &o.home, o.check, &shared));
-        let mut last = (Step::Looking, 101);
+        let (mut last, mut waits) = ((Step::Looking, 101), false);
         while !all.is_finished() {
             let (step, total) = (shared.progress.step(), shared.progress.total.load(Relaxed));
             let part = (shared.progress.done.load(Relaxed) * 100).checked_div(total).unwrap_or(0).min(100) / 10 * 10;
@@ -226,6 +237,11 @@ pub fn in_terminal(o: &Options) -> ExitCode {
                 last = (step, part);
                 println!("{} {}, {part}%", words(step), size(total));
             }
+            let now = shared.progress.waiting.load(Relaxed) > 0;
+            if now && !waits {
+                println!("{WAITING}");
+            }
+            waits = now;
             thread::sleep(Duration::from_millis(100));
         }
         all.join().unwrap_or(Err(Error::Stopped))
@@ -234,7 +250,11 @@ pub fn in_terminal(o: &Options) -> ExitCode {
         Ok(Some(version)) => println!("{version} is installed."),
         Ok(None) => println!("Nothing newer to install."),
         Err(e) => {
+            note(&format!("failed: {e}"));
             eprintln!("{e}");
+            if let Some(log) = patience::log_path() {
+                eprintln!("The log: {}", log.display());
+            }
             return ExitCode::FAILURE;
         }
     }
@@ -243,13 +263,16 @@ pub fn in_terminal(o: &Options) -> ExitCode {
         println!("Start the server with {}", o.home.current().join(how).display());
     }
     if o.start {
-        if let Err(e) = start(&o.home) {
+        if let Err(e) = start(&o.home, &shared.progress) {
             eprintln!("{e}");
             return ExitCode::FAILURE;
         }
     }
     ExitCode::SUCCESS
 }
+
+/// While another program holds a file.
+pub const WAITING: &str = if cfg!(windows) { "Waiting for Windows to finish checking a file" } else { "Waiting for another program to let go of a file" };
 
 pub fn words(step: Step) -> &'static str {
     match step {

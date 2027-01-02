@@ -287,8 +287,12 @@ impl Fuzz {
     fn deal(&mut self, i: usize) -> DealAsk {
         use DealAsk::*;
         let (item, aboard) = (self.item(i), self.chance(0.5));
-        match self.n(28) {
+        match self.n(32) {
             0 => Shop,
+            28 => BuyRover { model: self.pick(&["cob", "cob", "tern", ""]).into(), at_most: self.money() },
+            29 => BringRover { rover: item },
+            30 => StoreRover { rover: item, at_most: self.pick(&[0, 600, i64::MAX, -1]) },
+            31 => SellRover { rover: item, at_least: self.pick(&[0, 7_200, -1, i64::MAX]) },
             1..=3 => Buy { good: self.good(), crates: self.pick(&[1, 1, 1, 2, 5, 0, u32::MAX]), at_most: self.pick(&[i64::MAX, i64::MAX, 100_000, 0]), aboard },
             4 | 5 => Sell { items: self.items(i), at_least: self.pick(&[0, 0, 1, -1000, i64::MIN]) },
             6 => Shift { items: self.items(i), aboard },
@@ -473,6 +477,7 @@ impl Fuzz {
             5 | 6 => {
                 let at = self.game.own_view(who(i)).and_then(|(_, own)| own).map_or(Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |o| match o {
                     tl_sim::Own::Person { state, .. } => state.pose(),
+                    tl_sim::Own::Rover { state, .. } => state.pose,
                     tl_sim::Own::Ship { .. } => Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY },
                 });
                 let to = DVec3::new(self.rng.unit() * 3.0 - 1.5, 0.0, self.rng.unit() * 3.0 - 1.5);
@@ -573,8 +578,8 @@ impl Fuzz {
     }
     fn fight(&mut self, i: usize) -> FightAction {
         let who = if self.chance(0.4) { self.bodies[i] } else { self.body() };
-        let point = self.pick(&["term_guns", "term_wardrobe", "term_gunsmith", "term_outfitter", "term_clinic", "bed", "bed_clinic", "ore_1", "weigh_1", "cook_1", "mend_1", "vent_1", ""]).to_string();
-        let place = self.pick(&["corrin_hangar", "vantry", "hale_prison"]);
+        let point = self.pick(&["term_guns", "term_wardrobe", "term_gunsmith", "term_outfitter", "term_clinic", "bed_2", "bed_clinic", "ore_1", "weigh_1", "cook_1", "mend_1", "vent_1", ""]).to_string();
+        let place = self.pick(&["corrin_hall", "vantry", "hale_prison"]);
         let target = self.game.building_named(place).unwrap_or(EntityId(1));
         let (gun, n) = (self.n(4) as u8, self.n(60));
         let id = self.pick(gear());
@@ -980,6 +985,7 @@ impl Fuzz {
             let _ = self.act(b, at, Action::Deal(Sign { id }));
             let _ = self.act(b, at, Action::Deal(Shift { items: vec![item], aboard: true }));
         }
+        self.rover_story(a, at);
         let vantry = tl_sim::scene().iter().position(|b| b.name == "vantry").unwrap();
         let works = tl_sim::scene()[vantry].place.points.iter().find(|p| p.name.starts_with("term_port") || p.name.starts_with("term_shop")).map_or(DVec3::ZERO, |p| p.at);
         let at = tl_sim::scene()[vantry].out(works, DQuat::IDENTITY);
@@ -993,6 +999,29 @@ impl Fuzz {
         for aboard in [true, false] {
             let id = self.latest("BatchCard");
             let _ = self.act(a, at, Action::Deal(Pour { id, aboard }));
+        }
+    }
+    /// A rover bought, brought, loaded, put away too early, emptied and sold.
+    fn rover_story(&mut self, a: usize, at: Pose) {
+        let rovers = |f: &Self| f.game.jobs().rovers().into_iter().filter(|r| r.1.owner == who(a)).map(|r| r.0).collect::<Vec<_>>();
+        let _ = self.act(a, at, Action::Deal(DealAsk::BuyRover { model: "cob".into(), at_most: i64::MAX }));
+        for rover in rovers(self) {
+            let _ = self.act(a, at, Action::Deal(DealAsk::BringRover { rover }));
+        }
+        self.wait(40);
+        let loose = self.game.crates().crates().find(|(_, c)| c.held.is_none() && c.on.is_none() && self.game.jobs().ledger().holder(c.item).is_some_and(|h| h.owner == who(a)));
+        let bed = self.game.rover(who(a)).map(|r| tl_sim::rover::rover_spec("cob").unwrap().bed(&r.1.pose));
+        if let (Some((item, near)), Some(bed)) = (loose.map(|(id, c)| (id, c.pose)), bed) {
+            let by = |p: &Pose, far: f64| Pose { pos: p.pos + p.rot * DVec3::new(0.0, 0.05, far), ..*p };
+            let _ = self.act(a, by(&near, 1.2), Action::PickUp { item });
+            let _ = self.act(a, by(&bed, 1.3), Action::Place { pose: bed, strap: true });
+            self.wait(5);
+        }
+        for rover in rovers(self) {
+            let _ = self.act(a, at, Action::Deal(DealAsk::StoreRover { rover, at_most: i64::MAX }));
+            if self.chance(0.5) {
+                let _ = self.act(a, at, Action::Deal(DealAsk::SellRover { rover, at_least: 0 }));
+            }
         }
     }
     fn later(&mut self, secs: u64) {
@@ -1496,8 +1525,8 @@ fn a_swap_moves_each_thing_once() {
 fn part_of_a_powered_suit_does_not_nail_a_player_down() {
     let mut f = Fuzz::new(&[Preview::Fight], false, 1, 5);
     f.wait(60);
-    let hangar = tl_sim::scene().iter().position(|b| b.name == "corrin_hangar" && b.place.point("term_wardrobe").is_some()).unwrap();
-    let target = f.game.building_named("corrin_hangar").unwrap();
+    let hangar = tl_sim::scene().iter().position(|b| b.name == "corrin_hall" && b.place.point("term_wardrobe").is_some()).unwrap();
+    let target = f.game.building_named("corrin_hall").unwrap();
     let at = tl_sim::scene()[hangar].out(tl_sim::scene()[hangar].place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY);
     f.game.move_person(who(0), at);
     f.wait(5);

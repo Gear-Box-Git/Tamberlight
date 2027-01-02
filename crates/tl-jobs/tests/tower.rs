@@ -127,7 +127,7 @@ fn each_tower_has_its_own_words() {
 
 #[test]
 fn each_ship_gets_the_smallest_hangar_it_fits() {
-    let room = |size, shut| Room { size, shut };
+    let room = |size, shut| Room { size, shut, by_hand: false };
     let need = |size| Need { size, shut: true, open: false };
     let (d, e, f) = (ItemId(4), ItemId(5), ItemId(6));
     // An open pad, two small hangars, a medium one and a large one.
@@ -153,7 +153,7 @@ fn each_ship_gets_the_smallest_hangar_it_fits() {
 #[test]
 fn nobody_is_pushed_out_of_the_queue_by_smaller_ships() {
     let need = |size| Need { size, shut: true, open: false };
-    let mut t = Tower::with(vec![Room { size: 1, shut: true }, Room { size: 2, shut: true }]);
+    let mut t = Tower::with(vec![Room { size: 1, shut: true, by_hand: false }, Room { size: 2, shut: true, by_hand: false }]);
     assert_eq!(t.hail_for(A, need(1), 0), Cleared { pad: 0 });
     assert_eq!(t.hail_for(B, need(2), 0), Cleared { pad: 1 });
     assert_eq!(t.hail_for(ItemId(4), need(1), 0), Queue { place: 1 });

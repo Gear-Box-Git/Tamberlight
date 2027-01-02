@@ -5,6 +5,9 @@ extends RefCounted
 
 ## How many numbers any model has painted on it.
 const NUMBERS := 26
+## From higher than a pit's walls and no further than this, what is in it shows through its open roof.
+const PIT_SEEN := 600.0
+const PIT_WALLS := 9.0
 ## The kinds of bay, by the mark that stands each up: its model, which way daylight gets in, and all of its
 ## rooms with some space to spare, in its own metres.
 const KINDS := {
@@ -17,8 +20,8 @@ const KINDS := {
 
 
 ## Stands the bays that `marks`, the spawns of a port's file, ask for under `under`, in the order of their
-## numbers. Only those up to `most`.
-static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
+## numbers. Only those up to `most`, and a little each frame if `slowly`.
+static func stand(under: Node3D, marks: Array, most := NUMBERS, slowly := false) -> Array[Place]:
 	var found := []
 	for s: Dictionary in marks:
 		var mark: PackedStringArray = s.name.split("_origin_")
@@ -30,6 +33,7 @@ static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
 		var kind: Array = f[1]
 		var h := Place.new()
 		h.place = kind[0]
+		h.slowly = slowly
 		h.openings.assign(kind[1])
 		h.position = Place._v(f[2].at)
 		h.rotation_degrees.y = f[2].yaw
@@ -40,6 +44,18 @@ static func stand(under: Node3D, marks: Array, most := NUMBERS) -> Array[Place]:
 		for n in range(1, NUMBERS + 1):  # painted with the number the tower calls it by
 			h.show_group("home_%d" % n, n == f[0])
 	return out
+
+
+## The file of the bay that a mark stands up, or "" if it is a mark for something else.
+static func file_of(mark: String) -> String:
+	var parts := mark.split("_origin_")
+	return KINDS[parts[0]][0] if parts.size() == 2 and KINDS.has(parts[0]) else ""
+
+
+## Whether `eye` looks down on the pit `h`, from no further than it can be made out, with its roof open.
+static func seen_from_above(h: Place, eye: Vector3) -> bool:
+	var at := h.to_local(eye)
+	return at.y > PIT_WALLS and at.length() < PIT_SEEN and h.point_open("door_main_1") > 0.0
 
 
 ## All of a bay's rooms and some space to spare, in its own metres.
@@ -56,7 +72,8 @@ static func holding(bays: Array[Place], eye: Vector3) -> Place:
 	return home
 
 
-## Draws a bay's rooms or leaves them out. One left out keeps no reflections, of which there is room for few.
+## Draws a bay's rooms or leaves them out. Its reflections are hidden too, so that
+## others come first when there is no room for all: see client/look/mirrors.gd.
 static func show(h: Place, on: bool) -> void:
 	h.show_inside(on)
 	for p in h._reflections:

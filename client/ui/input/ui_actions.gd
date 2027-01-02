@@ -94,6 +94,14 @@ const ALL := {
 	"fight_power": ["pilot", "Power for a fight, or for work", "key:4", "pad:rb+left", "stick:b8+b4"],
 	"damper": ["pilot", "Damper, to stop another ship crossing", "key:5", "pad:rb+right", "stick:b8+b6"],
 
+	"drive_forward": ["drive", "Drive forward", "key:W", "pad:rt+", "stick:a1-"],
+	"drive_back": ["drive", "Brake, then back up", "key:S", "pad:lt+", "stick:a1+"],
+	"drive_left": ["drive", "Steer left", "key:A", "pad:lx-", "stick:a0-"],
+	"drive_right": ["drive", "Steer right", "key:D", "pad:lx+", "stick:a0+"],
+	"drive_brake": ["drive", "Brake hard", "key:Space", "pad:a", "stick:b2"],
+	"drive_lamps": ["drive", "Lamps: off, near and far", "key:L", "pad:down", "stick:b8"],
+	"drive_leave": ["drive", "Get out", "key:F", "pad:x", "stick:b0"],
+
 	"gun_fire": ["gunner", "Fire", "mouse:left", "pad:rt+", "stick:b0"],
 	"gun_stun": ["gunner", "Fire stunners", "mouse:right", "pad:lt+", "stick:b9"],
 	"gun_target": ["gunner", "Mark the next ship", "key:3", "pad:y", "stick:b4"],
@@ -136,6 +144,7 @@ const LEFT_HAND := {
 	"autoland": "key:F4", "tower": "key:F5", "leave_seat": "key:CapsLock",
 	"answer": "key:End", "systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:Pause", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8", "fight_power": "key:Delete", "damper": "key:PageUp",
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
+	"drive_forward": "key:W", "drive_back": "key:S", "drive_left": "key:A", "drive_right": "key:D", "drive_brake": "key:Space", "drive_lamps": "key:2", "drive_leave": "key:E",
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
 }
 const RIGHT_HAND := {
@@ -159,10 +168,11 @@ const RIGHT_HAND := {
 	"autoland": "key:Equal", "tower": "key:Period", "leave_seat": "key:Slash",
 	"answer": "key:F9", "systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11", "fight_power": "key:F7", "damper": "key:F6",
 	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
+	"drive_forward": "key:I", "drive_back": "key:K", "drive_left": "key:J", "drive_right": "key:L", "drive_brake": "key:Space", "drive_lamps": "key:BracketRight", "drive_leave": "key:O",
 	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
 }
 
-const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "gunner": "At a turret", "station": "In another seat aboard"}
+const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "drive": "Driving", "gunner": "At a turret", "station": "In another seat aboard"}
 
 
 static func words(id: String) -> String:
