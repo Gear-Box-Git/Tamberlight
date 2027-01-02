@@ -172,9 +172,9 @@ func _stops(asked: Asked) -> void:
 	check(not fight.call("is_stopped"), "and a lost connection")
 	var said: Array = []
 	boot.get("ui").state.notice.connect(func(words: String, _tone: String) -> void: said.append(words))
-	hear({"type": "Freed", "place": "your flat at Corrin"})
+	hear({"type": "Freed", "place": "the arrivals hall at Corrin"})
 	await wait(0.7)
-	check(said == ["Time served. You are home at your flat at Corrin, and your record is clean."], "time served says where you are: %s" % [said])
+	check(said == ["Time served. You are back in the arrivals hall at Corrin, and your record is clean."], "time served says where you are: %s" % [said])
 
 
 func _marshals() -> void:
