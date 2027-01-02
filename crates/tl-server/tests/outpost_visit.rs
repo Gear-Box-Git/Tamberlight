@@ -3,7 +3,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{msg::*, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
+use tl_core::{deal::DealAsk, msg::*, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
@@ -237,4 +237,20 @@ fn everybodys_own_bunk_is_at_corrin_however_many_bunks_there_are_elsewhere() {
     }
     assert_eq!(woke.len(), all.len());
     assert!(woke.values().all(|p| p == "your bunk at Corrin"), "{woke:?}");
+}
+
+/// The client offers "Buy and sell" at the camp, so the server must sell there.
+#[test]
+fn things_can_be_bought_at_sill_camp() {
+    let mut g = open(&MemoryStorage::new());
+    let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
+    for desk in ["term_port_1", "term_shop_1"] {
+        g.move_person(ANN, camp.out(camp.place.point(desk).unwrap().at, DQuat::IDENTITY));
+        run(&mut g, 1);
+        let had = g.jobs().ledger().credits(ANN);
+        ask(&mut g, Action::Deal(DealAsk::Shop)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
+        let buy = DealAsk::Buy { good: "cold_medicine".into(), crates: 1, at_most: 1_000_000, aboard: false };
+        ask(&mut g, Action::Deal(buy)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
+        assert!(g.jobs().ledger().credits(ANN) < had, "{desk}: for nothing");
+    }
 }
