@@ -47,6 +47,9 @@ impl Play {
             g.start = Start::Hall;
             g.join(ANN, "Ann").unwrap();
             g.request(ANN, TxId(1), Action::Begin { start: start.clone() }).unwrap();
+            let ship = g.jobs().player(ANN).unwrap().first_ship;
+            g.request(ANN, TxId(3), Action::Ships(tl_core::calls::ShipAsk::Call { ship, at_most: 0 })).unwrap();
+            (0..8 * 30).for_each(|_| g.step(|_, _| Control::None));
         } else {
             g.join(ANN, "Ann").unwrap();
             g.join(BOB, "Bob").unwrap();

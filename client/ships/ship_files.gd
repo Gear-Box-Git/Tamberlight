@@ -103,6 +103,8 @@ static func _scene(path: String, level: int) -> PackedScene:
 			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if m:
 				mi.mesh.surface_set_material(s, _shared(m, level))
+				if path.contains("_out_") and m.resource_name not in GLASS:
+					m.cull_mode = BaseMaterial3D.CULL_DISABLED    # covers, panels and hatches show their backs as they turn, and behind a gap is dark hull, not sky
 				if path.ends_with("_in.glb") and path.get_file().trim_suffix("_in.glb") not in SPOTLESS and _takes_wear(m):
 					_wear(m)
 	probe.free()
@@ -156,8 +158,6 @@ static func _shared(m: BaseMaterial3D, level: int) -> Material:
 		var paper := PrintPaper.material(m.resource_name)
 		return paper if paper else m
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if level > 0 or m.resource_name == "paint":
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
 	if m.resource_name == "paint" and level == 0:
 		_grain(m)
 	if m.resource_name in BELLY:

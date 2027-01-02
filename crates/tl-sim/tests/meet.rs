@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{FlightMode, PilotInput}, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{ShipSpec, ShipState};
-use tl_sim::{balls, keep_apart, pad_target, pads, step_ship, stop_at_ships, AllDoors, Other};
+use tl_sim::{fits, balls, keep_apart, pad_target, pads, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::{body, World};
 
 fn ships() -> Vec<(String, ShipSpec)> {
@@ -121,14 +121,14 @@ fn the_client_and_the_server_agree_about_a_docked_ship() {
     assert!(server.hull < 1.0);
 }
 
-/// Every pad at Vantry has a Tern on it but for one, or even that one has.
+/// Every pad at Vantry that takes a Tern has one on it but for one, or even that one has.
 fn land_among(taken: bool) {
     let (world, tern, doors) = (World::current(), ShipSpec::tern(), AllDoors::default());
     let all = pads(body::VANTRY);
     let goal = pad_target(&world, body::VANTRY, 0).unwrap();
     let moon = FrameId::Body(body::ORU);
     let mut parked = vec![];
-    for (i, p) in all.iter().enumerate().filter(|(i, _)| taken || *i > 0) {
+    for (i, p) in all.iter().enumerate().filter(|(i, _)| (taken || *i > 0) && fits(body::VANTRY, *i as u16, &tern)) {
         let t = pad_target(&world, body::VANTRY, i as u16).unwrap();
         let mut s = ShipState::new(Pose { frame: moon, pos: t.pos + t.up * tern.standing_height(), rot: t.attitude() }, &tern);
         for n in 0..60 {

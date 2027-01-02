@@ -45,6 +45,8 @@ const DOOR_TICKS: u64 = 15 * TICK_HZ as u64;
 /// Height of the ship's middle over the hangar floor, metres: parked, and on the way out.
 const STANDING: f64 = 4.0;
 const HOVER: f64 = 5.0;
+/// The three sizes of hangar at Corrin. All have their doors towards -Z, with leaves of the same names.
+const HANGARS: [&str; 3] = ["corrin_hangar", "bay_small", "bay_large"];
 
 pub struct Pilot {
     pub stage: Stage,
@@ -298,7 +300,9 @@ impl Pilot {
             return Some(ship);
         }
         let far = |id: &EntityId| self.seen.get(id).filter(|s| s.0.frame == me.frame).map_or(f64::INFINITY, |s| s.0.pos.distance(me.pos));
-        self.ships.iter().copied().filter(|id| far(id) < 45.0).min_by(|a, b| far(a).total_cmp(&far(b)))
+        // Hangars stand over each other, and the one below can be nearer than one's own.
+        let level = |id: &EntityId| self.seen.get(id).is_some_and(|s| (s.0.pos.y - me.pos.y).abs() < 12.0);
+        self.ships.iter().copied().filter(|id| far(id) < 45.0 && level(id)).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// None while something needed is not known yet.
@@ -375,7 +379,7 @@ impl Pilot {
         let me = self.seen.get(&self.me?)?.0;
         let town = self.places.iter().find(|(_, (n, _))| n == "vantry").map(|(id, _)| *id);
         let ship_at = here(&pose)?;
-        let hangars = self.places.iter().filter(|(_, (n, p))| n == "corrin_hangar" && p.frame == ship_at.frame);
+        let hangars = self.places.iter().filter(|(_, (n, p))| HANGARS.contains(&n.as_str()) && p.frame == ship_at.frame);
         let hangar = hangars.map(|(id, (_, p))| (*id, *p)).filter(|(_, p)| p.pos.distance(ship_at.pos) < 10.0).min_by(|a, b| a.1.pos.distance(ship_at.pos).total_cmp(&b.1.pos.distance(ship_at.pos)));
         let of = |d: Door| match d.of {
             Whose::Ship => Some(ship),
@@ -406,7 +410,7 @@ impl Pilot {
                 if pose.pos.length() > 3000.0 {
                     return self.burn();
                 }
-                let hangars = self.places.iter().filter(|(_, (n, _))| n == "corrin_hangar").map(|(id, (_, p))| (*id, *p));
+                let hangars = self.places.iter().filter(|(_, (n, _))| HANGARS.contains(&n.as_str())).map(|(id, (_, p))| (*id, *p));
                 let near = hangars.min_by(|a, b| a.1.pos.distance(pose.pos).total_cmp(&b.1.pos.distance(pose.pos)));
                 let Some((hangar, home)) = near else { return (idle, None) };
                 let opening = self.open.get(&(hangar, "door_main_3".into())).copied();

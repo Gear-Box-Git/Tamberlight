@@ -15,6 +15,12 @@ const ROOM: f64 = 60.0;
 /// Rise and fall within that, metres, that is as good as level, and the most to settle for close by.
 const LEVEL: f64 = 1.5;
 const ROUGH: f64 = 4.0;
+/// Rise from one foot to another, as a share of how far apart they are, that a ship stands well on.
+const TILT: f64 = 0.06;
+/// A ship drifts a little on her way down: how far round each foot to look for an edge or a rock, metres,
+/// and how much higher or lower the ground may be there.
+const DRIFT: f64 = 4.0;
+const EDGE: f64 = 1.0;
 /// Kept from ports and outposts, metres. A little more than a base must be, so that one can be built here.
 const PORTS: f64 = 3_300.0;
 /// Kept from the middle of each plot of a base, on top of half the ship, metres: its corners are 57 off.
@@ -75,6 +81,7 @@ impl<S: Storage> Game<S> {
 
         let ports = self.world.bodies().iter().filter_map(|b| self.world.anchor(b.id)).filter(|a| a.frame == frame).map(|a| (a.pos, PORTS));
         let own = long(&self.ships[&id]);
+        let feet = &self.specs[&self.ships[&id].model].gear.feet;
         let homes = self.making.as_ref().and_then(|m| m.homes());
         let bases = homes.iter().flat_map(|h| h.plots(moon)).map(|at| (at, BASES + own * 0.5));
         // Others standing here, and where they are about to.
@@ -104,10 +111,10 @@ impl<S: Storage> Game<S> {
                 return with_room(LandingTarget::open(at, at.normalize(), nose));
             }
             let middle = b.spot.turn() * DVec3::Y * radius;
-            let spot = level_ground(middle, &[BESIDE_HOME + own * 0.5, LOOK[0]], &kept, land);
-            let up = spot.normalize();
             // Nose away from the buildings, to leave without flying over them.
-            let nose = (spot - middle).reject_from_normalized(up).normalize_or(up.any_orthonormal_vector());
+            let nose = |spot: DVec3| level_way(spot - middle, spot.normalize());
+            let spot = level_ground(middle, &[BESIDE_HOME + own * 0.5, LOOK[0]], &kept, land, |at| unsteady(at, nose(at), feet, land));
+            let (up, nose) = (spot.normalize(), nose(spot));
             return with_room(LandingTarget::open(up * (radius + land(spot)), up, nose));
         }
 
@@ -125,9 +132,9 @@ impl<S: Storage> Game<S> {
             }
         }
         with_room(if powered {
-            let spot = level_ground(near, &LOOK, &kept, land);
-            let up = spot.normalize();
-            let nose = here.forward().reject_from_normalized(up).normalize_or(up.any_orthonormal_vector());
+            let nose = |spot: DVec3| level_way(here.forward(), spot.normalize());
+            let spot = level_ground(near, &LOOK, &kept, land, |at| unsteady(at, nose(at), feet, land));
+            let (up, nose) = (spot.normalize(), nose(spot));
             LandingTarget::open(up * (radius + land(spot)), up, nose)
         } else {
             auto::smoothest(near.normalize() * (radius + land(near)), GLIDE, land)
@@ -164,9 +171,31 @@ impl<S: Storage> Game<S> {
     }
 }
 
+/// A direction laid flat on the ground.
+fn level_way(way: DVec3, up: DVec3) -> DVec3 {
+    way.reject_from_normalized(up).normalize_or(up.any_orthonormal_vector())
+}
+
+/// How badly a ship would stand with her middle over a place and her nose that way: up to 1 is well.
+/// A narrow ship tips over on a side slope that is nothing over the whole length of a long one.
+fn unsteady(at: DVec3, nose: DVec3, feet: &[DVec3], land: impl Fn(DVec3) -> f64) -> f64 {
+    let right = nose.cross(at.normalize());
+    let stand: Vec<_> = feet.iter().map(|f| at + right * f.x - nose * f.z).map(|p| (p, land(p))).collect();
+    let mut worst: f64 = 0.0;
+    for (i, (a, high)) in stand.iter().enumerate() {
+        for (b, other) in &stand[i + 1..] {
+            worst = worst.max((high - other).abs() / (TILT * a.distance(*b)).max(0.1));
+        }
+        for k in 0..8 {
+            worst = worst.max((land(beside(*a, DRIFT, k as f64 * std::f64::consts::FRAC_PI_4)) - high).abs() / EDGE);
+        }
+    }
+    worst
+}
+
 /// The nearest level ground to a place on a moon, or the most level there is. `land` is the height of
-/// the ground at a position.
-fn level_ground(near: DVec3, look: &[f64], kept: &[Kept], land: impl Fn(DVec3) -> f64) -> DVec3 {
+/// the ground at a position, and `unsteady` how badly the ship would stand there: up to 1 is well.
+fn level_ground(near: DVec3, look: &[f64], kept: &[Kept], land: impl Fn(DVec3) -> f64, unsteady: impl Fn(DVec3) -> f64) -> DVec3 {
     let mut best = (f64::INFINITY, near);
     for reach in look {
         for i in 0..TRIES {
@@ -189,8 +218,11 @@ fn level_ground(near: DVec3, look: &[f64], kept: &[Kept], land: impl Fn(DVec3) -
                 }
             }
             if rough < best.0 {
+                rough = rough.max(unsteady(spot) * LEVEL);
+            }
+            if rough < best.0 {
                 best = (rough, spot);
-                if rough < LEVEL {
+                if rough <= LEVEL {
                     return spot;
                 }
             }
@@ -218,10 +250,10 @@ mod tests {
         let near = DVec3::Y * 200_000.0;
         // A steep hillside to the east of a line 500 m away, and level to the west of it.
         let land = |at: DVec3| (at.x + 500.0).max(0.0) * 0.5;
-        let spot = level_ground(near, &LOOK, &[], land);
+        let spot = level_ground(near, &LOOK, &[], land, |_| 0.0);
         assert!(spot.x < -500.0 - ROOM * 0.8 && spot.distance(near) < 800.0, "{spot}");
         let kept = [(spot, 400.0)];
-        let other = level_ground(near, &LOOK, &kept, land);
+        let other = level_ground(near, &LOOK, &kept, land, |_| 0.0);
         assert!(other.x < -500.0 && other.distance(spot) >= 399.0, "{other}");
     }
 
@@ -229,6 +261,30 @@ mod tests {
     fn takes_the_best_there_is_on_broken_ground() {
         let near = DVec3::Y * 200_000.0;
         let land = |at: DVec3| (at.x * 0.01).sin() * 60.0;
-        assert!(level_ground(near, &LOOK, &[], land).is_finite());
+        assert!(level_ground(near, &LOOK, &[], land, |_| 0.0).is_finite());
+    }
+
+    /// The Relay's two main feet are 3.4 m apart. On ground that passed for level she rolled over on her side.
+    #[test]
+    fn every_ship_stands_well_where_it_sets_her_down_on_oru() {
+        let world = World::tamber();
+        let moon = tl_world::body::ORU;
+        let radius = world.body(moon).unwrap().radius;
+        let land = |at: DVec3| world.height(moon, at.normalize());
+        let mut before = 0;
+        for (i, model) in ["relay", "tern", "fry", "gannet"].iter().enumerate() {
+            let feet = &tl_sim::cabin::ship_spec(model).unwrap().gear.feet;
+            for k in 0..15 {
+                let near = beside(DVec3::Y * radius, 20_000.0 + 9_000.0 * k as f64, k as f64 * 2.4 + i as f64);
+                let way = |at: DVec3| level_way(DVec3::new(1.0, 0.3, 0.2), at.normalize());
+                let bad = |at: DVec3| unsteady(at, way(at), feet, land);
+                let old = bad(level_ground(near, &LOOK, &[], land, |_| 0.0));
+                before += usize::from(old > 1.25);
+                let spot = level_ground(near, &LOOK, &[], land, bad);
+                // A little over 1 is the best there is within 3 km.
+                assert!(bad(spot) <= 1.25, "{model} at {spot}: {}", bad(spot));
+            }
+        }
+        assert!(before > 0, "the old way was good enough here: this tests nothing");
     }
 }

@@ -3,6 +3,8 @@
 class_name GearStage
 extends SubViewportContainer
 
+## Each: which way it is turned, how bright, its colour, and whether it throws shadows.
+const LAMPS := [[Vector3(-38, 35, 0), 1.7, "fff1de", true], [Vector3(-15, -120, 0), 0.8, "cfe2ff", false], [Vector3(-20, 170, 0), 0.6, "ffffff", false]]
 ## Suit parts the armour takes the place of.
 const UNDER := ["plates", "pack", "helmet", "visor"]
 
@@ -11,6 +13,7 @@ static var own_look := {}
 var view: SubViewport
 var turntable: Node3D
 var camera: Camera3D
+var _lamps: Array[DirectionalLight3D] = []
 var _looks := {} ## the one shown now
 var _yaw := 0.0
 var push := 0.0 ## how far a right stick is pushed
@@ -55,13 +58,14 @@ func _init() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = sky
 	view.add_child(world)
-	for lamp: Array in [[Vector3(-38, 35, 0), 1.7, "fff1de", true], [Vector3(-15, -120, 0), 0.8, "cfe2ff", false], [Vector3(-20, 170, 0), 0.6, "ffffff", false]]:
+	for lamp: Array in LAMPS:
 		var l := DirectionalLight3D.new()
 		l.rotation_degrees = lamp[0]
 		l.light_energy = lamp[1]
 		l.light_color = Color(lamp[2] as String)
 		l.shadow_enabled = lamp[3]
 		view.add_child(l)
+		_lamps.append(l)
 	turntable = Node3D.new()
 	view.add_child(turntable)
 	camera = Camera3D.new()

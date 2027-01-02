@@ -13,13 +13,13 @@ const MOON_COLORS := {2: Vector3(0.36, 0.20, 0.12), 3: Vector3(0.42, 0.45, 0.48)
 
 ## Ground and haze colours for each moon. Ground colours are paint; haze is linear.
 const LOOKS := {
-	2: {"layered": 1.0, "sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
-		"rock_pale": Color("cc9e75"), "salt": Color("dbd1bf"), "stone": Color("a3785a"),
+	2: {"layered": 1.0, "banding": 1.0, "sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
+		"rock_pale": Color("cc9e75"), "salt": Color("d2c7b3"), "stone": Color("8f6049"), "stone_dust": Color("a37251"),
 		"haze": Vector3(0.98, 0.85, 0.735), "rim": Vector3(0.95, 0.80, 0.63), "plain": Vector3(0.39, 0.165, 0.078)},
-	3: {"layered": 0.7, "sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
+	3: {"layered": 0.4, "banding": 0.25, "sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
 		"rock_pale": Color("d3dbe0"), "salt": Color("7f98a8"), "stone": Color("b3bec7"),
 		"haze": Vector3(0.80, 0.88, 0.98), "rim": Vector3(0.70, 0.82, 0.98), "plain": Vector3(0.55, 0.60, 0.65)},
-	4: {"layered": 0.45, "sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
+	4: {"layered": 0.12, "banding": 0.2, "sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
 		"rock_pale": Color("99948c"), "salt": Color("a5a29b"), "stone": Color("77736d"),
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
@@ -34,7 +34,7 @@ const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"),
 const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.070, 0.088, 0.120), 4: Vector3(0.173, 0.216, 0.300)}
 ## By day, sunny slopes light the shade beside them. Oru's thick air does that by itself. A low Sun still shines
 ## straight on a cliff, so this does not fade with it until it sets.
-const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.28, 0.26, 0.24)}
+const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.50, 0.465, 0.43)}
 const STARLIGHT_TOP := 30000.0
 const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
 const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
@@ -67,9 +67,9 @@ func _ready() -> void:
 	_soil = _ground.ground_material
 	_stone_skin.shader = preload("stone.gdshader")
 	_stone_skin.set_shader_parameter("rock_close", preload("ground_rock.png"))
-	_ground.stone_mesh = _stone(14)
-	_ground.pebble_mesh = _stone(6)
-	_ground.boulder_mesh = _stone(5)
+	_ground.stone_mesh = _stone(2)
+	_ground.pebble_mesh = _stone(1)
+	_ground.boulder_mesh = _stone(0)
 	_ground.scrub_mesh = _scrub()
 	# The settings live with the interface, which the lab does not have.
 	if ResourceLoader.exists(QUALITY):
@@ -165,11 +165,11 @@ static func star_size(frame: int, at: Vector3, sun: Vector3, ondra: Vector3) -> 
 func _dress(planet: int) -> void:
 	_dressed = planet
 	var look: Dictionary = LOOKS[planet]
-	for key: String in ["layered", "sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
+	for key: String in ["layered", "banding", "sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
 		_soil.set_shader_parameter(key, look[key])
 	_soil.set_shader_parameter("loose_close", CLOSE_UP[planet])
 	_stone_skin.set_shader_parameter("stone", look.stone)
-	_stone_skin.set_shader_parameter("dust", look.sand)
+	_stone_skin.set_shader_parameter("dust", look.get("stone_dust", look.sand))
 	for m: ShaderMaterial in [_sky, _haze]:
 		m.set_shader_parameter("atmo_dust_albedo", look.haze)
 		m.set_shader_parameter("atmo_space_tint", look.rim)
@@ -204,47 +204,49 @@ func _shine(lamp: DirectionalLight3D, from: Vector3, color: Vector3) -> void:
 		lamp.basis = Basis.looking_at(-from, Vector3.UP if absf(from.y) < 0.95 else Vector3.RIGHT)
 
 
-## A broken boulder, sunk a little into the ground: a ball with flat pieces struck off it. `fine` is how
-## many sides it has round the middle.
+## A broken stone: what is left of a ball when flat pieces have been struck off it. `fine` is how closely it is
+## seen, 2 to 0. stone.gdshader turns, stretches and sinks each one another way, so that no two are alike.
 func _stone(fine: int) -> Mesh:
-	var ball := SphereMesh.new()
-	ball.radius = 1.0
-	ball.height = 2.0
-	ball.radial_segments = fine
-	ball.rings = fine / 2
-	var from := SurfaceTool.new()
-	from.create_from(ball, 0)
-	var arrays := from.commit_to_arrays()
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var cuts: Array[Plane] = []
-	for i in 13:
-		var out := Vector3(rng.randfn(), rng.randfn() * 0.8, rng.randfn()).normalized()
-		cuts.append(Plane(out, rng.randf_range(0.52, 0.86)))
-	for i in points.size():
-		var p := points[i]
-		for cut in cuts:
-			p -= cut.normal * maxf(cut.distance_to(p), 0.0)
-		# Worn unevenly. The same for points in the same place, so that the seam stays closed.
-		p *= 1.0 + 0.045 * sin(p.x * 7.0 + p.y * 5.0) * cos(p.z * 8.0 - p.y * 3.0)
-		points[i] = Vector3(p.x * 1.15, p.y * 0.78 + 0.16, p.z * 0.9)
-	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var round_at := {}
-	var flat: PackedVector3Array = []
-	for i in range(0, order.size(), 3):
-		var across := (points[order[i + 2]] - points[order[i]]).cross(points[order[i + 1]] - points[order[i]])
-		flat.append(across.normalized())
-		for k in 3:
-			var key := points[order[i + k]].snappedf(0.001)
-			round_at[key] = round_at.get(key, Vector3.ZERO) + across
+	# Few, and at very different distances: many alike would only make a ball.
+	for i in [8, 12, 12][fine]:
+		var y: float = 1.0 - (i + 0.5) / [4.0, 6.0, 6.0][fine]
+		var out := Vector3(cos(i * 2.399963) * sqrt(1.0 - y * y), y, sin(i * 2.399963) * sqrt(1.0 - y * y))
+		cuts.append(Plane((out + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.22).normalized(), rng.randf_range(0.56, 0.92)))
+	# Worn corners, for the ones looked at closely.
+	for i in 14 if fine == 2 else 0:
+		var y := 1.0 - (i + 0.5) / 7.0
+		cuts.append(Plane(Vector3(cos(i * 2.399963 + 1.0) * sqrt(1.0 - y * y), y, sin(i * 2.399963 + 1.0) * sqrt(1.0 - y * y)), 0.97))
+	# No taller than STONE_TOP in crates/tl-world, which is as high as people may walk through them.
+	var tall := 0.0
+	for p in Geometry3D.compute_convex_mesh_points(cuts):
+		tall = maxf(tall, p.y)
+	for i in cuts.size():
+		cuts[i].d *= minf(1.0, 0.96 / tall)
+	var corners := Geometry3D.compute_convex_mesh_points(cuts)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Broken faces with worn edges: halfway between flat and round.
-	for i in order.size():
-		var at := points[order[i]]
-		st.set_normal((flat[i / 3] * 0.45 + (round_at[at.snappedf(0.001)] as Vector3).normalized() * 0.55).normalized())
-		st.add_vertex(at)
+	# Tells these from the big boulders, which are solid and must keep their shape.
+	# Green are those whose edges the shader wears down, for which it needs to know their faces.
+	st.set_color(Color.GREEN if fine == 2 else Color.BLACK)
+	if fine == 2:
+		_stone_skin.set_shader_parameter("cuts", PackedVector4Array(cuts.map(func(c: Plane) -> Vector4: return Vector4(c.normal.x, c.normal.y, c.normal.z, c.d))))
+	for cut in cuts:
+		var face := Array(corners).filter(func(p: Vector3) -> bool: return absf(cut.distance_to(p)) < 0.001)
+		if face.size() < 3:
+			continue
+		var middle: Vector3 = face.reduce(func(a: Vector3, p: Vector3) -> Vector3: return a + p, Vector3.ZERO) / face.size()
+		var side: Vector3 = (face[0] - middle).normalized()
+		var over := cut.normal.cross(side)
+		var turn := func(p: Vector3) -> float: return atan2((p - middle).dot(over), (p - middle).dot(side))
+		# Godot wants clockwise.
+		face.sort_custom(func(p: Vector3, q: Vector3) -> bool: return turn.call(p) > turn.call(q))
+		for i in range(2, face.size()):
+			for p: Vector3 in [face[0], face[i - 1], face[i]]:
+				st.set_normal((cut.normal * 0.82 + p.normalized() * 0.18).normalized())
+				st.add_vertex(p)
 	st.set_material(_stone_skin)
 	return st.commit()
 

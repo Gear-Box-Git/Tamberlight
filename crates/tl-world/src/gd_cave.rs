@@ -3,7 +3,7 @@
 use crate::cave::{CaveKind, ChunkId, LEVELS};
 use crate::{Chunk, World};
 use glam::{DQuat, DVec3, Vec3};
-use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedInt32Array, PackedVector3Array, Quaternion, VarArray, VarDictionary, Variant, Vector3};
+use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarArray, VarDictionary, Variant, Vector3};
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{ArrayMesh, INode3D, Material, MeshInstance3D, Node3D};
 use godot::prelude::*;
@@ -204,7 +204,7 @@ impl TamberCaves {
     }
 
     /// Everything fixed about a cave, in its own frame: `name`, `kind`, `mouths`, `lampstones` and
-    /// `lampstone_normals`, the safety `line` with `line_normals` and `markers`, and for a flooded one
+    /// `lampstone_normals`, the safety `line` with `line_normals`, `line_day` (daylight, 0 to 1) and `markers`, and for a flooded one
     /// `water_level` and `water`, a mesh.
     #[func]
     fn describe(&self, id: i64) -> VarDictionary {
@@ -217,6 +217,7 @@ impl TamberCaves {
         out.set("lampstone_normals", &list(c.lampstones.iter().map(|l| l.out)));
         out.set("line", &list(c.line.iter().map(|a| a.at)));
         out.set("line_normals", &list(c.line.iter().map(|a| a.out)));
+        out.set("line_day", &c.line.iter().map(|a| (1.0 - c.air(a.at).darkness) as f32).collect::<PackedFloat32Array>());
         out.set("markers", &c.line.iter().enumerate().filter(|(_, a)| a.marker).map(|(i, _)| i as i32).collect::<PackedInt32Array>());
         if let Some(level) = c.water {
             let (points, triangles) = c.water_mesh();
@@ -231,6 +232,17 @@ impl TamberCaves {
     #[func]
     fn holder(&self, id: i64) -> Option<Gd<Node3D>> {
         self.shown.get(&(id as u16)).map(|s| s.node.clone())
+    }
+
+    /// Metres from the camera to the rock in a direction of this node, or `reach` if there is none nearer.
+    #[func]
+    fn ahead(&self, id: i64, way: Vector3, reach: f64) -> f64 {
+        let (Some(c), Some(s)) = (self.world.caves().and_then(|c| c.all().get(id as usize)), self.shown.get(&(id as u16))) else { return reach };
+        let t = s.node.get_transform();
+        let eye = t.basis.inverse() * -t.origin;
+        let way = (t.basis.inverse() * way).try_normalized().unwrap_or(Vector3::FORWARD);
+        let wide = |v: Vector3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+        c.wall(wide(eye), wide(way), reach).map_or(reach, |at| at.distance(wide(eye)))
     }
 
     /// A point in a cave's frame as x, y, z in its moon's frame, then the moon's id.

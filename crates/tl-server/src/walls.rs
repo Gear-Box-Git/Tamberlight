@@ -348,6 +348,14 @@ mod tests {
         let world = World::tamber();
         let (w, out) = vantry(&world, false);
         let place = &scene().iter().find(|b| b.name == "vantry").unwrap().place;
+        // The ship hall and the hangars have walls of their own. Nobody walks where the hangars stand.
+        let spots: Vec<_> = place.spawns.iter().filter(|s| !s.name.contains("_origin")).collect();
+        let home = scene().iter().find(|b| b.name == "vantry").unwrap().pose;
+        let others: Vec<_> = scene().iter().filter(|b| b.pose.frame == home.frame && b.name != "vantry").collect();
+        let cut = |a: DVec3, c: DVec3| others.iter().any(|b| {
+            let to = |p: DVec3| b.pose.rot.inverse() * (home.pos + home.rot * p - b.pose.pos);
+            blocked(&b.place.colliders, to(a), to(c))
+        });
         let mut seed = 5u64;
         let mut dice = || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -355,13 +363,13 @@ mod tests {
         };
         let (mut plain, mut behind, mut hidden) = (0, 0, 0);
         for _ in 0..6_000 {
-            let me = place.spawns[(dice() * place.spawns.len() as f64) as usize].at;
+            let me = spots[(dice() * spots.len() as f64) as usize].at;
             let me = me + DVec3::new(dice() * 16.0 - 8.0, 0.05, dice() * 16.0 - 8.0);
             let them = me + DVec3::new(dice() * 60.0 - 30.0, 0.0, dice() * 60.0 - 30.0);
             let (Some(a), Some(b)) = (w.viewer(out(me), DVec3::ZERO, false), w.standing(out(them), DVec3::ZERO)) else { continue };
             let gone = w.hide(&a, &b);
             let up = DVec3::Y * HEAD;
-            if blocked(&place.colliders, me + up, them + up) {
+            if blocked(&place.colliders, me + up, them + up) || cut(me + up, them + up) {
                 let eyes = |at| w.local(out(at), DVec3::ZERO).map(|(site, l, _)| Spots { site, spots: vec![l + up] }).unwrap();
                 behind += usize::from(w.hide(&eyes(me), &eyes(them)));
                 hidden += usize::from(gone);

@@ -57,7 +57,7 @@ MATERIALS = {
     "blown_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2),
     # hills of no set shape: `wrap` blends the texture from three sides, so a mesh needs no uv and shows no seams
     "hill_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2, wrap=True),
-    "hill_rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0, wrap=True),
+    "hill_rock": _m("#FFFFFF", 0.95, 0.0, "stone", 7.0, spec=0.2, wrap=True),  # painted in beds: `beds` in burrow/common.py
     "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
     "hill_stone": _m("#A39E97", 0.95, 0.0, "stone", 12.0, wrap=True),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
@@ -123,6 +123,7 @@ MATERIALS = {
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
     "window_room": _m("#FFFFFF", 0.12, emit=0.75, glow="rooms"),  # kits/canyon.py cuts one of the four rooms out of the picture
+    "window_dark": _m("#FFFFFF", 1.0, 0.0, "window", 1.0, spec=0.6),  # a window by day, one of four in the picture; the vertex colour paints its frame
     "window_dusk": _m("#FFCE93", 0.4, emit=0.1),  # give it a dark vertex colour: a dark pane by day, a lit one by night
     "pane_amber": _m("#C9792E", 0.4, emit=0.8),
     "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls

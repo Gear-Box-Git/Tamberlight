@@ -286,11 +286,14 @@ func _lift() -> void:
 
 
 func _talk_to(people: Array) -> bool:
-	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return boot.camera.global_position.distance_to(a["at"]) < boot.camera.global_position.distance_to(b["at"]))
+	# Others stand about too. The marker has the name of the one to talk to, and goes out within arm's reach.
+	var led: Array = game.local_state().get("markers", []).filter(func(m: Dictionary) -> bool: return m.get("goal", false)).map(func(m: Dictionary) -> String: return m["name"])
+	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led else 100.0)
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
 		await wait(0.05)
-		if boot.hands.use.get("text", "").begins_with("Talk to "):
+		if boot.hands.use.get("text", "") == "Talk to " + str(people[0]["name"]):
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
@@ -758,7 +761,8 @@ func play_combat() -> void:
 	root.add_child(gunner)
 	var end := Time.get_ticks_msec() + 720_000
 	var next := 0
-	while Time.get_ticks_msec() < end and gunner.killed == 0 and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
+	var fled := func() -> bool: return heard.any(func(t: String) -> bool: return "for seeing her off" in t)
+	while Time.get_ticks_msec() < end and gunner.killed == 0 and not fled.call() and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
 		if Time.get_ticks_msec() > next:
 			next = Time.get_ticks_msec() + 15_000
 			var s: Dictionary = ui.state.combat
@@ -767,7 +771,7 @@ func play_combat() -> void:
 		await wait(0.2)
 	hold.fields = {}
 	gunner.stop()
-	say(gunner.killed > 0 or ui.state.combat.get("status") != "Working", "the fight has an end: %d beaten, own hull %s" % [gunner.killed, ui.state.combat.get("hull")])
+	say(gunner.killed > 0 or fled.call() or ui.state.combat.get("status") != "Working", "the fight has an end: %d beaten, seen off %s, own hull %s" % [gunner.killed, fled.call(), ui.state.combat.get("hull")])
 	if gunner.killed > 0: # and now for how a lost fight ends
 		await until(func() -> bool: return ui.state.combat.get("status") != "Working", 60)
 	await wait(15.0)
@@ -1120,6 +1124,13 @@ func play_homestead() -> void:
 
 ## What a new player in an ordinary world is told about a first base. 
 func play_ordinary() -> void:
+	# The character creator would come first, but not where nobody sits at the screen.
+	await until(func() -> bool: return ui.screen != null and ui.screen_name == "begin", 10)
+	if say(ui.screen != null and ui.screen_name == "begin", "somebody new chooses a first job"):
+		note("to choose from: %s" % [ui.state.begin.map(func(e: Dictionary) -> String: return "%s, %s" % [e.get("title"), e.get("ship")])])
+		ui.screen._start.pressed.emit()
+		await until(func() -> bool: return ui.screen == null, 10)
+	say(ui.screen == null, "and goes in")
 	await wait(3.0)
 	await press("menu")
 	await wait(0.5)
@@ -1283,6 +1294,7 @@ func play_wick() -> void:
 			last = ui.state.wick["state"]
 			note("wick: %s" % ui.state.wick)
 		await wait(0.2)
+	await until(func() -> bool: return "You are across" in heard, 5) # the words come just after
 	say(last == "warming" and "You are across" in heard, "across, from %s to %s: %s" % [from, ui.state.here, ui.state.wick])
 
 
@@ -1382,6 +1394,11 @@ func _watched(here: Vector3, to: Vector3) -> bool:
 	return false
 
 
+func _warders() -> Array:
+	return boot.entities.people.keys().filter(func(id: int) -> bool: return str(ui.link.names.get(id, "")).begins_with("Warder ")).map(
+		func(id: int) -> String: return "%s %s" % [ui.link.names[id], at(place("hale_prison"), boot.entities.people[id])])
+
+
 ## Walks the mine from spot to spot. False once a warder has brought us back.
 func _sneak(spots: Array) -> bool:
 	for to: Array in spots:
@@ -1390,6 +1407,7 @@ func _sneak(spots: Array) -> bool:
 		var was := Vector3.INF
 		var still := 0
 		var hid := false
+		var waited := 0.0
 		while true:
 			if heard.any(func(t: String) -> bool: return "caught you" in t):
 				key("foot_forward", false)
@@ -1412,6 +1430,10 @@ func _sneak(spots: Array) -> bool:
 			hid = hold
 			await wait(0.05)
 			if hold:
+				# Warders go round. One that stands for minutes is stuck, and so is whoever hides from it.
+				waited += 0.05
+				if waited > 150.0:
+					return say(false, "a warder never moves on, at %s. Hiding at %s. Warders: %s" % [to, here, _warders()])
 				continue
 			left -= 0.05
 			# Round whatever is in the way.

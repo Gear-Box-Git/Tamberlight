@@ -27,11 +27,7 @@ fn open(previews: &[Preview]) -> World_ {
     }
     let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     game.start = Start::Seat;
-    // Warming lights draw raiders in a test world. Elsewhere they leave these two alone, who have not
-    // finished a job yet.
-    if previews.contains(&Preview::Combat) {
-        game.allow_tests();
-    }
+    game.allow_tests();
     for p in previews {
         game.turn_on(*p).unwrap();
     }
@@ -308,4 +304,22 @@ fn fly_still(game: &mut World_, seconds: f64) -> Told {
         told.extend(game.take_out().into_iter().filter_map(|(a, m)| if let ToClient::Event(e) = m { Some((a, e)) } else { None }));
     }
     told
+}
+
+#[test]
+fn in_a_test_world_raiders_come_to_a_wick_only_when_asked_for() {
+    let trip = |asked: bool| {
+        let mut game = open(&[Preview::Wick, Preview::Combat]);
+        game.join(ANN, "Ann").unwrap();
+        ask(&mut game, ANN, Action::Test(TestAsk::Go { to: "flight/far".into(), ship: true })).unwrap();
+        if asked {
+            ask(&mut game, ANN, Action::Test(TestAsk::Interdict { runaway: false })).unwrap();
+        }
+        fly_still(&mut game, 1.0);
+        ask(&mut game, ANN, Action::PlotWick { to: Some(body::SILL) }).unwrap();
+        let ann = id(&game, ANN);
+        news(&fly(&mut game, 85.0, None), ANN, ann)
+    };
+    assert_eq!(trip(true), [WickNews::Damped]);
+    assert_eq!(trip(false), [WickNews::Crossed]);
 }

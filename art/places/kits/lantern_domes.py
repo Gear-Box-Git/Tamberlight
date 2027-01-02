@@ -399,6 +399,8 @@ def ld_tank(m):
     m.rod("glass_dark", (1.5, 0.95, 1.2), (1.5, 2.05, 1.2), 0.014, seg=10)
     for y in (0.95, 2.05):
         m.box("steel_satin", (0.04, 0.05, 0.24), (1.5, y, 1.1), bevel=0.006)
+        m.rod("steel_satin", (1.5, y - 0.035, 1.2), (1.5, y + 0.035, 1.2), 0.022, seg=12, caps=True)  # the union each end of the glass sits in
+        m.cyl("steel_satin", 0.045, 0.02, (1.5, y, 1.155 * math.sqrt(1 - ((y - y0) / 1.155) ** 2) - 0.012), rx(90), seg=14)
     m.text("sign_green", "WATER", 0.4, (-0.93, 1.31, 1.147), depth=0.006)
     m.collide((5, 2.6, 2.2), (0, 1.35, 0)).collide((0.6, 1.0, 0.5), (2.65, 0.5, 0))
 
@@ -464,6 +466,14 @@ def ld_sick_bed(m):
     m.box("plastic", (0.3, 0.22, 0.05), (x, 1.42, z + 0.05), bevel=0.012, color="#D8DCD6")
     screens.page(m, "lantern_ward", (0.25, 0.165), (x, 1.43, z + 0.0785))
     m.collide((0.98, 0.75, 2.1), (0, 0.375, 0)).collide((0.45, 0.55, 0.42), (0.85, 0.275, -0.77)).collide((0.32, 1.95, 0.3), (-0.72, 0.975, -0.84))
+
+
+def round_bunk(p, m, at, yaw, **k):
+    """A bunk with its back to a round wall. The gap behind it is boxed in, as anyone who climbed up could drop in there and never get out."""
+    p.put("ld_bunk", at, yaw, **k)
+    q, at = ry(yaw), np.asarray(at, float)
+    m.box("timber_pale", (1.9, 0.03, 0.44), at + q @ np.array([0, 2.385, -0.705]), q, bevel=0.004, color=0.85)
+    m.collide((1.9, 2.4, 0.44), at + q @ np.array([0, 1.2, -0.705]), q)
 
 
 @piece(far=60)

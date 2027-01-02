@@ -61,6 +61,8 @@ pub struct Mind {
     next: Tick,
     side: f64,
     stuck: u32,
+    /// Where they last got on, and when. Held by something they still have speed, so only this tells.
+    got_to: (DVec3, Tick),
     /// Corners to walk by first, in this frame, and until when.
     corners: Option<(FrameId, Vec<DVec3>, Tick)>,
     search: Option<detour::Search>,
@@ -138,6 +140,7 @@ impl Fight {
                 next: tick,
                 side: 1.0,
                 stuck: 0,
+                got_to: (DVec3::ZERO, Tick(0)),
                 corners: None,
                 search: None,
             }));
@@ -401,6 +404,7 @@ impl Fight {
         }
         let foot = &me.foot;
         let mut stuck = m.stuck;
+        let mut got_to = if foot.pos.distance(m.got_to.0) > 0.3 { (foot.pos, tick) } else { m.got_to };
         let mut open = None;
         if let (Of::Ship { ship, .. }, Some(g)) = (m.of, goal.and_then(|g| h.around.pose_in(&g, foot.frame))) {
             match aboard::next_door(h.around, ship, foot.pos, g.pos) {
@@ -447,7 +451,8 @@ impl Fight {
                     // Something is in the way: along it for a while.
                     way = DQuat::from_axis_angle(foot.up(), 1.4 * m.side) * way;
                 }
-                stuck = if foot.vel.length() < 0.3 { stuck + 1 } else if stuck > 60 { 0 } else { stuck + u32::from(stuck > 20) };
+                let held = foot.vel.length() < 0.3 || tick.0 - got_to.1.0 > SECOND;
+                stuck = if held { stuck + 1 } else if stuck > 60 { 0 } else { stuck + u32::from(stuck > 20) };
                 let view = foot.basis * DQuat::from_rotation_y(foot.look_yaw);
                 input.move_dir = view.inverse() * way;
                 input.move_dir.y = 0.0;
@@ -456,9 +461,12 @@ impl Fight {
                     input.move_dir *= if m.goal.is_some_and(|g| apart(h.around, &g, &m.home) > 4.0) { 0.9 } else { 0.55 };
                 }
                 look = look.or(Some(way));
+            } else {
+                got_to.1 = tick;
             }
         } else {
             stuck = 0;
+            got_to.1 = tick;
         }
         if look.is_none() && m.foe.is_none() && spec.side == Side::Law && !busy {
             // Whoever they have stopped has their eye. Otherwise they look ahead and over each shoulder in
@@ -489,7 +497,7 @@ impl Fight {
         f.press.clear = f.kit.guns.first().is_some_and(|g| g.jammed);
         f.input = input;
         let m = f.mind.as_mut().expect("just seen");
-        (m.stuck, m.corners, m.search) = (stuck, corners, search);
+        (m.stuck, m.got_to, m.corners, m.search) = (stuck, got_to, corners, search);
         self.opens.extend(open);
     }
 }

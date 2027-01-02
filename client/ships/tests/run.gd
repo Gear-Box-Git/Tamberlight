@@ -146,7 +146,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks, _print, _backs]:
 		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
 			continue
 		m = ShipModel.create(_ship)
@@ -1002,13 +1002,18 @@ func _mirrors(m: ShipModel) -> void:
 	_ok(all.all(func(p: ReflectionProbe) -> bool: return AABB(-p.size * 0.5, p.size).has_point(p.origin_offset)), "a reflection taken from outside its room")
 	for i in ShipModel.STILL + 1:
 		m._look_round()
-	_ok(sees.call(ShipModel.INSIDE_LAYER), "a ship at rest has no real reflections")
+	_ok(sees.call(ShipModel.REAL_ROOMS), "a ship at rest has no real reflections")
 	m.position.z -= 1.0
 	m.force_update_transform()
 	_ok(sees.call(ShipModel.STAND_IN_LAYER), "a flying ship draws all her rooms again for the mirrors")
 	for i in ShipModel.STILL + 1:
 		m._look_round()
-	_ok(sees.call(ShipModel.INSIDE_LAYER), "no real reflections after a flight")
+	_ok(sees.call(ShipModel.REAL_ROOMS), "no real reflections after a flight")
+	m._soften()
+	for p: ReflectionProbe in m._probes:          # without it a mirror is far darker than the room it shows
+		var fill := p.get_node_or_null(^"Fill") as OmniLight3D
+		_ok(fill != null and is_equal_approx(fill.light_energy, p.ambient_color_energy * ShipModel.FILL), "%s has no soft light in its picture" % p.name)
+		_ok(fill == null or fill.layers & 0xFFFFF == 0, "a camera can see the soft light meant for %s" % p.name)
 	m.set_aboard(false)
 	_ok(m._all_rooms.cull_mask == ShipModel.STAND_IN_LAYER, "a ship seen from outside draws her rooms for mirrors nobody sees")
 	_ok(m.find_children("StandIn_*", "MeshInstance3D", true, false).all(func(s: MeshInstance3D) -> bool: return s.layers & 0xFFFFF == 0), "a camera can see the plain boxes")
@@ -1101,6 +1106,16 @@ func _own_hull(m: ShipModel) -> void:
 	m.set_aboard(false)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)
+
+
+## Panels, covers and hatches have a back: once open they are seen from behind. The Mastiff's were only rods in the air.
+func _backs(m: ShipModel) -> void:
+	for root in m._levels:
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var of := mi.mesh.surface_get_material(i) as BaseMaterial3D
+				if of and mi.name != &"Shade" and of.resource_name not in ShipFiles.GLASS and not PrintPaper.is_print(of.resource_name):
+					_ok(of.cull_mode == BaseMaterial3D.CULL_DISABLED, "%s/%s is not there from behind" % [mi.name, of.resource_name])
 
 
 func _print(m: ShipModel) -> void:

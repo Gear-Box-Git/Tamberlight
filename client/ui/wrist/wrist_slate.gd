@@ -21,6 +21,8 @@ const CLOSE_S := 0.32
 ## How bright white is on the glass, whatever the eyes are used to. More than this would glow.
 const BRIGHT := 1.2
 const NOWHERE := Vector2(-1, -1)
+## The open screen can be seen from farther off than what holds it on the arm.
+const LID_NEAR := 24.0
 
 ## 0 folded, 1 open.
 var fold := 0.0:
@@ -196,6 +198,7 @@ func _build() -> void:
 	var model := MODEL.instantiate()
 	for part: String in ["yoke", "lid"]:
 		var n: MeshInstance3D = model.find_child(part, true, false)
+		n.visibility_range_end = SlateStraps.NEAR if part == "yoke" else LID_NEAR
 		n.owner = null
 		n.reparent(self, false)
 		for i in n.mesh.get_surface_count():
@@ -207,6 +210,7 @@ func _build() -> void:
 	q.size = SCREEN
 	_glass.mesh = q
 	_glass.position = Vector3(0, LOW + RIM + SCREEN.y / 2, 0.0)
+	_glass.visibility_range_end = LID_NEAR
 	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glass.material_override = _screen_material()
 	_lid.add_child(_glass)

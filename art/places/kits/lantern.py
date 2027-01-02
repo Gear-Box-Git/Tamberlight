@@ -244,7 +244,8 @@ def cap(m, door):
     holes = []
     if door:
         w, h = door
-        holes = [[(-w / 2, -AXIS), (w / 2, -AXIS), (w / 2, h - AXIS), (-w / 2, h - AXIS)]]
+        holes = [[(-w / 2, -AXIS - 0.03), (w / 2, -AXIS - 0.03),   # the sill lies under the deck
+                  (w / 2, h - AXIS), (-w / 2, h - AXIS)]]
     # a prism lies in XZ and rises along Y: stood up, it fills XY and its depth runs towards -Z
     stand = rx(-90)
     for mat, z, d, k in (("steel_dark", 0.0, 0.5, 1.0), ("white_panel", 0.12, 0.1, 0.985)):

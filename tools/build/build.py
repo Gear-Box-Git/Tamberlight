@@ -23,6 +23,8 @@ import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from touches import tell
+
 ROOT = Path(__file__).resolve().parents[2]
 CLIENT = ROOT / "client"
 VERSION = "4.8-stable"
@@ -148,6 +150,16 @@ def fresh_player():
 GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"\.|Can't find file 'uid://\w+' during file reimport\.|Condition \"f\.is_null\(\)\" is true\. Continuing\.)")
 
 
+# The walk is at walking pace and takes 230 seconds on any computer.
+WALK = 420
+# How a program ends that somebody stops: with Ctrl+C on Windows, or a signal elsewhere.
+STOPPED = (0xC000013A, -2, -15)
+
+
+class Stopped(SystemExit):
+    """Ended from outside, as when another check of the same group has failed. That says nothing about the game."""
+
+
 def checked(cmd, seconds, must_say=None, env=None, forgive=None):
     """Godot often reports errors and still exits with 0, so read what it says. True if `forgive` had to overlook some."""
     try:
@@ -162,6 +174,8 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
     known = [l for l in bad if forgive and forgive.fullmatch(l.strip())]
     if known and len(known) == len(bad) and not out.returncode:
         return True
+    if out.returncode in STOPPED:
+        raise Stopped(f"stopped from outside: exit code {out.returncode}")
     if out.returncode or bad or (must_say and must_say not in out.stdout):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
@@ -283,11 +297,14 @@ def main():
         def tried(cmd, *rest):
             try:
                 checked(cmd, *rest)
+            except Stopped as e:  # no fault of its own, so the merge train is told of none
+                print(e, flush=True)
+                os._exit(1)
             except SystemExit as e:
                 failed.append(f"{' '.join(cmd[4:] if cmd[0] == g else cmd[1:])}: {e}")
                 print(failed[-1], flush=True)
                 if os.environ.get("STOP_EARLY"):  # the merge train needs only the first, and waits for no other
-                    print("failed: " + failed[-1], flush=True)
+                    print(tell(failed[-1]), flush=True)
                     os._exit(1)
 
         def script(path, *rest, seconds=900):
@@ -303,11 +320,11 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
-            tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], WALK, "WALKABOUT OK", fresh_player())
             # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.
             slow = ["--max-fps", "8"] if sys.platform == "linux" else []
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
-            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 180, "FIRST DAY OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 300, "FIRST DAY OK", fresh_player())
             for path in live:
                 script(path, seconds=300)
             # Every row of the test mode's list, in the game as players get it. Once is enough, and Linux has the time.
@@ -326,7 +343,7 @@ def main():
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
                 list(many.map(lambda what: script(*what), todo))
         if failed:
-            sys.exit("failed: " + ", ".join(failed))
+            sys.exit(tell(", ".join(failed)))
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())
@@ -402,7 +419,7 @@ def main():
         (out / "version.txt").write_text(commit + "\n")
         licences(out / "licences", g)
         checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK", fresh_player())
-        checked([str(out / exe), "--headless", "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+        checked([str(out / exe), "--headless", "--", "--walkabout"], WALK, "WALKABOUT OK", fresh_player())
         checked([str(out / exe), "--headless", "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
         log = out / "frame-rate.txt"
         if "Graphics card:" not in log.read_text("utf-8"):

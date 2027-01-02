@@ -3,7 +3,7 @@
 
 use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use tl_core::msg::FootInput;
 use tl_core::ship::{FlightMode, PilotInput};
 use tl_core::{FrameId, Pose, Tick, Velocity};
@@ -294,4 +294,71 @@ fn people_walk_from_the_pad_to_the_inside_of_every_outpost() {
         }
         (me.grounded && me.frame == b.pose.frame && me.pos.distance(way[way.len() - 1]) < 0.4).then_some(()).ok_or(format!("ended at {:.1}", me.pos))
     });
+}
+
+/// Somebody lives above the stair of the Patience. Her torn hangar and the rooms that open on it have weight and no air.
+#[test]
+fn only_the_whole_rooms_of_the_wreck_have_air() {
+    let (world, all) = open();
+    let b = *all.iter().find(|b| b.name == "the_patience").unwrap();
+    let air = |p: [f64; 3]| {
+        let at = Pose { frame: b.pose.frame, pos: b.pose.pos + b.pose.rot * (DVec3::from(p) + DVec3::Y), rot: b.pose.rot };
+        tl_sim::air::air_outside(&world, &at, Tick(0))
+    };
+    for room in [[-10.9, -9.5, 68.6], [14.6, -9.5, 58.0], [-5.25, 23.3, 59.25], [-5.4, 26.8, 64.2], [0.0, -16.5, 61.0]] {
+        assert!(air(room) == 1.0, "no air at {room:?}");
+    }
+    for room in [[18.0, -16.5, 31.0], [-7.0, -16.5, 69.95], [16.0, -16.5, 64.0], [0.0, -16.5, 78.85], [-34.5, -16.5, 0.0]] {
+        assert!(air(room) == 0.0, "air at {room:?}");
+    }
+    // A door stands in every way between the two, and it holds people when it is shut.
+    let which = scene().iter().position(|o| o.name == b.name).unwrap();
+    for (door, from, yaw) in [("door_hangar_stair", [0.0, -16.5, 54.0], PI), ("door_fuel_stair", [-7.0, -16.5, 57.1], -PI / 2.0), ("door_magazine_stair", [7.0, -16.5, 57.1], PI / 2.0), ("door_engine_deck", [0.0, -16.5, 68.0], 0.0)] {
+        let at = b.place.point(door).unwrap_or_else(|| panic!("no {door}")).at;
+        for shut in [true, false] {
+            let mut doors = AllDoors::default();
+            doors.0[which].put(&b.place, door, !shut);
+            let mut me = FootState::new(b.pose.frame, DVec3::from(from) + DVec3::Y * 0.05, DVec3::Y, 0.0);
+            for t in 0..30 * 3 {
+                let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
+                step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), crates: vec![], tick: Tick(t) });
+            }
+            let through = (me.pos - DVec3::from(from)).dot(at - DVec3::from(from)) > (at - DVec3::from(from)).length_squared();
+            assert!(through != shut, "{door}, shut: {shut}, and somebody walked to {:.1}", me.pos);
+        }
+    }
+}
+
+/// A story turns on it: First Landing's fifth wing was sealed on purpose with its people in it, its roof is sound, and nobody
+/// has been in since. So no way leads in, and there is no gap to look in by. A way does lead to its door.
+#[test]
+fn nobody_gets_into_the_fifth_wing_of_first_landing() {
+    let (_, all) = open();
+    let b = *all.iter().find(|b| b.name == "first_landing").unwrap();
+    let inside = Inside::new(b, true);
+    let (sin, cos) = 18f64.to_radians().sin_cos();
+    // Along the wing from the middle of the hall, and across it.
+    let wing = |p: DVec3| (p.x * cos + p.z * sin, p.z * cos - p.x * sin);
+    let at = |x: f64, y: f64, z: f64| DVec3::new(x * cos - z * sin, y, x * sin + z * cos);
+    let within = |p: DVec3| {
+        let (x, z) = wing(p);
+        (7.3..31.4).contains(&x) && z.hypot(p.y) < 4.4
+    };
+    let start = pads(id(b))[0].pos;
+    let door = b.place.spawn("wing_five").unwrap().at;
+    assert!(!within(door) && inside.way(start, |p| p.distance(door) < 0.5).is_ok(), "no way to the welded door");
+    if let Ok(way) = inside.way(start, within) {
+        panic!("somebody can walk into the fifth wing at {:.1}", way[way.len() - 1]);
+    }
+    // Whoever looked out from in there would see nothing but walls.
+    for x in [9.0, 16.0, 23.0, 30.0] {
+        let eye = at(x, 1.7, 0.0);
+        for i in 0..1500 {
+            let y = 1.0 - (f64::from(i) + 0.5) / 750.0;
+            let a = f64::from(i) * 2.399_963;
+            let way = DVec3::new((1.0 - y * y).sqrt() * a.cos(), y, (1.0 - y * y).sqrt() * a.sin());
+            let hit = (1..).map(|k| eye + way * 0.06 * f64::from(k)).take_while(|p| p.y > 0.0 && p.distance(eye) < 32.0).any(|p| inside.near(p.x, p.z).any(|c| matches!(c.nearest(p), Nearest::Inside { .. })));
+            assert!(hit || way.y < 0.0, "a gap in the fifth wing: from {eye:.1} towards {way:.2}");
+        }
+    }
 }

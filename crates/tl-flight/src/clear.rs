@@ -18,6 +18,8 @@ pub struct Around {
     pub land: Option<Ahead>,
     /// A corner to go round on the way to a hangar.
     pub via: Option<Via>,
+    /// The bay that the pad is in, if ships come down into it through its roof.
+    pub roof: Option<Roof>,
 }
 
 /// Something that a ship could run into.
@@ -49,6 +51,15 @@ pub struct Via {
     pub to: DVec3,
     /// Fastest to go there, m/s.
     pub most: f64,
+}
+
+/// A hangar on the ground, whose roof slides open.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Roof {
+    /// Metres from the pad up to the highest part of the bay.
+    pub top: f64,
+    /// The roof is not fully open, or there is a ship in the bay.
+    pub shut: bool,
 }
 
 /// Room to leave, metres: round something that moves, round something that stands still, and over a

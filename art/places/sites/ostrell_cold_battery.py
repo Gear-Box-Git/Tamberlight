@@ -9,9 +9,10 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
-from ..kits.ostrell import H, KIT as OSTRELL, TALL, armour, bx, plate
+from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, SLOPE, TALL, armour, bx, plate
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
-from ..ostrell.common import DOOR_HOLE, door, ground, inside, outer_door, pad, ramp, room, shell, slab
+from ..ostrell.common import DOOR_HOLE, chunk, deck, door, ground, inside, outer_door, pad, ramp, room, shell, slab
 
 WORN = dict(miss=0.13, tone=(0.35, 0.85), course=1.4)
 
@@ -38,6 +39,10 @@ def build():
     ramp(m, 25, 2, -90, 4.0, color=0.6)
     slab(m, -34.5, 10.5, -56, -10.5, depth=4.2, mat="steel_dark", color=0.8)
     drift.round_yards(m, [(-34.5, 10.5, -56, -10.5), (-23, 25, -10.5, 15.4)], 5, lap=1.6, **drift.lie(p, drift.ICE))
+    deck(m, -34.5, 10.5, -56, -10.5, (-12, 0, -33))
+    snow = drift.lie(p, drift.ICE)
+    drift.tongues(m, (-34.5, 10.5, -56, -10.5), 9, 61, **snow)
+    drift.tongues(m, (-23, -17, -10, -3), 1, 62, clear=[(-21.5, -7, 2.5), (-18, -2, 2.5)], **snow)
     pad(p, m, "pad_1", -12, -33, 42, 42, "?")
     # rooms: front, link, den, link, broken; and the stash
     room(p, -20, -12, 0, 8, doors=(("n", 0), ("e", 1)), special={("w", 0): "ob_wall_service"})
@@ -67,7 +72,7 @@ def build():
         at = np.array([14.4 + 9.5 * g.random(), s[1] / 2 - 0.05, -9.8 + 1.6 * g.random()])
         if 17.0 < at[0] < 19.8:
             continue
-        bx(m, ("mid", "belly", "grey")[int(g.integers(3))], s, at, ry(90 * g.random()) @ rx(25 * g.random()), bevel=0.05, solid=s[1] > 0.4)
+        chunk(m, ("mid", "belly", "grey")[i % 3], s, at, ry(90 * g.random()) @ rx(25 * g.random()), i, solid=s[1] > 0.4)
     for x in (14.5, 16.2, 20.6, 22.3):
         m.beam("rust", (x, 0, -8.2), (x + 0.3 * g.random(), 2.2 + g.random(), -8.4 - 0.6 * g.random()), 0.12)
         m.collide((0.3, 2.2, 0.5), (x + 0.1, 1.1, -8.4))
@@ -101,6 +106,9 @@ def build():
         m.tube("black", c, 0.01, 5)
         for q in c[1:-1:2]:
             bulb(m, q, 0.04)
+    # by the table in the den: what the one who sleeps there has pinned up
+    pb.notice_board(b := Mesh(), (0, 0, 0), 0, ("b_map", "b_wed", "b_cards", "b_find", "b_school", "b_ore"), cols=3, w=1.1, h=0.86)
+    m.merge(b, (-2.8 + (1.85 - KNEE) * LEAN / (H - KNEE) + 0.004, 1.85, -2.0), ry(90) @ rx(SLOPE))      # flat on the leaning wall, between two ribs
     p.own_mesh("battery", m)
     # front room: look-out
     p.put("ob_p_table_b", (-15.6, 0, 3.2), 20)
@@ -127,6 +135,13 @@ def build():
         p.put(f"pr_crate_{c}", (x, y, z), a, tint="#A89A88")
     p.put("ob_p_lockers_kit", (0.4, 0, 12.3), 180)
     p.point("term_stash", "terminal", (0.4, 0, 11.4), 1.4, label="Hidden goods")
+    # what came in last night, still out by the front door
+    for x, z, y, c, a in ((-21.6, -6.2, 0, "green", 4), (-21.5, -7.6, 0, "white", -8), (-21.6, -6.9, 1.25, "orange", 12)):
+        p.put(f"pr_crate_{c}", (x, y, z), a, tint="#A89A88")
+    p.put("ob_p_barrier", (-13.4, 0, -8.8), 14)
+    p.put("ob_p_wheels", (8.2, 0, -5.0), 180)
+    for x, z, c in ((-20.2, -8.9, "#8E8E86"), (-19.5, -9.4, "#C07A50"), (11.6, -5.3, "#6F7A70")):
+        p.put("pr_drum", (x, 0, z), tint=c)
     # second link and the broken room
     p.put("pr_tool_cart_red", (8.4, 0, -0.6), 185)
     p.put("ob_p_generator", (20.4, 0, -1.2), 180, tint="#C9A48C")

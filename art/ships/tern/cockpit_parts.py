@@ -391,11 +391,11 @@ def pilot_seat(seed=1):
     for s in (-1, 1):
         m.join(strap([(s*.245, -.10, .47), (s*.20, -.07, .545), (s*.12, .02, .540), (s*.035, .07, .536)], .042, WEB, .004, (0, .1, 1)))
     m.join(buckle(.05).at(0, .085, .530))
-    # arm rests
+    # arm rests, close in: whoever gets up stands between them and the side console
     for s in (-1, 1):
-        m.join(P.rod((s*.285, -.24, .69), (s*.285, .16, .705), .013, "darkmetal")).join(P.cyl(.0165, .04, SOFT, 10).turned("x", -90).at(s*.285, .15, .705))
-        m.join(P.rod((s*.24, -.235, .69), (s*.31, -.235, .69), .017, DARK))
-        m.join(pillow(.068, .30, .055, "leather", .5, 18, 8, .015, seed+20+s).at(s*.288, -.03, .735))
+        m.join(P.rod((s*.265, -.24, .69), (s*.265, .16, .705), .013, "darkmetal")).join(P.cyl(.0165, .04, SOFT, 10).turned("x", -90).at(s*.265, .15, .705))
+        m.join(P.rod((s*.24, -.235, .69), (s*.29, -.235, .69), .017, DARK))
+        m.join(pillow(.068, .30, .055, "leather", .5, 18, 8, .015, seed+20+s).at(s*.268, -.03, .735))
     return m
 
 

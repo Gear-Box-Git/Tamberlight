@@ -30,6 +30,7 @@ const MORE_NEAR := 8.0  ## if the eye is no further than this outside their ligh
 const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
 const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
+const SHELL := 5.0  ## Lower things than this are furniture and side rooms. Higher ones are the walls that an open hangar shows from far off.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 ## Building in flight may take this long out of each frame, microseconds.
@@ -46,6 +47,7 @@ var _in_hand: Node  # the model being taken apart
 var data := {"instances": [], "points": [], "lights": [], "probes": [], "colliders": [], "spawns": []}
 var is_built := false
 var residents: Residents  ## The people here, if it has any.
+var hull: ShipModel  ## The ship this place is made of, if it is one: a wreck that people walk about in.
 var _movers: Dictionary = {}
 var _early: Dictionary = {}  # points moved before they were built: name -> how far open
 var _slice := 0  # when this frame's turn at building began
@@ -61,6 +63,7 @@ var _shadows_from := Vector3.INF  # Where the eye was when the shadow lamps were
 var _reflections: Array[ReflectionProbe] = []
 var _inside: Array[Node3D] = []  # everything in its rooms, for show_inside
 var _inside_shown := true
+var _hull_entered := false
 ## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
 var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
@@ -90,6 +93,10 @@ func build() -> void:
 	for set: Dictionary in data.instances:
 		await _copies(set)
 	await _own_models()
+	if data.has("ship"):
+		_ship(data.ship)
+		await _rest()
+	_take_movers()
 	for l: Dictionary in data.lights:
 		_light(l)
 		await _rest()
@@ -188,10 +195,26 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	if residents and residents.visible:
 		residents.run_to(seconds, eye)
 	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
+	if hull:
+		var within := hull.data.room_at(here, 0.3) != ""
+		if within != _hull_entered:
+			_hull_entered = within
+			hull.set_aboard(within)
 	if is_inside_tree():
 		_rest_reflections(here)
 	if not _shadows_from.is_finite() or here.distance_squared_to(_shadows_from) > 4.0:
 		_choose_shadows(here)
+
+
+## A ship that flies no more. Its doors stay as they are, and its lamps light whoever comes.
+func _ship(made_of: Dictionary) -> void:
+	hull = ShipModel.create(made_of.model)
+	if hull == null:
+		return
+	for group: String in made_of.open:
+		hull.set_group(StringName(group), 1.0)
+	hull.light_everyone()
+	add_child(hull)
 
 
 ## Godot draws a probe's six sides again each time it has moved. A place that drifts past, seen from a ship that is measured
@@ -326,7 +349,7 @@ func _group(group: String) -> Node3D:
 		var n := Node3D.new()
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
-		# So are the numbers of all but one of the hangars that this is a model of: CorrinRing shows each its own.
+		# So are the numbers of all but one of the hangars that this is a model of: Bays shows each its own.
 		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
@@ -491,6 +514,8 @@ func _own_models() -> void:
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
 			_keep_inside(n)
 			n.layers = INDOOR_LAYER  # walls among them, which keep the lamps next door out
+			if box.size.y < SHELL:
+				n.visibility_range_end = INDOOR_SEEN
 		elif data.groups.get(name, "") == "hull":
 			n.layers = HULL_LAYER
 		_seen_from(n, how, box.get_longest_axis_size() * 0.5)
@@ -503,9 +528,13 @@ func _own_models() -> void:
 		_shade(n)
 		_group(data.groups.get(name, "")).add_child(n)
 		await _rest()
+
+
+## Everything that opens or moves. A ship draws its own doors.
+func _take_movers() -> void:
 	for p: Dictionary in data.points:
 		if p.moves:
-			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
+			var m := {"node": null if hull else get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
 			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
@@ -546,6 +575,9 @@ func _pose(m: Dictionary, open: float) -> void:
 	m.open = open
 	var s: Dictionary = m.spec
 	var e := smoothstep(0.0, 1.0, open)
+	if m.node == null:  # the ship draws its own doors
+		hull.set_group(StringName(s.name), e)
+		return
 	m.node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(s.yaw + s.turn * e)),
 		_v(s.origin) + _v(s.travel) * e)
 

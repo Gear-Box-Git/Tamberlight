@@ -11,6 +11,7 @@ const REFUSALS := {
 	"Gone": "That is no longer here.",
 	"PriceMoved": "The price has changed. Look again.",
 	"Invalid": "That did not work.",
+	"NoHangar": "No ship of yours is in a hangar here. Call one at a ship desk first.",
 }
 const OUTSIDE := {
 	"safe": ["Air here is safe", ""], "thin": ["Air here is thin", "attention"],
@@ -284,6 +285,14 @@ static func wick_trouble(w: Dictionary) -> String:
 	if why == "": return ""
 	var text: String = WICK.get(why, "The Wick will not light")
 	return "%s, %s" % [text, time_left(w["rest_s"])] if why == "resting" and w.get("rest_s") != null else text
+
+
+## "1st", "2nd", "11th", "23rd"
+static func ordinal(n: int) -> String:
+	var end := "th"
+	if n % 100 < 11 or n % 100 > 13:
+		end = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+	return "%d%s" % [n, end]
 
 
 ## "1 crate", "3 crates"

@@ -11,6 +11,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, box12, corr, shop_sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import HALE, deck, door, entry, finish, flight, footing, legs, lock, pad, rails, room
 
@@ -215,7 +216,7 @@ def scale(p):
     m.text("lamp_amber", "11.84 t", 0.34, (-0.6, 3.33, 7.51), ry(180), depth=0.01)
     m.collide((0.3, 3, 0.3), (-0.6, 1.5, 7.6))
     p.own_mesh("scale", m)
-    p.put("pr_terminal", (-0.6, 0, 5.4), -90)
+    p.put("pr_terminal_scale", (-0.6, 0, 5.4), -90)
     p.point("term_scale", "terminal", (-1.6, 0, 5.4), 1.4, 90, "Weighbridge")
 
 
@@ -249,7 +250,7 @@ def office(p):
 
 
 def build():
-    p = Place("stack_breakers", [KIT, STATION])
+    p = Place("stack_breakers", [KIT, STATION, SCREENS])
     footing(p, HALE, -28, 28, -51, 39, seed=13)
     s = pad(p, 0, -27, "SCRAP", fuel=(-1, 0.3))
     s.spawn("arrive_n", 0, 24.5, 180)

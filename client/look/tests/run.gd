@@ -24,6 +24,7 @@ func _run() -> void:
 	_grade()
 	_stones()
 	_ondra()
+	_ground_tiles()
 	await _lamps()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
@@ -43,17 +44,26 @@ func _grade() -> void:
 ## People walk through stones, so none may stand higher than crates/tl-world allows for.
 func _stones() -> void:
 	var world: World = load("res://world/world.tscn").instantiate()
-	for fine: int in [14, 6, 5]:
+	for fine: int in [2, 1, 0]:
 		var box := world._stone(fine).get_aabb()
-		ok(box.end.y <= 0.98, "a stone of %d sides is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
+		ok(box.end.y <= 0.98, "stone %d is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
 		ok(box.position.y < -0.2, "and reaches into the ground")
-	var at_ground := world._stone(14).surface_get_arrays(0)
+	var at_ground := world._stone(2).surface_get_arrays(0)
 	var points: PackedVector3Array = at_ground[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = at_ground[Mesh.ARRAY_NORMAL]
 	var out := 0
 	for i in points.size():
 		out += int(normals[i].dot(points[i] - Vector3(0, 0.16, 0)) > 0.0)
 	ok(out == points.size(), "every face of a stone is lit from outside, %d of %d" % [out, points.size()])
+	# The shader wears down the edges between the same faces that the stone was cut with. As many as it has room for.
+	var skin: ShaderMaterial = world._stone(2).surface_get_material(0)
+	var cuts: PackedVector4Array = skin.get_shader_parameter("cuts")
+	var code: String = load("res://world/stone.gdshader").code
+	ok(cuts.size() > 0 and code.contains("uniform vec4 cuts[%d];" % cuts.size()) and code.contains("i < %d;" % cuts.size()), "the shader knows all %d faces of a stone" % cuts.size())
+	var on := 0
+	for p in points:
+		on += int(range(cuts.size()).any(func(i: int) -> bool: return absf(cuts[i].x * p.x + cuts[i].y * p.y + cuts[i].z * p.z - cuts[i].w) < 0.002))
+	ok(on == points.size(), "and where they are, %d of %d" % [on, points.size()])
 	for level in 3:
 		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
 		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
@@ -68,6 +78,19 @@ func _ondra() -> void:
 	var part := code.substr(from, code.find("\n}", from) - from)
 	ok(from > 0 and part.contains("smoothstep(0.0016"), "Ondra's finer swirls fade in")
 	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
+
+
+## The ground's position jumps back every 4096 m. Whatever reads it must come out the same on both sides, or a dead straight
+## line runs over the land for miles, as one did along the far side of Oru.
+func _ground_tiles() -> void:
+	var code: String = load("res://world/ground.gdshader").code
+	var sizes := 0
+	for m in RegEx.create_from_string("(?:around\\(place\\.xyz, w, |place\\.\\w+[^;/]*\\) / |place\\.\\w+ / )([0-9.]+)").search_all(code):
+		sizes += 1
+		ok(is_zero_approx(fmod(4096.0, m.get_string(1).to_float())), "a picture %s m wide fits a whole number of times into 4096 m" % m.get_string(1))
+	ok(sizes >= 4, "the ground's pictures were found, %d of them" % sizes)
+	ok(RegEx.create_from_string("dot\\(place\\.").search(code) == null, "and nothing turns the position before it is made whole")
+	ok(code.contains("vec3 flat_at = vec3(dot(whole_at, east)"), "east and north are measured from the whole position")
 
 
 ## What lamps cost, which the speed test (F5), F9 and the frame rate log all ask.
@@ -152,6 +175,14 @@ func _in_the_world() -> void:
 		ok(env.volumetric_fog_density == 0.0, level + ": the air is only in the rooms")
 		ok(sun.directional_shadow_max_distance == Look.ROOM_SUN_FAR, level + ": short sun shadows in a closed room")
 		ok(env.sdfgi_enabled == (level == "ultra"), level + ": bounce light only at Ultra")
+		# White walls in the sun were a blank sheet. Said again or not, the Sun must neither creep down nor come back at once.
+		var full: float = look._full_sun
+		for i in 40:
+			if i % 2:
+				sun.light_energy = full
+			look._process(0.1)
+		ok(absf(sun.light_energy - full * Look.PANE) < 0.02 * full and is_equal_approx(look._full_sun, full), level + ": windows take the edge off the Sun: %s of %s" % [sun.light_energy, full])
+		ok(absf(sun.light_specular - Look.PANE_GLINT) < 0.03, level + ": and its glint off steel doors")
 		cam.position = Vector3(0.0, 4.0, 5000.0)
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")
@@ -202,6 +233,24 @@ func _in_the_world() -> void:
 	ok(env.ssao_intensity * env.ssao_light_affect < 1.0, "corners under cupboards are shaded, not black")
 	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
 	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
+	ok(Look.room_eyes(1.0, 0.0) > Look.ROOM_EXPOSURE * 1.5 and Look.room_eyes(1.0, 0.9) == Look.ROOM_EXPOSURE, "but not in a mine, where the suit's lamp is on")
+	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.15 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
+	ok(CaveView.thrown_back(1) > 2.5 and CaveView.thrown_back(3) < 1.3, "ice throws far more of it back than grey rock")
+	ok(CaveView.turned_down(0.7, 7.0, 4.0) < CaveView.turned_down(0.7, 7.0) * 0.35 and CaveView.turned_down(7.0, 7.0, 4.0) == 0.5, "so it turns down further there, most of all up close")
+	# At a loaded cave, the rock ahead is found the way the lamp points: straight down is the floor.
+	var cave: CaveView = load("res://world/cave.tscn").instantiate()
+	root.add_child(cave)
+	cave.open(world)
+	while cave.place(3, Vector3.ZERO).is_empty():
+		cave.set_view(2, 0.0, 0.0, 0.0, 0.0)
+		await process_frame
+	var stand: Array = cave.place(3, Vector3(-65.0, 1.9, -20.0))
+	cave.set_view(int(stand[3]), stand[0], stand[1], stand[2], 0.0)
+	var down := -cave.holder(3).global_basis.y
+	var drop: float = cave.get_node("Walls").ahead(3, down, 7.0)
+	ok(drop > 0.5 and drop < 4.0, "the cave's floor is %.1f m under the eyes" % drop)
+	ok(cave.get_node("Walls").ahead(3, down, 0.3) == 0.3, "and nothing is nearer than it is")
+	cave.free()
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
 	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")

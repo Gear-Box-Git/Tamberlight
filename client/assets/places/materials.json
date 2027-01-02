@@ -382,12 +382,13 @@
   "wrap": true
  },
  "hill_rock": {
-  "color": "#A8714F",
+  "color": "#FFFFFF",
   "rough": 0.95,
   "metal": 0.0,
-  "tex": "rock",
-  "tile": 14.0,
+  "tex": "stone",
+  "tile": 7.0,
   "emit": 0.0,
+  "spec": 0.2,
   "wrap": true
  },
  "hill_ice": {
@@ -887,6 +888,15 @@
   "tile": 2.0,
   "emit": 0.75,
   "glow": "rooms"
+ },
+ "window_dark": {
+  "color": "#FFFFFF",
+  "rough": 1.0,
+  "metal": 0.0,
+  "tex": "window",
+  "tile": 1.0,
+  "emit": 0.0,
+  "spec": 0.6
  },
  "window_dusk": {
   "color": "#FFCE93",

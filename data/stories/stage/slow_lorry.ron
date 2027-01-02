@@ -3,8 +3,8 @@
 // the open deck by the plate stacks is Hold Two, the middle bay is where Abel lives and has his seat, and the
 // closed bay at the engines is Hold Nine. The shed is the Harrow office, and the cabin beside the hull is the
 // weigh gate. Under way and away from home she is the model `ship:slow_lorry`.
-// The Grindstone road is the space round False Bottom. The Patience is a wreck near Odd Lot, and Keel Up on
-// Sill is the inside of her fuel dock.
+// The Grindstone road is the space round False Bottom. The Patience is a wreck near Odd Lot. Her fuel dock
+// has no air, so Nash and Abel stand at the foot of the stair beside it.
 #![enable(implicit_some)]
 {
     "yard": (
@@ -195,30 +195,26 @@
         ],
     ),
     "patience": (
-        way: "The four tanks are on Odd Lot's deck, near the Patience. Load them and fly them to her fuel dock, which is Keel Up on Sill.",
+        way: "The four tanks are on Odd Lot's deck, near the Patience. Load them, land in her hangar and carry them aft to the fuel dock.",
         spot: (near: Place("odd_lot"), at: (0.0, 0.0, -17.0), yaw: 0.0),
         heard: 6000.0,
         people: [
-            (who: "nash", spot: (near: Place("keel_up"), at: (4.9, 0.0, 7.4), yaw: 62.0)),
+            (who: "nash", spot: (near: Place("the_patience"), at: (-2.4, -16.5, 58.9), yaw: 24.0)),
             (who: "abel", spot: (near: Place("odd_lot"), at: (3.0, 0.0, -16.2), yaw: 20.0), until: 1),
-            (who: "abel", spot: (near: Place("keel_up"), at: (-4.9, 0.0, 7.4), yaw: -62.0), from: 2),
+            (who: "abel", spot: (near: Place("the_patience"), at: (-3.2, -16.5, 57.1), yaw: -156.0), from: 2),
         ],
         props: [
-            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 20.0), tilt: (6.0, 12.0)),
             (model: "ship:slow_lorry", spot: (near: Place("odd_lot"), at: (1388.0, 100.0, -1168.0), yaw: 20.0)),
-            (model: "tank", spot: (near: Place("keel_up"), at: (5.8, 0.0, -6.3), yaw: 90.0)),
-            (model: "reel", spot: (near: Place("keel_up"), at: (5.7, 0.0, -5.2), yaw: 90.0)),
-            (model: "panel", spot: (near: Place("keel_up"), at: (-6.0, 0.0, -6.5), yaw: -90.0)),
         ],
         tasks: [
             (text: "Come up on the Patience from astern", act: Fly, spot: (near: Place("odd_lot"), at: (1345.0, 160.0, -705.0)), radius: 110.0,
                 found: "Two lamps burn amidships. Somebody has hung them where a ship coming in would look first."),
             (text: "Hold steady off her fuel dock while the Lorry comes in", act: Fly, spot: (near: Place("odd_lot"), at: (1036.0, 100.0, -1040.0)), radius: 60.0, seconds: 12.0),
-            (text: "Take four tanks from Odd Lot's deck to the dock at Keel Up", act: Bring(good: "story_fuel_tank", crates: 4, from: (near: Place("odd_lot"), at: (-4.0, 0.0, -16.8))),
-                spot: (near: Place("keel_up"), at: (0.0, 0.0, 5.0)), radius: 2.5),
-            (text: "Couple the hose to her tank and seal it", act: Tool(Patch), spot: (near: Place("keel_up"), at: (5.6, 1.0, -6.2)), radius: 3.0, seconds: 5.0,
+            (text: "Take four tanks from Odd Lot's deck to her fuel dock, aft of the hangar", act: Bring(good: "story_fuel_tank", crates: 4, from: (near: Place("odd_lot"), at: (-4.0, 0.0, -16.8))),
+                spot: (near: Place("the_patience"), at: (-20.0, -16.5, 60.0)), radius: 2.5),
+            (text: "Couple the hose to her tank and seal it", act: Tool(Patch), spot: (near: Place("the_patience"), at: (-16.6, -15.2, 71.2)), radius: 3.0, seconds: 5.0,
                 found: "The coupling is clean and freshly greased. Somebody has kept it ready."),
-            (text: "Read the gauge on the other wall", act: Look, spot: (near: Place("keel_up"), at: (-5.7, 0.9, -6.5)), radius: 2.2,
+            (text: "Read the gauge at the fuel ledger, along the same wall", act: Look, spot: (near: Place("the_patience"), at: (-7.0, -15.5, 70.6)), radius: 2.2,
                 found: "The needle has sat on empty for nine years. It lifts off the pin, shakes, and keeps going."),
         ],
     ),

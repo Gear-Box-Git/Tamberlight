@@ -13,7 +13,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
-| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
+| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `flames` every engine, lift engine and thruster burning, from beside and behind, and the glow of entry. `far` each detail level either side of its change |
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `doors` every door shut, half and open from both sides, and lifts at the bottom, halfway and up. `use` every screen, bed, seat and ladder as the person using it sees it. `reach` crouched, jumping, nose to the wall, along it, over the shoulder, and from on top of things. An outpost stands on its real moon by day, on the ground the game works for it `yard` an outpost from outside: 12 ways in at eye height, 12 along the edge where its slab meets the land, and 4 from the air. An outpost stands on its real moon by day, on the ground the game works for it |
 | `spot:<id>` | A spot on a moon from `data/world/places.json`, in daylight: `eye`, `roof` (12 m up) and `air` (250 m up), 4 ways each. Use `frames=6` to judge the ground close by; fewer leave streaks |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
@@ -42,6 +42,14 @@ Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to 
 `cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own. Several go in one run, which is much faster:
 `"cam=open@door_side:1@7,-2,-13,3,-2,-15,80;shut@@7,-2,-13,3,-1,-15,80"` (name, pose, numbers).
 `views.json` holds every camera, so the same picture can be taken again after a fix.
+
+**A ship's moving parts, step by step:** `eyes.py` finds the two clearest sides of each outside part and writes seven steps of its way from there.
+`torch=3` is a lamp beside the camera, for the dark side of things.
+```sh
+python3 tools/inspect/eyes.py tern > /tmp/tern.cams
+xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/look_round.gd" -- subject=ship:tern out=/tmp/tern cam=file:/tmp/tern.cams stage=space torch=3 quick=1 frames=1 warm=2
+python3 tools/inspect/sheet.py /tmp/tern --only steps_gear_0a --columns 4 --rows 2 --wide 480 --lift
+```
 
 `lamps=0 warm=2` puts out every lamp and keeps only the views indoors: what is still bright in a closed room is sun or planet glow that comes
 through its walls. The cure is `indoors=True` on the walls (glow) and a closed box round them with `shadow="only"` (sun), as in `hale_prison.py`.
@@ -105,9 +113,10 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
 | `gaps` | A slit to the outside in a closed room (`slits.py`) |
 | `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
+| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, a hole one sees the sky through, a thruster sunk in the hull, an engine whose bell is filled by something else, an engine or thruster whose flame strikes the ship, and a folded wheel that sticks out through its shut door or cuts through it on the way |
 
 The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
-All but `moves` measure moving parts shut. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
+All but `moves` and `parts` measure moving parts shut. `parts` poses them 5 times. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
 round a hinge, a sliding door inside its own wall end, and anything nobody could see.
 In a place only the parts near its arrival points, doors, controls and residents are looked at. The same fault on every copy of a piece
 is one row, with `times`. It takes a few seconds to a minute for each ship or place, and up to 3 GB of memory for Vantry.
@@ -116,7 +125,7 @@ How far to trust it, from about 100 finds looked at one by one on 31 December 20
 and show from the side); `ends` 3 in 4 for "pipe ends in the air", and only about half of the rail, strut and short hose rows;
 `signs` 9 in 10; `room` 8 in 10 for drawers and cupboards, but "out of sight" and "nowhere to stand" for controls and small cockpits are only hints.
 Look before you fix.
-`trips` lists real drains and channels too. `flicker` and `trips` are new and were looked at only in part.
+`trips` lists real drains and channels too. `parts`: loose parts and long slits were real in every case looked at (1 January 2027); slits under half a metre are mostly corners and turret collars. `flicker` and `trips` are new and were looked at only in part.
 `moves` about 8 in 10, from about 60 looked at: the false ones are mostly parts crossing inside a closed hull, and doors that graze a raised floor grate.
 Square ducts about 6 in 10: the false ones are cupboards, benches and door lintels.
 
@@ -137,6 +146,19 @@ python3 tools/inspect/assets.py update        # after models change, or after ch
 ```
 **An asset only counts as looked at when a picture is named.** `assets.py check` fails otherwise. Edit only the files of your own ships and places and nobody clashes.
 If a merge does clash on the machine's counts, take either side and run `update`: it keeps what people wrote.
+
+## 5. Open country, caves, the belt and space: `outdoors.gd`
+Draws the same world as the game with none of the game round it: quick to start, and about 2 GB of memory. Each line of a file is one picture,
+at any spot, height, hour and weather. The head of the script lists the kinds. Pictures up close need `sharp=1`, which is slow without a graphics card.
+```sh
+echo "rim spot crater_rim 1.62 60 -6 sun=35" > /tmp/views.txt
+xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/outdoors.gd" -- views=/tmp/views.txt out=/tmp/out
+```
+It leaves out people, ships and buildings (but for one outpost at a time), so the last look belongs to the game itself.
+
+## 6. A route through the running game: `tour.gd`
+Starts a test world, goes where a file says on foot and by ship, and writes down falls, refusals and places with no way on. Give each run its own
+`XDG_DATA_HOME`. With pictures it needs 8 GB and more without a graphics card.
 
 ## What none of this can judge
 Whether a thing looks real, or whether it makes sense where it stands. Look at the pictures hard: plain boxes standing for parts,

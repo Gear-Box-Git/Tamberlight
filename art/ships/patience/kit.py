@@ -324,6 +324,7 @@ def tray(ln, w=.4, n=4):
 # ------------------------------------------------------------------ furniture
 def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage", plinth=.08):
     """Steel lockers: plinth, body, and doors with hinges, louvres and a latch in a dark cup."""
+    from .outfit import words                                    # outfit needs this module first
     m = box(0, .015, plinth/2, w-.04, d-.03, plinth, O.BLACK).join(box(0, 0, (h+plinth)/2, w, d, h-plinth, O.DGREY))
     m.join(box(0, 0, h-.012, w+.02, d+.05, .024, mat))
     cw, ch = w/cols, (h-plinth-.03)/rows
@@ -340,6 +341,7 @@ def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage", plinth=.08):
                     m.join(quad(x-.02, -d/2-.030, z+ch/2-.09-k*.034, cw*.42, .020, "darkmetal", -28))
             if (i+j*2) % 3 == 1:
                 m.join(quad(x-.02, -d/2-.0275, z-ch*.26, .07, .04, O.YELLOW))
+                m.join(words(f"{i*rows+j+1:02d}", .028, O.BLACK).turned("x", 90).at(x-.02, -d/2-.029, z-ch*.26-.014))
     return m
 
 
@@ -591,6 +593,20 @@ def carton(w, d, h, mat, k=0, label=None):
     m = box(0, 0, h*.42, w, d, h*.84, mat).join(box(0, 0, h*.92, w+.012, d+.012, h*.14, mat))
     for s in (-1, 1) if w > .5 else ():
         m.join(quad(s*w*.28, -d/2-.012, h*.83, .05, .075, STEEL))
+    kind = (label or 0) % 3
+    if kind == 0:                                                # two straps round it, drawn tight
+        for x in (w*.22, w*.40):
+            m.join(box(x, 0, h*.495, .03, d+.022, h*1.01, O.BLACK))
+    elif kind == 1:                                              # a slatted crate: dark gaps and corner battens
+        for z in (.18, .36, .68):
+            m.join(box(w*.16, -d/2-.006, h*z, w*.56, .012, h*.035, O.BLACK))
+        for x in (-w/2+.022, w/2-.022):
+            m.join(box(x, -d/2-.006, h*.42, .044, .016, h*.84, O.DGREY))
+    else:                                                        # a case with a hand hold and steel corners
+        m.join(box(w*.22, -d/2-.008, h*.40, .17, .016, .055, O.BLACK)).join(box(w*.22, -d/2-.020, h*.41, .13, .012, .018, STEEL))
+        for x in (-w/2+.03, w/2-.03):
+            for z in (h*.045, h*.795):
+                m.join(box(x, -d/2-.004, z, .064, .012, min(.064, h*.22), STEEL))
     if label is None:
         return m.join(quad(0, -d/2-.004, h*.62, .12, .035, O.BLACK))
     return m.join(tag(label, .15).at(-w/2+.12, -d/2, h*.52))
@@ -630,28 +646,6 @@ def shelf(w=2.4, h=2.1, d=.5, levels=4, seed=1, what="boxes"):
                     break
                 m.join(carton(ww, d*.78, hh, c if kind != 2 else (O.RED, "sage")[int(rng.integers(2))], kind, seed*5+len(m.f)).at(x+ww/2, .01, z+.015))
                 x += ww+.05+(.25 if rng.random() < .1 else 0)
-    return m
-
-
-def crate(color, s=1.2, h=1.15):
-    """Cargo crate: skids, ribbed sides, steel corners, latches and lifting eyes."""
-    c = pal(color, .6)
-    m = box(0, 0, h/2+.04, s-.04, s-.04, h-.10, c)
-    for y in (-1, 0, 1):
-        m.join(box(0, y*(s/2-.10), .045, s-.02, .12, .09, "darkmetal"))
-    for x in (-1, 1):
-        for y in (-1, 1):
-            m.join(box(x*(s/2-.045), y*(s/2-.045), h/2+.045, .09, .09, h-.09, "darkmetal", .01))
-    m.join(box(0, 0, h-.02, s, s, .05, "darkmetal", .008))
-    for a in range(4):
-        g = Mesh()
-        for x in (-.24, .24):
-            g.join(box(x*s, -s/2+.012, h*.52, .07, .03, h*.66, c))
-        if a % 2 == 0:
-            for x in (-.13, .13):
-                g.join(box(x*s, -s/2-.006, h-.085, .06, .03, .12, STEEL, .005))
-            g.join(pull(.20, O.BLACK, .05).at(0, -s/2-.002, h*.62)).join(box(.0, -s/2+.010, h*.62, .28, .036, .09, "darkmetal"))
-        m.join(g.turned("z", 90*a))
     return m
 
 
@@ -748,33 +742,6 @@ def torpedo(ln=4.2, r=.3):
     return m.at(0, -ln/2, r)
 
 
-def tank(r=.8, ln=2.8):
-    """Fuel tank in a cradle, along Y, its valves at the -Y end."""
-    z = r+.25
-    m = lie(lathe([(0, 0), (r*.55, .04), (r*.88, .19), (r, .42), (r, ln-.42), (r*.88, ln-.19), (r*.55, ln-.04), (0, ln)], CREAM, 36)).at(0, -ln/2, z)
-    for y in (-ln*.28, ln*.28):
-        a = np.linspace(math.radians(205), math.radians(335), 9)
-        o = [(r*1.012*math.cos(t), r*1.012*math.sin(t)) for t in a]
-        v = [(x, y+e, z+q) for e in (-.09, .09) for x, q in o]+[(x, y+e, 0) for e in (-.09, .09) for x, _ in o]
-        f = [(i, 9+i, 10+i, i+1) for i in range(8)]+[(i+1, 19+i, 18+i, i) for i in range(8)]+[(9+i, 27+i, 28+i, 10+i) for i in range(8)]+[(0, 18, 27, 9), (17, 35, 26, 8)]
-        m.join(Mesh().add(v, f, O.YELLOW))
-        m.join(ring(r, .10, .008, STEEL).at(0, y, z))
-        for s in (-1, 1):
-            m.join(box(s*(r*.954+.025), y, z-r*.30, .07, .14, .10, STEEL, .01)).join(box(s*r*.80, y, .012, .32, .30, .024, O.YELLOW))
-    for s in (-1, 1):
-        m.join(box(s*r*.72, 0, .13, .08, ln*.56, .10, O.YELLOW))
-    front = -ln/2
-    m.join(disc(.20, .05, CAST, 20).at(0, front+.05, z+.12)).join(disc(.15, .07, CREAM, 20).at(0, front+.05, z+.12))
-    for t in np.linspace(0, 2*math.pi, 8, endpoint=False):
-        m.join(quad(.175*math.cos(t), front-.004, z+.12+.175*math.sin(t), .024, .024, STEEL))
-    m.join(gauge(.07, 40).at(-.32, front+.055, z+.18)).join(pipe([(0, front+.14, z-.36), (0, front-.22, z-.36)], .06, "bare", 14, 0, (0, 1)))
-    m.join(disc(.10, .10, CAST, 14).at(0, front-.02, z-.36)).join(wheel(.10, O.RED, .16).turned("x", -90).at(0, front-.07, z-.32))
-    m.join(cyl(.16, .10, CAST, 18).at(0, .1, z+r-.02)).join(cyl(.19, .03, STEEL, 18).at(0, .1, z+r+.07)).join(tube([(-.10, .1, z+r+.10), (-.10, .1, z+r+.17), (.10, .1, z+r+.17), (.10, .1, z+r+.10)], .011, O.RED, 6, .03))
-    for y in (-ln*.18, ln*.32):
-        m.join(tube([(0, y-.07, z+r-.01), (0, y-.05, z+r+.09), (0, y+.05, z+r+.09), (0, y+.07, z+r-.01)], .014, O.YELLOW, 6))
-    return m
-
-
 def wheel(r=.22, mat=O.RED, stem=.12):
     """Hand wheel facing -Y on its stem."""
     k = 12
@@ -806,12 +773,13 @@ def toilet():
 
 def basin():
     """Basin, mirror with a light, soap and towel; back on y = 0.22, rim 0.86 up."""
-    m = lathe([(.05, .70), (.17, .78), (.20, .86), (.185, .862), (.15, .80), (.03, .765), (0, .765)], "bare", 24).moved(np.diag([1.1, .85, 1, 1])).at(0, .02, 0)
-    m.join(box(0, .15, .83, .46, .14, .07, "bare", .012)).join(cyl(.022, .003, O.BLACK, 10).at(0, .02, .766))
+    CHINA = pal("#D6D8D4", .22)
+    m = lathe([(.05, .70), (.17, .78), (.20, .86), (.185, .862), (.15, .80), (.03, .765), (0, .765)], CHINA, 24).moved(np.diag([1.1, .85, 1, 1])).at(0, .02, 0)
+    m.join(box(0, .15, .83, .46, .14, .07, CHINA, .012)).join(cyl(.022, .003, O.BLACK, 10).at(0, .02, .766))
     m.join(tube([(0, .02, .70), (0, .02, .56), (0, .10, .52), (0, .22, .52)], .02, STEEL, 8, .05)).join(tube([(0, .15, .86), (0, .15, .99), (0, .03, .985)], .012, STEEL, 8, .04))
     for e in (-1, 1):
         m.join(cyl(.016, .04, STEEL, 8).at(e*.09, .15, .865)).join(box(e*.09, .14, .91, .045, .012, .010, O.RED if e < 0 else pal("#3F6F8A", .5)))
-    m.join(box(0, .205, 1.50, .44, .02, .56, O.RIB, .006)).join(box(0, .193, 1.50, .40, .006, .52, "bare")).join(box(0, .17, 1.82, .40, .08, .05, O.RIB, .01)).join(box(0, .17, 1.792, .34, .05, .008, "light"))
+    m.join(box(0, .205, 1.50, .44, .02, .56, O.RIB, .006)).join(box(0, .193, 1.50, .40, .006, .52, pal("#AEB6B8", .06, 1))).join(box(0, .17, 1.82, .40, .08, .05, O.RIB, .01)).join(box(0, .17, 1.792, .34, .05, .008, "light"))
     m.join(box(.17, .13, .895, .06, .045, .05, SHEET, .012)).join(rod((.30, .22, 1.06), (.30, -.02, 1.06), .009, STEEL, 6))
     return m.join(P.box(.05, .20, .40, CLOTH, .018, (.30, .09, .875)))
 
@@ -952,6 +920,7 @@ def reactor(sx, sy, sz):
 
 def long_drive(sx, sy, sz):
     """A line of heavy coils round one tube, with capacitor cases down both sides and cables thick as an arm."""
+    from .outfit import words                                    # outfit needs this module first
     m, f, c, r = bed_rails(sx, sy), -sy/2, sz*.56, min(sx, sz)*.25
     m.join(lie(cyl(r, sy-1.0, "bare", 32)).at(0, f+.6, c))
     n = 7
@@ -980,6 +949,15 @@ def long_drive(sx, sy, sz):
             m.join(tube([(x, y-.2, 1.36), (x*.86, y-.1, 1.72), (s*(r+.3), y, c+.12)], .042, (O.RED, HOSE)[i % 2], 8, .16))
         m.join(rod((x, f+.95, 1.39), (x, -f-.75, 1.39), .02, COPPER, 6))
     m.join(panel(1.2, .56, 3).at(0, f+.02, .60)).join(box(0, f+.14, .33, 1.1, .12, .60, O.DGREY)).join(box(0, f+.35, .5, .7, .5, .55, O.DGREY, .02))
+    e = -f-.4                                                    # its after end: a bolted cover, two coolant pipes and a number
+    m.join(disc(r*1.12, .09, CAST, 32).at(0, e+.09, c)).join(disc(r*.50, .08, "darkmetal", 24).at(0, e+.17, c)).join(disc(r*.18, .05, O.YELLOW, 14).at(0, e+.22, c))
+    for k, n, out in ((r*.94, 16, .09), (r*.36, 8, .17)):
+        for a in np.linspace(0, 2*math.pi, n, endpoint=False):
+            m.join(disc(.035, .045, STEEL, 6).at(k*math.cos(a), e+out+.045, c+k*math.sin(a)))
+    for s, col in ((-1, "bare"), (1, O.RED)):
+        x = s*r*.70
+        m.join(pipe([(x, e+.09, c-r*.30), (x, e+.25, c-r*.30), (x, e+.25, .03)], .075, col, 12, .12, (1, 1)))
+    m.join(box(0, e+.105, c+r*.66, .70, .03, .22, O.TAG)).join(words("DRIVE 2", .10, O.BLACK).turned("x", 90).turned("z", 180).at(0, e+.123, c+r*.66-.05))
     return m
 
 

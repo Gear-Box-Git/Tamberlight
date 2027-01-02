@@ -68,7 +68,7 @@ def build():
         for j in range(4):
             x, z = -14 + 4 * i * 0.775, -37 + 10 * j
             d.box("wall_panel_dark", (3.0, 0.04, 9.9), (x, 0.0, z), bevel=0.006, color=g.uniform(0.4, 0.75))
-    d.box("clay", (w - 0.04, 0.05, 39.98), (0, 0.0, 23.5), bevel=0, skip="-y", color="#4F4A42")
+    d.box("clay", (w - 0.04, 0.05, 39.98), (0, 0.0, 23.5), bevel=0, skip="-y", color="#958C7C")
     d.box("flagstone", (3.4, 0.03, 16), (0, 0.03, 11), bevel=0, skip="-y", color=0.8)
     for z in range(-42, 44, 6):
         d.box("steel", (w - 1.2, 0.6, 0.2), (0, -0.6, z), bevel=0, color=0.6)
@@ -159,14 +159,14 @@ def build():
                       np.array([0, (b0 + b1) / 2, CZ]) + q @ np.array([0, 0, (a0 + a1) / 2]), q @ rx(-tilt), bevel=0, color=0.8)
     ld.disc(d, "timber", CR, CN, 0.05, 0.05, 0.75, False, (0, 0, CZ))
     k = ld.tunnel(Mesh(), 3.6, 4.0, 1.76, 1.4, look="solid")
-    k.box("grating", (3.4, 0.02, 3.8), (0, 0.04, 0), bevel=0)
+    k.box("grating", (3.4, 0.02, 3.8), (0, 0.046, 0), bevel=0)
     zl = CZ - CR - 0.24
     d.merge(k, (0, 0, zl - 2.0))
     ld.swing(p, "door_camp_outer", (0, 0.055, zl - 4.13), 180, 1.6)
     ld.ring_door(p, "door_camp_inner", CR, CN, 6, 0.055, at=(0, 0, CZ), inside=True)
     at = lambda a, r, y=0.0: np.array([0, y, CZ]) + ry(a) @ np.array([0, 0, r])
     for j, a in enumerate((45, 75, 105)):
-        p.put("ld_bunk", at(a, CR - 1.0, 0.05), a + 180, tint="#B0A490")
+        ld.round_bunk(p, d, at(a, CR - 1.0, 0.05), a + 180, tint="#B0A490")
         p.point(f"bed_{j + 1}", "bed", at(a, CR - 2.1), 1.3, label="Sleep")
     p.put("ld_table", at(0, 0.6, 0.05), 20, tint="#C0B4A0")
     p.put("ld_still", at(-60, CR - 1.6, 0.05), 100)
