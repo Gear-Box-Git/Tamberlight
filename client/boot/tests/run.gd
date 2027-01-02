@@ -8,6 +8,7 @@ var checks := 0
 
 class Things:
 	extends Node3D
+	var rovers := {}
 	var nodes := {}
 	var places := {}
 	var bases := {}
@@ -856,7 +857,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Send your crates to Corrin", "Ship desk", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
 	# A repair desk names the price once the server has said it, and not while the work is going on.
 	var shop := Place.new()
 	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
@@ -904,6 +905,30 @@ func _outposts() -> void:
 	await process_frame
 	expect(is_instance_valid(fort), false)
 	expect(scenery.find("harrow_garage", Vector3.ZERO), null)
+	# A station's hangars are named one by one. One of them alone brings the station, which stays until the last is gone.
+	var stacks := 56
+	var marks: Array = Place._read("stackhouse").spawns.filter(func(s: Dictionary) -> bool: return s.name.contains("_origin_"))
+	var port := {"file": "stackhouse", "marks": marks}
+	var mark: Dictionary = marks.filter(func(m: Dictionary) -> bool: return m.name == "small_origin_7")[0]
+	var at := Vector3(mark.at[0], mark.at[1], mark.at[2])
+	var bay: Place = scenery.open("bay_small", stacks, false, at, port)
+	expect(bay.get_meta("number"), 7)
+	expect(bay in scenery.ring.hangars, false)
+	expect(bay.position.is_equal_approx(at), true)
+	var house: Place = scenery.open("stackhouse", stacks, false, Vector3.ZERO, port)
+	expect(bay.get_parent(), house)
+	scenery.shut(house)
+	await process_frame
+	expect(is_instance_valid(bay), true)
+	scenery.shut(bay)
+	await process_frame
+	expect(is_instance_valid(bay), false)
+	# People at an outpost walk about.
+	var refinery: Place = scenery.open("harrow_refinery", 49, false)
+	while not refinery.is_built:
+		await process_frame
+	scenery.run_to(10.0, 10.0, refinery.global_position)
+	expect(refinery.residents._who.all(func(w: Dictionary) -> bool: return w.has("pose")), true)
 
 
 func offer(hands: RefCounted, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

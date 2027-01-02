@@ -9,6 +9,8 @@ graphics settings through `Quality`.
 |---|---|
 | `look.gd` | Grade, exposure, glow, corner shadows, reflections, bounce light, the Sun's shadow reach. All tuning numbers are at the top. |
 | `look_rooms.gd` | The air in each room and street of a place, from the boxes in its `probes`. |
+| `mirrors.gd` | Hands out the 64 places Godot has for reflection probes. Call `Mirrors.keep` on every new probe, or the 65th closes the game. |
+| `lab/mirror_limit.gd` | Draws more probes than there are places, which needs a screen. Run it after changing `mirrors.gd` or Godot. |
 | `look_grade.gd` | The film grade, a colour table. |
 | `look_lens.gd`, `lens.gdshader` | Film grain and darker corners. The player's grain setting is used. |
 | `soften.gd` | "Soften bright flashes". Anything new that flashes or flickers asks it, and gets a case in `tests/soften_test.gd`. |

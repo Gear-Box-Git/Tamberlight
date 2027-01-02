@@ -62,6 +62,14 @@ def first_above(tri, x, z, y):
 
 
 class Outside(unittest.TestCase):
+    def test_her_tanks_end_in_domes(self):
+        """A ribbed dish with a hub looked like the back of a jet engine, and she has only rockets."""
+        from tern.outside import pod_tail
+        v = np.array(pod_tail(1.0).v)
+        r = np.hypot(v[:, 0], v[:, 1])
+        self.assertLess(v[r < .5][:, 2].min(), -.15)        # the middle stands out behind the rim
+        self.assertLess(v[r > .9][:, 2].max(), .05)
+
     def test_nothing_stands_in_the_lift_engines(self):
         d = json.load(open(os.path.join(TERN, "tern.json")))
         hull = np.concatenate(list(moved(lift=1).values()))

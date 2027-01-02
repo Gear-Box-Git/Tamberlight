@@ -14,7 +14,7 @@ from touches import tell
 
 ROOT = Path(__file__).resolve().parents[2]
 # Where they are, and the folder that their imports start from.
-FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."), ("art/gear", "art/gear"))  # the longest first
+FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."), ("art/vehicles", "art/vehicles"), ("art/gear", "art/gear"))  # the longest first
 
 
 # Files of which every test goes to a process of its own, because each takes long. The tests of any other file in
