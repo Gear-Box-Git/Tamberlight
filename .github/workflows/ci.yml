@@ -201,7 +201,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-        with: { ref: "${{ inputs.ref }}" }
+        with: { ref: "${{ inputs.ref }}", fetch-depth: 2 }
       - run: python3 tools/check/budget/budget.py
       # Everything the game can say or refuse has words on the player's side.
       - run: python3 tools/check/words/words.py
@@ -211,6 +211,11 @@ jobs:
           for part in anim captures coverage; do /tmp/checks/bin/python -m unittest discover -s tools/check/$part || exit 1; done
           /tmp/checks/bin/python tools/check/anim/check.py client/assets/character client/assets/ships --allow-empty
           /tmp/checks/bin/python tools/check/coverage/ticks.py
+      # A group looks for stand-in print on every model. Here only on those of this pull request, before it joins one.
+      - if: github.event_name == 'pull_request' && !inputs.ref
+        run: |
+          /tmp/checks/bin/pip install -q scipy
+          /tmp/checks/bin/python tools/check/print/bars.py --since HEAD^1
       # The merge train itself: what it merges, what clashes, and when it must not blame a pull request.
       - run: python3 -m unittest discover -s tools/build
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
