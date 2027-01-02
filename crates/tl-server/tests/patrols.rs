@@ -8,7 +8,7 @@ use tl_core::{fight::*, msg::*, ship::PilotInput, AccountId, EntityId, FrameId, 
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_law::{Crime, Relation, Report, Witness};
-use tl_ledger::{Entry, Holder, MemoryStorage, MINT};
+use tl_ledger::{Entry, Holder, MemoryStorage, Place, MINT};
 use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_systems::Status;
 use tl_world::{body, Environment};
@@ -190,7 +190,7 @@ fn being_quick_is_no_way_out() {
 
 #[test]
 fn a_higher_threat_sends_more_and_heavier_ships_sooner() {
-    for (points, arrive, want) in [(60, 150, &["stoat", "stoat"][..]), (120, 90, &["mastiff", "stoat"]), (200, 45, &["mastiff", "mastiff", "stoat", "stoat"])] {
+    for (points, arrive, want) in [(60, 150, &["stoat", "stoat"][..]), (120, 90, &["mastiff", "stoat"]), (200, 45, &["mastiff", "patience", "stoat", "stoat"])] {
         let mut p = Play::two();
         p.charge(ANN, Crime::Piracy, "corrin", 5);
         p.threat("corrin", points);
@@ -207,6 +207,8 @@ fn a_tense_town_sends_them_further_and_never_into_the_middle_of_the_belt() {
     p.charge(ANN, Crime::Piracy, "corrin", 5);
     let corrin = p.g.world.body_pose(body::CORRIN, p.g.tick()).pos;
     let far = corrin + DVec3::Y * 1.0e6;
+    // Bob is where no patrol on its round comes past him.
+    p.put(BOB, FrameId::System, p.g.world.open_belt().middle_for_test());
     p.put(ANN, FrameId::System, far);
     p.rest(2);
     p.later(600);
@@ -367,4 +369,218 @@ fn near_a_port_they_wait_with_their_guns_locked() {
     assert!(p.radio(ANN).iter().any(|t| t.contains("wanted for murder")));
     assert!(!p.radio(ANN).iter().any(|t| t.contains("Guns free")));
     assert!(!p.in_prison(ANN) && p.status(ANN) == Status::Working);
+}
+
+// Patrols on their rounds
+
+impl Play {
+    /// A case of a smuggler's job, in the hold of Ann's ship.
+    fn smuggles(&mut self) {
+        let item = self.g.jobs().player(ANN).unwrap().first_ship;
+        let before = self.g.ship(item).unwrap().1.clone();
+        self.g.offer_all_work(true);
+        let offer = self.g.jobs().offers(ANN).into_iter().find(|o| o.def == "smuggling_ice_bar_spirits").unwrap().id;
+        self.g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
+        self.rest(1);
+        let id = self.g.crates().crates().map(|c| c.1.item).next().unwrap();
+        let from = self.g.jobs().ledger().holder(id).unwrap().clone();
+        let hold = Holder { owner: ANN, place: Place::Ship(item) };
+        self.g.give(TxId(rand::random()), &Entry::item(from, hold, id));
+        let s = self.g.ship_mut(item).unwrap();
+        (s.pose, s.vel) = (before.pose, before.vel);
+    }
+    fn cases(&self) -> usize {
+        let item = self.g.jobs().player(ANN).unwrap().first_ship;
+        self.g.jobs().ledger().items_at(&Place::Ship(item)).count()
+    }
+    /// Bob is far away, and a patrol comes by Ann's ship. What the scanner shows is up to luck, so this
+    /// goes on until she is told to stop.
+    fn stopped(&mut self) -> StopWhy {
+        self.put(BOB, FrameId::Body(body::CORRIN), OUTSIDE * 4.0);
+        for _ in 0..12 {
+            self.told.clear();
+            self.later(2_000);
+            for _ in 0..90 {
+                self.rest(1);
+                if let Some(why) = self.fights(ANN).find_map(|e| if let FightEvent::Stopped { why, .. } = e { Some(*why) } else { None }) {
+                    return why;
+                }
+            }
+        }
+        panic!("nobody stopped her: {:?}", self.radio(ANN));
+    }
+    fn fights(&self, who: AccountId) -> impl Iterator<Item = &FightEvent> {
+        self.told.iter().filter(move |(a, _)| *a == who).filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(e)) = m { Some(e) } else { None })
+    }
+    fn ends(&self) -> Vec<StopEnd> {
+        self.fights(ANN).filter_map(|e| if let FightEvent::StopOver { how } = e { Some(*how) } else { None }).collect()
+    }
+    fn answer(&mut self, how: StopAnswer) {
+        self.g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Answer { how })).unwrap();
+    }
+}
+
+#[test]
+fn a_patrol_on_its_round_scans_a_clean_ship_and_flies_on() {
+    let mut p = Play::two();
+    p.put(BOB, FrameId::Body(body::CORRIN), OUTSIDE * 4.0);
+    p.rest(35);
+    assert!(p.patrols().is_empty(), "nobody is looked over the moment they set out");
+    p.later(2_000);
+    p.rest(60);
+    let said = p.radio(ANN);
+    assert!(said.iter().any(|t| t.contains("scanning you")), "{said:?}");
+    assert!(said.iter().any(|t| t.contains("All in order")), "{said:?}");
+    assert!(p.ends().is_empty() && p.crimes(ANN).is_empty());
+    p.rest(60);
+    assert!(p.patrols().is_empty(), "and it has gone on");
+}
+
+#[test]
+fn whoever_pays_a_patrol_loses_the_goods_and_keeps_a_clean_record() {
+    let mut p = Play::two();
+    p.smuggles();
+    assert_eq!(p.stopped(), StopWhy::Goods);
+    let money = p.money(ANN);
+    p.answer(StopAnswer::Pay);
+    p.rest(3);
+    assert!(p.ends().is_empty(), "they come alongside first");
+    p.rest(40);
+    assert_eq!(p.ends(), [StopEnd::Fined], "{:?}", p.radio(ANN));
+    assert_eq!((money - p.money(ANN), p.cases()), (1_500, 0));
+    assert!(p.crimes(ANN).is_empty());
+}
+
+#[test]
+fn saying_nothing_to_a_patrol_is_a_search() {
+    let mut p = Play::two();
+    p.smuggles();
+    p.stopped();
+    p.rest(70);
+    match p.ends()[..] {
+        [StopEnd::Caught] => assert_eq!((p.cases(), p.crimes(ANN)), (0, vec!["Smuggling".to_string()])),
+        [StopEnd::Waved] => assert_eq!((p.cases(), p.crimes(ANN).len()), (1, 0)),
+        ref other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn whoever_runs_from_a_patrol_is_shot_at_until_she_stops() {
+    let mut p = Play::two();
+    p.smuggles();
+    p.stopped();
+    let ship = p.ship(ANN);
+    p.answer(StopAnswer::Run);
+    p.rest(2);
+    assert_eq!((p.ends(), p.crimes(ANN)), (vec![StopEnd::Ran], vec!["FleeingAStop".to_string()]));
+    // She dodges about for a while, and they fire.
+    for _ in 0..90 {
+        let item = p.g.jobs().player(ANN).unwrap().first_ship;
+        p.g.ship_mut(item).unwrap().vel.linear = DVec3::X * 60.0;
+        p.rest(1);
+    }
+    let (sys, spec) = p.combat().systems(ship).unwrap();
+    let whole = spec.shield.strength * spec.shield.sides as f64;
+    assert!(sys.hull < spec.hull || sys.shield.sides.iter().sum::<f64>() < whole * 0.99, "nobody fired at her");
+    let item = p.g.jobs().player(ANN).unwrap().first_ship;
+    p.g.ship_mut(item).unwrap().vel = Velocity::default();
+    p.rest(60);
+    assert_eq!(p.ends().last(), Some(&StopEnd::Caught), "{:?}", p.radio(ANN));
+    assert_eq!(p.cases(), 0);
+    assert_eq!(p.crimes(ANN), ["FleeingAStop", "Smuggling"]);
+    assert!(!p.in_prison(ANN), "that is for outlaws");
+}
+
+#[test]
+fn a_crackdown_puts_out_checkpoints_and_honest_people_are_soon_on_their_way() {
+    let mut p = Play::two();
+    for area in ["corrin", "oru", "sill", "hale"] {
+        p.threat(area, 130);
+    }
+    p.put(BOB, FrameId::Body(body::CORRIN), OUTSIDE * 4.0);
+    p.g.allow_tests();
+    let before = p.money(ANN);
+    p.rest(32);
+    // As the row in the test menu does it: outside the guns' lock at Corrin, in a world just started.
+    p.g.request(ANN, TxId(rand::random()), Action::Test(tl_core::test::TestAsk::Go { to: "flight/out".into(), ship: true })).unwrap();
+    p.rest(1);
+    p.g.request(ANN, TxId(rand::random()), Action::Test(tl_core::test::TestAsk::Law(tl_core::test::LawScene::Checkpoint))).unwrap();
+    p.rest(45);
+    assert!(p.fights(ANN).any(|e| matches!(e, FightEvent::Stopped { why: StopWhy::Checkpoint, fine: 0, .. })), "{:?}", p.radio(ANN));
+    p.answer(StopAnswer::Pay);
+    p.rest(40);
+    assert_eq!(p.ends(), [StopEnd::Waved], "{:?}", p.radio(ANN));
+    assert_eq!(p.money(ANN), before);
+}
+
+#[test]
+fn whoever_fires_on_a_patrol_that_stopped_them_has_it_after_them() {
+    let mut p = Play::two();
+    p.smuggles();
+    p.stopped();
+    p.charge(ANN, Crime::Murder, "corrin", 5);
+    let ship = p.ship(ANN);
+    p.rest(2);
+    assert_eq!(p.ends(), [StopEnd::Off]);
+    assert!(!p.patrols().is_empty(), "the same ships go on with it, and need not be sent for");
+    p.rest(90);
+    assert!(p.in_prison(ANN), "{:?} {:?}", p.radio(ANN), p.combat().quarry(ship));
+}
+
+// Patrol ships on loan to marshals
+
+#[test]
+fn a_marshal_borrows_a_stoat_for_a_shift_and_a_gunship_with_rank() {
+    let mut p = Play::two();
+    let borrow = |p: &mut Play, model: &str| p.g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Borrow { model: model.into() }));
+    let lent = |p: &Play| p.g.fighting().unwrap().record_of(ANN).ships;
+    let hangar = tl_sim::scene()[0].out(DVec3::new(-15.0, 0.02, 5.0), DQuat::IDENTITY);
+    p.g.move_person(ANN, hangar);
+    p.rest(2);
+    let before = p.g.hulls();
+    assert_eq!(borrow(&mut p, "stoat"), Err(Refusal::NotAllowed), "not without a badge");
+    assert!(lent(&p).is_empty());
+    p.g.with_fight(|f, h| {
+        let (book, office, _) = f.law_for_test();
+        office.join(ANN, book, h.now).unwrap();
+    });
+    assert_eq!(borrow(&mut p, "stoat"), Err(Refusal::NotAllowed), "nor off shift");
+    p.g.with_fight(|f, h| {
+        let (book, office, _) = f.law_for_test();
+        office.set_shift(ANN, true, book, h.now).unwrap();
+    });
+    assert_eq!(lent(&p), ["stoat"]);
+    assert_eq!(borrow(&mut p, "mastiff"), Err(Refusal::NotAllowed), "a cadet flies the small one");
+    borrow(&mut p, "stoat").unwrap();
+    p.rest(2);
+    assert_eq!(p.g.hulls(), before + 1);
+    assert!(p.fights(ANN).any(|e| matches!(e, FightEvent::Lent { model, .. } if model == "Stoat")));
+    borrow(&mut p, "stoat").unwrap();
+    p.rest(2);
+    assert_eq!(p.g.hulls(), before + 1, "another takes the place of the first");
+    p.g.with_fight(|f, _| {
+        let office = f.law_for_test().1;
+        (0..25).for_each(|_| office.answered_call(ANN));
+    });
+    assert_eq!(lent(&p), ["stoat", "mastiff"]);
+    borrow(&mut p, "mastiff").unwrap();
+    p.rest(2);
+    assert_eq!(p.g.hulls(), before + 1);
+    p.g.with_fight(|f, h| {
+        let (book, office, _) = f.law_for_test();
+        office.set_shift(ANN, false, book, h.now).unwrap();
+    });
+    p.rest(3);
+    assert_eq!(p.g.hulls(), before, "it goes back with the end of the shift");
+}
+
+#[test]
+fn a_lockdown_brings_one_warship_and_no_second() {
+    let mut p = Play::two();
+    p.threat("corrin", 200);
+    p.charge(ANN, Crime::Murder, "corrin", 5);
+    p.later(60);
+    assert_eq!(p.patrols(), ["mastiff", "patience", "stoat", "stoat"]);
+    p.rest(90);
+    assert!(p.in_prison(ANN), "{:?}", p.radio(ANN));
 }

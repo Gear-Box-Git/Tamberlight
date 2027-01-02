@@ -214,6 +214,7 @@ impl Law {
             sentence: self.book.sentence(who),
             rank: self.office.rank(who).map(|r| format!("{r:?}")),
             on_shift: self.office.on_shift(who),
+            ships: self.office.rank(who).map_or(&[][..], |r| r.ships()).iter().map(|s| s.to_string()).collect(),
         }
     }
 
