@@ -30,7 +30,10 @@ impl Play {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let files = std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
         let specs = files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect();
-        let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), specs, 1_000_000).unwrap();
+        let mut content = Content::load(&data).unwrap();
+        // Smugglers ask no newcomer, and these tests are not about the first delivery.
+        content.jobs.get_mut("smuggling_ice_bar_spirits").unwrap().after = None;
+        let mut g = Game::open(MemoryStorage::new(), content, specs, 1_000_000).unwrap();
         g.start = Start::Seat;
         g.turn_on(Preview::Fight).unwrap();
         let mut p = Self { g, hands: HashMap::new(), told: Vec::new() };
