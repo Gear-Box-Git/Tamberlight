@@ -174,11 +174,16 @@ mod tests {
     #[test]
     fn a_relay_passes_on_what_is_short_and_what_pays() {
         let content = Content::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
-        let mut market = Market::new(tl_market::MarketSpec::standard());
+        // The two cities have much the same prices. Sill Camp is far from both, and pays more for what it lacks.
+        let mut cities = tl_market::MarketSpec::standard();
+        cities.places.retain(|p| p.key != "sill_camp");
+        let mut market = Market::new(cities);
         assert!(news(&market, &content).starts_with("Prices are much the same"), "{}", news(&market, &content));
         let have = market.stock("vantry", "cold_medicine").unwrap();
         market.run_down("vantry", "cold_medicine", have).unwrap();
         let said = news(&market, &content);
         assert!(said.contains("Vantry is short of cold medicine.") && said.contains("Cold medicine from Corrin Ring sells for more at Vantry"), "{said}");
+        let said = news(&Market::new(tl_market::MarketSpec::standard()), &content);
+        assert!(said.contains("sells for more at Sill Camp"), "{said}");
     }
 }
