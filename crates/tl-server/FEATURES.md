@@ -140,7 +140,7 @@ Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship comb
 - **Officers aboard (`src/fight/search.rs`):** at Lockdown a stop is settled only after two officers have been through the ship. The patrol seals its collar over her smallest outer door, so no air is lost. One officer looks into up to four rooms, the hold first of all, and the other stands by the pilot. Then what the pilot answered counts, and they leave the way they came. They give up after 90 seconds. A ship that flies off takes them with her, and they treat her pilot as what they now are: wanted. Nobody is seen crossing between the two ships, and goods they take are simply gone from the hold.
 - **Ships for marshals (`src/patrol_loans.rs`):** on shift and at a port a marshal can borrow a Stoat, and from the rank of officer a Mastiff. They are `lent`: never saved, no cargo, no Wick. They go back when the shift ends and nobody is aboard, or after standing empty for 15 minutes.
 
-Known limits: whoever comes aboard at the end of a stop or a chase is not seen doing it. Stolen crates that a patrol finds in a hold stay there, and only the fine is paid.
+Known limits: below Lockdown, and at the end of a chase, whoever searches a ship is not seen doing it. Stolen crates that a patrol finds in a hold stay there, and only the fine is paid.
 
 ## Desks at the outposts
 
