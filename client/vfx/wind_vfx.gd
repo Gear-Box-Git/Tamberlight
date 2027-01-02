@@ -85,6 +85,7 @@ func _field(count: int, box: Vector3, size: float) -> MultiMeshInstance3D:
 	for i in count:
 		mm.set_instance_transform(i, Transform3D.IDENTITY)
 	var f := MultiMeshInstance3D.new()
+	f.layers = VfxKit.AIR_LAYER
 	f.multimesh = mm
 	f.material_override = VfxKit.material("drift", {"noise2": VfxKit.noise2(), "box": box, "size": size})
 	VfxKit.over_glass(f.material_override, true)

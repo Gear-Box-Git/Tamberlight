@@ -547,7 +547,7 @@ func _place_panels() -> void:
 func light_everyone() -> void:
 	for l: Light3D in find_children("*", "Light3D", true, false):
 		if l.light_cull_mask & INSIDE_LAYER != 0:
-			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER
+			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER | VfxKit.AIR_LAYER
 			l.shadow_caster_mask |= OUTSIDE_LAYER | DETAIL_LAYER
 
 
@@ -1243,7 +1243,7 @@ func _build_ground_shade() -> void:
 	_ground_shade.position = Vector3(where[0], data.ground + SHADE_OVER - SHADE_DEPTH, where[1])
 	_ground_shade.upper_fade = 0.0001             # full at the wheels, less and less for ground further down
 	_ground_shade.lower_fade = 1.0
-	_ground_shade.cull_mask = ~(INSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER) & 0xFFFFF
+	_ground_shade.cull_mask = VfxKit.SOLID & ~(INSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER)
 	_ground_shade.distance_fade_enabled = true
 	_ground_shade.distance_fade_begin = 150.0 + data.length * 4.0
 	_ground_shade.distance_fade_length = 50.0
