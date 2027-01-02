@@ -66,7 +66,11 @@ fn working_ships_have_their_strength() {
     let mut wrong = Vec::new();
     for (ship, target) in FULL_CREW {
         let crew = SystemsSpec::named(ship).unwrap().seats.len();
-        let win = |worth| wins(&flights, ship, crew, "stoat", worth, 32);
+        let win = |worth| {
+            let few = wins(&flights, ship, crew, "stoat", worth, 32);
+            // Of 32 fights chance alone moves the share by a tenth either way, so near the limit many more decide.
+            if (few - 0.5).abs() < 0.12 { wins(&flights, ship, crew, "stoat", worth, 240) } else { few }
+        };
         let (fewer, more) = (win(target * 0.75), win(target * 1.25));
         println!("{ship}: won {fewer:.2} and {more:.2}");
         if fewer <= 0.5 || more >= 0.5 {
