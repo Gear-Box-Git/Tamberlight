@@ -14,6 +14,21 @@ const OPENED := 0.25
 const FILLED := 0.75
 ## The pack is searched this much longer.
 const FROM_PACK := 1.9
+## It gets no further than this past a moment that tl-gear has not told of yet. Hurt arms load at half the pace or less.
+const AHEAD := 0.01
+## How fast it makes up for a moment that came before it was ready for it, in loads a second.
+const CATCHES_UP := 1.5
+## How many times slower than it should be the first moment may come, before this must have been broken off with
+## nobody saying so: two bad arms take nearly five times as long. Later ones are only this much behind the first.
+const WAITS := 5.0
+const WAITS_ON := 1.6
+## Seconds in which the hand leaves whatever it was on its way to when loading starts again.
+const JOINS := 0.22
+## Seconds in which pieces left half way go back where they belong, and in which the hand does.
+const SETTLES := 0.14
+const RETURNS := 0.28
+## The same for a pump, which has to be worked before the gun can fire again.
+const RETURNS_TO_PUMP := 0.2
 ## What the hand does with its fingers, as PersonRig.set_loading takes it.
 enum Grasp { HOLD, WRAP, PINCH, PALM }
 ## A slide or bolt that stays back after the last round.
@@ -62,6 +77,10 @@ var active := false
 var own_eyes := false
 var t := -1.0
 var empty := false
+## The magazine was taken out, and none has gone in since.
+var bare := false
+## Whether the gun is to be seen, and so what the hand carries for it.
+var shown := true
 ## What the holder needs each frame: how the gun is turned and moved, and where the left hand is.
 var turn := Quaternion.IDENTITY
 var shift := Vector3.ZERO
@@ -90,6 +109,7 @@ var _clock := 0.0
 var _axis := Vector3.DOWN ## the way a magazine comes out
 var _depth := 0.08
 var _grab: Array = [] ## palm, fingers, palm's way, grasp
+var _round_by := 0.0 ## how far out to the left the hand goes round a gun that it holds from above
 var _handle: Array = []
 var _side := 1
 var _travel := 0.05
@@ -99,7 +119,16 @@ var _at: Array[Vector3] = [] ## each round in the hand, from the middle of them
 var _round: Array = []
 var _held: Node3D ## what the hand carries, under the left hand
 var _rel := Transform3D.IDENTITY
-var _flung: Array = []
+var _none := false ## no old magazine to take out
+var _unseen := false ## in the pouch, with the hand
+var _told := 0.0 ## the last moment that tl-gear told of
+var _waited := 0.0 ## whole loads since then
+var _pace := 1.0 ## how many times slower than it should be this one goes, by the moments so far
+var _joined := 1.0 ## 0 to 1 since the hand was sent somewhere else
+var _joins := JOINS
+var _was := {} ## where the hand was then
+var _goes := [0.0, 0.0, Vector3.ZERO] ## how fast `away`, `belt` and `hand` change
+var _returns := RETURNS
 
 
 func _init(gun: GunModel) -> void:
@@ -138,6 +167,8 @@ func _measure_magazine(pistol: bool) -> void:
 			var i := 0 if share > 0.8 else 1
 			ends[i] += p
 			many[i] += 1
+	var body := _box(_points("body"))
+	_round_by = 0.14 - body.position.x if _gun.point("hand_left").position.y > body.get_center().y + 0.05 else 0.0
 	_axis = Vector3.DOWN
 	if pistol and many[0] > 0 and many[1] > 0:
 		_axis = (ends[1] / many[1] - ends[0] / many[0]).normalized()
@@ -221,13 +252,24 @@ func _measure_handle(pistol: bool) -> void:
 # What tl-gear says
 
 func begin(was_empty: bool, seconds: float) -> void:
-	_drop_held()
+	_let_fall()
+	# It may have been broken off a moment ago, with the hand still on its way back.
+	_send(JOINS)
 	active = true
 	t = 0.0
 	empty = was_empty
 	_seconds = maxf(0.2, seconds)
 	_first = true
 	_after = 1.0
+	_told = 0.0
+	_waited = 0.0
+	_pace = 1.0
+	_none = bare
+	_unseen = false
+	_gun._held_open = false
+	_returns = RETURNS
+	if empty and _feed == "Magazine" and _gun.id in STAYS_BACK:
+		_gun.slide_bolt(_travel * 0.86, 0.06)
 
 
 func moment(event: StringName) -> void:
@@ -237,23 +279,61 @@ func moment(event: StringName) -> void:
 		_pos_v += (PUSHES[event][1] as Vector3) * how
 	match event:
 		&"MagazineOut":
-			t = maxf(t, OUT)
+			bare = bare or active # whoever came into view half way through shows it whole
+			_tell(OUT)
 		&"MagazineIn":
-			t = maxf(t, IN)
+			bare = false
+			if not active:
+				_gun._show("mag", true)
+			_tell(IN)
 		&"Opened":
-			t = maxf(t, OPENED)
+			_tell(OPENED)
 			_fling(2 if empty and _at.size() > 1 else 1)
 		&"RoundIn":
 			if _feed == "Tube":
 				_first = false
 				_drop_held()
+				_pace = clampf(_waited, 1.0, 6.0)
+				_waited = 0.0
 				t = 0.0
 			else:
-				t = maxf(t, FILLED)
+				_tell(FILLED)
 		&"Worked":
-			t = maxf(t, WORKED)
+			_tell(WORKED)
+			if _gun.point("pump"):
+				_returns = RETURNS_TO_PUMP
 		&"ReloadDone":
 			stop()
+
+
+## tl-gear says that it is this far. Whoever is behind hurries, and whoever was ahead has waited.
+func _tell(moment_at: float) -> void:
+	if active and moment_at > _told:
+		_pace = clampf(_waited / (moment_at - _told), 1.0, 6.0)
+		_told = moment_at
+		_waited = 0.0
+
+
+## The next moment to be told of, or the end.
+func _next() -> float:
+	var moments: Array = {"Magazine": ([] if _none else [OUT]) + ([IN, WORKED] if empty else [IN]), "Break": [OPENED, FILLED]}.get(_feed, [])
+	for m: float in moments:
+		if m > _told:
+			return m
+	return 1.0
+
+
+func _move_on(dt: float) -> void:
+	_waited += dt / _seconds
+	var next := _next()
+	var slow := WAITS if _told == 0.0 and _first else _pace * WAITS_ON
+	if _waited > (next - _told) * slow + 0.3:
+		stop()
+		return
+	var step_on := dt / (_seconds * _pace)
+	if t < _told:
+		step_on = minf(maxf(step_on, CATCHES_UP * dt), _told - t)
+	t = maxf(t, minf(t + step_on, minf(next + AHEAD, 1.0)))
 
 
 ## It is over, or was broken off.
@@ -261,46 +341,85 @@ func stop() -> void:
 	if not active:
 		return
 	active = false
-	var t_was := t
 	t = -1.0
 	_after = 0.0
-	_drop_held()
-	_gun._show("mag", true)
+	_let_fall()
+	_send(_returns)
+	_gun._show("mag", not bare)
 	for piece: String in ["mag", "barrels"]:
-		_gun._pose(piece, Vector3.ZERO, Vector3.ZERO)
+		_gun.settle(piece, SETTLES)
 	_gun._held_open = false
-	if not _handle.is_empty() and t_was > WORKED - 0.1:
-		_gun.draw_bolt(0.0)
+	if _told >= WORKED or not empty or _feed != "Magazine":
+		_gun.settle("bolt", SETTLES)
+	elif _gun.id in STAYS_BACK:
+		_gun._held_open = true # nothing has gone in, so it stays back
+	else:
+		_gun.settle("bolt", SETTLES)
 
 
 # Each frame. `carrier` is the left hand, or something that goes where it would: -Z along the fingers, -Y out of the palm.
 
 func step(dt: float, carrier: Node3D) -> void:
-	_fly(dt)
+	var before := [away, belt, hand]
+	_step(dt, carrier)
+	if dt > 0.0:
+		_goes = [(away - before[0]) / dt, (belt - before[1]) / dt, (hand - before[2]) / dt]
+
+
+func _step(dt: float, carrier: Node3D) -> void:
 	_clock += dt
 	if active:
-		t += dt / _seconds
-		if t > 1.6: # it was broken off, and nobody said so
-			stop()
+		_move_on(dt)
 	if not active:
 		_after = move_toward(_after, 1.0, dt / 0.45)
 		_tilt = move_toward(_tilt, 0.0, dt / 0.16)
-		away = minf(away, 1.0 - smoothstep(0.0, 0.62, _after))
-		belt = minf(belt, away)
+		away = 0.0
+		_join(dt)
 		_swing(0.0, dt)
 		_hang(Vector3.ZERO, Vector3.ZERO, dt)
 		return
-	if empty and _feed == "Magazine" and _gun.id in STAYS_BACK and t < IN:
-		_gun.draw_bolt(_travel * 0.86)
 	var on := true
 	match _feed:
 		"Magazine": on = _magazine(carrier)
 		"Tube": _tube(dt, carrier)
 		_: on = _break(carrier)
+	# The rig takes the hand straight from the handle to where it is wanted, which is through the gun.
+	if _round_by > 0.0:
+		hand.x -= _round_by * sin(PI * away) / maxf(away, 0.1)
+	_join(dt)
+	if _held != null and is_instance_valid(_held):
+		_held.visible = shown and not _unseen
 	_tilt = move_toward(_tilt, 1.0 if on else 0.0, dt / 0.12)
 	var w := smoothstep(0.0, 1.0, _tilt)
 	var to: Array = _wanted()
 	_hang((to[0] as Vector3) * w, ((to[1] as Vector3) + (BEFORE_EYES if own_eyes else Vector3.ZERO)) * w, dt)
+
+
+## The hand is wanted somewhere else, whatever it was doing.
+func _send(seconds: float) -> void:
+	_was = {"away": away, "belt": belt, "hand": hand, "fingers": fingers, "palm": palm, "goes": _goes}
+	_joins = seconds
+	_joined = 0.0 if away > 0.0 else 1.0
+
+
+## From wherever it was, and however fast it went, which it loses on the way.
+func _join(dt: float) -> void:
+	if _joined >= 1.0:
+		return
+	_joined = minf(_joined + dt / _joins, 1.0)
+	var k := smoothstep(0.0, 1.0, _joined)
+	var coast := _joins / 3.0 * (1.0 - pow(1.0 - _joined, 3.0))
+	away = lerpf(clampf(_was["away"] + _was["goes"][0] * coast, 0.0, 1.0), away, k)
+	belt = lerpf(clampf(_was["belt"] + _was["goes"][1] * coast, 0.0, 1.0), belt, k)
+	hand = (_was["hand"] + (_was["goes"][2] as Vector3).limit_length(3.0) * coast as Vector3).lerp(hand, k)
+	fingers = (_was["fingers"] as Vector3).normalized().slerp(fingers.normalized(), k)
+	palm = (_was["palm"] as Vector3).normalized().slerp(palm.normalized(), k)
+
+
+## Another gun comes into the hands before they are back from loading this one.
+func carry_on(from: GunLoading) -> void:
+	for what: String in ["turn", "shift", "hand", "fingers", "palm", "away", "belt", "grasp", "_after", "_tilt", "_ang", "_ang_v", "_pos", "_pos_v", "_joined", "_joins", "_was", "_goes", "_clock"]:
+		set(what, from.get(what))
 
 
 ## Lets the gun swing towards where it is wanted.
@@ -365,7 +484,16 @@ func _magazine(carrier: Node3D) -> bool:
 	var low := down + Vector3(-0.01, -0.03, 0.01) # a little lower and askew
 	_grip(_grab)
 	var at: Vector3 = _grab[0]
-	if t < OUT - 0.02:
+	if _none and t < 0.505:
+		# There is none to take out, so the hand goes straight for the next.
+		away = smoothstep(0.0, 0.17, t)
+		belt = smoothstep(0.03, OUT + 0.06, t)
+		hand = at + down
+		_gun._pose("mag", _gun.in_piece("mag", down), Vector3.ZERO)
+		if t > 0.485 and (_held == null or not is_instance_valid(_held)):
+			_take(carrier, true)
+		_unseen = true
+	elif t < OUT - 0.02:
 		away = smoothstep(0.0, 0.17, t)
 		belt = 0.0
 		hand = at
@@ -383,8 +511,7 @@ func _magazine(carrier: Node3D) -> bool:
 		away = 1.0
 		belt = gone if t < 0.505 else 1.0 - back
 		hand = at + down.lerp(low, gone) if t < 0.505 else at + low.lerp(down, smoothstep(IN - 0.12, IN - 0.06, t))
-		if _held != null:
-			_held.visible = t < 0.485 or t > 0.525
+		_unseen = t > 0.485 and t < 0.525
 	else:
 		_drop_held()
 		_gun._show("mag", true)
@@ -499,12 +626,12 @@ func _swing(to: float, dt: float) -> void:
 # What the hand carries
 
 ## The magazine leaves the gun and goes with the hand.
-func _take(carrier: Node3D) -> void:
+func _take(carrier: Node3D, from_pouch := false) -> void:
 	var mag := _gun.point("mag")
 	if mag == null or carrier == null:
 		return
 	_rel = carrier.global_transform.affine_inverse() * mag.global_transform
-	if _rel.origin.length() > 0.4: # out of reach, so where a hand would have it
+	if from_pouch or _rel.origin.length() > 0.4: # out of reach, so where a hand would have it
 		_rel = _palm().affine_inverse() * _gun.model_space(mag)
 	_held = mag.duplicate(0)
 	_held.visible = true
@@ -522,6 +649,7 @@ func _bring(carrier: Node3D) -> void:
 		_held.add_child(one)
 		one.position = at
 	carrier.add_child(_held)
+	_light(_held)
 	# Lying the way it goes in, between the fingers.
 	var line := _into
 	if _feed == "Break":
@@ -581,36 +709,68 @@ static func make_round(of: Array) -> Node3D:
 	return out
 
 
-# Empty cases that come out of a gun when it is opened
+# Empty cases that come out of a gun when it is opened, and what a hand lets go of
+
+class Loose:
+	extends Node3D
+	var goes := Vector3.ZERO
+	var spin := Vector3.ZERO
+	var left := 1.1
+
+	func _process(dt: float) -> void:
+		left -= dt
+		if left <= 0.0:
+			queue_free()
+			return
+		goes += Vector3.DOWN * 9.8 * dt
+		global_position += goes * dt
+		if spin != Vector3.ZERO:
+			global_rotate(spin.normalized(), spin.length() * dt)
+
 
 func _fling(many: int) -> void:
 	if _round.is_empty() or not _gun.is_inside_tree():
 		return
 	for i in many:
-		var one := make_round(_round)
-		one.top_level = true
-		_gun.add_child(one)
 		var from := _gate
 		if _feed == "Break":
 			from = _gun.point("barrels").transform * (_gate + _at[i % _at.size()])
 		else:
 			from += Vector3(0.012 * cos(i * TAU / 5), 0.012 * sin(i * TAU / 5) - 0.01, 0.0)
-		one.global_transform = _gun.global_transform * Transform3D(Basis.IDENTITY, from)
 		var out := _gun.global_transform.basis.orthonormalized() * Vector3(randf_range(0.15, 0.5), randf_range(0.3, 0.7), randf_range(0.5, 0.9))
-		_flung.append([one, out, Vector3(randf_range(-9, 9), randf_range(-4, 4), randf_range(-9, 9)), 1.1])
+		_loose(make_round(_round), _gun.global_transform * Transform3D(Basis.IDENTITY, from), out)
 
 
-func _fly(dt: float) -> void:
-	for f: Array in _flung.duplicate():
-		f[3] -= dt
-		if f[3] <= 0.0 or not is_instance_valid(f[0]):
-			if is_instance_valid(f[0]):
-				f[0].queue_free()
-			_flung.erase(f)
-			continue
-		f[1] += Vector3.DOWN * 9.8 * dt
-		f[0].global_position += f[1] * dt
-		f[0].global_rotate((f[2] as Vector3).normalized(), (f[2] as Vector3).length() * dt)
+## Beside the gun and not under it, because the gun may be put away first.
+func _loose(what: Node3D, from: Transform3D, goes: Vector3) -> void:
+	var one := Loose.new()
+	one.top_level = true
+	one.goes = goes
+	one.spin = Vector3(randf_range(-9, 9), randf_range(-4, 4), randf_range(-9, 9)) * minf(1.0, goes.length() * 2.0)
+	_gun.get_parent().add_child(one)
+	one.global_transform = from
+	if what.get_parent() != null:
+		what.reparent(one)
+	else:
+		one.add_child(what)
+	_light(what)
+
+
+## Broken off with something in the hand, which cannot be gone the next moment.
+func _let_fall() -> void:
+	if _held != null and is_instance_valid(_held) and _held.is_inside_tree() and _held.visible and _gun.is_inside_tree():
+		_loose(_held, _held.global_transform.orthonormalized(), Vector3.ZERO)
+		_held = null
+	_drop_held()
+
+
+## The same lamps shine on it as on the gun.
+func _light(what: Node3D) -> void:
+	var skin := _gun.find_children("*", "MeshInstance3D", true, false)
+	if skin.is_empty():
+		return
+	for m: MeshInstance3D in ([what] if what is MeshInstance3D else []) + what.find_children("*", "MeshInstance3D", true, false):
+		m.layers = skin[0].layers
 
 
 # Measuring
@@ -621,6 +781,8 @@ func _points(piece: String) -> PackedVector3Array:
 	if node == null:
 		return out
 	for m: MeshInstance3D in ([node] if node is MeshInstance3D else []) + node.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh == null: # what a drum was put in place of
+			continue
 		var at := _gun.model_space(m)
 		for s in m.mesh.get_surface_count():
 			for p: Vector3 in m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
