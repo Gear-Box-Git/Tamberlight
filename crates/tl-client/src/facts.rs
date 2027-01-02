@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use tl_core::{FrameId, Pose, Tick, TICK_DT};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::pads;
-use tl_world::body;
+use tl_world::{body, StormKind};
 
 /// The world begins at eight in the morning, by the clock that everyone in the system keeps.
 const BEGINS: f64 = 8.0 * 3600.0;
@@ -46,11 +46,14 @@ pub fn weather(view: &View, trips: &mut Value) {
         one["weather_tone"] = tone.into();
     };
     for b in view.bodies() {
-        match view.world().storm_tracks(b.id, tick).len() {
-            0 => {}
-            1 => put(&nav::map_id(&b.name), "A dust storm".into(), ""),
-            n => put(&nav::map_id(&b.name), format!("{n} dust storms"), ""),
-        }
+        let Some(storm) = view.world().nearest_storm(b.id, DVec3::Y * b.radius, tick) else { continue };
+        let words = match (view.world().storm_tracks(b.id, tick).len(), storm.kind) {
+            (1, StormKind::Dust) => "A dust storm",
+            (1, StormKind::Ice) => "An ice storm",
+            (1, StormKind::Metal) => "A metal-dust storm",
+            _ => "Several storms",
+        };
+        put(&nav::map_id(&b.name), words.into(), "");
     }
     // The storms are out in the desert most of the time, so the city has its own line.
     if let Some(city) = view.world().anchor(body::VANTRY) {
@@ -149,6 +152,7 @@ mod tests {
         weather(&v, &mut trips);
         assert_eq!(trips["oru"]["trip_min"], 3.0);
         assert!(trips["oru"]["weather"].as_str().unwrap().contains("dust storm"), "{trips}");
+        assert_eq!([&trips["sill"]["weather"], &trips["hale"]["weather"]], ["An ice storm", "A metal-dust storm"]);
         assert!(trips["vantry"]["weather"].is_string() && trips["corrin"].get("weather").is_none(), "{trips}");
     }
 

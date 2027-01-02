@@ -86,6 +86,7 @@ func _decal(called: String, where: Dictionary) -> Decal:
 	if _torn == null:
 		_paint()
 	var d := CombatScars.soot() if called.begins_with("burnt") else Decal.new()
+	d.cull_mask = VfxKit.SOLID
 	var wide := 0.55
 	var deep := 1.2
 	if called.begins_with("hole"):

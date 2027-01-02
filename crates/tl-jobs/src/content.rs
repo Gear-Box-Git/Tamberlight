@@ -27,6 +27,8 @@ pub struct Content {
     pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
     pub cases: BTreeMap<String, crate::cases::Case>,
     pub fights: BTreeMap<String, crate::fights::Fight>,
+    /// Choices, care and eyes, by the job's key. Their points are in `marks` with the others.
+    pub twists: BTreeMap<String, crate::twists::Twist>,
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
@@ -520,6 +522,11 @@ fn read_sites(data: &Path) -> Result<BTreeMap<String, Site>, ContentError> {
         }
         sites.entry(p.id).or_insert(Site { name: p.name, station });
     }
+    for o in crate::outposts::all() {
+        sites.entry(o.scene.to_owned()).or_insert(Site { name: o.name.to_owned(), station: o.scene.to_owned() });
+        // Where crates wait beside its pad: in spots.ron.
+        sites.entry(format!("{}.pad", o.scene)).or_insert(Site { name: format!("Landing pad, {}", o.name), station: o.scene.to_owned() });
+    }
     Ok(sites)
 }
 
@@ -583,6 +590,7 @@ impl Content {
             marks: read(&jobs_dir.join("marks.ron"))?,
             cases: read(&jobs_dir.join("cases.ron"))?,
             fights: read(&jobs_dir.join("fights.ron"))?,
+            twists: read_all(&jobs_dir.join("twists"))?,
             people,
             jobs,
             rush: BTreeMap::new(),
@@ -591,6 +599,12 @@ impl Content {
         let forms: crate::rush::Forms = read(&data.join("events/jobs.ron"))?;
         c.rush = forms.jobs(&c).map_err(ContentError)?;
         c.ports = forms.ports;
+        for (key, twist) in &mut c.twists {
+            let marks = std::mem::take(&mut twist.marks);
+            if !marks.is_empty() && c.marks.insert(key.clone(), marks).is_some() {
+                return Err(ContentError(format!("{key} has points in marks.ron and in twists")));
+            }
+        }
         // Asking the suspects is a step with points like any other.
         for (key, case) in &c.cases {
             c.marks.entry(key.clone()).or_default().extend(case.people(1, 2.0));
@@ -636,6 +650,14 @@ impl Content {
         for (key, marks) in &self.marks {
             let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
             crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
+        }
+        for (key, twist) in &self.twists {
+            let def = self.jobs.get(key).ok_or_else(|| format!("twists: unknown job {key}"))?;
+            let marks = self.marks.get(key).map_or(&[][..], Vec::as_slice);
+            twist.check(def, marks).map_err(|why| format!("twists: {key}: {why}"))?;
+            if let Some((who, _)) = twist.choices.iter().flat_map(|c| &c.options).flat_map(|o| &o.thanks).find(|t| !self.clients.contains_key(&t.0)) {
+                return Err(format!("twists: {key}: unknown client {who}"));
+            }
         }
         for (key, fight) in &self.fights {
             let def = self.jobs.get(key).ok_or_else(|| format!("fights.ron: unknown job {key}"))?;

@@ -61,3 +61,12 @@ static func show(h: Place, on: bool) -> void:
 	h.show_inside(on)
 	for p in h._reflections:
 		p.visible = on
+
+
+## Lights the number over a bay's door, or not. From inside another bay nobody can see it, and every lamp counts.
+static func light_outside(h: Place, on: bool) -> void:
+	if h.get_meta("lit", true) != on:
+		h.set_meta("lit", on)
+		for l: Array in h._lamps:
+			if l[0] not in h._inside:
+				l[0].visible = on

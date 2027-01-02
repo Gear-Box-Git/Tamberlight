@@ -4,7 +4,7 @@
 //! `Game::test` is `None` and all of it is refused.
 
 use super::*;
-use tl_core::test::{Hour, TestAsk};
+use tl_core::test::{Hour, LawScene, TestAsk};
 use tl_jobs::Goal;
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
@@ -88,6 +88,9 @@ impl<S: Storage> Game<S> {
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
             TestAsk::Law(scene) => {
+                if scene == LawScene::Checkpoint {
+                    self.round_now(who);
+                }
                 // They may have been moved here in this very tick.
                 let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
                 self.fight(|f, h| {
@@ -126,15 +129,9 @@ impl<S: Storage> Game<S> {
             TestAsk::Skip => {
                 let job = self.jobs.jobs_of(who).next().ok_or(Refusal::Gone)?;
                 let (id, def) = (job.id, self.jobs.content().def(&job.def).ok_or(Refusal::Gone)?);
-                let to = match def.steps.get(usize::from(job.stage)).map(|s| &s.goal) {
-                    Some(Goal::Leave(s)) if s == "corrin" => Some("flight/near"),
-                    Some(Goal::Leave(s)) if s == "vantry" => Some("flight/vantry"),
-                    Some(Goal::Land(s)) if s == "corrin" => Some("pad/5/0"),
-                    Some(Goal::Land(s)) if s == "vantry" => Some("pad/7/0"),
-                    _ => None,
-                };
-                if let Some(to) = to {
-                    self.go(who, to, true)?;
+                let goal = def.steps.get(usize::from(job.stage)).map(|s| &s.goal);
+                if let Some(to) = goal.and_then(|g| after(&self.world, g)) {
+                    self.go(who, &to, true)?;
                 }
                 done("test skip", self.jobs.skip(ctx, id))
             }
@@ -454,4 +451,37 @@ impl<S: Storage> Game<S> {
 fn mend(s: &mut ShipState, spec: &ShipSpec) {
     let new = ShipState::new(s.pose, spec);
     (s.hull, s.faults, s.condition, s.fuel, s.reserve) = (new.hull, new.faults, new.condition, new.fuel, new.reserve);
+}
+
+/// Where a ship is once this step of a job is over, as [`TestAsk::Go`] takes it. None where a step does not
+/// say, or where no ship of this size can stand.
+fn after(world: &World, goal: &Goal) -> Option<String> {
+    let to = match goal {
+        Goal::Leave(s) if s == "corrin" => "flight/near",
+        Goal::Leave(s) if s == "vantry" => "flight/vantry",
+        Goal::Land(s) if s == "corrin" => "pad/5/0",
+        Goal::Land(s) if s == "vantry" => "pad/7/0",
+        Goal::Land(s) => s,
+        _ => return None,
+    };
+    find_spot(world, to).filter(|s| s.ship.is_some()).map(|s| s.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "Skip" past the flight to an outpost left the ship at Corrin, so its crates could never be delivered.
+    #[test]
+    fn skipping_a_flight_ends_at_every_place_that_jobs_fly_to() {
+        tl_world::set_outposts(true);
+        let world = World::current();
+        // A whole moon or the clouds of Ondra are not a berth, and neither are places without a pad.
+        for to in ["corrin", "vantry", "ostrell_picket", "harrow_refinery", "first_landing"] {
+            let id = after(&world, &Goal::Land(to.into()));
+            assert!(id.is_some(), "{to}");
+        }
+        assert_eq!(after(&world, &Goal::Land("ondra_clouds".into())), None);
+        assert_eq!(after(&world, &Goal::Leave("corrin".into())).as_deref(), Some("flight/near"));
+    }
 }

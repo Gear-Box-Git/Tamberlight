@@ -20,6 +20,11 @@ pub enum Rank {
 }
 
 impl Rank {
+    /// The ships that are lent for a shift.
+    pub fn ships(self) -> &'static [&'static str] {
+        if self == Rank::Cadet { &["stoat"] } else { &["stoat", "mastiff"] }
+    }
+
     /// Merit needed for each rank. An arrest that sticks earns 10, an answered call 2.
     fn for_merit(merit: u32) -> Self {
         match merit {

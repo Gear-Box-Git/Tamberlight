@@ -58,6 +58,9 @@ pub struct LevelSpec {
     pub reach: Reach,
     /// Seconds for help to arrive.
     pub arrive: i64,
+    /// Seconds between two patrols that look a ship in flight over, on average.
+    #[serde(default)]
+    pub rounds: i64,
     pub shift_percent: i64,
 }
 

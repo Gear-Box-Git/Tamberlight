@@ -130,7 +130,10 @@ class Decks:
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+wins+opens):
                 quad([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)], wall)
                 if self.behind:
-                    q = [pt(u0, v0, -.08), pt(u0, v1, -.08), pt(u1, v1, -.08), pt(u1, v0, -.08)]
+                    b, t = v0-.05*(v0 == round(z0, 4)), v1+.05*(v1 == round(z1, 4))    # past the floor and the back of the ceiling, or a line of sun comes in between
+                    l, h = u0-.09*(u0 == round(a0, 4)), u1+.09*(u1 == round(a1, 4))
+                    at = lambda a, z: (line+s*.08, a, z) if axis == "x" else (a, line+s*.08, z)    # as deep in the wall as it goes: the game's shadows miss what is right behind a face
+                    q = [at(l, b), at(l, t), at(h, t), at(h, b)]
                     self.behind.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], "darkmetal")
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+opens):
                 c = pt((u0+u1)/2, (v0+v1)/2, -WALL/2)
@@ -175,7 +178,8 @@ class Decks:
         for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), ceil_holes):
             ins.add([(u0, v1, z1), (u1, v1, z1), (u1, v0, z1), (u0, v0, z1)], [(0, 1, 2, 3)], ceil)
             if self.behind:
-                self.behind.add([(u0, v0, z1+.03), (u1, v0, z1+.03), (u1, v1, z1+.03), (u0, v1, z1+.03)], [(0, 1, 2, 3)], "darkmetal")
+                l, h, n, f = u0-.09*(u0 == round(x0, 4)), u1+.09*(u1 == round(x1, 4)), v0-.09*(v0 == round(y0, 4)), v1+.09*(v1 == round(y1, 4))
+                self.behind.add([(l, n, z1+.03), (h, n, z1+.03), (h, f, z1+.03), (l, f, z1+.03)], [(0, 1, 2, 3)], "darkmetal")
         for u0, u1, v0, v1 in walk:                              # slatted strip in a frame
             ins.join(P.box(u1-u0, v1-v0, .02, "grate", 0, ((u0+u1)/2, (v0+v1)/2, z0+.01)))
             for sx, sy, cx, cy in ((.04, v1-v0, u0, (v0+v1)/2), (.04, v1-v0, u1, (v0+v1)/2), (u1-u0+.04, .04, (u0+u1)/2, v0), (u1-u0+.04, .04, (u0+u1)/2, v1)):

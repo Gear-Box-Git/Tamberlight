@@ -56,6 +56,8 @@ pub enum Tell {
     Prize { ship: EntityId, held: Option<EntityId>, taken: bool, locked: bool },
     /// The harbour has bought a prize. `share` is what each of the crew gets.
     Sold { name: String, share: i64 },
+    /// To whoever stands at a repair desk: what it would cost to mend their ship, or nothing if none of theirs is near.
+    Workshop(Option<Docked>),
     /// To the crew only, five times a second.
     Report(Box<Report>),
 }

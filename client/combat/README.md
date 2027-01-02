@@ -11,7 +11,7 @@ On in every game. `--preview combat` is still accepted and changes nothing.
 | `scars.gd` | Scorch marks and bare metal where plates are gone, on a ship's outside. The server says where, so everybody sees the same ones |
 | `wounds.gd` | Inside the ship you are in: torn holes, the patches over them, patched parts, and burnt ones that spark |
 | `clamps.gd` | Two ships held together: the arms, the work light between the doors, and the sparks, glare and sound of a cut |
-| `fires.gd` | Flames on the decks of the ship you are in |
+| `fires.gd` | Flames on the decks of the ship you are in, and the light they give. Smoke and embers start at them, in `combat_root.gd` |
 | `sparks.gd`, `shaders/` | Everything small and brief, and smoke, in three draw calls. `edge.gdshader` is the faint outline the glass puts on ships the scanner has found |
 
 The rules are in `crates/tl-combat`. `crates/tl-client/src/combat.rs` turns the server's messages into the `combat` part of `Game.local_state()` and the signal `Game.combat`; what each key holds is written there, and `client/ui/tests/test_combat.gd` has a whole example.
@@ -41,7 +41,7 @@ cargo run -p tl-server --example skirmish -- 28400 magpie --beaten --preview fig
 godot --path client -- --join=127.0.0.1:28400
 ```
 
-`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/board.gd` boards a beaten raider with real keys, from the pilot's seat to inside her. `tests/pictures.gd` takes pictures of battle damage on any ship without a server.
+`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/board.gd` boards a beaten raider with real keys, from the pilot's seat to inside her. `tests/pictures.gd` takes pictures of battle damage and fire on any ship without a server, and `tests/run.gd` checks fire and marks. A `Decal` paints smoke too unless its `cull_mask` is within `VfxKit.SOLID`.
 
 ## Known gaps
 

@@ -218,7 +218,7 @@ pub fn flies(s: &Systems, spec: &SystemsSpec, model: &str, what: Option<Refit>) 
     let kg = flight.dry_mass + extra;
     let full = kg + flight.fuel_capacity;
     let c = s.condition(&spec);
-    let normal: u32 = spec.power.normal.iter().map(|b| u32::from(*b)).sum();
+    let needs: u32 = s.blocks.iter().map(|b| u32::from(*b)).sum();
     let turning = c.thrusters * (flight.dry_mass + flight.fuel_capacity) / full;
     let push = flight.main.thrust * c.main / full;
     let guns: f64 = spec.hardpoints.iter().filter_map(stats).map(|g| g.damage * g.rate * f64::from(g.pellets)).sum();
@@ -231,7 +231,7 @@ pub fn flies(s: &Systems, spec: &SystemsSpec, model: &str, what: Option<Refit>) 
         Some(PartKind::Scanner | PartKind::LongDrive | PartKind::AirPlant | PartKind::Shield) if c.engines_dead => "She will not fly like this.".to_owned(),
         Some(k) => format!("The {} bay is empty.", part(k).to_lowercase()),
         None if c.engines_dead => "She will not fly like this.".into(),
-        None if s.supply(&spec) + 0.5 < f64::from(normal) => "The reactor cannot feed everything at once.".into(),
+        None if s.supply(&spec) + 0.5 < f64::from(needs) => "The reactor cannot feed everything at once.".into(),
         None if cool < 0.85 => "She runs hot. Long fights will blow fuses.".into(),
         None if !c.drive_ready => "No long burns like this.".into(),
         None if push > 1.08 * flight.main.thrust / (flight.dry_mass + flight.fuel_capacity) => "Quicker than she was built to be.".into(),
@@ -239,7 +239,7 @@ pub fn flies(s: &Systems, spec: &SystemsSpec, model: &str, what: Option<Refit>) 
         None => "She flies as she should.".into(),
     };
     Some(json!({
-        "kg": kg, "full": full, "power": s.supply(&spec), "needs": normal, "push": push, "turning": turning, "armour": if most > 0.0 { armour / most } else { 0.0 }, "plates": armour,
+        "kg": kg, "full": full, "power": s.supply(&spec), "needs": needs, "push": push, "turning": turning, "armour": if most > 0.0 { armour / most } else { 0.0 }, "plates": armour,
         "cargo": flight.cargo_capacity, "shield": spec.shield.strength * spec.shield.sides as f64 * s.shield_ceiling(), "charge": spec.shield.regen * shield, "cooling": cool, "scan": scan, "guns": guns, "words": words, "drive": c.drive_ready,
     }))
 }
