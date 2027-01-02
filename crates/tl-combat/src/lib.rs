@@ -23,7 +23,7 @@ pub mod trial;
 mod wire;
 
 pub use dock::Bill;
-pub use prize::Prize;
+pub use prize::{goods_carried, Prize};
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
 pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
@@ -161,8 +161,10 @@ struct Hull {
     /// Seconds of dock work left, once paid for.
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
-    /// Was a raider until players clamped on to her.
+    /// Was run by the computer until players clamped on to her.
     prize: bool,
+    /// A freighter that players hold, and the job that sent for her.
+    robbed: Option<u64>,
     told_lost: bool,
     /// Out of action at the last look.
     down: bool,
@@ -196,6 +198,7 @@ impl Hull {
             mending: None,
             npc: None,
             prize: false,
+            robbed: None,
             told_lost: false,
             down: false,
             worth: 1.0,
@@ -234,6 +237,8 @@ impl Hull {
         match &self.npc {
             None if self.prize => Side::Prize,
             None => Side::Player,
+            // Nobody shoots at her any more, and she is there to be clamped on to.
+            Some(n) if n.trip.as_ref().is_some_and(|t| t.may_be_robbed()) => Side::Prize,
             Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,
         }
@@ -549,6 +554,11 @@ impl Combat {
         }
         for id in stopped {
             self.stopped(id);
+        }
+        // A freighter that gave up is another kind of ship from now on.
+        let yielded: Vec<_> = self.happened[from..].iter().filter_map(|h| if let Happened::Stopped { ship, .. } = h { Some(*ship) } else { None }).collect();
+        for id in yielded {
+            self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
         }
         self.keep_score(world, from);
         for id in gone {
