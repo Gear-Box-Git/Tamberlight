@@ -406,7 +406,31 @@ func test_markers() -> void:
 	var back := m.place({"position": Vector3(5, 0, 10)})
 	check(not back["seen"] and back["way"].x > 0.0, "behind and right points right: %s" % back)
 	same(h.compass.offset_of(h.state.heading - 10.0), -82.5, "compass offset")
+	m.way = PackedVector3Array([Vector3(0, -5, 10), Vector3(0, -5, -20), Vector3(0, -8, -60), Vector3(0, -10, -90)])
+	var line := m.stretches()
+	same(line.size(), 4, "the line down is drawn only in front of the eye")
+	check(line[0].y > line[3].y and line[3].y > h.size.y / 2.0, "from near to far, below the middle: %s" % line)
 	made[0].free()
+
+
+func test_the_line_down_is_for_who_is_landing() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	s.ship = {"mode": "Air"}
+	s.landing = {"state": "cleared", "way": [Vector3.ZERO, Vector3.ONE], "verdict": "steep"}
+	var says := func() -> Array: return UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same([UiMarkers.way_down(s).size(), says.call()], [2, ["Coming in too steep. Raise the nose"]], "on the way in")
+	s.landing.merge({"height": 3000.0, "side": 2500.0, "off_line": 2172.0})
+	var facts: Dictionary = UiTripPanel.of(s)
+	same([facts["side"], facts["rows"].map(func(r: Array) -> String: return r[1])], [null, ["Cleared to land", "2.2 km above the line down", "3,000 m above the pad"]], "the panel leads to the line")
+	same([UiTripPanel.line_words(-40.0), UiTripPanel.line_words(-450.0)], ["On the line down", "450 m below the line down"], "near it and under it")
+	s.landing["verdict"] = "shallow"
+	same(says.call(), ["Coming in too shallow. Lower the nose"], "the other way")
+	s.landing_itself = true
+	same([UiMarkers.way_down(s).size(), says.call()], [2, []], "the computer needs no telling")
+	s.landing_itself = false
+	s.landing["leaving"] = true
+	same([UiMarkers.way_down(s).size(), says.call()], [0, []], "nor does somebody leaving")
 
 
 func test_hints_follow_state() -> void:

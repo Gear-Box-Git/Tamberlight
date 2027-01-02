@@ -106,7 +106,9 @@ static func content(s: UiState) -> Dictionary:
 			var facts: Array[String] = []
 			if l.get("height") != null:
 				facts.append(("%s m above the port" if dock else "%s m above the pad") % UiWords.number(l["height"]))
-			if l.get("side") != null:
+			if l.get("off_line") != null: # far out the line down leads, not the middle of the pad
+				out["rows"].append(["text", line_words(l["off_line"]), ""])
+			elif l.get("side") != null:
 				out["side"] = l["side"]
 				facts.append(side_words(l["side"]))
 			if not facts.is_empty():
@@ -114,6 +116,13 @@ static func content(s: UiState) -> Dictionary:
 		return out
 	var damping := _damping(s)
 	return damping if not damping.is_empty() else _offer(s)
+
+
+## How the ship lies to the line down to its pad.
+static func line_words(off: float) -> String:
+	if absf(off) < 100.0:
+		return "On the line down"
+	return "%s %s the line down" % [UiWords.distance(absf(off)), "above" if off > 0.0 else "below"]
 
 
 ## Who shares the burn.
