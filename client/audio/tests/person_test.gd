@@ -26,6 +26,7 @@ class FakeStage:
 	var people: Dictionary[int, Node3D] = {}
 	var ships: Dictionary[int, ShipModel] = {}
 	var places: Dictionary[int, Place] = {}
+	var seams: Dictionary[String, Node3D] = {}
 
 
 class FakeBoot:
