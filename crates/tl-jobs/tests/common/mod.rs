@@ -10,7 +10,9 @@ pub const BOB: AccountId = AccountId(1001);
 pub fn content() -> Content {
     static ONCE: std::sync::OnceLock<Content> = std::sync::OnceLock::new();
     let load = || {
-        let mut c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
+        // Another folder while writing jobs: see data/jobs/README.md.
+        let data = std::env::var_os("TL_DATA").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"), Into::into);
+        let mut c = Content::load(&data).unwrap();
         // A round number, so that bonds and shares of it are easy to follow. Not what tea is worth in the game.
         c.goods.get_mut("tea_and_coffee").unwrap().value = 30;
         c

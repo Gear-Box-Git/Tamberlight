@@ -291,12 +291,12 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
-	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	# An outpost's counter trades as well. Maps hang in some places and aboard some ships.
 	var outpost := Desks.new()
 	outpost.position = Vector3(0, 0, -3000)
 	all.add_child(outpost)
 	all.places[6] = outpost
-	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Buy and sell"])
 	# But a weather post can be read, and that asks the server.
 	outpost.desk = "term_weather"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Read the weather"])
@@ -830,7 +830,16 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "See to your ships"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships"])
+	# A repair desk names the price once the server has said it, and not while the work is going on.
+	var shop := Place.new()
+	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
+		hands.on_combat({"type": "Workshop", "price": told[0], "left": told[1]})
+		expect(hands._point_words({"name": "term_repair", "kind": "terminal"}, shop), told[2])
+	shop.free()
+	# A shop desk sells wherever the server has a shop.
+	var shops := RegEx.create_from_string("outpost: \"([^\"]+)\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/market/outposts.ron")))
+	expect(hands.TRADES.slice(2), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))
