@@ -364,6 +364,8 @@ func _fill_detail() -> void:
 			terms = [["Pays", "%s credits" % UiWords.number(float(o.get("pay", 0)))], ["Danger", str(o.get("danger", "Not known"))]]
 		for t in terms:
 			_detail.add_child(UiKit.fact(str(t[0]), str(t[1])))
+		for warning: String in o.get("warnings", []):
+			_detail.add_child(UiKit.wrapped(warning, "Strong"))
 	_show_foot()
 
 
