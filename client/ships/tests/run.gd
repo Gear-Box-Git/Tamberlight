@@ -179,6 +179,8 @@ func _painted(m: ShipModel) -> void:
 	_ok(m._paint == null, "one that nobody painted costs nothing")
 	m.wear_paint({"rgb": [[158, 70, 46], null, [92, 104, 116]], "wear": 50, "number": 42})
 	_ok(m._paint.coats.size() >= 2 and skins.call() != before, "takes no paint")
+	var coats: Array = [] # of any kind, because Godot complains when a typed one is asked about another
+	coats.append_array(m._paint.coats)
 	var sides := {}
 	for d: Decal in plates.call():
 		sides[signf(d.position.x)] = true
@@ -187,7 +189,7 @@ func _painted(m: ShipModel) -> void:
 	_ok(sides.size() == 2, "no number on both sides")
 	for p: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false) if m._rooms else []:
 		for i in p.mesh.get_surface_count() if p.mesh else 0:
-			_ok(not p.get_surface_override_material(i) in m._paint.coats, "paint got into the rooms")
+			_ok(not p.get_surface_override_material(i) in coats, "paint got into the rooms")
 	m.apply_visible({skin_temp = 1500.0}, 0.0)
 	_ok(m._paint.coats[0].get_shader_parameter(&"glow_power") > 0.0, "painted tiles stay dark on a hot entry")
 	m.wear_paint({"rgb": [null, null, null], "wear": 0, "number": null})
