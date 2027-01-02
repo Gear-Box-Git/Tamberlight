@@ -135,7 +135,7 @@ impl Built {
     fn part<'a>(&self, content: &'a Content, site: &str) -> Option<&'a Spot> {
         let spot = content.spots.get(site)?.all().find(|s| s.place == self.place.name)?;
         let port = &content.sites.get(site)?.station;
-        self.port.is_none_or(|p| p == port).then_some(spot)
+        self.port.is_none_or(|p| crate::stations::building(p) == crate::stations::building(port)).then_some(spot)
     }
     fn local(&self, pose: &Pose) -> Option<Pose> {
         (pose.frame == self.origin.frame).then(|| pose.into_frame(&self.origin, pose.frame))
