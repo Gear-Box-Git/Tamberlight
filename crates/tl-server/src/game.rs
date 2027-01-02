@@ -1571,7 +1571,8 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
+        let pose = tl_sim::tram::ashore(&p.pose(), self.tick).unwrap_or(p.pose());
+        let saved = SavedPerson { pose, aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
