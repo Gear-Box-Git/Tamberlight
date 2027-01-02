@@ -129,7 +129,7 @@ func _is(context: String) -> bool:
 
 
 func _no(why: String) -> bool:
-	print("WALKABOUT: %s. At %s, aboard %d, offered %s" % [why, _at(ship) if ship else Vector3.ZERO, Game.ship_of(me), boot.hands.use.get("text", "nothing")])
+	print("WALKABOUT: %s. At %s, aboard %d, offered %s" % [why, _at(ship) if ship or hall else Vector3.ZERO, Game.ship_of(me), boot.hands.use.get("text", "nothing")])
 	return false
 
 
