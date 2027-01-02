@@ -57,6 +57,8 @@ const ALL: Array[Dictionary] = [
 	{"title": "Outposts", "about": "The gate of Rimwatch, a fort in Oru's canyon.", "needs": "outposts",
 		"asks": [["ship", "ostrell_canyon_fort"], ["foot", "ostrell_canyon_fort"]],
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
+	{"title": "A clinic in the dust", "about": "Beside a bed in the clinic at Leeward, on Oru, with your ship on its pad.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["ship", "ostrell_dust_clinic"], ["foot", "ostrell_dust_clinic/bed_med_1"]],
+		"then": "Lie down and mend. The surgery desk sells dressings. Any bunk at any outpost can be slept in: if you die near one you lay in last, you wake there. The hospital at the Quiet Lawn wakes you from anywhere once you have lain down in it."},
 	{"title": "First Landing", "about": "The ruins of the first people's camp on Oru, beside your ship.", "needs": "outposts",
 		"asks": [["ship", "first_landing"], ["foot", "first_landing"]],
 		"then": "Walk from the pad into each wing of the old lander."},

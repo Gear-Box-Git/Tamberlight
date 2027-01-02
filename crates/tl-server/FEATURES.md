@@ -24,6 +24,11 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
+### Outposts
+
+- `notices.rs`: what the screens at weather posts, relays and radios say. On for everyone.
+- `fight/beds.rs`: every bed at an outpost is a bunk, and `wards` in `data/fight/fight.ron` says which are clinics, or the one hospital. Nobody wakes in one unless they lay down there last, or died close to a clinic. They go on with `fight`.
+
 ### Bases and crafting
 
 Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
