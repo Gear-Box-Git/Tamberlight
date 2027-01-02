@@ -11,14 +11,15 @@ impl<S: Storage> Game<S> {
     /// in, which they pay for. Only while the owner is here, without the ship: a passenger who brings home
     /// the ship of someone who dropped out is left in peace.
     pub(super) fn tow_in_loans(&mut self) {
-        let here = |a: &AccountId| self.people.get(a).is_some_and(|p| p.gone.is_none());
+        // A company is always here.
+        let here = |s: &Ship| self.firm_of(s).is_some() || self.people.get(&s.owner).is_some_and(|p| p.gone.is_none());
         let kept = |(id, s): (&EntityId, &Ship)| {
-            let taken = !s.lent && !s.state.on_ground() && s.pilot.is_some_and(|p| p != s.owner) && here(&s.owner);
+            let taken = !s.lent && !s.state.on_ground() && s.pilot.is_some_and(|p| p != s.owner) && here(s);
             if !taken {
                 return None;
             }
             let aboard = || self.people.iter().filter(|(_, p)| p.foot.frame == FrameId::Interior(*id));
-            if aboard().any(|(a, _)| self.may_fly(*a, s.owner)) {
+            if aboard().any(|(a, _)| self.may_fly_her(*a, s)) {
                 return None;
             }
             let sits = |p: &Person| p.seat.as_ref().is_some_and(|s| s.name == PILOT);
@@ -29,7 +30,8 @@ impl<S: Storage> Game<S> {
         let kept: Vec<_> = self.ships.iter().filter_map(kept).collect();
         self.overdue.retain(|id, _| kept.iter().any(|k| k.0 == *id));
         for (id, by, owner) in kept {
-            let whose = self.people[&owner].name.clone();
+            let firm = self.friends().and_then(|s| s.company_with(owner)).map(|(_, x)| (x.name.clone(), x.head()));
+            let (whose, owner) = firm.map_or_else(|| (self.people[&owner].name.clone(), owner), |(name, head)| (name, head.unwrap_or(owner)));
             match self.overdue.get(&id).copied() {
                 None => {
                     self.overdue.insert(id, self.now);
@@ -54,6 +56,10 @@ impl<S: Storage> Game<S> {
     pub(super) fn left_by_another(&self, id: EntityId) -> bool {
         let s = &self.ships[&id];
         let by = |p: &Person| [FrameId::Interior(id), FrameId::Beside(id)].contains(&p.foot.frame);
+        // Somebody of the company used it, and still does.
+        if self.firm_of(s).is_some() && self.used_by(s.item, None).is_some() {
+            return false;
+        }
         let near = |p: &Person| self.in_system(&p.pose()).distance(self.in_system(&s.state.pose)) < TOW_STUCK;
         s.pilot.is_some_and(|p| p != s.owner) && !self.people.values().any(by) && !self.people.get(&s.owner).is_some_and(near)
     }

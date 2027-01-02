@@ -1,7 +1,7 @@
 //! Friends, who has blocked whom, and who may fly a friend's ship.
 
 use crate::{Ctx, Notice, Social, SocialError};
-use tl_core::{msg::Refusal, social::Asking, AccountId};
+use tl_core::{msg::Refusal, social::{Asking, Right}, AccountId};
 use tl_ledger::{Ledger, Outcome, Storage};
 use tl_match::{Tie, Ties};
 
@@ -157,8 +157,11 @@ impl Social {
         })
     }
 
-    /// Whether `who` may sit down to fly a ship that `owner` owns.
+    /// Whether `who` may sit down to fly a ship that `owner` owns, be that a person or a company.
     pub fn may_fly(&self, who: AccountId, owner: AccountId, now: u64) -> bool {
+        if let Some((_, x)) = self.company_with(owner) {
+            return x.may(who, Right::Use) && self.no_student(x, &[who], now).is_ok();
+        }
         let lent = || self.people.get(&owner).is_some_and(|p| p.lends) && self.party_of(owner).is_some_and(|(_, p)| p.has(who));
         who == owner || (lent() && !self.blocked(who, owner) && self.may_take(who, owner, now))
     }

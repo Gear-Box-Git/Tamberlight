@@ -20,6 +20,8 @@ const BEFORE_START: u64 = 300;
 const BEFORE_END: [u64; 2] = [3600, 600];
 /// The most companies in one answer.
 const MOST_LISTED: usize = 100;
+/// The most ships a company can own.
+const MOST_HELD: usize = 40;
 
 pub struct Wars {
     /// Places that can be fought over: their keys and names.
@@ -204,6 +206,10 @@ impl Circles {
                 if is_new(jobs, town, me) || first || !jobs.ships_of(me).iter().any(|s| s.0 == ship) {
                     return Err(Refusal::NotAllowed.into());
                 }
+                let held = self.social.company_of(me).map_or(0, |(id, _)| jobs.ships_of(company_account(id)).len());
+                if held >= MOST_HELD {
+                    return Err(Refusal::NoSpace.into());
+                }
                 self.social.give_from_store(jobs.ledger_mut(), ctx, me, ship, SHIP_STORE)?;
             }
             WarAsk::TakeShip(ship) => {
@@ -307,7 +313,9 @@ impl Circles {
         let firm = s.company_of(me);
         let may = |right| firm.is_some_and(|(_, x)| x.may(me, right));
         let ships = |of: AccountId, not: Option<ItemId>| {
-            let all = jobs.ships_of(of).into_iter().filter(|x| jobs.in_store(x.0) && Some(x.0) != not);
+            // A company's can also be staked where they stand at a port.
+            let parked = |ship| firm.is_some_and(|f| company_account(f.0) == of) && jobs.ledger().holder(ship).is_some_and(|h| matches!(h.place, tl_ledger::Place::Site(_)));
+            let all = jobs.ships_of(of).into_iter().filter(|x| (jobs.in_store(x.0) || parked(x.0)) && Some(x.0) != not);
             all.map(|(ship, model)| WarShip { ship, model }).collect::<Vec<_>>()
         };
         WarBoard {

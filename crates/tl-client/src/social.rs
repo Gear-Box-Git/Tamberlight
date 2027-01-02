@@ -236,7 +236,7 @@ mod tests {
         let mut c = circle(vec![]);
         c.company = Some(tag.clone());
         f.hear(&SocialNews::Circle(Box::new(c.clone())));
-        f.hear(&SocialNews::Company(Some(Box::new(CompanyCard { company: tag, bank: 5, ranks: vec![], members: vec![] }))));
+        f.hear(&SocialNews::Company(Some(Box::new(CompanyCard { company: tag, bank: 5, ranks: vec![], members: vec![], ships: vec![], bases: vec![], paint: None, here: true }))));
         assert_eq!(f.shown()["roster"]["bank"], 5);
         f.hear(&SocialNews::Circle(Box::new(c)));
         assert_eq!(f.shown()["roster"]["bank"], 5);

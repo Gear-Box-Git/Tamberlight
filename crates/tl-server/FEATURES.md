@@ -149,7 +149,24 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 - No two people have one name. Who joins under a name that somebody has, or one that looks like it, gets a number behind it (`Social::called`), and the people screen tells them what others call them. Names are known from the first time someone joins with this on.
 - Somebody who goes on flying a ship that is not lent to them any more has ten minutes to land. Then it is towed to a port, and they pay (`src/loans.rs`). A ship that a borrower left far from its owner can be had back with `/tow`.
 
-Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so. Company wars, and a company's hangar, paint and station, have rules in `tl-social` but are not joined to the server, and no screen offers them.
+Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so.
+
+## What a company owns
+
+Comes with friends and companies (`social`). Ranks, rights and the bank are in `tl-social/src/company.rs`, and everything that stands in the world is in `src/firm.rs`. `tests/company_ranks.rs` goes through every right: who has only that one can, who has all the others cannot.
+
+- **Ships:** given under Company wars by any member (`WarAsk::GiveShip`), 40 at most. `Game::dock` puts one in the store under Corrin, and from then on it is a ship in the world whose owner is `company_account(id)`. Whoever has `Use` finds it in their own list of ships and calls it, flies it and puts it away (`ShipAsk::PutAway`). `Remove` takes it out for good.
+- **One person at a time:** `Game::using` says who, from the call or from sitting down at the controls until it is put away, they take another ship, or they leave. After a restart it is worked out from who flew it last. Somebody else can take over a ship that stands at their port with nobody using it. Crates that others left aboard are then put down at that port for them (`put_off_crates`).
+- **Who pays:** whoever flies, for the call, fuel, repairs, tows and the rescue of a lost ship (`Game::payer`). The company's bank pays for none of it. The ship comes home damaged as a player's own does, and is never lost.
+- **Who answers:** the pilot, to the law and in a war. With nobody at the controls it is the head (`Game::keeper`). Ask those two, never `Ship::owner`, which may be no person.
+- **Losing the right:** a call that has not set off is dropped. In the air they have ten minutes to land, as with a lent ship, and on the ground they leave the seat.
+- **At stake:** a ship staked in a war is nowhere in the world. `Game::at_stake` covers the moment before it leaves.
+- **Bases:** claimed with `company: true`, which needs `Station`. Who claims it pays, and anyone in the company can pay the rent. All members can go in and wake up there. `Use` works there, `Remove` takes goods out, and `Station` builds, renames and gives it up (`tl_bases::Bases::may`). One of them can be called the station (`SocialAsk::SetStation`), which is a name and no more. A company with a base or a ship cannot be ended.
+- **Goods:** a company's goods are what is in the stores and racks of its bases. Loose crates are always somebody's own, because carrying, selling and jobs all ask for an owner who is a person.
+- **Mentors:** who teaches somebody in the company, or somebody who left it lately, may not fly its ships, take anything out or use its bases (`Social::may_fly`, `may_pass`, `Making::hands_off`).
+- **Several copies of the world:** ships and bases are in the first copy only. From another, the page can be read, and ranks, bank, paint and the name of the station can be changed. Calling a ship, giving or taking one and claiming ground cannot.
+
+Known limits: `SetPaint` keeps the key of a scheme, but no ship wears it yet, so the client does not show the right `Paint`.
 
 ## Wars between companies
 
@@ -158,7 +175,7 @@ Comes with friends and companies (`social`), so it is on in every shared world. 
 - **Who is an enemy:** `Circles::ties` says so for everybody, on foot and in ships. For a ship it is whoever sits at the controls, or her owner when nobody does (`Game::who_flies`), so a bystander flying an enemy's ship is still a bystander. Players get `WarNews::Foes`, the people and ships in sight that they may fire on. People count only with nothing solid between, because a mark must not give away who hides.
 - **Places:** `war_world::PLACES` lists the outposts that can be fought over. Never add a port, a town, a clinic, a shelter or a place that a story needs. Without `outposts` the only goal is cargo.
 - **Score:** holding a place is saved by the full minute. Cargo is saved after the lost ship is saved as back home, so a crash can lose a score but never count it twice. Who keeps a station is saved when it changes and once a minute. Time in which the server stood still counts for nobody, and after a start people have five minutes to come back.
-- **Ships at stake:** a company's ships stay in the store `ships`, and in `war.N` while they are at stake. Anything in a store is nowhere in the world (`add_ship`).
+- **Ships at stake:** a company's ships are in `war.N` while they are at stake. Anything in a store is nowhere in the world (`add_ship`).
 - **Several copies of the world:** the first keeps the wars. The others know who may fight, and send it who stands at a place (`Abroad::holds`) and what was sunk (`Game::take_sunk`). Ships can only be given to a company, or taken, by someone in the first copy.
 - **Not told:** what another company has in its bank, who of it is online, and that somebody blocked the one who asked for help.
 

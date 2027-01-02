@@ -245,7 +245,7 @@ impl<S: Storage> Game<S> {
         if self.prizes.contains_key(&ship) {
             return;
         }
-        let Some((owner, lent)) = self.ships.get(&ship).map(|s| (s.owner, s.lent)) else { return };
+        let Some((owner, lent)) = self.ships.get(&ship).map(|s| (self.payer(s), s.lent)) else { return };
         self.bring_home(ship);
         if !lent {
             if let Err(e) = self.charge(owner, TxId(rand::random()), combat::RESCUE, Vec::new()) {

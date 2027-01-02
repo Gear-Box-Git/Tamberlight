@@ -141,6 +141,8 @@ pub struct Here<'a, 'w> {
     pub ties: &'a dyn Fn(AccountId, AccountId) -> law::Ties,
     /// Workshops, where they are switched on.
     pub making: Option<&'a crate::make::Making>,
+    /// For the bases of companies.
+    pub firms: crate::bases::Firms<'a>,
 }
 
 impl Here<'_, '_> {

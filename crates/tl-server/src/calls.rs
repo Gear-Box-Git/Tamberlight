@@ -59,6 +59,10 @@ impl Calls {
     pub(super) fn waits(&self, ship: ItemId) -> bool {
         self.0.get(&ship).is_some_and(|c| c.tank.is_none())
     }
+    /// Whether somebody else has called this one.
+    pub(super) fn of_another(&self, ship: ItemId, who: AccountId) -> bool {
+        self.0.get(&ship).is_some_and(|c| c.who != who)
+    }
     /// Whether one is being flown in.
     pub(super) fn coming(&self, ship: ItemId) -> bool {
         self.0.get(&ship).is_some_and(|c| c.tank.is_some())
@@ -67,34 +71,43 @@ impl Calls {
 
 impl<S: Storage> Game<S> {
     pub(super) fn ask_ships(&mut self, who: AccountId, ask: ShipAsk) -> Result<(), Refusal> {
-        let mine = |g: &Self, item| g.own_ships(who).find(|id| g.ships[id].item == item).ok_or(Refusal::Gone);
+        let mine = |g: &Self, item| g.own_ships(who).chain(g.firm_ships(who)).find(|id| g.ships[id].item == item).ok_or(Refusal::Gone);
         match ask {
             ShipAsk::List => {}
             ShipAsk::Call { ship, at_most } => {
                 let id = mine(self, ship)?;
                 match self.may_call(who, id) {
                     Call::Can { fee, .. } if fee > at_most => return Err(Refusal::PriceMoved),
+                    Call::Can { seconds: 0, .. } => self.take_over(who, id, self.port_near(who).ok_or(Refusal::TooFar)?)?,
                     Call::Can { fee, seconds, mend, unload } => {
                         let station = self.port_near(who).ok_or(Refusal::TooFar)?;
                         let due = Tick(self.tick.0 + u64::from(seconds) * SECOND);
-                        let crates = self.crates_aboard(ship);
+                        let crates = self.crates_of(who, &self.ships[&id]);
                         self.calls.0.insert(ship, Called { who, station, fee, mend, unload, crates, due, tank: None, queued: None, seen: self.tick });
                         self.called_ship(who, ship);
+                        self.take_up(who, ship);
                     }
                     Call::Waiting { .. } | Call::Queued { .. } | Call::Landing => {} // asked twice, it is one call
                     Call::Not(why) => return Err(match why {
                         NoCall::NoPort => Refusal::TooFar,
                         NoCall::Full | NoCall::TooLarge => Refusal::NoSpace,
-                        NoCall::Here | NoCall::Aboard => Refusal::Busy,
+                        NoCall::Here | NoCall::Aboard | NoCall::InUse | NoCall::Loaded => Refusal::Busy,
                     }),
                 }
             }
             ShipAsk::CallOff { ship } => {
                 mine(self, ship)?;
+                if self.calls.of_another(ship, who) {
+                    return Err(Refusal::NotAllowed);
+                }
                 if self.calls.0.get(&ship).is_some_and(|c| c.tank.is_some()) {
                     return Err(Refusal::Busy);
                 }
                 self.forget_call(ship);
+            }
+            ShipAsk::PutAway { ship } => {
+                let id = mine(self, ship)?;
+                self.put_firm_ship_away(who, id, self.port_near(who))?;
             }
         }
         self.tell_ships(who, false);
@@ -115,13 +128,18 @@ impl<S: Storage> Game<S> {
     /// Gives up a call, with the place in the queue it had.
     fn forget_call(&mut self, ship: ItemId) {
         let Some(c) = self.calls.0.remove(&ship) else { return };
+        // Of a company's, somebody else may want it now.
+        if self.using.get(&c.who) == Some(&ship) {
+            self.using.remove(&c.who);
+        }
         if self.ship(ship).is_none_or(|(id, _)| self.ships[&id].at != Some(c.station)) {
             self.stations[c.station].tower.left(ship);
         }
     }
 
     fn tell_ships(&mut self, who: AccountId, told: bool) {
-        let ships = self.own_ships(who).map(|id| {
+        let port = self.port_near(who);
+        let ships = self.own_ships(who).chain(self.firm_ships(who)).map(|id| {
             let s = &self.ships[&id];
             let tank = self.specs[&s.model].fuel_capacity;
             ShipCard {
@@ -130,11 +148,12 @@ impl<S: Storage> Game<S> {
                 at: self.whereabouts_of(s),
                 hull: s.state.hull as f32,
                 fuel: (s.state.fuel / tank) as f32,
-                crates: self.crates_aboard(s.item),
+                crates: self.crates_of(who, s),
                 call: self.may_call(who, id),
+                company: self.company_ship(who, id, port),
             }
         });
-        let news = ShipNews::Yours { port: self.port_near(who).map(|i| self.stations[i].id), ships: ships.collect(), told };
+        let news = ShipNews::Yours { port: port.map(|i| self.stations[i].id), ships: ships.collect(), told };
         self.send(who, ToClient::Event(GameEvent::Ships(news)));
     }
 
@@ -148,7 +167,7 @@ impl<S: Storage> Game<S> {
         self.nearest_port(&me).filter(|(i, far)| *far < PORT && self.stations[*i].target(0).is_some()).map(|n| n.0)
     }
 
-    fn whereabouts_of(&self, s: &Ship) -> ShipAt {
+    pub(super) fn whereabouts_of(&self, s: &Ship) -> ShipAt {
         if let Some(station) = s.stowed {
             return ShipAt::Store { station };
         }
@@ -163,12 +182,16 @@ impl<S: Storage> Game<S> {
         if low { ShipAt::Near { body } } else { ShipAt::Space { body } }
     }
 
-    fn crates_aboard(&self, ship: ItemId) -> u32 {
+    pub(super) fn crates_aboard(&self, ship: ItemId) -> u32 {
         self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).count() as u32
     }
 
     fn may_call(&self, who: AccountId, id: EntityId) -> Call {
         let s = &self.ships[&id];
+        let no = self.firm_says_no(who, s);
+        if no == Some(NoCall::InUse) {
+            return Call::Not(NoCall::InUse);
+        }
         if let Some(c) = self.calls.0.get(&s.item) {
             let seconds = c.due.0.saturating_sub(self.tick.0).div_ceil(SECOND) as u32;
             return match c.queued {
@@ -178,7 +201,10 @@ impl<S: Storage> Game<S> {
             };
         }
         let Some(station) = self.port_near(who) else { return Call::Not(NoCall::NoPort) };
-        if let Some(no) = self.cannot_come(id, station) {
+        if self.stands_free(who, id, station) {
+            return Call::Can { fee: 0, seconds: 0, mend: false, unload: false };
+        }
+        if let Some(no) = no.or_else(|| self.cannot_come(id, station)) {
             return Call::Not(no);
         }
         let spec = &self.specs[&s.model];
@@ -191,7 +217,7 @@ impl<S: Storage> Game<S> {
             return Call::Can { fee: 0, seconds: WAIT_TEST as u32, mend, unload: false };
         }
         let (alone, has) = (if mend { MEND_FEE } else if below { 0 } else { FEE }, self.jobs.ledger().credits(who));
-        let crates = if below { 0 } else { CRATE_FEE * i64::from(self.crates_aboard(s.item)) };
+        let crates = if below { 0 } else { CRATE_FEE * i64::from(self.crates_of(who, s)) };
         // Out in the country there is nobody to leave them with.
         let unload = crates > 0 && alone + crates > has && (s.at.is_some() || s.in_store()) && s.was.down;
         let fee = if unload { alone } else { alone + crates };
@@ -227,7 +253,13 @@ impl<S: Storage> Game<S> {
             }
             let late = self.tick.0 >= due.0;
             // Loading it now would get freight carried for the price of an empty ship.
-            let loaded = tank.is_none() && self.crates_aboard(item) > self.calls.0[&item].crates;
+            let loaded = tank.is_none() && self.crates_of(who, &self.ships[&id]) > self.calls.0[&item].crates;
+            // Sent away from the company, or the ship is at stake in a war now.
+            if tank.is_none() && !self.may_fly_her(who, &self.ships[&id]) {
+                self.forget_call(item);
+                self.tell_ships(who, false);
+                continue;
+            }
             let done = match tank {
                 None if loaded => Some(Err(NoCall::Aboard)),
                 None if !late => self.cannot_come(id, station).map(Err),
@@ -306,6 +338,9 @@ impl<S: Storage> Game<S> {
         let rises = below && self.stations[station].target(pad).is_some();
         let Some(on) = self.on_pad(station, pad, &spec) else { return false };
         if rises && !self.may_come_up(station, pad, who) {
+            return false;
+        }
+        if !self.put_off_crates(who, id) {
             return false;
         }
         if unload {

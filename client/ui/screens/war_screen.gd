@@ -59,7 +59,7 @@ func explain(words: String) -> String:
 			if _last == "GiveShip": return "You cannot give that ship away. Your first ship stays yours, and new players finish ten jobs before they give ships."
 			return "Your rank does not allow that. Only the head of a company can risk what it owns, and nothing may go from a student to their mentor."
 		"NotEnoughMoney": return "Your company's bank does not hold that much."
-		"NoSpace": return "You cannot own more ships." if _last == "TakeShip" else "Your side has as many allies as was agreed."
+		"NoSpace": return "You cannot own more ships." if _last == "TakeShip" else "The company cannot own more ships." if _last == "GiveShip" else "Your side has as many allies as was agreed."
 		"TooFar": return "Your ships are in another copy of the world than your company's store, so they cannot be moved between the two from here."
 		"Busy":
 			if _last in ["GiveShip", "TakeShip"]: return "Put her away first, with nothing aboard. A ship that is at stake cannot be moved."
@@ -339,11 +339,11 @@ func _amount(words: String, least: int, most: int, now: int, set_to: Callable, m
 func _ship(id: String) -> void:
 	for s: Dictionary in board()["hold"]:
 		if str(s["ship"]) == id:
-			_head(UiShipsScreen.title_of(s["model"]), "Belongs to the company and waits in its store. The head can stake her in a war.")
+			_head(UiShipsScreen.title_of(s["model"]), "Belongs to the company. Those whose rank allows it can call her at a port, and the head can stake her in a war. Who uses her now is under Friends and party, in the company's hangar.")
 			foot_button("Take her for yourself", _ask_first.bind("Take the %s?" % UiShipsScreen.title_of(s["model"]), "She is yours alone after that, in your own store at the ship seller's.", "Take her", {"type": "TakeShip", "value": s["ship"]}), not board()["may_take"])
 			if not board()["may_take"]:
 				_foot.add_child(UiKit.wrapped("Your rank does not allow you to take ships.", "Quiet"))
 	for s: Dictionary in board()["own"]:
 		if str(s["ship"]) == id:
-			_head(UiShipsScreen.title_of(s["model"]), "Yours, in store at the ship seller's. Only a company's own ships can be staked in a war.")
+			_head(UiShipsScreen.title_of(s["model"]), "Yours, in store at the ship seller's. Given to the company, she can be flown by all whose rank allows it, and staked in a war.")
 			foot_button("Give her to the company", _ask_first.bind("Give the %s away?" % UiShipsScreen.title_of(s["model"]), "She belongs to the company then. Whoever has the rank for it can take her.", "Give her", {"type": "GiveShip", "value": s["ship"]}))
