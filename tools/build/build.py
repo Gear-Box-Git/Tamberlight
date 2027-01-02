@@ -274,6 +274,33 @@ def licences(out, engine):
     (out / "rust-crates.txt").write_text(("\n\n" + "=" * 80 + "\n\n").join(parts), encoding="utf-8")
 
 
+def import_again(model):
+    """Forgets that Godot has imported this model, which it does not notice by itself."""
+    for done in (CLIENT / ".godot/imported").glob(model.name + "-*.md5"):
+        done.unlink()
+    os.utime(model)
+
+
+def unpacked_pictures(model):
+    """The files that Godot unpacks the pictures inside a model to."""
+    with model.open("rb") as f:
+        head = f.read(20)
+        inside = json.loads(f.read(struct.unpack("<I", head[12:16])[0]))
+    for n, picture in enumerate(inside.get("images", [])):
+        if "bufferView" in picture:
+            yield model.with_name(f"{model.stem}_{picture.get('name') or n}.{picture['mimeType'].split('/')[1].replace('jpeg', 'jpg')}")
+
+
+def models_without_pictures():
+    """Has Godot import those models again whose unpacked pictures are gone although Godot's copy is there. That
+    happens when only one of the two was kept, as a cache of the build machines did with the rover."""
+    for how in CLIENT.glob("assets/**/*.glb.import"):
+        if "embedded_image_handling=1" in how.read_text("utf-8"):
+            model = how.with_suffix("")
+            if model.exists() and not all(p.exists() for p in unpacked_pictures(model)):
+                import_again(model)
+
+
 def import_script_changed():
     """Has Godot import models again if the scripts that finish them or the materials have changed, which it does not notice itself.
     Returns what to call once they are imported."""
@@ -282,10 +309,7 @@ def import_script_changed():
     if not last.exists() or last.read_text() != now:
         for how in CLIENT.glob("assets/**/*.glb.import"):
             if "shade_import.gd" in how.read_text(encoding="utf-8"):
-                model = how.with_suffix("")
-                for done in last.parent.glob(model.name + "-*.md5"):
-                    done.unlink()
-                os.utime(model)
+                import_again(how.with_suffix(""))
     return lambda: last.write_text(now)
 
 
@@ -347,6 +371,7 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
+        models_without_pictures()
         imported = import_script_changed()
         for again in range(2):
             stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE, still=STILL)
@@ -390,6 +415,7 @@ def main():
             # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.
             slow = ["--max-fps", "8"] if sys.platform == "linux" else []
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://engineering/tests/live.gd"], 180, "HATCHES OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 300, "FIRST DAY OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/rover.gd"], 120, "ROVER OK", fresh_player())
             for path in live:

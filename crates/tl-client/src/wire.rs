@@ -92,6 +92,14 @@ mod tests {
     use tl_core::{EntityId, FrameId, Pose};
 
     #[test]
+    fn a_unit_is_put_down_where_the_script_says() {
+        use tl_systems::Order;
+        let ask = json!({ "type": "Order", "value": { "type": "PutDown", "value": [1.0, -0.9, 2.0] } });
+        let read: tl_combat::Ask = from_script(ask).unwrap();
+        assert!(matches!(read, tl_combat::Ask::Order(Order::PutDown(at)) if at == DVec3::new(1.0, -0.9, 2.0)));
+    }
+
+    #[test]
     fn actions_survive_the_trip() {
         let all = [
             Action::Interact { target: EntityId(12), point: "door_ramp".into() },
