@@ -53,7 +53,7 @@ fn main() {
     let (mut built, mut refused) = (0, HashMap::<String, u32>::new());
     for i in 0..at.len() {
         g.give(TxId(rand::random()), &Entry::credits(Holder::wallet(MINT), Holder::wallet(who(i)), 100_000));
-        if let Err(e) = g.request(who(i), TxId(rand::random()), Action::Make(MakeAsk::Claim { name: "Home".into(), heading: 0.0 })) {
+        if let Err(e) = g.request(who(i), TxId(rand::random()), Action::Make(MakeAsk::Claim { name: "Home".into(), heading: 0.0, company: false })) {
             *refused.entry(format!("claim {e:?}")).or_default() += 1;
             continue;
         }

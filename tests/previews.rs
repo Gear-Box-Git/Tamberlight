@@ -351,8 +351,8 @@ impl Fuzz {
             13 => Mine,
             14 => Base,
             15 => Ground,
-            16 => Survey { heading: self.float() as f32 },
-            17 | 18 => Claim { name: if on { "Home".into() } else { self.text() }, heading: if on { 0.0 } else { self.float() as f32 } },
+            16 => Survey { heading: self.float() as f32, company: on },
+            17 | 18 => Claim { name: if on { "Home".into() } else { self.text() }, heading: if on { 0.0 } else { self.float() as f32 }, company: self.chance(0.3) },
             19 => Extend { x, z },
             20 => PayRent { base: self.of(&["BaseCard"]), days: self.pick(&[1, 7, 0, u32::MAX]) },
             21 => Rename { name: self.text() },
@@ -376,7 +376,7 @@ impl Fuzz {
         use SocialAsk::*;
         let (id, yes) = (self.id(), self.chance(0.8));
         let rank = self.pick(&[0u8, 1, 2, 3, 255]);
-        match self.n(27) {
+        match self.n(29) {
             0 => ShowCompany,
             1 | 2 => Befriend(self.whom()),
             3 => Unfriend(self.known()),
@@ -404,6 +404,8 @@ impl Fuzz {
             23 => SetRank { who: self.known(), rank },
             24 => EditRank { rank: yes.then_some(rank % 4), to: RankCard { name: self.text(), may: Right::ALL[..self.n(10)].to_vec(), daily: self.money() } },
             25 => PayIn(self.money()),
+            26 => SetPaint(yes.then(|| self.text())),
+            27 => SetStation(yes.then(|| self.of(&["BaseCard", "Invite"]))),
             _ => PayOut { to: self.known(), amount: self.money() },
         }
     }
@@ -1037,8 +1039,8 @@ impl Fuzz {
             (s.pose, s.vel, s.visible.mode, s.visible.gear, s.burn) = (Pose { pos: plot.pos + plot.rot * DVec3::new(75.0, 3.0, 0.0), ..plot }, Default::default(), FlightMode::Air, 1.0, None);
         }
         self.wait(60);
-        let _ = self.act(a, plot, Action::Make(Survey { heading: 0.0 }));
-        let _ = self.act(a, plot, Action::Make(Claim { name: "Home".into(), heading: 0.0 }));
+        let _ = self.act(a, plot, Action::Make(Survey { heading: 0.0, company: false }));
+        let _ = self.act(a, plot, Action::Make(Claim { name: "Home".into(), heading: 0.0, company: false }));
         let _ = self.act(a, plot, Action::Make(Base));
         for (good, count) in [("hull_plate_tonne", 4), ("suit_cloth", 2), ("copper_wire", 4), ("resin", 2)] {
             let _ = self.act(a, plot, Action::Test(TestAsk::Crates { good: good.into(), count }));
