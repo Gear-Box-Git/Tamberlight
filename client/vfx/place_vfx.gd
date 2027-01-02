@@ -99,6 +99,7 @@ static func welding_sparks(gravity := Vector3(0, -9.8, 0)) -> Node3D:
 	var dot := VfxKit.volume(tip, m)
 	root.add_child(dot)
 	arc.tip = dot
+	arc.paint = m
 	return root
 
 
@@ -127,14 +128,26 @@ static func set_quality(effect: Node3D, level: int) -> void:
 class ArcLight extends OmniLight3D:
 	## Uneven flicker, with short gaps while the welder moves.
 	var tip: Node3D
+	var paint: StandardMaterial3D ## the tip's
 	var _t := randf() * 50.0
+	var _soft := 0.0
 
 	func _process(delta: float) -> void:
 		_t += delta
 		var on := sin(_t * 1.3) + sin(_t * 0.57 + 1.0) > -0.9
 		light_energy = (1.3 + 0.9 * sin(_t * 71.0) * sin(_t * 43.0)) if on else 0.0
+		var shown := on
+		var bright := 1.0
+		if Soften.on():
+			# No flicker: a dim glow that comes and goes with the welding.
+			_soft = move_toward(_soft, 1.0 if on else 0.0, delta / Soften.FALL)
+			light_energy = 0.6 * _soft
+			shown = _soft > 0.0
+			bright = Soften.DIM * _soft
+		if paint:
+			paint.albedo_color = Color(5.0 * bright, 5.4 * bright, 6.0 * bright)
 		if tip:
-			tip.visible = on
+			tip.visible = shown
 
 
 static func _process(dir: Vector3, spread: float, v0: float, v1: float) -> ParticleProcessMaterial:

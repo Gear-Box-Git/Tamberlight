@@ -1,6 +1,6 @@
 //! Flies the player's own ship at once, without waiting for the server to answer.
 
-use crate::nav::map_id;
+use crate::nav::{map_id, meant};
 use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
@@ -30,13 +30,17 @@ fn trips(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick, crossing:
     for b in world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
         // As if the tank were full, so that the map can say how much is missing.
         let mut there = ShipState { fuel: spec.fuel_capacity, burn: None, held: false, ..ship.clone() };
-        let mut trip = match plot_course(world, &mut there, spec, b.id, None, 0, tick) {
+        let mut trip = match plot_course(world, &mut there, spec, meant(b.id), None, 0, tick) {
             Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
             Err(_) => continue,
             Ok(c) => json!({ "trip_min": c.seconds / 60.0, "fuel": c.seconds * spec.drive.fuel_rate / spec.fuel_capacity, "round": c.round.is_some() }),
         };
         if let (Some(w), Value::Object(t)) = (crossing(b.id), &mut trip) {
             t.insert("wick".into(), w);
+        }
+        // Not every station has a mark of its own on the map, but each has a number.
+        if b.kind == Kind::Station {
+            out.insert(b.id.to_string(), trip.clone());
         }
         // Corrin's rim comes after the ring itself and shares its name.
         out.entry(map_id(&b.name)).or_insert(trip);

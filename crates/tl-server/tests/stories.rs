@@ -50,14 +50,17 @@ struct Play {
 }
 
 fn open(disk: &MemoryStorage) -> Game<MemoryStorage> {
+    open_with(disk, &[Preview::Outposts, Preview::Social, Preview::Stories])
+}
+fn open_with(disk: &MemoryStorage, on: &[Preview]) -> Game<MemoryStorage> {
     let content = CONTENT.clone();
     let mut g = Game::open(disk.clone(), content, HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000_000).unwrap();
     g.start = Start::Seat;
     g.data = Some(data());
     g.social = Some(tl_social::Rules::load(&data()).unwrap());
-    g.turn_on(Preview::Outposts).unwrap();
-    g.turn_on(Preview::Social).unwrap();
-    g.turn_on(Preview::Stories).unwrap_or_else(|e| panic!("{e}"));
+    for p in on {
+        g.turn_on(*p).unwrap_or_else(|e| panic!("{e}"));
+    }
     g
 }
 
@@ -489,6 +492,31 @@ fn friends_carry_together_and_each_has_crates_of_their_own() {
     assert_ne!(p.card().beat, "refinery", "{:?}", p.card());
 }
 
+/// Ann with one plate on its stand, and the rest to fetch.
+fn half_way(on: &[Preview]) -> (Play, Task) {
+    let disk = MemoryStorage::new();
+    let mut p = Play { g: open_with(&disk, on), disk, who: ANN, following: None, cards: vec![], news: vec![], refused: vec![] };
+    p.g.join(ANN, "Ann").unwrap();
+    p.run(1);
+    let task = at_the_plates(&mut p);
+    bring_one(&mut p, &task);
+    assert_eq!(p.card().brought, 1);
+    (p, task)
+}
+fn bring_one(p: &mut Play, task: &Task) {
+    pick_one_up(p);
+    p.stand(&task.spot, 0.0, 0.3);
+    let at = p.at(&task.spot);
+    let feet = p.me();
+    for off in [DVec3::ZERO, DVec3::X * 0.8, DVec3::NEG_X * 0.8, DVec3::Z * 0.8, DVec3::NEG_Z * 0.8] {
+        let pose = Pose { pos: at.pos + at.rot * off + DVec3::Y * 0.3, rot: feet.rot, ..at };
+        if p.g.request(p.who, TxId(rand::random()), Action::Place { pose, strap: false }).is_ok() {
+            break;
+        }
+    }
+    p.run(60);
+}
+
 #[test]
 fn a_story_goes_on_in_another_copy_of_the_world() {
     let mut p = Play::new();
@@ -515,6 +543,23 @@ fn a_story_goes_on_in_another_copy_of_the_world() {
     assert!(story_crates(&p).len() <= lying);
     p.task(&t);
     assert!(p.card() != before, "and she gets on with it");
+}
+
+#[test]
+fn a_save_from_the_middle_of_a_story_opens_without_stories_and_goes_on_with_them() {
+    let on = [Preview::Outposts, Preview::Stories];
+    let (mut p, _) = half_way(&on);
+    let was = p.card();
+    p.g.save();
+    p.g = open_with(&p.disk, &[Preview::Outposts]);
+    p.g.join(ANN, "Ann").unwrap();
+    p.run(60);
+    p.g.save();
+    p.g = open_with(&p.disk, &on);
+    p.cards.clear();
+    p.g.join(ANN, "Ann").unwrap();
+    p.run(1);
+    assert_eq!(p.card(), was);
 }
 
 impl Play {

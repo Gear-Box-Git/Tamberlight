@@ -34,6 +34,7 @@ func _initialize() -> void:
 		_changes(a)
 		_cues(a)
 		_steering(a)
+		_steps_over(a)
 		_again(a)
 		_alive(a)
 		a.free()
@@ -70,7 +71,7 @@ func _gaits(a: Animal) -> void:
 				a.show_state({"act": "Stand", "act_for": 0.0, "speed": 0.0, "slip": 0.0, "turn": 0.0})
 				_run(a, 0.5)
 				a.show_state(s)
-				_run(a, 0.5)
+				_run(a, 0.5 + a._blend + clip["seconds"] / pace)  # by then every foot has come over to the new gait
 				var name := "%s %s x%.1f lean %.1f" % [a.kind, gait, pace, lean]
 				_check(name + ": plays " + a.playing, a.playing == gait)
 				_check(name + ": runs backwards", a._rate > 0.0)
@@ -254,6 +255,44 @@ func _steering(a: Animal) -> void:
 	a.show_state(off)
 	_run(a, 0.5)
 	_check("%s: once under way it plays %s" % [a.kind, a.playing], a.playing == "walk")
+
+
+## As one gait gives way to another, or to standing, no foot is dragged over the ground: it stays, or it steps.
+func _steps_over(a: Animal) -> void:
+	var moves := {"idle": _still("Stand")}
+	for gait: String in a._groups:
+		var c: Dictionary = a._clips[gait]
+		if c.has("cycle") and c.has("contacts"):
+			moves[gait] = {"act": "Stalk" if gait == "stalk" else "Snap" if gait == "run_bite" else "Go",
+					"act_for": 0.0, "speed": c["speed"], "slip": c["side"], "turn": c["turn"]}
+	for from: String in moves:
+		for to: String in moves:
+			if from == to or not a._clips[to].has("contacts"):
+				continue
+			var worst := 0.0
+			for moment: float in [0.0, 0.35, 0.7]:
+				a.show_state(moves[from])
+				_run(a, 1.5 + moment * a._clips[from]["seconds"])
+				a.show_state(moves[to])
+				var last := {}
+				var dragged := {}
+				for i in int(a._blend * 2.0 / DT):
+					a.advance(DT)
+					var clip: Dictionary = a._clips[a.playing]
+					for foot: String in clip["contacts"]:
+						var at := a.foot_at(foot)
+						if at.y > minf(0.03, 0.008 * a.size) or not a._stands(clip, foot, a._phase - 0.05) or not a._stands(clip, foot, a._phase + 0.05):  # not as it lands or lifts
+							last.erase(foot)
+							dragged.erase(foot)
+							continue
+						if last.has(foot):
+							var ground := Vector3(-moves[to]["slip"], 0, moves[to]["speed"]) - Vector3(0, moves[to]["turn"], 0).cross(at)
+							var slid: Vector3 = at - last[foot] - ground * DT
+							slid.y = 0
+							dragged[foot] = dragged.get(foot, Vector3.ZERO) + slid
+							worst = maxf(worst, dragged[foot].length())
+						last[foot] = at
+			_check("%s %s > %s: drags a foot %.2f m" % [a.kind, from, to, worst], worst < minf(0.1 * a.size, 0.3))
 
 
 ## An act that ends and starts again between two frames is played again.

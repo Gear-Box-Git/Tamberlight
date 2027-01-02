@@ -114,8 +114,9 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
     let (start, mut last) = (Instant::now(), Instant::now());
     let (mut kills, mut since) = (0, Instant::now());
     // On a busy computer the first death can take longer.
-    while kills < KILLS || since.elapsed() < Duration::from_secs(8) || (all.iter().all(|p| p.downs == 0) && start.elapsed() < Duration::from_secs(80)) {
-        assert!(start.elapsed() < Duration::from_secs(90), "{:?}", all.iter().map(|p| p.joins).collect::<Vec<_>>());
+    while kills < KILLS || since.elapsed() < Duration::from_secs(8) || (all.iter().all(|p| p.downs == 0) && start.elapsed() < Duration::from_secs(200)) {
+        // Three restarts once took a busy Windows computer longer than 90 seconds.
+        assert!(start.elapsed() < Duration::from_secs(300), "{:?}", all.iter().map(|p| p.joins).collect::<Vec<_>>());
         let dt = last.elapsed().as_secs_f64();
         last = Instant::now();
         if kills < KILLS && since.elapsed() > Duration::from_secs(6) && all.iter().all(|p| p.joins > kills) {

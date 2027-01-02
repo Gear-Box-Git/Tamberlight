@@ -297,6 +297,8 @@ func _short_of_fuel(id: String) -> bool:
 ## Only what is known. [name, value, tone]
 func facts(id: String) -> Array:
 	var live := UiMapView.live(state, id)
+	if not town.is_empty(): # what is known of the outpost itself comes first
+		live = state.places.get(str(town["body"]), {}).merged(live if id not in ["ondra", "grindstone"] else {})
 	var out := []
 	if id != state.here:
 		if live.get("trip_min") != null:
@@ -321,10 +323,16 @@ func facts(id: String) -> Array:
 	var area: Dictionary = state.fight.get("area", {})
 	if live.has("law"):
 		out.append(["Law", str(live["law"]), ""])
+	elif live.has("threat"):
+		out.append(["Law", "None here" if live["threat"] == null else FightWords.THREAT.get(live["threat"], ""), "attention" if live["threat"] in ["Crackdown", "Lockdown"] else ""])
 	elif UiMapView.is_here(state, id) and not area.is_empty():
 		out.append(["Law", "None here" if area.get("threat") == null else FightWords.THREAT.get(area["threat"], ""), ""])
 	if live.has("crew"):
 		out.append(["Your crew there", ", ".join(PackedStringArray(live["crew"])) if not live["crew"].is_empty() else "Nobody", ""])
+	if not live.get("friends", []).is_empty():
+		out.append(["Friends there", ", ".join(PackedStringArray(live["friends"])), ""])
+	if live.get("people", 0) > 0:
+		out.append(["Players there", "%d or more" % live["people"], ""])
 	return out
 
 

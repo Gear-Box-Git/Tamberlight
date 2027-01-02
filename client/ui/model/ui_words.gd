@@ -14,6 +14,14 @@ const REFUSALS := {
 	"NoFuel": "There is not enough fuel for that trip.",
 	"NoHangar": "No ship of yours is in a hangar here. Call one at a ship desk first.",
 }
+## Why money was not sent.
+const PAY := {
+	"TooFar": "Walk up to them first. You have to be close enough to talk.",
+	"Gone": "They are not here any more.",
+	"NotAllowed": "You cannot send that. Finish your first job first. Until you have finished ten, you can give away 1,000 credits a day. A student cannot pay their mentor.",
+	"Busy": "That was a lot in one minute. Wait a moment, then try again.",
+	"Invalid": "You cannot send money to them.",
+}
 const OUTSIDE := {
 	"safe": ["Air here is safe", ""], "thin": ["Air here is thin", "attention"],
 	"none": ["No air here", "attention"], "bad": ["Air here is not fit to breathe", "danger"],

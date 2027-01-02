@@ -136,6 +136,7 @@ func _run() -> void:
 	Place.forget("vantry")
 	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
 	print("OK %d checks" % checks if bad == 0 else "%d of %d checks failed" % [bad, checks])
+	await Ears.let_go(self)
 	quit(1 if bad > 0 else 0)
 
 

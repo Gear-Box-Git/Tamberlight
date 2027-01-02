@@ -247,6 +247,22 @@ func test_wrist_toggles() -> void:
 	ui.free()
 
 
+func test_the_game_goes_on_behind_the_wrist() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.open("wrist")
+	check(ui.is_reading() and ui.screen is UiWristFlat, "the flat one counts as reading too")
+	for page: String in UiWristApps.APPS:
+		ui.screen.apps.open_app(page)
+		ui.link.game.now = {"connected": true, "context": "foot", "money": page.length() * 100}
+		await frames(2)
+		check(not tree.paused and ui.link.can_process(), "%s does not pause" % page)
+		same(ui.state.money, page.length() * 100, "and news comes in behind %s" % page)
+	ui.close()
+	check(not ui.is_reading(), "put away")
+	ui.free()
+
+
 func test_slate_replaces_flat_wrist() -> void:
 	var ui := _ui()
 	await _join(ui)
@@ -257,8 +273,9 @@ func test_slate_replaces_flat_wrist() -> void:
 	same(ui.screen_name, "", "no flat screen")
 	check(slate.raised(), "the arm slate opens")
 	check(ui.controls.blocked, "keys go to the slate")
+	check(ui.is_reading(), "which the others are told")
 	await _tap(ui, KEY_TAB)
-	check(not slate.raised(), "and closes")
+	check(not slate.raised() and not ui.is_reading(), "and closes")
 	check(not ui.controls.blocked, "walking works again")
 	ui.free()
 	slate.free()

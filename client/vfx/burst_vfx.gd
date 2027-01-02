@@ -29,6 +29,7 @@ func sparks(at: Vector3, away: Vector3, strength: float, gravity: Vector3, ride 
 	var p := _start(Kind.SPARKS, at, away, strength, ride)
 	if p:
 		(p.process_material as ParticleProcessMaterial).gravity = p.global_basis.inverse() * gravity
+		(p.material_override as ShaderMaterial).set_shader_parameter("gain", 4.0 * (Soften.DIM if Soften.on() else 1.0))
 
 
 ## A low ring of dust, `size` metres across. Needs air to hang in.
