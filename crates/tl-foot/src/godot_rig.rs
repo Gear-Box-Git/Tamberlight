@@ -457,6 +457,7 @@ impl PersonRig {
             raised,
             aimed,
             loading: None,
+            work: None,
         });
     }
 
@@ -477,6 +478,15 @@ impl PersonRig {
             grasp: *[Grasp::Hold, Grasp::Wrap, Grasp::Pinch, Grasp::Palm].get(grasp as usize).unwrap_or(&Grasp::Hold),
             look: look.clamp(0.0, 1.0),
         });
+    }
+
+    /// The right hand off the grip of `set_gun`'s gun, working a bolt or a lever, called after it each frame while it is:
+    /// where the middle of its palm is in the gun's space, and by how much, 0 to 1. The gun stays where it is.
+    #[func]
+    pub fn set_working(&mut self, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32) {
+        let Some(gun) = &mut self.gun else { return };
+        let hand = Grip { pos: f3(hand), fingers: f3(fingers).normalize_or(Vec3::NEG_Z), palm: f3(palm).normalize_or(Vec3::NEG_X) };
+        gun.work = Some((hand, away.clamp(0.0, 1.0)));
     }
 
     /// Put what the left hand carries under this: -Z along its fingers, -Y out of the palm, from the
