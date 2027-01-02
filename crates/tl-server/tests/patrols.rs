@@ -650,6 +650,8 @@ fn at_lockdown_two_officers_come_aboard_look_through_her_and_go() {
     assert!(p.g.ship(p.g.jobs().player(ANN).unwrap().first_ship).is_some());
     p.later(60);
     assert!(p.patrols().is_empty(), "and the patrol goes its way: {:?}", p.patrols());
+    let hits: Vec<_> = p.tells(ANN).filter(|t| matches!(t, Tell::Hit { ship: s, .. } if *s == ship)).collect();
+    assert!(hits.is_empty(), "without a shot: {hits:?}");
     assert!(p.crimes(ANN).is_empty());
 }
 
