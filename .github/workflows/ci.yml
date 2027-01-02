@@ -64,7 +64,7 @@ jobs:
             exit
           fi
           python3 tools/build/touches.py rust client windows art
-  # In two parts, because building and playing whole deliveries takes about as long as all the other tests.
+  # In parts, because building and playing whole deliveries takes about as long as all the other tests.
   # The Windows run takes several times longer, so it happens after merging, on main.
   # Pull requests still build and fly the client on Windows, below.
   rust:
@@ -77,7 +77,7 @@ jobs:
       fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
-        part: [bots, server, rest]
+        part: ${{ fromJSON(inputs.ref && '["bots --part 1/2", "bots --part 2/2", "server --part 1/2", "server --part 2/2", "rest"]' || '["bots", "server", "rest"]') }}
         exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"bots"},{"os":"ubuntu-latest","part":"server"}]' || '[]') }}
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
@@ -127,8 +127,9 @@ jobs:
       fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
-        part: [live, still]
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || '[]') }}
+        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still"]' || '["live", "still"]') }}
+        # A group leaves what needs no server to main on Windows: it is the same there, and would take longest of all.
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || inputs.ref && '[{"os":"windows-latest","part":"still"}]' || '[]') }}
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
@@ -165,7 +166,7 @@ jobs:
             imported2-${{ matrix.os }}-
       # What Godot needs to export the game, for the last of the checks on a server.
       - id: templates
-        if: runner.os == 'Linux' && matrix.part == 'live'
+        if: runner.os == 'Linux' && startsWith(matrix.part, 'live')
         uses: actions/cache/restore@v5
         with:
           path: &templates ~/.local/share/godot/export_templates
