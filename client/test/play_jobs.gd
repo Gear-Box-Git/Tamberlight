@@ -30,6 +30,8 @@ var _within := [] # the ship whose hold the way must not leave, and half its wid
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
 var _path_to := Vector3.INF
+var _here_at := Vector3.INF # where they have been for a while, and since when
+var _here_since := 0
 var _seen := Vector3.ZERO # where the last thing steered for was, when, and how fast it came nearer
 var _seen_at := 0.0
 var _closing := 0.0
@@ -576,7 +578,7 @@ func _shop(here: Callable) -> void:
 			if not await _until(func() -> bool: return not _lead().is_empty(), 3.0):
 				fault = "nothing leads to the shop: %s" % _where()
 		else:
-			_walk(_lead()["position"], 0.6)
+			_walk(_lead()["position"], 0.3) # the marker goes on to the next corner at 0.45 m
 			await _wait(0.05)
 		return
 	if name == "jobs":
@@ -758,6 +760,14 @@ func _stroll(to: Vector3, near: float) -> void:
 	var feet := _feet()
 	_still = 0.0 if feet.distance_to(_was_at) > 0.015 else _still + 0.05
 	_was_at = feet
+	# Trembling at a corner is no walking either.
+	var on_ground: Vector3 = _anchor().affine_inverse() * feet
+	if on_ground.distance_to(_here_at) > 0.4:
+		_here_at = on_ground
+		_here_since = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - _here_since > 8000:
+		_here_since = Time.get_ticks_msec()
+		_still = 1.1
 	# The drawn world moves with the player, so the way is kept in the axes of the nearest building.
 	var by := _anchor()
 	if _path.is_empty() or _path_to.distance_to(by.affine_inverse() * to) > 1.0 or _still > 1.0:
@@ -873,13 +883,15 @@ func _steps(c: Vector2i, from: Dictionary, at: Callable) -> Array:
 func _clear(a: Vector3, b: Vector3, up: Vector3) -> bool:
 	if not _within.is_empty() and absf((_within[0] * b).x) > _within[1]:
 		return false
-	if Game.clear_way(b + up * 0.5, up * -1.7, 0.1) >= 1.0: # over the edge
+	var drop: float = Game.clear_way(b + up * 0.5, up * -1.7, 0.1)
+	if drop >= 1.0: # over the edge
 		return false
+	var step := clampf(0.4 - drop * 1.7, 0.0, 0.35) # people walk up a kerb
 	for box: Array in _round:
 		var p: Vector3 = box[0] * b
 		if absf(p.x) < box[1] and absf(p.z) < box[2]:
 			return false
-	return Game.clear_way(a + up * 0.5, b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.5 if _laden else 0.32) >= 1.0 and Game.clear_way(a + up * 1.55, b - a, 0.27) >= 1.0
+	return Game.clear_way(a + up * (0.5 + step), b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.5 if _laden else 0.32) >= 1.0 and Game.clear_way(a + up * 1.55, b - a, 0.27) >= 1.0
 
 
 func _ships_between(to: Vector3) -> Array:
@@ -1068,7 +1080,7 @@ func _look_at(to: Vector3) -> void:
 
 func _where() -> String:
 	var s: Dictionary = Game.local_state()
-	return ("" if _door.is_empty() else "door %s " % _door["name"]) + "%s at %s, marker %s, offered %s, holds %s, %d to go by, still %.1f, speed %.0f" % [boot.ui.state.context, Game.true_place(boot.camera.global_position), _lead().get("name", "none") + " %.1f m" % _lead().get("distance", 0.0), boot.hands.use.get("text", "nothing"), s["person"].get("carrying") if s["person"] is Dictionary else null, _path.size(), _still, s.get("ship", {}).get("speed", 0.0) if s.get("ship") is Dictionary else 0.0]
+	return ("" if _door.is_empty() else "door %s " % _door["name"]) + ("" if boot.ui.screen_name == "" else "screen %s, " % boot.ui.screen_name) + "%s at %s, marker %s, offered %s, holds %s, %d to go by, still %.1f, speed %.0f" % [boot.ui.state.context, Game.true_place(boot.camera.global_position), _lead().get("name", "none") + " %.1f m" % _lead().get("distance", 0.0), boot.hands.use.get("text", "nothing"), s["person"].get("carrying") if s["person"] is Dictionary else null, _path.size(), _still, s.get("ship", {}).get("speed", 0.0) if s.get("ship") is Dictionary else 0.0]
 
 
 func _ask(a: Array) -> void:
