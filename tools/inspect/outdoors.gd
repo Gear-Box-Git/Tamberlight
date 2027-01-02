@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the country, the caves, the belt and space from any place, at any hour and in any weather. See README.md.
-##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT] [sharp=1]
+##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT] [sharp=1] [wait=90]
 ## It draws the same world as the game with none of the game round it, so it starts quickly and needs little memory.
 ##
 ## Each line of FILE is one picture: a name, a kind, its numbers, and words. Angles are degrees, lengths metres.
@@ -20,7 +20,7 @@ extends SceneTree
 const RADIUS := {2: 200000.0, 3: 125000.0, 4: 90000.0}
 const DAY := 9000
 
-var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": "", "sharp": "0"}
+var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": "", "sharp": "0", "wait": "90"}
 var world: Node3D
 var caves: Node3D
 var belt: Node3D
@@ -191,7 +191,7 @@ func _take(w: PackedStringArray) -> void:
 	var rounds := 0
 	var waited := Time.get_ticks_msec()
 	while quiet < 4:
-		if Time.get_ticks_msec() - waited > 90000:
+		if Time.get_ticks_msec() - waited > int(arg.wait) * 1000:
 			print("WRONG: the ground of %s was not finished, so its picture shows less than the game. Left of ground, caves, belt: %s" % [w[0], [world, caves, belt].map(func(part: Node3D) -> int: return int(part.surroundings.get("unfinished", 0)))])
 			break
 		rounds += 1
