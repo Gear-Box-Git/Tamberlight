@@ -355,7 +355,7 @@ func _on_foot(here: Callable) -> void:
 		_walk(to["position"], 0.1)
 		await _wait(0.05)
 		return
-	var m: Dictionary = next[mini(_asked, next.size() - 1)]
+	var m: Dictionary = next[_asked % next.size()] # round again, since somebody may have walked between
 	var before: String = _job()["now"]
 	var spot: Vector3 = m["aim"]
 	var reach: float = minf(m["radius"] * 0.75, 3.0) if m["tool"] != null else 0.6
@@ -388,6 +388,8 @@ func _on_foot(here: Callable) -> void:
 	var naming: bool = next.size() > 1
 	await _until(done, 7.0 if naming else 20.0)
 	_button(MOUSE_BUTTON_LEFT, false)
+	if naming and not done.call():
+		print("        %d of %d is not who it was, or was not in sight: %s" % [_asked % next.size() + 1, next.size(), m])
 	_asked = _asked + 1 if naming and not done.call() else 0
 
 
