@@ -72,6 +72,7 @@ Lower ships need a side or tail ramp.
 - **Hold.** The crate bays are sunk 0.2 m so that two 1.15 m crates stack under the ceiling: 24 crates and a clear aisle.
 - **Lift.** Four clusters of three bells sit in the wing roots behind covers (group `lift`), 7 m ahead of and behind the centre of mass.
 - **Sticks** (`stick_pitch`, `stick_roll`) are centred at 0.5.
+- **Fits.** `tern_cargo`, `tern_medical` and `tern_escort` are the same ship with parts bolted on. `tern/fits.py` holds those parts and the holes they need; the rest asks it through `fits.NOW`. Change the Tern and you must build all four. Their numbers are in `data/ships`, their prices in `data/market/fits.ron`, their systems in `FITS` in `crates/tl-systems/layouts/build.py`.
 
 ## Wren and Gannet notes
 - `wren/dray.py` holds the Dray & Sons parts both share: cab, wings, paint, furniture, cockpit.

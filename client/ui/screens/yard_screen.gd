@@ -10,6 +10,8 @@ var chosen := ""
 var sure := false ## the next press sells
 var painting := false ## choosing paint for `chosen`
 var trying := {} ## the scheme being tried on
+var fitting := false ## looking at what else `chosen` could be
+var wanted := "" ## the model looked at
 var stage: UiShipStage
 const PLACES: Array[String] = ["Main colour", "Second colour", "Trim"]
 
@@ -34,6 +36,9 @@ func refresh() -> void:
 
 func explain(words: String) -> String:
 	match words:
+		UiWords.REFUSALS["NotAllowed"] when fitting: return "It has to stand in a hangar here. Land it here, or bring it out of store."
+		UiWords.REFUSALS["Busy"] when fitting: return "It has someone or something aboard. Empty it first."
+		UiWords.REFUSALS["Invalid"] when fitting: return "It is damaged, or short of shells. Have the dock put that right first."
 		UiWords.REFUSALS["NotAllowed"] when painting: return "It can only be painted in a hangar here or in store."
 		UiWords.REFUSALS["Invalid"] when painting: return "It is painted like that already."
 		UiWords.REFUSALS["TooFar"]: return "Ships are sold at Corrin Ring only."
@@ -68,6 +73,10 @@ func fill_lists() -> void:
 		_show_stage(_own()["model"], trying)
 		return
 	painting = false
+	if fitting and not _own().get("fits", []).is_empty():
+		_fit_lists()
+		return
+	fitting = false
 	group_row(SALE, listed(SALE).size(), group == SALE, _pick_group.bind(SALE))
 	group_row(YOURS, listed(YOURS).size(), group == YOURS, _pick_group.bind(YOURS))
 	var gap := Control.new()
@@ -112,9 +121,73 @@ func fill_detail() -> void:
 	if painting:
 		_paint_page(_own())
 		return
+	if fitting:
+		_fit_page(_own())
+		return
 	for r: Array in listed(group):
 		if r[0] == chosen:
 			_one(r[1])
+
+
+# ---------------------------------------------------------------- fits
+
+func _start_fitting(s: Dictionary) -> void:
+	fitting = true
+	wanted = s["fits"][0]["model"]
+	sure = false
+	answer = ""
+	refresh()
+
+
+func _stop_fitting() -> void:
+	fitting = false
+	sure = false
+	answer = ""
+	refresh()
+
+
+func _look_at(model: String) -> void:
+	wanted = model
+	sure = false
+	answer = ""
+	refresh()
+
+
+func _fit_lists() -> void:
+	var s := _own()
+	_show_stage(wanted, s["paint"])
+	list_row(s["model"], s["name"], "As it is now", [], wanted == s["model"], _look_at.bind(s["model"]))
+	for f: Dictionary in s["fits"]:
+		var price: int = f["price"]
+		list_row(f["model"], f["name"], _room(f), [["price" if price >= 0 else "back", UiWords.number(absi(price))]], wanted == f["model"], _look_at.bind(f["model"]))
+
+
+## How it will fly, against how it flies now. Nothing is paid until the button is pressed twice.
+func _fit_page(s: Dictionary) -> void:
+	var those: Array = s["fits"].filter(func(f: Dictionary) -> bool: return f["model"] == wanted)
+	var f: Dictionary = s if those.is_empty() else those[0]
+	_detail.add_child(UiKit.wrapped(f["name"], "Heading"))
+	_detail.add_child(UiKit.wrapped(f["fit"]))
+	_detail.add_child(UiKit.wrapped("How it will fly" if f != s else "How it flies", "Quiet"))
+	var now: Dictionary = s["flies"].merged({"crates": s["crates"]})
+	var then: Dictionary = f["flies"].merged({"crates": f["crates"]})
+	for row: Array in [["Weight, empty", "empty", "%.1f t"], ["Weight, full", "full", "%.0f t"], ["Power it wants", "power", "%d blocks"], ["Turns in a second", "turn", "%.0f°"],
+			["Armour", "armour", "%d"], ["Drag in air", "drag", "%.1f"], ["Crates", "crates", "%d"], ["Guns", "guns", "%d"], ["Missiles", "missiles", "%d"]]:
+		var a: String = row[2] % now[row[1]]
+		var b: String = row[2] % then[row[1]]
+		_detail.add_child(UiKit.fact(row[0], b if a == b else "%s, now %s" % [b, a]))
+	_detail.add_child(UiKit.wrapped("The reactor gives %d blocks. What goes short runs slower." % then["blocks"], "Quiet"))
+	if f != s:
+		var price: int = f["price"]
+		var short: bool = state.money != null and price > state.money
+		var words := "Fit it for %s" % UiWords.credits(price) if price >= 0 else "Fit it, and get %s back" % UiWords.credits(-price)
+		foot_button("Press again: " + words.to_lower() if sure else words, func() -> void:
+			if sure:
+				ask({"type": "Refit", "ship": s["ship"], "model": f["model"], "at_most": price})
+			sure = not sure
+			_redraw(), short)
+		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(price - state.money) if short else "You get 60 percent of a fit's price back when you change it again.", "Quiet"))
+	foot_button("Back to your ships", _stop_fitting)
 
 
 # ---------------------------------------------------------------- paint
@@ -135,6 +208,9 @@ func _stop_painting() -> void:
 func back() -> bool:
 	if painting:
 		_stop_painting()
+		return true
+	if fitting:
+		_stop_fitting()
 		return true
 	return super()
 
@@ -233,6 +309,8 @@ func _one(s: Dictionary) -> void:
 		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(s["price"] - state.money) if short else "It waits in store. Bring it to your hangar from Your ships.", "Quiet"))
 		return
 	foot_button("Paint it", _start_painting.bind(s))
+	if not s.get("fits", []).is_empty():
+		foot_button("Fit it for other work", _start_fitting.bind(s))
 	if not s["in_store"]:
 		_detail.add_child(UiKit.wrapped("Only one of your ships is out at a time. Bring another out here and this one goes into store.", "Quiet"))
 		return

@@ -609,7 +609,7 @@ fn raiders_are_weaker_only_for_beginners_in_small_ships() {
 fn every_gun_on_every_ship_hits_what_its_crew_aims_at() {
     let mut models: Vec<_> = flights().into_keys().collect();
     models.sort();
-    assert_eq!(models.len(), 22);
+    assert_eq!(models.len(), 25);
     let mut bad = Vec::new();
     for model in &models {
         let spec = tl_systems::SystemsSpec::named(model).unwrap();

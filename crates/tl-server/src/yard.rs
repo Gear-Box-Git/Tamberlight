@@ -6,7 +6,7 @@ use crate::save::KIND_SYSTEMS;
 use tl_core::{deal::{OwnShip, ShipRow}, paint::Scheme};
 use tl_jobs::{Goal, Verb, SHIP_STORE};
 use tl_ledger::Place;
-use tl_market::{paints::Paints, ships::{ships, BACK}};
+use tl_market::{paints::Paints, ships::{ships, worth, Fits, BACK}};
 
 /// The port of the seller, by its place in `stations`.
 const HERE: usize = 0;
@@ -44,18 +44,20 @@ impl<S: Storage> Game<S> {
                 self.jobs.sell_ship(ctx, who, *ship, back).map(drop).map_err(|e| refusal("selling a ship", e))
             }
             DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
+            DealAsk::Refit { ship, model, at_most } => self.refit(who, ctx, *ship, model, *at_most),
             DealAsk::PaintShip { ship, paint, at_most } => self.paint_ship(who, ctx, *ship, paint, *at_most),
             _ => Ok(()),
         };
         done?;
         self.pass_on_notices();
         let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
-        let paints = Paints::standard();
+        let (paints, fits) = (Paints::standard(), Fits::standard());
         let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip {
             in_store: self.jobs.in_store(ship),
             back: self.back(who, ship, &model),
             paint: self.jobs.paint_of(ship),
             paint_price: self.paint_price(&paints, &model),
+            fits: fits.of(&model).map_or(&[][..], |o| o.1).iter().filter_map(|f| Some(ShipRow { price: fits.change(&model, &f.model)?, model: f.model.clone() })).collect(),
             ship,
             model,
         }).collect();
@@ -72,7 +74,7 @@ impl<S: Storage> Game<S> {
 
     fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
         let first = self.jobs.player(who).is_some_and(|p| p.first_ship == ship);
-        ships().iter().find(|r| r.model == model && !first).map(|r| r.price * BACK / 100)
+        worth(model).filter(|_| !first).map(|p| p * BACK / 100)
     }
 
     /// The colours this player was given or has earned.
@@ -110,6 +112,59 @@ impl<S: Storage> Game<S> {
             self.send_seen(id, GameEvent::Painted { ship: id, paint: paint.clone() });
         }
         Ok(())
+    }
+
+    /// Fits a ship out for other work. She is the same item, but another model, so she gets a new body where she stands.
+    fn refit(&mut self, who: AccountId, ctx: Ctx, item: ItemId, model: &str, at_most: i64) -> Result<(), Refusal> {
+        let (_, now) = self.jobs.ships_of(who).into_iter().find(|s| s.0 == item).ok_or(Refusal::Gone)?;
+        let price = Fits::standard().change(&now, model).ok_or(Refusal::Invalid)?;
+        let id = self.ships.iter().find(|(_, s)| s.item == item && !s.lent).map(|(id, _)| *id).filter(|id| self.is_at_the_yard(*id)).ok_or(Refusal::NotAllowed)?;
+        let inside = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
+        if self.jobs.has_aboard(item) || self.people.values().any(|p| inside(p.foot.frame) || p.seat.as_ref().is_some_and(|s| s.ship == id)) {
+            return Err(Refusal::Busy);
+        }
+        // The new one comes whole and with full racks, so what the old one needs is paid for first.
+        if self.combat.as_ref().is_some_and(|c| c.needs_dock(id)) || self.ships[&id].state.hull < 1.0 {
+            return Err(Refusal::Invalid);
+        }
+        if price > at_most {
+            return Err(Refusal::PriceMoved);
+        }
+        let spec = self.specs.get(model).cloned().ok_or(Refusal::Invalid)?;
+        let mut ctx = ctx;
+        // The old insides do not fit the new ship. Without any she is read back whole.
+        ctx.records.push(RecordChange::delete(KIND_SYSTEMS, key(item)));
+        self.jobs.refit_ship(ctx, who, item, model, price).map_err(|e| refusal("refitting a ship", e))?;
+        // The books have changed. From here on nothing may fail.
+        let id = self.rebuild(id, model, &spec);
+        if let Some(mut c) = self.combat.take() {
+            c.add(id, &self.ship_name(&self.ships[&id]), model, None);
+            self.combat = Some(c);
+        }
+        self.record_place(id, self.ships[&id].at);
+        Ok(())
+    }
+
+    /// The same ship as another model, standing or flying as she was, with what fuel her tanks hold. Nobody may be in her.
+    /// She gets a new id, because the client builds a ship once, when it first hears of it.
+    pub(super) fn rebuild(&mut self, old: EntityId, model: &str, spec: &ShipSpec) -> EntityId {
+        let mut ship = self.ships.remove(&old).expect("known to be there");
+        // Legs differ in length, so one that stands somewhere has to stand there again.
+        let stands = !ship.in_store() && ship.state.on_ground();
+        let lift = if stands { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
+        let was = ship.state.clone();
+        let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
+        ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, spec) };
+        (ship.state.fuel, ship.state.reserve) = (was.fuel.min(ship.state.fuel), was.reserve.min(ship.state.reserve));
+        ship.model = model.into();
+        (ship.doors, ship.air) = (CabinDoors::default(), airlock::filled(model, &[]));
+        let id = self.new_id();
+        if let Some(w) = &mut self.wicks {
+            w.remove(old);
+            w.add(id, ship.item, model);
+        }
+        self.ships.insert(id, ship);
+        id
     }
 
     /// Whether this ship stands in a hangar of the seller's port, or in that port's store.

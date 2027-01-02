@@ -80,6 +80,11 @@ fn try_out(model: &str, price: i64) {
     wait(&mut g, 60);
     let out: Vec<_> = mine(&mut g, ANN).into_iter().filter(|s| !s.in_store).map(|s| s.ship).collect();
     assert_eq!(out, [ship], "one out at a time");
+    fly_out(&mut g, ship, model);
+}
+
+/// Sits down in one that stands in a hangar and flies it out through the door.
+fn fly_out(g: &mut G, ship: ItemId, model: &str) {
     let (id, state) = g.ship(ship).unwrap();
     assert!(state.on_ground(), "{model} stands");
     let from = state.pose;
@@ -87,17 +92,19 @@ fn try_out(model: &str, price: i64) {
     let seat = cabin.seats.iter().find(|s| s.name == "seat_pilot").unwrap().pos;
     g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
     let sit = |g: &mut G| g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() });
-    sit(&mut g).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+    sit(g).unwrap_or_else(|e| panic!("{model}: {e:?}"));
     // Nobody can put her away while someone is in her.
-    let tern = first(&g, ANN);
-    assert_eq!(ask(&mut g, ANN, "too soon", DealAsk::BringShip { ship: tern }), Err(Refusal::Busy));
+    let tern = first(g, ANN);
+    if tern != ship {
+        assert_eq!(ask(g, ANN, "too soon", DealAsk::BringShip { ship: tern }), Err(Refusal::Busy));
+    }
 
     g.request(ANN, TxId(rand::random()), Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
     let steer = |g: &mut G, translate| {
         let input = PilotInput { gear_down: true, lift_engines: translate != DVec3::ZERO, translate, ..Default::default() };
         g.step(|_, _| Control::Pilot(input));
     };
-    (0..22 * 30).for_each(|_| steer(&mut g, DVec3::ZERO));
+    (0..22 * 30).for_each(|_| steer(g, DVec3::ZERO));
     let mut ahead = 0.0;
     for tick in 0..90 * 30 {
         let s = g.ship(ship).unwrap().1;
@@ -109,7 +116,7 @@ fn try_out(model: &str, price: i64) {
         // The Drudge has a metre to spare, over and under together.
         let up = (0.5 - off.y) * 0.4 - speed.y * 0.5;
         let on = if tick > 90 { (4.0 + speed.z) * 0.2 } else { 0.0 };
-        steer(&mut g, DVec3::new(0.0, up, -on).clamp(DVec3::splat(-0.5), DVec3::splat(0.5)));
+        steer(g, DVec3::new(0.0, up, -on).clamp(DVec3::splat(-0.5), DVec3::splat(0.5)));
     }
     let hull = g.ship(ship).unwrap().1.hull;
     assert!(ahead > 90.0 && hull > 0.99, "{model}: {ahead:.0} m out, hull {hull:.2}");
@@ -473,4 +480,160 @@ fn colours_are_earned_by_work() {
     ask(&mut g, ANN, "orange", paint(tern, orange)).unwrap();
     let green = Scheme { colours: ["forest_green".into(), String::new(), String::new()], ..Scheme::default() };
     assert_eq!(ask(&mut g, ANN, "green", paint(tern, green)), Err(Refusal::NotAllowed), "that one takes six");
+}
+
+// SHP-006: cargo, medical and escort fits
+fn refit(ship: ItemId, model: &str) -> DealAsk {
+    DealAsk::Refit { ship, model: model.into(), at_most: 100_000 }
+}
+fn seen_model(g: &mut G, item: ItemId) -> Option<String> {
+    g.take_out().into_iter().rev().find_map(|(_, m)| if let ToClient::Spawn { item: Some(i), kind: EntityKind::Ship { model, .. }, .. } = m { (i == item).then_some(model) } else { None })
+}
+
+#[test]
+fn a_tern_is_fitted_out_once_for_one_price_stays_the_same_ship_and_loses_money_going_back() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    aside(&mut g, BOB);
+    let tern = first(&g, ANN);
+    ask(&mut g, ANN, "paint", paint(tern, sand_and_brick())).unwrap();
+    g.ship_mut(tern).unwrap().fuel = 9_000.0;
+    wait(&mut g, 30);
+    let own = mine(&mut g, ANN).remove(0);
+    assert_eq!(own.fits.iter().map(|f| (f.model.as_str(), f.price)).collect::<Vec<_>>(), [("tern_cargo", 39_500), ("tern_medical", 43_500), ("tern_escort", 61_500)]);
+    let (before, stood) = (money(&g, ANN), g.ship(tern).unwrap().1.pose);
+    let mut paid = 0;
+    for model in ["tern_escort", "tern_cargo", "tern_medical", "tern"] {
+        let price = mine(&mut g, ANN)[0].fits.iter().find(|f| f.model == model).unwrap().price;
+        g.take_out();
+        for _ in 0..2 {
+            ask(&mut g, ANN, model, refit(tern, model)).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+        }
+        paid += price;
+        assert_eq!(before - money(&g, ANN), paid, "{model}: once, though the answer was lost");
+        wait(&mut g, 60);
+        assert_eq!(seen_model(&mut g, tern).as_deref(), Some(model));
+        let (id, state) = g.ship(tern).unwrap();
+        assert!(state.on_ground() && state.hull == 1.0 && state.pose.pos.distance(stood.pos) < 0.2, "{model} stands where she stood");
+        assert!((state.fuel - 9_000.0).abs() < 50.0, "{model}: no free fuel, {}", state.fuel);
+        let (sys, spec) = g.combat_mut().unwrap().systems(id).unwrap();
+        assert_eq!((sys.guns.len(), sys.racks.len()), (spec.hardpoints.len(), spec.racks.len()));
+        let own = mine(&mut g, ANN).remove(0);
+        assert_eq!((own.ship, own.model.as_str(), own.back, &own.paint), (tern, model, None, &sand_and_brick()), "the first ship is never sold, whatever she is");
+    }
+    assert!(paid > 50_000, "round and round costs {paid}");
+    // For good, and the insides with it.
+    ask(&mut g, ANN, "for good", refit(tern, "tern_escort")).unwrap();
+    g.save();
+    drop(g);
+    let mut g = open(&disk);
+    join(&mut g, ANN, false);
+    wait(&mut g, 30);
+    assert_eq!(seen_model(&mut g, tern).as_deref(), Some("tern_escort"));
+    let id = g.ship(tern).unwrap().0;
+    assert_eq!(g.combat_mut().unwrap().systems(id).unwrap().1.racks.len(), 2);
+}
+
+#[test]
+fn what_the_yard_will_not_refit() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    aside(&mut g, BOB);
+    let (tern, his) = (first(&g, ANN), first(&g, BOB));
+    let before = money(&g, ANN);
+    let no = |g: &mut G, name: &str, a: DealAsk, why: Refusal| {
+        assert_eq!(ask(g, ANN, name, a), Err(why), "{name}");
+        assert_eq!(money(g, ANN), before, "{name}");
+        assert_eq!(mine(g, ANN)[0].model, "tern", "{name}");
+    };
+    no(&mut g, "not hers", refit(his, "tern_escort"), Refusal::Gone);
+    no(&mut g, "no such", refit(tern, "tern_gunboat"), Refusal::Invalid);
+    no(&mut g, "another ship", refit(tern, "mastiff"), Refusal::Invalid);
+    no(&mut g, "the same", refit(tern, "tern"), Refusal::Invalid);
+    no(&mut g, "dearer", DealAsk::Refit { ship: tern, model: "tern_escort".into(), at_most: 1 }, Refusal::PriceMoved);
+    // Somebody aboard, even a guest.
+    let id = g.ship(tern).unwrap().0;
+    g.move_person(BOB, Pose { frame: FrameId::Interior(id), pos: DVec3::new(0.0, 0.3, -8.0), rot: DQuat::IDENTITY });
+    no(&mut g, "a guest aboard", refit(tern, "tern_escort"), Refusal::Busy);
+    aside(&mut g, BOB);
+    // Something aboard.
+    let hold = Holder::new(ANN, Place::Ship(tern));
+    g.give(TxId(8), &Entry::item(Holder::wallet(MINT), hold.clone(), ItemId(77)));
+    no(&mut g, "a crate aboard", refit(tern, "tern_cargo"), Refusal::Busy);
+    g.give(TxId(9), &Entry::item(hold, Holder::wallet(tl_ledger::SCRAP), ItemId(77)));
+    // Shot up: the dock is paid first.
+    g.combat_mut().unwrap().systems_mut(id).unwrap().hull *= 0.5;
+    no(&mut g, "damaged", refit(tern, "tern_escort"), Refusal::Invalid);
+    g.combat_mut().unwrap().renew(id);
+    let all = money(&g, BOB);
+    g.give(TxId(7), &Entry::credits(Holder::wallet(BOB), Holder::wallet(MINT), all));
+    assert_eq!(ask(&mut g, BOB, "poor", refit(his, "tern_cargo")), Err(Refusal::NotEnoughMoney));
+    g.ship_mut(tern).unwrap().pose.pos += DVec3::Y * 4_000.0;
+    wait(&mut g, 2);
+    no(&mut g, "she is out", refit(tern, "tern_escort"), Refusal::NotAllowed);
+}
+
+#[test]
+fn a_failing_disk_never_takes_money_for_no_refit() {
+    for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        for n in 0..3 {
+            let disk = MemoryStorage::new();
+            let mut g = open(&disk);
+            join(&mut g, ANN, true);
+            aside(&mut g, ANN);
+            let (had, tern) = (money(&g, ANN), first(&g, ANN));
+            disk.fail_after(n, fault);
+            let _ = ask(&mut g, ANN, "refit", refit(tern, "tern_medical"));
+            drop(g);
+            disk.restart();
+            let mut g = open(&disk);
+            join(&mut g, ANN, false);
+            aside(&mut g, ANN);
+            let paid = had - money(&g, ANN);
+            assert_eq!((paid, mine(&mut g, ANN)[0].model.as_str()), if paid == 0 { (0, "tern") } else { (43_500, "tern_medical") }, "{fault:?} {n}");
+            let _ = ask(&mut g, ANN, "refit", refit(tern, "tern_medical"));
+            assert_eq!((had - money(&g, ANN), mine(&mut g, ANN)[0].model.as_str()), (43_500, "tern_medical"), "{fault:?} {n}");
+            let id = g.ship(tern).unwrap().0;
+            assert!(g.combat_mut().unwrap().systems(id).unwrap().1.rooms.iter().any(|r| r.name == "treatment"));
+        }
+    }
+}
+
+#[test]
+fn a_bought_tern_sells_for_what_was_put_into_her_and_no_more() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    let had = money(&g, ANN);
+    ask(&mut g, ANN, "tern", buy("tern")).unwrap();
+    let second = ship_id(tx("tern"));
+    assert_eq!(ask(&mut g, ANN, "in store", refit(second, "tern_cargo")), Err(Refusal::NotAllowed), "she has to be out");
+    ask(&mut g, ANN, "out", DealAsk::BringShip { ship: second }).unwrap();
+    wait(&mut g, 60);
+    ask(&mut g, ANN, "refit", refit(second, "tern_cargo")).unwrap();
+    let back = mine(&mut g, ANN).into_iter().find(|s| s.ship == second).unwrap().back.unwrap();
+    assert_eq!(back, (110_000 + 38_000) * 60 / 100);
+    let tern = first(&g, ANN);
+    ask(&mut g, ANN, "away", DealAsk::BringShip { ship: tern }).unwrap();
+    ask(&mut g, ANN, "sell", DealAsk::SellShip { ship: second, at_least: back }).unwrap();
+    assert!(had - money(&g, ANN) > 50_000);
+}
+
+#[test]
+fn every_fit_can_be_flown_out_of_the_hangar() {
+    for model in ["tern_cargo", "tern_medical", "tern_escort"] {
+        let mut g = open(&MemoryStorage::new());
+        join(&mut g, ANN, true);
+        aside(&mut g, ANN);
+        let tern = first(&g, ANN);
+        ask(&mut g, ANN, "refit", refit(tern, model)).unwrap();
+        wait(&mut g, 60);
+        fly_out(&mut g, tern, model);
+    }
 }

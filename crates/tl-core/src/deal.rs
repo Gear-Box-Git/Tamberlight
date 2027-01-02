@@ -63,6 +63,9 @@ pub enum DealAsk {
     SellShip { ship: ItemId, at_least: i64 },
     /// Paints one of yours that is in store or stands here. Refused if it would cost more than `at_most`.
     PaintShip { ship: ItemId, paint: Scheme, at_most: i64 },
+    /// Has the yard fit one of yours out for other work: `model` is one of her `fits`. She has to stand here, empty, whole
+    /// and with nobody aboard. Refused if it would cost more than `at_most`, which is below 0 when money comes back.
+    Refit { ship: ItemId, model: String, at_most: i64 },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -104,6 +107,8 @@ pub struct OwnShip {
     pub paint: Scheme,
     /// What painting it costs.
     pub paint_price: i64,
+    /// What the yard could make of her, and what each change costs now. Below 0, money comes back.
+    pub fits: Vec<ShipRow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

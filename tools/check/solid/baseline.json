@@ -449,6 +449,24 @@
   "hole": 0.3,
   "pokes_m": 8.0
  },
+ "tern_cargo": {
+  "bare_share": 0.01,
+  "ghost": 0.1,
+  "hole": 0.8,
+  "pokes_m": 8.0
+ },
+ "tern_escort": {
+  "bare_share": 0.01,
+  "ghost": 0.2,
+  "hole": 0.3,
+  "pokes_m": 8.0
+ },
+ "tern_medical": {
+  "bare_share": 0.01,
+  "ghost": 0.3,
+  "hole": 1.2,
+  "pokes_m": 8.0
+ },
  "the_patience": {
   "air": 12.2,
   "ghost": 72.8,

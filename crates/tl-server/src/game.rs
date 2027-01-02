@@ -1059,7 +1059,7 @@ impl<S: Storage> Game<S> {
         if Deals::saves(&ask) {
             self.desk_call(who)?;
         }
-        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } = ask {
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } | DealAsk::Refit { .. } = ask {
             return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {

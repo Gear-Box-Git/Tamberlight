@@ -295,6 +295,10 @@ impl Combat {
         let h = self.ships.get(&id)?;
         if h.mending.is_some() { self.record_mended(id) } else { crew::record(&h.sys) }
     }
+    /// Whether a dock would ask money for this ship, or is still at work on her.
+    pub fn needs_dock(&self, id: EntityId) -> bool {
+        self.ships.get(&id).is_some_and(|h| h.mending.is_some() || dock::docked(h).quote.price > 0)
+    }
     /// What to save once a bill for this ship is paid.
     pub fn record_mended(&self, id: EntityId) -> Option<Vec<u8>> {
         let h = self.ships.get(&id)?;

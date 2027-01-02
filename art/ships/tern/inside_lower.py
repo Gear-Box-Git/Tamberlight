@@ -4,7 +4,7 @@ import numpy as np
 from shipkit import Mesh, borrow, pipes, prims as P, rooms, rot, things, workshop as W
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import CARGO_DOOR, DOOR_H, DOOR_W, HULL, LOW, LOW_TOP, LOWER, SIDE_DOOR, STAIR, STAIR_HOLE, UP, Y
-from . import inside_parts as I
+from . import fits, inside_parts as I
 from .inside_parts import CHROME, COPPER, CREAM, INK, INSET, PANEL, PAPER, PAPER2, WORKTOP, label, wx
 
 Z, TOP = LOW, LOW_TOP
@@ -392,6 +392,10 @@ def hold_shell(k, s0, s1):
     ins.join(rooms.floor(HULL, a, b, LOW, INSET-.03, "deck", xs=(-x, x)))
     rooms.sheet(ship, (-x, Y(a)), (x, Y(b)), LOW-.06, .12)
     for sd in (1, -1):
+        a, b = fits.well(sd, w["s0"], w["s1"])
+        if a > w["s0"]:                                      # no crates there, so the floor runs on to the wall
+            ins.join(rooms.floor(HULL, w["s0"], a, LOW, INSET-.03, "deck", xs=(x, 3) if sd > 0 else (-3, -x)))
+            rooms.sheet(ship, (min(sd*x, sd*half), Y(w["s0"])), (max(sd*x, sd*half), Y(a)), LOW-.06, .12)
         ins.join(rooms.floor(HULL, a, b, w["z"], .03, "deck", xs=(x, 3) if sd > 0 else (-3, -x)))
         lo, hi = sorted((sd*x, sd*half))
         rooms.sheet(ship, (lo, Y(a)), (hi, Y(b)), w["z"]-.06, .12)
@@ -399,14 +403,14 @@ def hold_shell(k, s0, s1):
         for s, f in ((a, 1), (b, -1)):
             xw = wx(s, LOW)
             k.b(sd*x, sd*xw, s-.006, s+.006, w["z"]-.0, LOW, "darkmetal", 0)
-        ins.join((lambda m: m if sd > 0 else m.mirrored())(rooms.lining(HULL, a, b, w["z"]-.12, LOW, INSET, "darkmetal", sides=(1,), rows=2)))
+        ins.join((lambda m: m if sd > 0 else m.mirrored())(rooms.lining(HULL, a, b, w["z"]-.12, LOW, INSET, "darkmetal", sides=(1,), holes=[h for h in fits.hull_holes() if h[2] < .5], rows=2)))
     ins.join(rooms.floor(HULL, s0, s1, LOW_TOP, INSET-.03, CEILING, False))
-    ins.join(rooms.lining(HULL, s0, s1, LOW, LOW_TOP+.1, INSET, "ribbed", holes=[CARGO_DOOR], rows=8))
+    ins.join(rooms.lining(HULL, s0, s1, LOW, LOW_TOP+.1, INSET, "ribbed", holes=[CARGO_DOOR, *fits.hull_holes()], rows=8))
     for a, b in ((s0, w["s0"]), (w["s1"], s1)):           # tuck the wall below the floor sheet
         ins.join(rooms.lining(HULL, a, b, LOW-.1, LOW, INSET, "darkmetal", rows=1))
-    ww = min(wx(s, LOW+.3) for s in (s0, s1))
+    ww = fits.NICHE_X if fits.NOW == "cargo" else min(wx(s, LOW+.3) for s in (s0, s1))
     ship.room("hold", LOWER[1][1], (-ww, Y(s0), LOW), (ww, Y(s1), LOW_TOP), 0)
-    k.side_solids(s0, s1, LOW, LOW_TOP, [(-1, *CARGO_DOOR[:2])])
+    k.side_solids(s0, s1, LOW, LOW_TOP, [(-1, *CARGO_DOOR[:2]), *fits.gaps()])
 
 
 def hold(k):
@@ -418,7 +422,7 @@ def hold(k):
     lights = [15.95, 18.55, 21.15, 24.4, 26.4]
     for s in ribs:
         for side in (1, -1):
-            if side < 0 and c0-.15 < s < c1+.15:
+            if side < 0 and c0-.15 < s < c1+.15 or fits.open_wall(side, s-.03, s+.03):
                 continue
             k.on(side, s-.055, s+.055, (w["z"] if w["s0"] <= s <= w["s1"] else LOW)+.01, TOP-.005, INSET-.01, .10, pal("#D3CFC6", .5), rows=9, bev=.03)
         k.b(-2.45, 2.45, s-.05, s+.05, TOP-.042, TOP+.01, pal("#D3CFC6", .5), .015)
@@ -426,7 +430,7 @@ def hold(k):
         spans = [(a+.06, b-.06) for a, b in zip(ribs, ribs[1:])]
         if side < 0:
             spans = [(a, b) for a, b in spans if b < c0]+[(24.41, c0-.10)]
-        spans = [(a, b) for a, b in spans if b-a > .15]
+        spans = [(a, b) for a, b in spans if b-a > .15 and not fits.open_wall(side, a, b)]
         for z in (LOW+.95, LOW+1.52):
             for a, b in spans:
                 k.on(side, a, b, z-.05, z+.05, INSET-.005, .05, GREEN, bev=.012, step=.6)
@@ -449,6 +453,7 @@ def hold(k):
     k.b(-2.46, -2.34, c0, c1, LOW, LOW+.006, YELLOW, 0)
     k.put(I.panel_box(.2, .34, .08, YELLOW, ("lightgreen", "lightred"), 2).join(P.box(.15, .07, .28, DARK, 0, (0, .034, 0))), -wx(24.5, -.9)+.05, 24.60, -.86, 90)
     k.term("cargo_door", -2.45, 24.60, -.86, "cargo_door", (1, 0, 0))
+    fits.slots_behind(ship, CRATE_H)
     # floor: slotted cargo rails and yellow lines beside the aisle, black tie-down strips in the bays
     for side in (1, -1):
         x = side*w["x"]
@@ -458,13 +463,17 @@ def hold(k):
         for s in np.arange(s0+.15, s1-.1, .2):
             k.b(x-side*.09, x-side*.04, s-.045, s+.045, LOW, LOW+.0095, INK, 0)
         for i, s in enumerate(bays[:-1]):
+            if i not in fits.bays(side):
+                continue
             for dx in (.35, .95):
                 k.b(side*(w["x"]+dx-.035), side*(w["x"]+dx+.035), s+.06, s+1.24, w["z"]-.01, w["z"]+.008, DARK, 0)
             k.b(side*(w["x"]-.002), side*(w["x"]-.014), s+.5, s+.8, LOW-.09, LOW-.03, YELLOW, 0)
             for lvl in (0, 1):
                 ship.crate_slot((side*CRATE_X, Y(s+.65), w["z"]+CRATE_H*lvl))
+            if fits.open_wall(side, s, s+1.3):
+                continue
             k.put(label(.2, .1, YELLOW, text=f"{'S' if side > 0 else 'P'}{i+1}"), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
-        for s in (w["s0"], w["s1"]):
+        for s in fits.well(side, w["s0"], w["s1"]):
             k.b(side*w["x"], side*(wx(s, LOW)-.01), s-.05, s+.05, LOW-.01, LOW+.006, YELLOW, 0)
     # ceiling: lights, pipes, cable tray, hoist rail
     k.strips((-1.0, 1.0), lights, TOP-.045, .7)

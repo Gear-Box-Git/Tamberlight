@@ -381,22 +381,12 @@ impl<S: Storage> Game<S> {
             }
             self.jobs.remodel(ctx, item, model).map_err(|e| refusal("another ship", e))?;
             self.stand_up(who);
-            let mut ship = self.ships.remove(&old).expect("just seen");
-            // Legs differ in length, so one that stands somewhere has to stand there again.
-            let lift = if ship.in_store() { 0.0 } else if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
-            let was = ship.state.clone();
-            let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
-            ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
-            ship.model = model.into();
-            (ship.doors, ship.air) = (CabinDoors::default(), airlock::filled(model, &[]));
-            // A new body, because the client builds a ship once, when it first hears of it.
-            let id = self.new_id();
             // Combat finds the new one by itself.
-            if let Some(w) = &mut self.wicks {
-                w.remove(old);
-                w.add(id, item, model);
-            }
-            self.ships.insert(id, ship);
+            let id = self.rebuild(old, model, &spec);
+            // Full tanks, which somebody who tries things out counts on.
+            let s = &mut self.ships.get_mut(&id).expect("just built").state;
+            let full = ShipState::new(s.pose, &spec);
+            (s.fuel, s.reserve) = (full.fuel, full.reserve);
             self.record_place(id, self.ships[&id].at);
             // Too large for the hangar it would stand in: outside instead.
             let pad = Berth::Pad { station: body::CORRIN, pad: 0 };

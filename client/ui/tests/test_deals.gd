@@ -364,7 +364,7 @@ func test_buy_keep_and_sell_ships() -> void:
 	s._fill_right()
 	check(_button(s, "Buy for 46,000").disabled, "not enough money")
 	s._pick_group(UiYardScreen.YOURS)
-	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).map(func(b: Button) -> String: return b.text), ["Paint it"], "the one that is out can only be painted")
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).map(func(b: Button) -> String: return b.text), ["Paint it", "Fit it for other work"], "the one that is out is painted and fitted here")
 	s._pick("302")
 	s._fill_right()
 	_button(s, "Bring it to my hangar").pressed.emit()
@@ -378,6 +378,33 @@ func test_buy_keep_and_sell_ships() -> void:
 	_walk(s, "your ships")
 	_button(s, "Press again to sell it").pressed.emit()
 	same(g.asked[-1], {"type": "SellShip", "ship": "302", "at_least": 27600}, "sell")
+	_shut(s)
+
+
+func test_a_fit_says_what_it_changes_and_is_paid_for_on_the_second_press() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s.state.money = 100000
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s.refresh()
+	check(not s._foot.get_children().any(func(c: Node) -> bool: return c is Button and "Fit" in c.text), "nobody fits out a Wren")
+	s._pick("301")
+	s.refresh()
+	s._start_fitting(s._own())
+	s._look_at("tern_escort")
+	same(s.stage.model, "tern_escort", "she stands there as she would be")
+	var said := _words(s._detail)
+	for part: String in ["How it will fly", "1536, now 960", "8, now 24", "28 blocks, now 26", "3, now 2", "turns slowly"]:
+		check(part in said, "%s is not in: %s" % [part, said])
+	var asked := g.asked.size()
+	var press := func() -> void: (s._foot.get_children().filter(func(c: Node) -> bool: return c is Button)[0] as Button).pressed.emit()
+	press.call()
+	same(g.asked.size(), asked, "the first press pays nothing")
+	press.call()
+	same(g.asked[-1], {"type": "Refit", "ship": "301", "model": "tern_escort", "at_most": 61500}, "refit")
+	s.back()
+	check(not s.fitting and s.stage == null, "and back")
 	_shut(s)
 
 

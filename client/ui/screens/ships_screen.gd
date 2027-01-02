@@ -11,7 +11,7 @@ const WHY_NOT := {
 	"Aboard": "Someone is aboard. It can come once they are out.",
 	"Full": "There is no hangar or pad free here. Try again in a little while.",
 }
-const TITLES := {"stoat_crew": "Crew Stoat"}
+const TITLES := {"stoat_crew": "Crew Stoat", "tern_cargo": "Cargo Tern", "tern_medical": "Medical Tern", "tern_escort": "Escort Tern"}
 
 var chosen := "" ## item id of the ship
 var pump := {} ## the request that fills its tank, when opened at a ship desk

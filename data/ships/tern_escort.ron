@@ -1,0 +1,37 @@
+// The Tern as the yard at Corrin fits her to guard others: a second turret, two boxes of missiles and 60% more armour. 8 crates.
+// As data/ships/tern.ron but for: 7.4 t of plate, guns and shells; turns 14% slower; the turrets and boxes drag in air.
+(
+    name: "Escort Tern",
+    maker: "Dray & Sons",
+    size: (40.0, 8.2, 23.3),
+    dry_mass: 69400.0,
+    fuel_capacity: 24000.0,
+    cargo_capacity: 8000.0,
+    gyration: (9.5, 10.0, 4.0),
+    main: (thrust: 2180000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.35, boost: 1.5),
+    // Powerful but thirsty: hovering costs over ten times as much fuel as flying on the wings.
+    lift: Some((
+        engine: (thrust: 1300000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(3.62, -2.48, -7.0), (-3.62, -2.48, -7.0), (3.62, -2.48, 7.0), (-3.62, -2.48, 7.0)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (805000.0, 805000.0, 1150000.0), torque: (19600000.0, 14700000.0, 7200000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 250.0, span: 23.3, chord: 12.0,
+        lift_slope: 3.2, lift_zero: 0.08, stall: 0.33,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.13,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 11.0, drag_side: 196.0, drag_belly: 330.0,
+        drag_gear: 9.0, drag_panels: 30.0, drag_brake: 28.0,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -4.0, -17.4), (3.75, -4.0, 9.0), (-3.75, -4.0, 9.0)],
+        stroke: 0.6, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.7224, 0.5418, 1.29), g: 4.0, panel_time: 5.0, mode_time: 4.0),
+    drive: (speed: 1.0, fuel_rate: 12.0),
+)

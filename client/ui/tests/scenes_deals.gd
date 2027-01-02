@@ -70,3 +70,13 @@ static func ships_paint(root: Node) -> void:
 	s.trying["number"] = 42
 	s.trying["wear"] = 40
 	s.refresh()
+
+
+static func ships_fit(root: Node) -> void:
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("301")
+	s.state.money = 84500
+	s._start_fitting(s._own())
+	s._look_at("tern_escort")
+	s.stage.still = true

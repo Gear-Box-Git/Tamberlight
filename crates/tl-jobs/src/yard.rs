@@ -104,6 +104,29 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
+    /// She becomes another model, for a price or with money back, both or neither. The same item, in the same paint.
+    /// Whether the yard makes that of her is for the seller.
+    pub fn refit_ship(&mut self, ctx: Ctx, who: AccountId, ship: ItemId, model: &str, price: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.ship(ship)?;
+        if self.ledger().holder(ship).is_none_or(|h| h.owner != who) {
+            return Err(Refusal::Gone.into());
+        }
+        if self.has_aboard(ship) {
+            return Err(Refusal::Busy.into());
+        }
+        let mut c = Change::with(ctx.records);
+        match price {
+            0 => {}
+            1.. => c.pay(who, MINT, price),
+            _ => c.pay(MINT, who, -price),
+        }
+        c.items.insert(ship, self.item(ship).map(|i| ItemInfo { kind: ItemKind::Ship { model: model.to_owned() }, ..i.clone() }));
+        self.save_sale(ctx.tx, c)
+    }
+
     /// Whether any crate or loose cargo is in her.
     pub fn has_aboard(&self, ship: ItemId) -> bool {
         let aboard = Place::Ship(ship);
