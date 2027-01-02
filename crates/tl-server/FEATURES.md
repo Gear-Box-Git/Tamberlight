@@ -20,7 +20,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade`, `outposts`, `bases`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
+`Preview::OPEN` lists those that are finished: `trade`, `fight` (guns on foot, injuries and the law), `outposts`, `bases`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -123,6 +123,8 @@ The arrivals hall holds 100. Whoever comes when it is full is in a copy of it (`
 ## Civil ships at the ports
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
+
+`tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS=1000` for the long one), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
 
 ## The law on foot
 

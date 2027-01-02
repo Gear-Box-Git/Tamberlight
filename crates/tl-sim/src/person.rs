@@ -97,6 +97,7 @@ pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
         around.settle_frame(s);
     }
     around.feel_the_ship(s, input);
+    crate::tram::carry(s, around.tick);
     let Some(mut space) = around.near(s) else { return };
     if s.stance == Stance::Float {
         if input.hold {
@@ -685,6 +686,9 @@ impl Around<'_> {
         out.air_density = env.air_density;
         for (b, doors) in scene().iter().zip(&self.doors.0).filter(|(b, _)| b.pose.frame == s.frame) {
             building(&mut out, b, doors, &b.pose, DVec3::ZERO, mid, reach);
+        }
+        if s.frame == FrameId::Body(tl_world::body::VANTRY) {
+            out.solids.extend(crate::tram::near(mid, reach, self.tick).iter().map(|b| solid(b, DVec3::ZERO)));
         }
         // Corrin Ring is one building in two frames: its wheel goes past whoever floats by the hub.
         let ring = [FrameId::Body(body::CORRIN), FrameId::Body(body::CORRIN_RIM)];

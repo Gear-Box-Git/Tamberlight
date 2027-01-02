@@ -593,6 +593,21 @@ impl Game {
         }
     }
 
+    /// The lights to follow to a pad or away from it, for `client/places/guide_lamps.gd`: the `body` they hang by, whether
+    /// the ship is `leaving`, and where they are from its middle: `rows` left and right by turns, the pad's end first, and
+    /// `edge` round the pad. Ask when `lamps` of `local_state` changes. Empty when that is 0.
+    #[func]
+    fn guide_lamps(&self) -> VarDictionary {
+        let Some((body, leaving, l)) = self.nav.lights() else { return VarDictionary::new() };
+        let put = |all: Vec<DVec3>| all.into_iter().map(|p| Vector3::new(p.x as f32, p.y as f32, p.z as f32)).collect::<PackedVector3Array>();
+        let mut d = VarDictionary::new();
+        d.set("body", i64::from(body));
+        d.set("leaving", leaving);
+        d.set("rows", &put(l.rows.into_iter().flatten().collect()));
+        d.set("edge", &put(l.edge));
+        d
+    }
+
     /// Whether a frame is an outpost's: something that is built when it comes into view.
     #[func]
     fn is_outpost(&self, body: i64) -> bool {
@@ -750,6 +765,7 @@ impl Game {
             "vel": wire::to_script(&me.vel),
             "person": wire::to_script(&me.person),
             "time": self.view.now(),
+            "tram_time": self.view.tram_time(),
             "clock": facts::clock(self.view.now()),
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
@@ -1210,6 +1226,7 @@ impl Game {
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
+        self.view.set_tram_time((next.0 as f64 - 1.0 + part) * TICK_DT);
         let seated = self.seat().is_some();
         let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };
