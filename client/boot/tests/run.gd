@@ -799,7 +799,13 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board", "Look at the map", "See to your ships"])
+	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board", "Look at the map", "Repair your ship", "See to your ships"])
+	# A repair desk names the price once the server has said it, and not while the work is going on.
+	var shop := Place.new()
+	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
+		hands.on_combat({"type": "Workshop", "price": told[0], "left": told[1]})
+		expect(hands._point_words({"name": "term_repair", "kind": "terminal"}, shop), told[2])
+	shop.free()
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))
