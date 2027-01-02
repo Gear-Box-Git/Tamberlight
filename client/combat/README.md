@@ -6,7 +6,8 @@ On in every game. `--preview combat` is still accepted and changes nothing.
 |---|---|
 | `combat_root.gd` | Rounds, hits, missiles, turrets, wrecks, sounds, the turret's camera, and the fighting buttons. `boot.gd` adds one |
 | `combat_hud.gd` | Marks over ships, the lead ring, off-screen pointers, guns, shields and hull |
-| `systems_screen.gd` | The cutaway, power blocks, damaged parts, dock repair and the tow |
+| `systems_screen.gd` | The engineer's screen: the cutaway with each part's heat, what to fix first, power blocks, the shield's sides, the fuel pumps, bays and loose parts, dock repair and the tow |
+| `block_keys.gd` | The six keys in the engineer's seat: a press gives one thing a block of power, holding takes one away |
 | `scars.gd` | Scorch marks and bare metal where plates are gone, on a ship's outside. The server says where, so everybody sees the same ones |
 | `wounds.gd` | Inside the ship you are in: torn holes, the patches over them, patched parts, and burnt ones that spark |
 | `clamps.gd` | Two ships held together: the arms, the work light between the doors, and the sparks, glare and sound of a cut |
