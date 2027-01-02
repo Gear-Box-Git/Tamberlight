@@ -721,7 +721,8 @@ impl Work {
         let site = site.filter(|s| built(s));
         let spot = match site {
             Some(s) => content.spots.get(s)?,
-            None => content.spots.values().find(|s| self.built.iter().any(|b| b.place.name == s.place))?,
+            // The towns first, whatever the outposts are called.
+            None => content.spots.iter().filter(|(_, s)| self.built.iter().any(|b| b.place.name == s.place)).min_by_key(|(k, _)| k.ends_with(".pad") && tl_jobs::outposts::named(k.trim_end_matches(".pad")).is_some())?.1,
         };
         let far = |b: &&Built| near.map_or(0.0, |n| around.apart(&n, &b.origin));
         let all = self.built.iter().filter_map(|b| Some((b, spot.all().find(|s| s.place == b.place.name)?)));

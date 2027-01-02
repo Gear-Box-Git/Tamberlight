@@ -41,7 +41,8 @@ pub fn one(a: &mut Animal, g: &mut Group, spec: &Spec, v: &View, ev: &mut Vec<Ev
     } else if a.act == Act::Feed {
         if a.timer <= 0.0 {
             a.set(Act::Stand);
-            a.timer = 0.0;
+            // Finished: it stands a moment, or it would often start again the next instant.
+            a.timer = a.rng.range(1.0, 3.0);
         }
     } else if a.timer <= 0.0 && a.act == Act::Stand {
         if a.rng.unit() < 0.55 {
