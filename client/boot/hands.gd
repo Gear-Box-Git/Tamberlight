@@ -115,13 +115,13 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return out
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return _station(me["combat"])
+	if beaming and ship >= 0:
+		return [{"action": "strap", "text": "Strap it down"}] + _use_prompt(ship, feet, camera, false)
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		if not me.get("rover", {}).is_empty():
 			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
-	if beaming and ship >= 0:
-		return [{"action": "strap", "text": "Strap it down"}] + _use_prompt(ship, feet, camera, false)
 	if _spreads(me, ship):
 		return [{"action": "put_down", "text": "Spread the net"}] + _use_prompt(ship, feet, camera, false)
 	if _carried(me) >= 0:
