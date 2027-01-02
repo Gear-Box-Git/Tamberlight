@@ -39,6 +39,8 @@ def build():
     for z in (-8, 8):
         for s in (-1, 1):
             m.slab("rust", *sorted((s * BW / 2, s * 6)), 0, 8, z - 0.15, z + 0.15, bevel=0, solid=True)
+            pl.wall_plates(m, *sorted((s * BW / 2, s * 5.98)), 0, 8, z - np.sign(z) * 0.15, -np.sign(z), 11 + s + round(z))
+        pl.wall_plates(m, -BW / 2, BW / 2, BH, 8, z - np.sign(z) * 0.15, -np.sign(z), 21 + round(z))
         m.slab("rust", -BW / 2, BW / 2, BH, 8, z - 0.15, z + 0.15, bevel=0, solid=True)
         for i in range(12):  # hazard stripes round the mouth
             m.box("yellow" if i % 2 else "black", (BW / 12, 0.4, 0.06), (-BW / 2 + BW / 12 * (i + 0.5), BH + 0.32, z + np.sign(z) * 0.57), bevel=0)

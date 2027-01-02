@@ -116,6 +116,16 @@ def clad(m, x0, x1, z0, z1, y0, y1, seed, zone=0, openings=(), roof=True, cell=1
                 for u0, u1, v0, v1 in bits:
                     if u1 - u0 > 0.05 and v1 - v0 > 0.05:
                         m.box(PAINT, (u1 - u0 - 0.02, v1 - v0 - 0.02, d), mid + q @ np.array([(u0 + u1) / 2, (v0 + v1) / 2, d / 2]), q, bevel=0.01, color=col)
+                        if v0 < 3.0 and u1 - u0 > 0.25:  # held by a bolt near each corner
+                            for u in (u0 + 0.09, u1 - 0.09):
+                                for v in (v0 + 0.09, v1 - 0.09) if v1 - v0 > 0.3 else ((v0 + v1) / 2,):
+                                    m.cyl("steel_satin", 0.015, 0.009, mid + q @ np.array([u, v, d]), q @ rx(90), seg=6, color=0.75)
+        at0 = -w / 2  # a dark skin behind the joints, or the back of the room shows through them
+        for c, ww, h in sorted(cols) + [(w / 2, 0, 0)]:
+            for a, b, v0 in ((at0, c - ww / 2, 0.0), (c - ww / 2, c + ww / 2, h)):
+                if b - a > 0.05 and y1 - y0 - v0 > 0.05:
+                    m.box("steel_dark", (b - a, y1 - y0 - v0, 0.02), mid + q @ np.array([(a + b) / 2, (y1 - y0 + v0) / 2, -0.012]), q, bevel=0, color=0.5)
+            at0 = c + ww / 2
         at0 = -w / 2  # solid all round but for the openings
         for c, ww, h in sorted(cols) + [(w / 2, 0, 0)]:
             u1 = c - ww / 2
@@ -211,6 +221,21 @@ def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", 
                     for u in np.linspace(x0 + 0.08, x1 - 0.08, max(2, round((x1 - x0) / 0.45))):
                         for v in (y0 + 0.08, y1 - 0.08):
                             m.cyl("steel_satin", 0.016, 0.008, (u, v, z + t * way), q @ rx(90), seg=6, color=0.7)
+    return m
+
+
+def wall_plates(m, x0, x1, y0, y1, z, way, seed, mat="rust", color=1.0, size=(1.2, 1.3), t=0.01, high=3.4):
+    """Bolted sheets on a flat wall at `z` that looks along Z by `way`."""
+    g, q = np.random.default_rng(seed), ry(0 if way > 0 else 180)
+    nx, ny = max(1, round((x1 - x0) / size[0])), max(1, round((y1 - y0) / size[1]))
+    dx, dy = (x1 - x0) / nx, (y1 - y0) / ny
+    for i in range(nx):
+        for j in range(ny):
+            a, b = x0 + dx * i + 0.006, y0 + dy * j + 0.006
+            m.box(mat, (dx - 0.012, dy - 0.012, t), (a + dx / 2 - 0.006, b + dy / 2 - 0.006, z + way * t / 2), bevel=min(0.003, t / 4), color=color * (0.75 + 0.5 * g.random()))
+            for u in np.linspace(0.08, dx - 0.092, 3) if b < high else ():
+                for v in (0.08, dy - 0.092):
+                    m.cyl("steel_satin", 0.015, 0.008, (a + u, b + v, z + way * t), q @ rx(90), seg=6, color=0.7)
     return m
 
 
@@ -340,7 +365,8 @@ def tyre(m, at=(0, 0, 0), rot=I3, r=0.65, w=0.42, seg=26, blocks=18, inside=True
     for i in range(blocks):
         for s in (-1, 1):
             q = rot @ ry(360 / blocks * (i + (0.5 if s > 0 else 0)))
-            m.box("rubber", (0.05 * k, 0.19 * w / 0.42, 0.13 * k), at + q @ np.array([0.632 * k, (0.21 + s * 0.1) * w / 0.42, 0]), q @ rx(16 * s), color=0.85, skip="-x")
+            m.box("rubber", (0.06 * k, 0.165 * w / 0.42, 0.115 * k), at + q @ np.array([0.627 * k, (0.21 + s * 0.097) * w / 0.42, 0]), q @ rx(14 * s), bevel=0.014 * k, color=0.85)
+            m.box("rubber", (0.035 * k, 0.07 * w / 0.42, 0.09 * k), at + q @ np.array([0.598 * k, (0.21 + s * 0.172) * w / 0.42, 0]), q @ rz(s * 42), bevel=0, color=0.85, skip="-x")  # and its shoulder
     for y in (0.02, 0.40):  # raised ring on the wall
         m.lathe("rubber", [(0.475 * k, (y - 0.02 if y < 0.2 else y + 0.016) * w / 0.42), (0.49 * k, (y - 0.026 if y < 0.2 else y + 0.026) * w / 0.42), (0.505 * k, (y - 0.02 if y < 0.2 else y + 0.016) * w / 0.42)], at, rot, seg=seg)
     return m
