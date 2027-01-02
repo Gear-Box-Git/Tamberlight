@@ -119,6 +119,8 @@ Inside the ship the player is in.
 | `seam/crack.1-3` | a hot seam of ore giving way, and its rubble | World |
 | `lock/pump` | loop, placed at the door: air pumped into or out of an airlock | World |
 | `lock/rush`, `lock/felt.1-2` | a room's air gone at once through an open door; a door felt through the boots with no air | Ship, Foot |
+| `rover/hum`, `rover/roll` | loops: the ground rover's motor, low and dull, and its tyres on gravel and dust | World |
+| `rover/knock.1-3` | its springs taking a blow | World |
 | `place/terminal`, `place/vent` | loops, placed: a screen's fan and hum; an air vent | World |
 
 ## Bank `guns` (gen_guns.py)

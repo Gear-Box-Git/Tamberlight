@@ -29,10 +29,12 @@ pub enum Preview {
     Animals,
     /// The simulated residents.
     Life,
+    /// Ground vehicles.
+    Rovers,
 }
 
 impl Preview {
-    pub const ALL: [Self; 12] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life];
+    pub const ALL: [Self; 13] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life, Self::Rovers];
 
     /// On in every world. They keep their names, so that tests can run without them and the game can ask.
     pub const OPEN: [Self; 4] = [Self::Trade, Self::Outposts, Self::Bases, Self::Life];
@@ -51,6 +53,7 @@ impl Preview {
             Self::Stories => "stories",
             Self::Animals => "animals",
             Self::Life => "life",
+            Self::Rovers => "rovers",
         }
     }
 

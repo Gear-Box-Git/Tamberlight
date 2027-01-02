@@ -19,6 +19,7 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+const SEE_ROVER: f64 = 2_000.0;
 const SEE_FARTHEST: f64 = if SEE_SHIP > SEE_EMBER { SEE_SHIP } else { SEE_EMBER };
 /// The pilot shows through the windscreen this far away, metres.
 const GLASS: f64 = 200.0;
@@ -67,6 +68,7 @@ pub enum Kind {
         /// Metres at which it is first sent: a giant is news from further off than a crab.
         reach: u16,
     },
+    Rover,
 }
 
 impl Kind {
@@ -276,6 +278,7 @@ impl Sight {
             Kind::Ship { .. } => SEE_SHIP,
             Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
+            Kind::Rover => SEE_ROVER,
             Kind::Animal { reach } => reach.into(),
         };
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;

@@ -23,6 +23,10 @@ const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
 const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
+## From the feet to a seat of a rover, and to one that lies on its side.
+const ROVER_REACH := 1.5
+const OVER_REACH := 2.4
+const OUT := {"Busy": "Stop first.", "NoSpace": "There is no room to get out here."}
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
@@ -75,6 +79,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		elif me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
+	if me["context"] == "drive":
+		return [{"action": "drive_leave", "text": "Get out"}, {"action": "drive_lamps", "text": "Lamps"}]
 	if me["context"] == "gunner":
 		var next: Variant = me["combat"].get("next_turret")
 		var out := [{"action": "gun_leave", "text": "Leave the seat"}]
@@ -85,6 +91,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
+		if not me["rover"].is_empty():
+			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
@@ -111,6 +119,9 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		if pressed.call("tower") and (tower >= 0 or _wrecked(me)):
 			return {"type": "HailTower", "station": tower if tower >= 0 else CORRIN}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
+	if me["context"] == "drive":
+		use = {"action": {"type": "LeaveSeat"}, "why": OUT}
+		return use["action"] if pressed.call("drive_leave") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
@@ -287,6 +298,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				var up := model.global_basis.y.normalized()
 				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
 	if hands_free:
+		_rovers(feet, out)
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
 		for id: int in entities.crates:
@@ -306,6 +318,23 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if id != _me and entities.players.has(id):
 				out.append({"at": entities.people[id].global_position, "reach": TRADE_REACH, "text": "Trade with them", "action": {"type": "Deal", "value": {"type": "Swap", "with": id}}})
 	return out
+
+
+## The seats of rovers, and a hand for one that lies on its side.
+func _rovers(feet: Vector3, out: Array) -> void:
+	for id: int in entities.rovers:
+		var rover: RoverModel = entities.rovers[id]
+		if rover.global_position.distance_to(feet) > 4.0:
+			continue
+		if Game.rover_over(id):
+			out.append({"at": rover.global_position, "reach": OVER_REACH, "text": "Put it back on its wheels", "action": _interact(id, "right")})
+			continue
+		for s: Dictionary in rover.shape["seats"]:
+			if entities.riders.values().any(func(r: Array) -> bool: return r[0] == id and r[1] == s["name"]):
+				continue
+			var at: Array = s["pos"]
+			out.append({"at": rover.global_transform * Vector3(at[0], s["floor"], at[2]), "reach": ROVER_REACH, "text": "Drive" if s["name"] == "seat_driver" else "Sit beside the driver",
+				"action": _interact(id, s["name"]), "why": {"NotAllowed": "This is somebody else's rover.", "Busy": "Somebody sits there."}})
 
 
 ## Empty for things that do nothing yet, such as benches: offering them would only be refused.

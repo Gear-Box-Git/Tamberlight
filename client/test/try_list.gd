@@ -106,6 +106,15 @@ const ALL: Array[Dictionary] = [
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
 		"asks": [["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
+	{"title": "Driving a rover", "about": "On Oru's salt flat, with a two-seat rover in front of you and a Tern with her cargo door near by.", "needs": "rovers",
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "wild/salt_flat"], ["foot", "wild/salt_flat"], ["rover", "cob"]],
+		"then": "Walk to a seat and press F. W, A, S and D drive, Space brakes hard, L goes through the lamps and V shows it from behind. Stop before you get out. Open the Tern's cargo door, drive up the ramp, and take it with you to another moon: it charges in the hold. Start this again to have it brought back to you."},
+	{"title": "A rover on Sill's ice", "about": "On the ice of Sill, where everything weighs less.", "needs": "rovers",
+		"asks": [["mend"], ["ship", "wild/frozen_sea"], ["foot", "wild/frozen_sea"], ["rover", "cob"]],
+		"then": "Drive over a rise at speed and it flies. It lands on its wheels if you let it. If it ends up on its side, walk up to it and press F."},
+	{"title": "A rover in the largest cave", "about": "At the mouth of Cinder Way on Hale, the largest cave there is.", "needs": "rovers",
+		"asks": [["mend"], ["ship", "wild/mouth_of_cinder_way"], ["foot", "wild/mouth_of_cinder_way"], ["rover", "cob"]],
+		"then": "Turn on the lamps with L and drive in at one mouth and out of the other, about 270 metres."},
 	{"title": "Building a base", "about": "On Oru's salt flat, with your ship beside you and money to claim land.", "needs": "bases",
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["model", "tern"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
@@ -208,6 +217,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"rover": value = {"type": "Rover", "model": a[1]}
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

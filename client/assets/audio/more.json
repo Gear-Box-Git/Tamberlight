@@ -138,6 +138,38 @@
   "radius": 2.5,
   "seconds": 16.0
  },
+ "rover/hum": {
+  "bus": "World",
+  "files": [
+   "rover/hum.ogg"
+  ],
+  "gain": -9,
+  "loop": true,
+  "radius": 3,
+  "seconds": 10.0
+ },
+ "rover/knock": {
+  "bus": "World",
+  "files": [
+   "rover/knock.1.ogg",
+   "rover/knock.2.ogg",
+   "rover/knock.3.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.427
+ },
+ "rover/roll": {
+  "bus": "World",
+  "files": [
+   "rover/roll.ogg"
+  ],
+  "gain": -7,
+  "loop": true,
+  "radius": 3,
+  "seconds": 10.0
+ },
  "seam/crack": {
   "bus": "World",
   "files": [

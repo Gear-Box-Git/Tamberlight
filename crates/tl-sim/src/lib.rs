@@ -23,6 +23,7 @@ mod person;
 pub mod place;
 pub mod route;
 mod rough;
+pub mod rover;
 mod scene;
 mod ship;
 mod shot;

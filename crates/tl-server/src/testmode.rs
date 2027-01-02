@@ -81,6 +81,7 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Rover { model } => self.bring_rover(who, &model),
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
             TestAsk::Jail { at } => {

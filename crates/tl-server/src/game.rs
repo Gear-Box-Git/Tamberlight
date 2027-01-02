@@ -33,6 +33,9 @@ pub(crate) mod wards;
 /// Goods that the law takes from people.
 #[path = "goods.rs"]
 mod goods;
+/// Ground vehicles.
+#[path = "rovers.rs"]
+mod rovers;
 /// Ships for sale, and the ones their owners put away.
 #[path = "begin.rs"]
 mod begin;
@@ -247,6 +250,8 @@ pub struct Game<S> {
     traffic: Option<Traffic>,
     /// Wild animals. `None` unless switched on.
     animals: Option<Animals>,
+    /// Ground vehicles. `None` unless switched on.
+    rovers: Option<rovers::Rovers>,
     /// Who has been heard since the animals last moved.
     loud: HashSet<EntityId>,
     /// The repository's `data` folder, for features that read it when they are switched on.
@@ -741,6 +746,7 @@ impl<S: Storage> Game<S> {
             tales: None,
             residents: None,
             traffic: None,
+            rovers: None,
             animals: None,
             loud: HashSet::new(),
             history_days: Some(HISTORY_DAYS),
@@ -840,6 +846,7 @@ impl<S: Storage> Game<S> {
                 let waiting: Vec<_> = (0..32).map(|n| self.outside(n).pos).collect();
                 self.traffic = Some(Traffic::new(&self.world, &waiting));
             }
+            Preview::Rovers => self.rovers = Some(rovers::Rovers::open(self.jobs.ledger_mut().records(rovers::KIND_ROVER).map_err(|e| e.to_string())?)),
             Preview::Animals => {
                 let data = self.data.as_ref().ok_or("the animals are missing")?;
                 let notes = self.jobs.ledger_mut().records(KIND_NOTES).map_err(|e| e.to_string())?;
@@ -867,8 +874,9 @@ impl<S: Storage> Game<S> {
     fn around(&self) -> Around<'_> {
         around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, self.foam(), self.tick)
     }
+    /// What is solid besides buildings, ships and crates.
     fn foam(&self) -> Vec<(FrameId, Block)> {
-        self.fight.iter().flat_map(|f| f.solid()).collect()
+        self.fight.iter().flat_map(|f| f.solid()).chain(self.rovers.iter().flat_map(|r| r.solid())).collect()
     }
     /// The game as fighting sees it.
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
@@ -880,7 +888,8 @@ impl<S: Storage> Game<S> {
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
         let mut fight = self.fight.take()?;
-        let result = self.here(fight.solid().collect(), |h| f(&mut fight, h));
+        let solid = fight.solid().chain(self.rovers.iter().flat_map(|r| r.solid())).collect();
+        let result = self.here(solid, |h| f(&mut fight, h));
         let (say, moves) = fight.take_out();
         let opens = fight.take_opens();
         self.fight = Some(fight);
@@ -1547,7 +1556,7 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
+        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().filter(|s| self.ships.contains_key(&s.ship)).map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -1654,6 +1663,7 @@ impl<S: Storage> Game<S> {
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
             Action::Damp { on } => self.set_damper(who, on),
+            Action::Interact { target, point } if self.rovers.as_ref().is_some_and(|r| r.has(target)) => self.use_rover(who, target, &point),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::Helmet { on } => {
@@ -1798,6 +1808,9 @@ impl<S: Storage> Game<S> {
     fn leave_seat(&mut self, who: AccountId) -> Result<(), Refusal> {
         let p = self.people.get(&who).ok_or(Refusal::Gone)?;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
+        if self.rovers.as_ref().is_some_and(|r| r.has(seat.ship)) {
+            return self.get_out(who, &seat);
+        }
         let mut foot = p.foot;
         // Shut in, by a crate say: out by another seat.
         if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
@@ -2461,12 +2474,13 @@ impl<S: Storage> Game<S> {
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
     }
 
-    /// Whether a crate lies where a door is about to be. `local` turns the crate's frame into the door's.
+    /// Whether a crate or a rover is where a door is about to be. `local` turns the crate's frame into the door's.
     fn crate_in_way(&self, frame: FrameId, local: impl Fn(DVec3) -> DVec3, door: &Block) -> bool {
-        self.work.solid().filter(|(f, _)| *f == frame).any(|(_, c)| {
-            let at = local(c.at);
+        let crates = self.work.solid().filter(|(f, _)| *f == frame).map(|(_, c)| (c.at, c.half.x * 0.9));
+        crates.chain(self.rovers.iter().flat_map(|r| r.balls(frame))).any(|(at, r)| {
+            let at = local(at);
             match door.nearest(at) {
-                Nearest::Outside(p) => p.distance(at) < c.half.x * 0.9,
+                Nearest::Outside(p) => p.distance(at) < r,
                 Nearest::Inside { .. } => true,
             }
         })
@@ -2727,6 +2741,12 @@ impl<S: Storage> Game<S> {
                         flown.insert(ship);
                     }
                 }
+                (None, Control::Drive(d)) => {
+                    let able = self.fight.as_ref().is_none_or(|f| f.at_controls(who));
+                    if let Some(rover) = self.driving(who).filter(|_| able) {
+                        self.drive(rover, d);
+                    }
+                }
                 (None, Control::Foot(f)) => drop(walks.insert(who, f)),
                 _ => {}
             }
@@ -2753,6 +2773,7 @@ impl<S: Storage> Game<S> {
         self.leave_behind();
         self.let_home();
         self.move_ship_doors();
+        self.step_rovers();
         self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
@@ -3264,6 +3285,11 @@ impl<S: Storage> Game<S> {
             load.mass += good.crate_mass_kg;
             load.at += c.pose.pos * good.crate_mass_kg;
         }
+        for (ship, mass, at) in self.rovers.iter().flat_map(|r| r.loads()) {
+            let load = loads.entry(ship).or_default();
+            load.mass += mass;
+            load.at += at * mass;
+        }
         for (id, s) in &mut self.ships {
             let load = loads.get(id).copied().unwrap_or_default();
             s.state.cargo = Load { mass: load.mass, at: load.at / load.mass.max(1.0) };
@@ -3341,6 +3367,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.residents.as_mut().and_then(Residents::records));
         records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));
         records.extend(self.animals.iter_mut().flat_map(Animals::records));
+        records.extend(self.rover_records());
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
@@ -3390,6 +3417,9 @@ impl<S: Storage> Game<S> {
             let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
             let vel = foot.map_or(Velocity::default(), |f| f.velocity());
             all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
+        }
+        for (id, r) in self.rovers.iter().flat_map(|r| r.states()) {
+            all.add(Kind::Rover, EntityState { id, pose: r.pose, vel: r.vel, ship: None, person: None });
         }
         for a in self.animals.iter().flat_map(Animals::shown) {
             all.add(Kind::Animal { reach: a.reach as u16 }, a.state.clone());
@@ -3487,6 +3517,13 @@ impl<S: Storage> Game<S> {
             } else if let Some((kind, pose, does)) = self.animals.as_ref().and_then(|a| a.intro(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.send(who, ToClient::Event(does));
+            } else if let Some((kind, pose, news)) = self.rovers.as_ref().and_then(|r| r.intro(id)) {
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
+                self.send(who, ToClient::Event(news));
+                let riders: Vec<_> = self.people.values().filter_map(|p| Some((p.id, p.seat.as_ref().filter(|s| s.ship == id)?.name.clone()))).collect();
+                for (rider, seat) in riders {
+                    self.send(who, ToClient::Event(GameEvent::Seated { who: rider, ship: id, seat }));
+                }
             } else if let Some(glow) = self.wicks.as_ref().and_then(|w| w.ember(id)) {
                 let kind = EntityKind::Ember { life: glow.life as f32 / TICK_HZ as f32, left: glow.left(self.tick) as f32 };
                 let pose = Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY };
@@ -3563,6 +3600,10 @@ impl<S: Storage> Game<S> {
             Some(id) => {
                 let wick = self.wicks.as_ref().and_then(|w| w.get(id)).map(|f| Box::new(*f));
                 Own::Ship { id, state: Box::new(self.ships[&id].state.clone()), wick }
+            }
+            None if self.driving(who).is_some() => {
+                let id = self.driving(who)?;
+                Own::Rover { id, state: Box::new(self.rovers.as_ref()?.get(id)?.state) }
             }
             None => Own::Person { id: me.id, state: Box::new(me.foot) },
         };

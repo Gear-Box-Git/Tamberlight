@@ -108,7 +108,7 @@ func _process(dt: float) -> void:
 func refresh(dt: float) -> void:
 	speech.tick(dt)
 	warnings.tick(dt)
-	visible = state.context in ["foot", "pilot", "gunner"]
+	visible = state.context in ["foot", "pilot", "drive", "gunner"]
 	if not visible:
 		chat.close()
 		return
@@ -131,7 +131,10 @@ func refresh(dt: float) -> void:
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
-	space_speed.put([] if s.is_empty() else ["%s %s" % s, _space_note()])
+	if state.context == "drive" and not state.rover.is_empty():
+		space_speed.put(["%d" % roundi(absf(state.rover["speed"]) * 3.6), "km/h, battery %d%%" % roundi(state.rover["charge"])])
+	else:
+		space_speed.put([] if s.is_empty() else ["%s %s" % s, _space_note()])
 	var net_words: Array[String] = []
 	if UiSettings.shared().get_value("show_fps"):
 		net_words.append("%d fps" % Engine.get_frames_per_second())

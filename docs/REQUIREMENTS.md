@@ -198,7 +198,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-008** Harrow refinery with a walkable furnace floor. _Accept:_ Rushed batch costs and wastes more. (step 3; P06; #stations)
 - [ ] **WLD-009** Land types per moon. _Accept:_ Oru five, Sill four, Hale three as listed, each captured. (step 5; P07)
 - [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world)
-- [ ] **WLD-011** Four cave types: sandstone, ice, flooded, lava tube. _Accept:_ More than one exit each; largest takes the rover. (step 5; P10; brief world)
+- [x] **WLD-011** Four cave types: sandstone, ice, flooded, lava tube. _Accept:_ More than one exit each; largest takes the rover. (step 5; P10; brief world) _Evidence:_ `crates/tl-world/tests/cave.rs`: `a_person_can_get_from_every_mouth_to_every_other`; `crates/tl-sim/tests/rover_cave.rs`: `a_cob_drives_through_the_largest_cave`
 - [ ] **WLD-012** First Landing: one site, five wings, restorable power, doors stay open. _Accept:_ State persists for the next crew. (step 5; P11; brief world)
 - [ ] **WLD-013** Lawless Grindstone station with colour keys, timed vault, one ship exit. _Accept:_ No patrols, no tax; run completes by bots. (step 5; P12; brief world)
 - [ ] **WLD-014** About 60 outposts from ten types. _Accept:_ Mine, farm, clinic, relay, garage, fort, smuggler camp, weather post, shelter, scrapyard. (step 5; P13; brief world)

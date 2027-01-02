@@ -51,6 +51,8 @@ pub enum TestAsk {
     Interdict { runaway: bool },
     /// A scar on your face, as a bad head wound leaves.
     Scar,
+    /// A rover of this model, a key into `data/vehicles`, right in front of you on foot.
+    Rover { model: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
