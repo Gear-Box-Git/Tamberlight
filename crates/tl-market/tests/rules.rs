@@ -258,3 +258,29 @@ fn a_saved_market_opens_with_new_data_and_the_books_still_agree() {
         }
     }
 }
+
+/// The line on the trade screen: a price for every full hour, twelve at most, and still there after a restart.
+#[test]
+fn a_shop_remembers_its_prices_of_the_last_hours() {
+    let mut m = market();
+    assert!(m.past("vantry", "core_ice").is_empty());
+    m.step(50);
+    assert!(m.past("vantry", "core_ice").is_empty(), "no full hour yet");
+    m.step(10);
+    assert_eq!(m.past("vantry", "core_ice"), [m.price("vantry", "core_ice").unwrap()]);
+    for _ in 0..120 {
+        m.step(10);
+    }
+    let past = m.past("vantry", "core_ice").to_vec();
+    assert_eq!((past.len(), past[11]), (12, m.price("vantry", "core_ice").unwrap()));
+    assert!(m.past("vantry", "no_such_good").is_empty() && m.past("nowhere", "core_ice").is_empty());
+    let (again, _) = Market::resume(MarketSpec::standard(), m.state());
+    assert_eq!(again.past("vantry", "core_ice"), past);
+    // A world saved before there was any.
+    let mut old = serde_json::to_value(m.state()).unwrap();
+    for p in old["places"].as_object_mut().unwrap().values_mut() {
+        p.as_object_mut().unwrap().remove("past");
+    }
+    let (again, out) = Market::resume(MarketSpec::standard(), serde_json::from_value(old).unwrap());
+    assert!(again.past("vantry", "core_ice").is_empty() && out.is_empty());
+}

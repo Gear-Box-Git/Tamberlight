@@ -182,6 +182,8 @@ pub struct ShelfRow {
     /// What the first of your crates of this good brings after tax, the first two and so on, in the
     /// order of [`Shop::crates`].
     pub bring: Vec<i64>,
+    /// Credits per tonne here at each of the last full hours, oldest first.
+    pub past: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -3,6 +3,10 @@ extends UiDealScreen
 ## The shop at this port, and what players sell and look for here. Prices elsewhere are the ones you
 ## saw when you were last there, with their age.
 
+signal planned(place: String) ## show this place on the map
+
+## Where each market lies on the map.
+const ON_MAP := {"vantry": "vantry", "corrin_ring": "corrin", "corrin_yards": "hale", "sill_camp": "sill", "harrow_refinery": "harrow", "grindstone_station": "grindstone"}
 const ALL := "On sale here"
 const MINE := "What you have"
 const GEAR := "Gear in your locker"
@@ -257,7 +261,10 @@ func fill_detail() -> void:
 
 func _good(r: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped("Sold in crates of %s." % UiWords.weight(r["crate_kg"])))
+	if group == ALL and form == "":
+		_trip(r)
 	_compare(r)
+	_history(r)
 	var mine := owned(r["good"])
 	if form == "stall":
 		_stall_form(r, mine)
@@ -269,21 +276,26 @@ func _good(r: Dictionary) -> void:
 		_sell_buttons(r, mine)
 
 
-## What a tonne costs here and in the places you have seen, best first. Four at most.
+## What a tonne costs here and in the places you have seen, dearest first. Four at most.
 func _compare(r: Dictionary) -> void:
 	var known: Array = r["places"].filter(func(p: Dictionary) -> bool: return p["price"] != null)
 	known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["price"] > b["price"])
 	var others := known.filter(func(p: Dictionary) -> bool: return not p["here"])
-	var shown := others.slice(0, 3)
+	# The two that pay most, and the cheapest: one to sell at and one to buy at.
+	var shown := others if others.size() <= 3 else others.slice(0, 2) + [others[-1]]
 	for p: Dictionary in known:
 		if not p["here"] and not p in shown:
 			continue
 		var h := UiKit.hbox(16)
 		h.add_child(UiKit.wrapped(p["name"], "Strong" if p["here"] else "Body"))
-		h.add_child(UiKit.label("Now" if p["here"] else UiWords.ago(p["age"]), "Quiet"))
-		var l := UiKit.label("%s a tonne" % UiWords.number(p["price"]), "Strong", "best" if others.size() > 0 and p == known[0] else "")
-		h.add_child(l)
+		h.add_child(UiKit.label("%s a tonne" % UiWords.number(p["price"]), "Strong", "best" if others.size() > 0 and p == known[0] else ""))
 		_detail.add_child(h)
+		var about := ["Now" if p["here"] else "Seen %s" % UiWords.ago(p["age"]).to_lower()]
+		if p["stock"] != null:
+			about.append("%s in stock" % UiWords.weight(p["stock"]) if p["stock"] >= 1 else "sold out")
+		if known[0]["price"] != known[-1]["price"] and p in [known[0], known[-1]]:
+			about.append("pays the most" if p == known[0] else "costs the least")
+		_detail.add_child(UiKit.wrapped(", ".join(about), "Quiet"))
 		_detail.add_child(UiKit.line())
 	var unseen: Array = r["places"].filter(func(p: Dictionary) -> bool: return p["price"] == null)
 	var named := func(open: bool) -> Array: return unseen.filter(func(p: Dictionary) -> bool: return p.get("open", false) == open).map(func(p: Dictionary) -> String: return p["name"])
@@ -291,6 +303,59 @@ func _compare(r: Dictionary) -> void:
 		_detail.add_child(UiKit.wrapped("Also traded at %s. Visit a shop there, or at an outpost it supplies, to learn the price." % UiWords.list(named.call(true)), "Quiet"))
 	if not named.call(false).is_empty():
 		_detail.add_child(UiKit.wrapped("Freighters also trade it with %s, where no shop is open to you yet." % UiWords.list(named.call(false)), "Quiet"))
+
+
+## How the price here went over the last hours. One hour alone is no line.
+func _history(r: Dictionary) -> void:
+	var past: Array = r.get("past", [])
+	if past.size() < 2:
+		return
+	_detail.add_child(UiKit.label("Price here", "Strong"))
+	_detail.add_child(UiPriceLine.make(past, r["price"]))
+	_detail.add_child(UiKit.wrapped(UiPriceLine.words(past, r["price"]), "Quiet"))
+
+
+## The trip that makes the most with this good, by the prices you have seen: how many crates, for how much, and
+## what is left. No more crates than your ship still has room for and your money buys. {} if there is none.
+func best_trip(r: Dictionary) -> Dictionary:
+	if r.get("trip") == null:
+		return {}
+	var t: Dictionary = r["trip"]
+	var room := 1000
+	var cargo: Dictionary = state.ship.get("cargo", {})
+	if cargo.has("room"):
+		room = int(cargo["room"]) - int(cargo.get("crates", 0))
+	var best := {}
+	for i in t["costs"].size():
+		var cost := int(t["costs"][i])
+		if i >= room or (state.money != null and cost > state.money):
+			break
+		var gain := int(t["takes"][i]) - cost
+		if gain > best.get("gain", 0):
+			best = {"crates": i + 1, "cost": cost, "take": int(t["takes"][i]), "gain": gain}
+	if best.is_empty():
+		return {}
+	return best.merged({"buy": shop()["place"] if t["out"] else t["name"], "sell": t["name"] if t["out"] else shop()["place"], "age": t["age"], "map": ON_MAP.get(t["key"], "")})
+
+
+func _trip(r: Dictionary) -> void:
+	var t := best_trip(r)
+	if t.is_empty():
+		return
+	_detail.add_child(UiKit.fact("Buy %s at %s" % [UiWords.crates(t["crates"]), t["buy"]], UiWords.number(t["cost"])))
+	_detail.add_child(UiKit.fact("Sell at %s" % t["sell"], "about %s" % UiWords.number(t["take"])))
+	_detail.add_child(UiKit.fact("You would make", "about %s" % UiWords.number(t["gain"]), "best"))
+	var live := UiMapView.live(state, t["map"]) if t["map"] != "" else {}
+	var words := "By the prices you saw %s, after the port's share and before fuel." % UiWords.ago(t["age"]).to_lower()
+	if live.get("trip_min") != null and live.get("fuel") != null:
+		words += " %s is %s away and takes %s of a full tank." % [r["trip"]["name"], UiWords.minutes(float(live["trip_min"])), UiWords.percent(float(live["fuel"]))]
+	_detail.add_child(UiKit.wrapped(words, "Quiet"))
+
+
+func _plan_button(r: Dictionary) -> void:
+	var t := best_trip(r)
+	if not t.is_empty() and t["map"] != "":
+		foot_button("Plan this trip", func() -> void: planned.emit(t["map"]))
 
 
 func _count(most: int) -> void:
@@ -317,6 +382,7 @@ func _buy_buttons(r: Dictionary) -> void:
 		foot_button("Deliver to: my ship" if aboard else "Deliver to: the dock here", func() -> void:
 			aboard = not aboard
 			_redraw())
+	_plan_button(r)
 	foot_button("Ask players for some", _open_form.bind("order"))
 
 

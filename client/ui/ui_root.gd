@@ -519,6 +519,8 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "map" and UiMapView.PLACES.has(page):
+		screen.look_at_first = page
 	if name == "outfitter":
 		screen.at_shop = true
 		screen.suits.connect(func(there: Dictionary) -> void: suits_asked.emit(there))
@@ -544,6 +546,8 @@ func _show(name: String, page: String) -> void:
 			creator.closed.connect(func() -> void:
 				if creator.first and creator.chosen:
 					look_done.emit())
+		"trade":
+			screen.planned.connect(func(place: String) -> void: open("map", place))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):

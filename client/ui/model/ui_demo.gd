@@ -97,6 +97,7 @@ static func deals() -> Dictionary:
 			"buy": buy, "sell": roundi(here * 0.97), "bring": [], "places": [
 				{"name": "Corrin Ring", "price": here, "stock": stock, "age": 0, "here": true, "open": true},
 				{"name": "Vantry", "price": there, "stock": 150000, "age": 12, "here": false, "open": true},
+				{"name": "Corrin Yards", "price": roundi(here * 1.1), "stock": 9000, "age": 190, "here": false, "open": true},
 				{"name": "Sill camp", "price": null, "stock": null, "age": null, "here": false, "open": false}]}
 	var own := func(item: String, good: String, name: String, condition: float, aboard: bool) -> Dictionary:
 		return {"item": item, "good": good, "kind": good + "_tonne", "name": name, "condition": condition, "aboard": aboard, "worth": 59, "by_hand": false}
@@ -106,6 +107,9 @@ static func deals() -> Dictionary:
 		shelf.call("hull_plate", "Hull plate", 95000, 262, 240), shelf.call("drinking_water", "Drinking water", 22000, 64, 18), shelf.call("salvaged_circuits", "Salvaged circuits", 0, 470, null)]
 	shelves[0]["bring"] = [59, 106, 165]
 	shelves[4]["buy"] = []
+	shelves[0]["past"] = [70, 72, 71, 69, 66, 67, 64, 62, 60, 58, 59, 60]
+	shelves[0]["trip"] = {"out": true, "key": "vantry", "name": "Vantry", "age": 12, "costs": shelves[0]["buy"], "takes": range(1, 25).map(func(n: int) -> int: return roundi(86.0 * n * (1.0 - n * 0.004)))}
+	shelves[3]["trip"] = {"out": false, "key": "vantry", "name": "Vantry", "age": 12, "costs": range(1, 13).map(func(n: int) -> int: return 18 * n), "takes": range(1, 13).map(func(n: int) -> int: return roundi(62.0 * n * (1.0 - n * 0.02)))}
 	var gear := func(item: String, design: String, quality: int, maker: String, parts: Array) -> Dictionary:
 		return {"item": item, "design": design, "quality": quality, "maker": maker, "condition": 1.0 if parts else 0.8, "parts": parts, "worth": 1200}
 	return {"open": true,

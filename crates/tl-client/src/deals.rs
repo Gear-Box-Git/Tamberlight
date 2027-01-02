@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use std::path::Path;
 use tl_core::deal::*;
-use tl_jobs::Content;
+use tl_jobs::{Content, MOST_SWAPPED};
 use tl_market::{
     refine::{methods, Method},
     MarketSpec,
@@ -101,6 +101,32 @@ impl Deals {
         all.iter().map(show).collect()
     }
 
+    /// The best that can be made with a good between this shop and one that was seen: bought here and sold there, or the
+    /// other way round. By the prices and stocks as they were seen, so it is only as true as they still are.
+    /// `costs` and `takes` are for one crate, two and so on. Nothing where every way loses.
+    fn trip(&self, s: &Shop, r: &ShelfRow) -> Option<Value> {
+        let shelf = |place: &str| self.market.as_ref()?.places.iter().find(|p| p.key == place)?.shelves.iter().find(|x| x.good == r.good);
+        let here = shelf(&s.place)?;
+        let taxed = |gross: i64| gross - (gross * s.tax_bp + 9_999) / 10_000;
+        let mut best: Option<(i64, Value)> = None;
+        for x in s.seen.iter().filter(|x| x.good == r.good && x.place != s.place) {
+            let Some(there) = shelf(&x.place) else { continue };
+            for out in [true, false] {
+                let pair = |n: usize| {
+                    let kg = r.crate_kg * n as i64;
+                    Some(if out { (*r.buy.get(n - 1)?, taxed(there.pays(x.stock_kg, kg)?)) } else { (there.costs(x.stock_kg, kg)?, taxed(here.pays(r.stock_kg, kg)?)) })
+                };
+                let all: Vec<(i64, i64)> = (1..=MOST_SWAPPED).map_while(pair).collect();
+                let gain = all.iter().map(|(cost, take)| take - cost).max().unwrap_or(0);
+                if gain > best.as_ref().map_or(0, |b| b.0) {
+                    let (costs, takes): (Vec<i64>, Vec<i64>) = all.into_iter().unzip();
+                    best = Some((gain, json!({ "out": out, "key": x.place, "name": self.place(&x.place), "age": x.age, "costs": costs, "takes": takes })));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     fn shop(&self, s: &Shop) -> Value {
         let shelves: Vec<_> = s
             .shelves
@@ -125,6 +151,8 @@ impl Deals {
                     "sell": r.sell,
                     "bring": r.bring,
                     "places": places,
+                    "past": r.past,
+                    "trip": self.trip(s, r),
                 })
             })
             .collect();
@@ -236,7 +264,7 @@ mod tests {
     #[test]
     fn a_shop_reads_well_and_its_crates_can_be_sold() {
         let mut d = deals();
-        let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53] };
+        let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53], past: vec![58, 60] };
         let seen = SeenPrice { place: "vantry".into(), good: row.good.clone(), price: 88, stock_kg: 150_000, age: 12 };
         assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), outpost: None, minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], ports: vec!["corrin_ring".into(), "vantry".into()], seen: vec![seen] })), None);
         let shop = &d.shown()["shop"];
@@ -248,6 +276,12 @@ mod tests {
         assert!(places.iter().any(|p| p["price"].is_null()), "places not seen yet are listed without a price");
         let yards = places.iter().find(|p| p["name"] == "Corrin Yards").unwrap();
         assert_eq!((&vantry["open"], &yards["open"]), (&json!(true), &json!(false)), "and it is known where nobody can walk in");
+        let row = &shop["shelves"][0];
+        assert_eq!(row["past"], json!([58, 60]));
+        let trip = &row["trip"];
+        assert_eq!((&trip["out"], &trip["key"], &trip["name"], &trip["age"]), (&json!(true), &json!("vantry"), &json!("Vantry"), &json!(12)), "cheap here and dear there");
+        assert_eq!((trip["costs"].as_array().unwrap().len(), &trip["costs"][1]), (2, &json!(123)), "as many as the shop sells");
+        assert!((84..88).contains(&trip["takes"][0].as_i64().unwrap()), "a tonne at 88 less tax and the fall in price: {trip}");
         let mine = &shop["crates"][0];
         assert_eq!((&mine["good"], &mine["by_hand"], &mine["condition"]), (&json!("tea_and_coffee"), &json!(false), &json!(0.9)));
 
