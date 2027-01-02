@@ -51,6 +51,11 @@ impl Fight {
         self.fighters.iter().filter(move |(_, f)| matches!(&f.mind, Some(m) if matches!(m.of, npc::Of::Ship { ship: s, .. } if s == ship))).map(|(a, f)| (*a, f))
     }
 
+    /// Her crew were fetched by friends.
+    pub fn forget_crew(&mut self, ship: EntityId) {
+        self.fighters.retain(|_, f| !matches!(&f.mind, Some(m) if matches!(m.of, npc::Of::Ship { ship: s, .. } if s == ship)));
+    }
+
     /// Crews of ships that are gone go with them.
     pub(super) fn lost_with_ships(&mut self, around: &Around) {
         self.fighters.retain(|_, f| match f.mind.as_ref().map(|m| &m.of) {

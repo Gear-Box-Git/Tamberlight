@@ -4,7 +4,7 @@
 use crate::{
     draw::{self, icon, width, Face, Picture},
     system,
-    work::{self, Shared, Stage},
+    work::{self, Shared, Stage, WAITING},
     Options,
 };
 use std::{
@@ -16,7 +16,11 @@ use std::{
     sync::{atomic::Ordering::Relaxed, Arc},
     time::{Duration, Instant},
 };
-use tl_update::{install::Step, size};
+use tl_update::{
+    install::Step,
+    patience::{log_path, note, open_log},
+    size,
+};
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalPosition},
@@ -41,6 +45,7 @@ enum Do {
     Check,
     Remove,
     Close,
+    Log,
 }
 
 /// How fast it comes in, from the last few seconds.
@@ -74,13 +79,13 @@ struct View {
     buttons: Vec<(&'static str, Do)>,
 }
 
-fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, folder: &Path) -> View {
+fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, waits: bool, folder: &Path) -> View {
     let mut v = View { head: String::new(), text: String::new(), warn: false, bar: None, buttons: Vec::new() };
     let part = (total > 0).then(|| (done as f64 / total as f64).min(1.) as f32);
     match stage {
         Stage::Setup => {
             v.head = "Install the game".into();
-            v.text = format!("It goes into {} and needs about 2 GB there. Later updates fetch only what changed.", folder.display());
+            v.text = format!("It goes into {} and needs about 2.5 GB there. Later updates fetch only what changed.", folder.display());
             v.buttons = vec![("Install", Do::Install)];
             if system::CAN_CHOOSE {
                 v.buttons.push(("Another folder", Do::Folder));
@@ -106,6 +111,9 @@ fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, fo
                 Step::Checking => "Checking every file".into(),
                 Step::Swapping => "Putting it in place".into(),
             };
+            if waits {
+                v.text = format!("{WAITING}. This can take a minute or two.");
+            }
             if step == Step::Swapping {
                 v.bar = Some(None);
             } else if *can_play {
@@ -119,7 +127,12 @@ fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, fo
             v.text = if version.is_empty() { "You have the newest version.".into() } else { format!("{version} is installed, and every file was checked.") };
             v.buttons = vec![("Play", Do::Play), ("Close", Do::Close)];
         }
-        Stage::Starting | Stage::Played => v.head = "Starting".into(),
+        Stage::Starting | Stage::Played => {
+            v.head = "Starting".into();
+            if waits {
+                v.text = WAITING.into();
+            }
+        }
         Stage::Failed { why, can_play } => {
             let stopped = *why == tl_update::Error::Stopped.to_string();
             v.head = if stopped { "Not finished" } else { "That did not work" }.into();
@@ -130,6 +143,9 @@ fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, fo
                 v.buttons.push(("Play", Do::Play));
                 v.buttons.push(("Check files", Do::Check));
             }
+            if !stopped {
+                v.buttons.push(("Log", Do::Log));
+            }
         }
         Stage::AskRemove => {
             v.head = "Remove Tamberlight?".into();
@@ -139,6 +155,9 @@ fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, fo
         Stage::Removing => {
             v.head = "Removing".into();
             v.bar = Some(None);
+            if waits {
+                v.text = WAITING.into();
+            }
         }
         Stage::Removed => {
             v.head = "Removed".into();
@@ -221,7 +240,7 @@ impl Launcher {
         let p = &self.shared.progress;
         let (step, done, total) = (p.step(), p.done.load(Relaxed), p.total.load(Relaxed));
         let speed = if step == Step::Downloading { self.speed.add(done) } else { None };
-        view(&self.shared.stage(), step, done, total, speed, &self.folder)
+        view(&self.shared.stage(), step, done, total, speed, p.waiting.load(Relaxed) > 0, &self.folder)
     }
 
     fn over(&self) -> Option<usize> {
@@ -272,6 +291,11 @@ impl Launcher {
             Do::Stop => stop.store(true, Relaxed),
             Do::Remove => work::remove(self.o.clone(), self.shared.clone()),
             Do::Close => on.exit(),
+            Do::Log => {
+                if let Some(log) = log_path() {
+                    system::show(&log);
+                }
+            }
         }
     }
 }
@@ -297,7 +321,7 @@ impl ApplicationHandler for Launcher {
         match made {
             Ok(w) => self.window = Some(w),
             Err(e) => {
-                eprintln!("no window: {e}");
+                no_window(&self.o, &e);
                 self.failed = true;
                 on.exit();
             }
@@ -310,7 +334,7 @@ impl ApplicationHandler for Launcher {
             return on.exit();
         }
         if let Some((window, _)) = &self.window {
-            window.set_visible(stage != Stage::Starting);
+            window.set_visible(stage != Stage::Starting || self.shared.progress.waiting.load(Relaxed) > 0);
             window.request_redraw();
         }
         on.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(50)));
@@ -344,6 +368,17 @@ impl ApplicationHandler for Launcher {
     }
 }
 
+/// Without a window nobody sees what we print, so Windows says it for us.
+fn no_window(o: &Options, why: &str) {
+    open_log(&o.home.root);
+    note(&format!("no window: {why}"));
+    eprintln!("no window: {why}");
+    let log = log_path().map(|l| format!(" What went wrong is in {}.", l.display())).unwrap_or_default();
+    system::tell(&format!(
+        "The installer could not open its window. Restart the computer and try again, or use the plain zip from the release page, which needs no installer.{log}"
+    ));
+}
+
 pub fn run(o: Options) -> ExitCode {
     let o = Arc::new(o);
     let folder = o.home.root.clone();
@@ -356,7 +391,7 @@ pub fn run(o: Options) -> ExitCode {
     let events = match std::panic::catch_unwind(EventLoop::new) {
         Ok(Ok(e)) => e,
         why => {
-            eprintln!("no window: {:?}", why.map(|e| e.err()).ok().flatten());
+            no_window(&o, &format!("{:?}", why.map(|e| e.err()).ok().flatten()));
             return work::in_terminal(&o);
         }
     };
@@ -376,6 +411,13 @@ pub fn run(o: Options) -> ExitCode {
         chosen: None,
         failed: false,
     };
+    // The thread that works says nothing more after such a fault, and the window would wait for ever.
+    let (seen, usual) = (launcher.shared.clone(), std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |why| {
+        note(&format!("a fault of our own: {why}"));
+        usual(why);
+        seen.show(Stage::Failed { why: "The installer itself has a fault. Please send us its log.".into(), can_play: false });
+    }));
     match events.run_app(&mut launcher) {
         Ok(()) if !launcher.failed => ExitCode::SUCCESS,
         Ok(()) => ExitCode::FAILURE,
@@ -391,6 +433,9 @@ pub fn pictures(out: &Path) -> ExitCode {
     let long = PathBuf::from(if cfg!(windows) { r"C:\Users\Somebody\AppData\Local\Programs\Tamberlight" } else { "/home/somebody/.local/share/Tamberlight" });
     let up = |can_play| Stage::Updating { to: "test-7".into(), can_play };
     let why = tl_update::Error::Space { need: 2_100_000_000, have: 900_000_000 }.to_string();
+    let held = tl_update::Error::Held("tamberlight-server.exe".into()).to_string();
+    let blocked = tl_update::Error::Refused("tamberlight-server.exe".into()).to_string();
+    let disk = tl_update::Error::Disk(format!("{}: Access is denied. (os error 5)", long.join("game-next").join("tamberlight-server.exe").display())).to_string();
     let crash = "Tamberlight closed by itself. It needs a graphics card with Vulkan: try the newest driver from the card's maker, or let Check files look for damage.";
     let states = [
         ("setup", Stage::Setup, Step::Looking, 0),
@@ -401,6 +446,10 @@ pub fn pictures(out: &Path) -> ExitCode {
         ("ready", Stage::Ready { version: "test-7".into() }, Step::Swapping, 0),
         ("stopped", Stage::Failed { why: tl_update::Error::Stopped.to_string(), can_play: false }, Step::Looking, 0),
         ("no-room", Stage::Failed { why, can_play: false }, Step::Looking, 0),
+        ("held", Stage::Failed { why: held, can_play: true }, Step::Looking, 0),
+        ("blocked", Stage::Failed { why: blocked, can_play: false }, Step::Looking, 0),
+        ("disk", Stage::Failed { why: disk, can_play: false }, Step::Looking, 0),
+        ("waiting", up(false), Step::Checking, 300_000_000),
         ("crashed", Stage::Failed { why: crash.into(), can_play: true }, Step::Looking, 0),
         ("remove", Stage::AskRemove, Step::Looking, 0),
         ("removed", Stage::Removed, Step::Looking, 0),
@@ -412,7 +461,7 @@ pub fn pictures(out: &Path) -> ExitCode {
             sky.sky();
             for (name, stage, step, done) in &states {
                 let mut p = sky.clone();
-                let v = view(stage, *step, *done, 860_000_000, Some(11_300_000.), &long);
+                let v = view(stage, *step, *done, 860_000_000, Some(11_300_000.), *name == "waiting", &long);
                 let places = draw(&mut p, &v, None, 0.5);
                 if places.iter().any(|[x, _, w, _]| x + w > p.width as f32) {
                     return Err(std::io::Error::other(format!("a button of {name} is outside the window")));

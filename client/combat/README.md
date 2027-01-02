@@ -40,10 +40,11 @@ cargo run -p tl-server --example skirmish -- 28400 magpie --beaten --preview fig
 godot --path client -- --join=127.0.0.1:28400
 ```
 
-`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/board.gd` boards a beaten raider with real keys, from the pilot's seat to inside her. `tests/pictures.gd` takes pictures of battle damage and fire on any ship without a server, and `tests/run.gd` checks fire and marks. A `Decal` paints smoke too unless its `cull_mask` is within `VfxKit.SOLID`.
+`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/board.gd` boards a beaten raider with real keys, from the pilot's seat to inside her. `tests/net.gd` spreads a pirate net and cuts it loose again. `tests/pictures.gd` takes pictures of battle damage and fire on any ship without a server, and `tests/run.gd` checks fire and marks. A `Decal` paints smoke too unless its `cull_mask` is within `VfxKit.SOLID`.
 
 ## Known gaps
 
 - Your own shots appear after a round trip to the server. They are judged by what you saw, so aim is fair, but at 150 ms it can be felt.
-- Beaten freighters cannot be boarded, prizes have no cargo to take, and neither prizes nor wrecks outlast a restart of the server.
+- A whole freighter cannot be taken, only what is in her hold.
+- Computer-run pirates lay no nets.
 - Harm to people aboard and police answers are passed on by `tl-combat` and wait for the injury and law work.
