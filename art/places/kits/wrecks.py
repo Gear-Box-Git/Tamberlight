@@ -246,7 +246,7 @@ class Wreck:
         """Cases that somebody may open: on the ground at (x, z), and `inside` more on the floors of her rooms, where there is room
         to stand before them: so many, or the names of the rooms. Each has a point `term_find_N`. The client shows the group `off_term_find_N` until it has been
         opened and `on_term_find_N` after: crates/tl-server/src/wrecks.rs."""
-        spots = [(np.array([x, LAND, z]), ry(float(self.g.integers(360)))) for x, z in outside] + self._floor_spots(inside)
+        spots = [self._ground_spot(x, z, self.g.integers(360)) for x, z in outside] + self._floor_spots(inside)
         for i, (at, r) in enumerate(spots):
             name = f"term_find_{i + 1}"
             base, shut, ajar = Mesh(), Mesh(), Mesh()
@@ -269,6 +269,17 @@ class Wreck:
             self.p.point(name, "terminal", at + r @ [0, 0, d / 2 + 0.5], 2.0, label="Salvage")
             self.p.points[-1].update(moves=True, seconds=0.4, origin=at, turn=-104.0)
         return self
+
+    def _ground_spot(self, x, z, yaw):
+        """A case on the ground, turned so that somebody can stand before it: what hangs off her side is low in places."""
+        body = np.array([(a, y, b) for a in (-0.35, 0, 0.35) for y in np.arange(0.25, 1.9, 0.12) for b in (-0.35, 0, 0.35)])
+        for k in range(24 * 20):
+            r = ry(float(yaw + 15 * k))
+            at = np.array([x, 0, z]) * (1 + 0.25 * (k // 24) / math.hypot(x, z)) + [0, LAND, 0]      # a little further off, if it has to be
+            q = at + r @ [0, 0, CASE[2] / 2 + 0.5] + body
+            if not any((np.abs((q - c) @ np.asarray(t)) < h).all(1).any() for c, h, t, *_ in self.p.colliders):
+                return at, r
+        raise ValueError(f"{self.p.name}: nobody can stand by a case at {x}, {z}")
 
     def _free(self, at, r, size):
         """Is there room for this box, in the ship's axes, with her floor whole under it?"""
