@@ -222,8 +222,8 @@ pub struct Game<S> {
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
-    /// Crates that players have been told are strapped, in order.
-    strapped: Vec<EntityId>,
+    /// Crates that players have been told are strapped, in order, and the rover each is on.
+    strapped: Vec<(EntityId, Option<EntityId>)>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
     crates_lost: bool,
     /// The hardest knock each ship has had since crates last felt one, m/s.
@@ -429,6 +429,7 @@ struct Near<'a> {
     holds: &'a HashMap<String, Hold>,
     specs: &'a HashMap<String, ShipSpec>,
     doors: &'a AllDoors,
+    rovers: Option<&'a rovers::Rovers>,
 }
 
 impl Near<'_> {
@@ -450,6 +451,9 @@ impl crate::work::Around for Near<'_> {
     }
     fn ship_item(&self, ship: EntityId) -> Option<ItemId> {
         self.ships.get(&ship).filter(|s| !s.lent).map(|s| s.item)
+    }
+    fn bed(&self, rover: ItemId) -> Option<(EntityId, Pose)> {
+        self.rovers?.bed(rover)
     }
     fn hold(&self, ship: EntityId) -> Option<&Hold> {
         self.holds.get(&self.ships.get(&ship).filter(|s| !s.lent)?.model)
@@ -859,7 +863,10 @@ impl<S: Storage> Game<S> {
                 let waiting: Vec<_> = (0..32).map(|n| self.outside(n).pos).collect();
                 self.traffic = Some(Traffic::new(&self.world, &waiting));
             }
-            Preview::Rovers => self.rovers = Some(rovers::Rovers::open(self.jobs.ledger_mut().records(rovers::KIND_ROVER).map_err(|e| e.to_string())?)),
+            Preview::Rovers => {
+                let records = self.jobs.ledger_mut().records(rovers::KIND_ROVER).map_err(|e| e.to_string())?;
+                self.rovers = Some(rovers::Rovers::open(records, &self.jobs.rovers()));
+            }
             Preview::Animals => {
                 let data = self.data.as_ref().ok_or("the animals are missing")?;
                 let notes = self.jobs.ledger_mut().records(KIND_NOTES).map_err(|e| e.to_string())?;
@@ -882,7 +889,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn near(&self) -> Near<'_> {
-        Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors }
+        Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() }
     }
     fn around(&self) -> Around<'_> {
         around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, self.foam(), self.tick)
@@ -978,7 +985,7 @@ impl<S: Storage> Game<S> {
         }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         f(&mut self.work, &mut self.jobs, &near, &mut self.next_id)
     }
 
@@ -1012,7 +1019,7 @@ impl<S: Storage> Game<S> {
         Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() }
     }
     fn with_deals<R>(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &Streets) -> R) -> Option<R> {
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
@@ -1081,7 +1088,7 @@ impl<S: Storage> Game<S> {
         if Deals::saves(&ask) {
             self.desk_call(who)?;
         }
-        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } = ask {
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } = ask {
             return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {
@@ -1095,7 +1102,7 @@ impl<S: Storage> Game<S> {
         self.making.as_ref()
     }
     fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let making = self.making.as_mut()?;
         let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
@@ -1159,7 +1166,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Wide) -> R) -> Option<R> {
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         let circles = self.circles.as_mut().filter(|_| !self.follows)?;
         let r = f(circles, &mut self.jobs, &Wide { near, abroad: &self.abroad });
         let seen = circles.take_seen();
@@ -1729,7 +1736,8 @@ impl<S: Storage> Game<S> {
             Action::PickUp { .. } | Action::Place { .. } if self.crates_lost => Err(Refusal::Busy),
             Action::PickUp { item } => self.with_crates(|w, jobs, near, _| w.pick_up(jobs, near, ctx, who, item)).map_err(|e| refusal("pick up", e)),
             Action::Place { pose, strap } => {
-                self.with_crates(|w, jobs, near, _| w.place(jobs, near, ctx, who, pose, strap)).map_err(|e| refusal("place", e))
+                let beds = self.beds_for(who);
+                self.with_crates(|w, jobs, near, _| w.place(jobs, near, ctx, who, pose, strap, &beds)).map_err(|e| refusal("place", e))
             }
         };
         self.pass_on_notices();
@@ -3021,7 +3029,7 @@ impl<S: Storage> Game<S> {
         self.tell_stories(&workers);
         self.live_here();
         self.scan_animals(&workers);
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
         for (place, event) in news {
@@ -3083,7 +3091,7 @@ impl<S: Storage> Game<S> {
         let Some(tales) = self.tales.as_mut() else { return };
         tales.step(&mut self.jobs, &self.world, self.tick, self.now, EVERY as f64 / SECOND as f64, &visitors);
         if self.tick.0.is_multiple_of(SECOND / 2) && !self.crates_lost {
-            let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+            let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
             tales.carry(&mut self.jobs, &mut self.work, &near, &self.world, self.tick, self.now, &visitors);
         }
         self.pass_on_stories();
@@ -3454,16 +3462,16 @@ impl<S: Storage> Game<S> {
     }
 
     fn tell_of_straps(&mut self) {
-        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, _)| id).collect();
+        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, c)| (id, c.on.map(|o| o.0))).collect();
         now.sort_unstable();
         if now == self.strapped {
             return;
         }
         let was = std::mem::replace(&mut self.strapped, now);
-        let new: Vec<_> = self.strapped.iter().filter(|id| was.binary_search(id).is_err()).map(|id| (*id, true)).collect();
-        let loose = was.into_iter().filter(|id| self.strapped.binary_search(id).is_err()).map(|id| (id, false));
-        for (id, strapped) in loose.chain(new).collect::<Vec<_>>() {
-            self.send_seen(id, GameEvent::CrateStrapped { id, strapped });
+        let new: Vec<_> = self.strapped.iter().filter(|id| was.binary_search(id).is_err()).map(|(id, on)| (*id, true, *on)).collect();
+        let loose = was.into_iter().filter(|id| self.strapped.binary_search(id).is_err()).map(|(id, _)| (id, false, None));
+        for (id, strapped, on) in loose.chain(new).collect::<Vec<_>>() {
+            self.send_seen(id, GameEvent::CrateStrapped { id, strapped, on });
         }
     }
 
@@ -3530,8 +3538,9 @@ impl<S: Storage> Game<S> {
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
-                if self.strapped.binary_search(&id).is_ok() {
-                    self.send(who, ToClient::Event(GameEvent::CrateStrapped { id, strapped: true }));
+                let strapped = self.strapped.iter().find(|s| s.0 == id).map(|s| s.1);
+                if let Some(on) = strapped {
+                    self.send(who, ToClient::Event(GameEvent::CrateStrapped { id, strapped: true, on }));
                 }
             } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });

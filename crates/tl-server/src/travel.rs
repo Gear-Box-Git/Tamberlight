@@ -13,7 +13,7 @@ use tl_match::Why;
 /// forget it in [`Game::pack`] and learn it in `Game::set_out`. What cannot travel has to be looked for in
 /// [`Game::may_leave`]. Friends and companies stay: see `cluster.rs`.
 const OF_PEOPLE: &[&str] = &[KIND_PERSON, "fighter", crate::deals::KIND_TRADER, crate::tales::KIND_STORY, KIND_NOTES, "craft_person", crate::make::KIND_NAME];
-const OF_THINGS: &[&str] = &[KIND_SHIP, KIND_CRATE, KIND_SYSTEMS, KIND_WICK, "gear", "craft_made", "craft_crate"];
+const OF_THINGS: &[&str] = &[KIND_SHIP, rovers::KIND_ROVER, KIND_CRATE, KIND_SYSTEMS, KIND_WICK, "gear", "craft_made", "craft_crate"];
 const OF_JOBS: &[&str] = &[crate::marks::KIND_CLOCK, crate::cases::KIND_CASE];
 /// These keys begin with whose goods they are.
 const OF_GOODS: &[&str] = &["craft_heap"];
@@ -68,6 +68,7 @@ impl<S: Storage> Game<S> {
             self.end_loan(ship);
             self.combat.iter_mut().for_each(|c| c.remove(ship));
         }
+        self.rovers.iter_mut().for_each(|r| r.moved_away(&items));
         for a in who {
             self.people.remove(a);
             self.trouble.remove(a);
@@ -107,7 +108,8 @@ impl<S: Storage> Game<S> {
         let guest = self.people.iter().any(|(a, p)| !who.contains(a) && matches!(p.foot.frame, FrameId::Interior(ship) if theirs(ship)));
         // Moons are elsewhere on another server's clock, so nobody goes in mid-flight.
         let flying = self.ships.values().any(|s| who.contains(&s.owner) && !s.in_store() && !(s.state.is_down() && matches!(s.state.pose.frame, FrameId::Body(_))));
-        if guest || flying || self.crates_lost {
+        let riding = self.people.iter().any(|(a, p)| !who.contains(a) && p.seat.as_ref().is_some_and(|s| self.rovers.as_ref().and_then(|r| r.owner(s.ship)).is_some_and(|o| who.contains(&o))));
+        if guest || riding || flying || self.crates_lost {
             return Err(Refusal::Busy);
         }
         Ok(())
@@ -257,6 +259,8 @@ impl<S: Storage> Game<S> {
             }
         }
         self.take_in_damage(parcel);
+        let known = self.jobs.rovers();
+        self.rovers.iter_mut().for_each(|r| r.moved_in(rows(rovers::KIND_ROVER), &known));
         self.with_crates(|w, jobs, near, next_id| w.take_in(jobs, near, next_id, &items)).map_err(|e| refusal("crates from another server", e))
     }
 }

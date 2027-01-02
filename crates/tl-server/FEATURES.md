@@ -178,7 +178,11 @@ Questions go to the multiplayer server thread.
 
 ## Rovers
 
-`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. For now they come only from test worlds (`TestAsk::Rover`); buying one through the ledger is still to do.
+`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. The ship seller at Corrin sells them (`data/market/rovers.ron`), and test worlds hand them out (`TestAsk::Rover`).
+
+- A rover is an item in the ledger. Nothing moves it but `crates/tl-jobs/src/yard.rs`, and where it stands is a record written in the same transaction. A player may own four.
+- A new one waits in store. `BringRover` puts it beside their ship in the hangar at Corrin, `StoreRover` puts it away. That is free when it is at Corrin and costs a twentieth of its price from anywhere else, so none is ever lost. It is sold back from the store for 60 %.
+- Its bed takes one crate that a person can carry. In the ledger that crate is in the rover; in the world `Crate::on` ties it to the bed. Only those who may drive it may load it, and a loaded one can't be put away or sold. Loading a rover does not count as loading the ship of a job.
 
 - Its owner drives, and so may whoever may fly their ships. Anyone may sit beside the driver. Nobody gets out above 2.5 m/s.
 - Somebody in a seat is measured from the same thing as the rover, never from the rover itself. Each tick puts them where their seat is, and the client draws them where it draws the rover.

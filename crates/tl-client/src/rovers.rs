@@ -1,6 +1,7 @@
 //! The rovers in view, who sits in them, and the one this player drives, which moves at once without
 //! waiting for the server to answer.
 
+use crate::doors::Crates;
 use crate::view::{Stepping, View};
 use crate::walker::Nearby;
 use glam::DVec3;
@@ -12,7 +13,7 @@ use tl_core::person::Stance;
 use tl_core::rover::DriveInput;
 use tl_core::{EntityId, FrameId, Pose, Tick};
 use tl_net::{Correction, Predictor, Smoother};
-use tl_sim::place::Block;
+use tl_sim::place::{crate_block, Block};
 use tl_sim::rover::{overturned, rover_spec, rovers_agree, step_rover, RoverSpec, RoverState};
 use tl_world::World;
 
@@ -23,26 +24,35 @@ struct Seen {
     model: String,
     lamps: u8,
     charge: u8,
+    /// What the crate on its bed weighs, kg.
+    cargo: u32,
 }
 
 #[derive(Default)]
 pub struct Rovers {
     all: HashMap<EntityId, Seen>,
     riders: HashMap<EntityId, (EntityId, String)>,
+    /// The crates that are on one, and how large they are, metres.
+    crates: HashMap<EntityId, (EntityId, f64)>,
 }
 
 impl Rovers {
-    pub fn hear(&mut self, m: &ToClient) {
+    pub fn hear(&mut self, m: &ToClient, crates: &Crates) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Rover { model }, .. } => drop(self.all.insert(*id, Seen { model: model.clone(), lamps: 0, charge: 100 })),
-            ToClient::Event(GameEvent::Rover { id, lamps, charge }) => {
+            ToClient::Spawn { id, kind: EntityKind::Rover { model }, .. } => drop(self.all.insert(*id, Seen { model: model.clone(), lamps: 0, charge: 100, cargo: 0 })),
+            ToClient::Event(GameEvent::Rover { id, lamps, charge, cargo }) => {
                 if let Some(r) = self.all.get_mut(id) {
-                    (r.lamps, r.charge) = (*lamps, *charge);
+                    (r.lamps, r.charge, r.cargo) = (*lamps, *charge, *cargo);
                 }
             }
             ToClient::Event(GameEvent::Seated { who, ship, seat }) if self.all.contains_key(ship) => drop(self.riders.insert(*who, (*ship, seat.clone()))),
             ToClient::Event(GameEvent::Seated { who, .. } | GameEvent::LeftSeat { who, .. }) => drop(self.riders.remove(who)),
+            ToClient::Event(GameEvent::CrateStrapped { id, on, .. }) => match on {
+                Some(rover) => drop(self.crates.insert(*id, (*rover, crates.edge(*id)))),
+                None => drop(self.crates.remove(id)),
+            },
             ToClient::Despawn { id } => {
+                self.crates.retain(|it, (rover, _)| it != id && rover != id);
                 self.all.remove(id);
                 self.riders.retain(|who, (rover, _)| who != id && rover != id);
             }
@@ -57,7 +67,12 @@ impl Rovers {
     /// What is solid of them, all but one's own.
     pub fn solid(&self, view: &View, but: Option<EntityId>) -> Vec<(FrameId, Block)> {
         let one = |id: &EntityId| Some((self.spec(*id)?, view.latest(*id)?.pose));
-        self.all.keys().filter(|id| Some(**id) != but).filter_map(one).flat_map(|(spec, pose)| spec.solid(&pose).collect::<Vec<_>>()).collect()
+        let all = self.all.keys().filter(|id| Some(**id) != but).filter_map(one).flat_map(|(spec, pose)| spec.solid(&pose).collect::<Vec<_>>());
+        let crates = self.crates.values().filter(|(rover, _)| Some(*rover) != but).filter_map(|(rover, edge)| {
+            let (spec, pose) = one(rover)?;
+            Some((pose.frame, crate_block(&spec.bed(&pose), *edge)))
+        });
+        all.chain(crates).collect()
     }
 
     /// Which rover someone sits in, and the seat.
@@ -65,15 +80,23 @@ impl Rovers {
         self.riders.get(&who).map(|(rover, seat)| (*rover, seat.as_str()))
     }
 
-    fn load(&self, rover: EntityId) -> f64 {
-        self.riders.values().filter(|r| r.0 == rover).count().max(1) as f64 * BODY
+    /// Whether a crate is on one.
+    pub fn carries(&self, id: EntityId) -> bool {
+        self.crates.contains_key(&id)
     }
 
-    /// Keeps whoever sits in one in their seat as it is drawn: what this player drives is ahead of the rest.
+    fn load(&self, rover: EntityId) -> f64 {
+        let cargo = self.all.get(&rover).map_or(0.0, |r| f64::from(r.cargo));
+        self.riders.values().filter(|r| r.0 == rover).count().max(1) as f64 * BODY + cargo
+    }
+
+    /// Keeps whoever sits in one in their seat as it is drawn, and its crate on the bed: what this player drives is ahead of the rest.
     pub fn seat_all(&self, view: &mut View) {
         let seated = |who: EntityId, view: &View| view.latest(who).and_then(|s| s.person).is_some_and(|p| p.stance == Stance::Seated);
         let on = self.riders.iter().filter(|(who, _)| seated(**who, view));
-        let on = on.filter_map(|(who, (rover, seat))| Some((*who, (*rover, self.spec(*rover)?.seat_at(seat)?)))).collect();
+        let on = on.filter_map(|(who, (rover, seat))| Some((*who, (*rover, self.spec(*rover)?.seat_at(seat)?))));
+        let crates = self.crates.iter().filter_map(|(id, (rover, _))| Some((*id, (*rover, self.spec(*rover)?.shape.bed.pos))));
+        let on = on.chain(crates).collect();
         view.ride(on);
     }
 
@@ -192,13 +215,13 @@ mod tests {
         let pose = Pose { frame: FrameId::Body(2), pos: up * r, rot: DQuat::from_rotation_arc(DVec3::Y, up) };
         let mut view = View::default();
         let mut rovers = Rovers::default();
-        rovers.hear(&ToClient::Spawn { id: rover, item: None, kind: EntityKind::Rover { model: "cob".into() }, pose });
+        rovers.hear(&ToClient::Spawn { id: rover, item: None, kind: EntityKind::Rover { model: "cob".into() }, pose }, &Crates::default());
         let sitting = tl_core::person::PersonVisible { stance: Stance::Seated, ..Default::default() };
         for (id, person) in [(rover, None), (me, Some(sitting)), (friend, Some(sitting))] {
             view.spawn(EntityState { id, pose, vel: Velocity::default(), ship: None, person }, Tick(0));
         }
         for (who, seat) in [(me, "seat_driver"), (friend, "seat_passenger")] {
-            rovers.hear(&ToClient::Event(GameEvent::Seated { who, ship: rover, seat: seat.into() }));
+            rovers.hear(&ToClient::Event(GameEvent::Seated { who, ship: rover, seat: seat.into() }), &Crates::default());
         }
         let (doors, ships, crates) = (AllDoors::default(), Ships::default(), Crates::default());
         let spec = rovers.spec(rover).unwrap();
@@ -231,7 +254,7 @@ mod tests {
         }
         assert!(mine.state().pose.pos.distance(pose.pos) > 15.0, "went nowhere");
         assert!(mine.state().pose.pos.distance(truth.pose.pos) < 0.02);
-        rovers.hear(&ToClient::Event(GameEvent::LeftSeat { who: friend, ship: rover, seat: "seat_passenger".into() }));
+        rovers.hear(&ToClient::Event(GameEvent::LeftSeat { who: friend, ship: rover, seat: "seat_passenger".into() }), &Crates::default());
         rovers.seat_all(&mut view);
         assert!(view.pose(friend).unwrap().pos.distance(pose.pos) < 0.1, "still drawn in the seat");
     }

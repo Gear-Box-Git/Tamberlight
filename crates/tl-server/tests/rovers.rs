@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::Path};
 use glam::DVec3;
-use tl_core::{msg::*, person::Stance, rover::DriveInput, test::TestAsk, AccountId, EntityId, FrameId, TxId, Velocity};
+use tl_core::{msg::*, person::Stance, rover::DriveInput, test::TestAsk, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
@@ -74,7 +74,7 @@ fn out(disk: &MemoryStorage, who: &[AccountId]) -> Play {
         test(&mut g, *w, TestAsk::Go { to: "wild/salt_flat".into(), ship: false });
     }
     still(&mut g, 1.0);
-    test(&mut g, ANN, TestAsk::Rover { model: "cob".into() });
+    test(&mut g, ANN, TestAsk::Rover { model: "cob".into(), load: None });
     still(&mut g, 2.0);
     // A few steps, until the seat is within reach.
     let walk = Control::Foot(FootInput { move_dir: DVec3::NEG_Z, ..Default::default() });
@@ -247,6 +247,143 @@ fn without_the_preview_there_are_none() {
     let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     g.allow_tests();
     g.join(ANN, "Ann").unwrap();
-    assert!(ask(&mut g, ANN, Action::Test(TestAsk::Rover { model: "cob".into() })).is_err());
-    assert!(ask(&mut g, ANN, Action::Test(TestAsk::Rover { model: "../cob".into() })).is_err());
+    assert!(ask(&mut g, ANN, Action::Test(TestAsk::Rover { model: "cob".into(), load: None })).is_err());
+    assert!(ask(&mut g, ANN, Action::Test(TestAsk::Rover { model: "../cob".into(), load: None })).is_err());
+}
+
+/// Behind a rover, within reach of its bed.
+fn behind(r: &tl_sim::rover::RoverState) -> Pose {
+    Pose { pos: r.pose.pos + r.pose.rot * DVec3::new(0.0, 0.05, 2.5), ..r.pose }
+}
+/// The crate there is, when there is one.
+fn the_crate(g: &Play) -> (EntityId, tl_server::work::Crate) {
+    let mut all = g.crates().crates();
+    let (id, c) = all.next().expect("a crate");
+    assert!(all.next().is_none());
+    (id, c.clone())
+}
+/// Into someone's hands, from whichever side it can be reached.
+fn lift(g: &mut Play, who: AccountId, id: EntityId, at: &Pose) {
+    let sides = [DVec3::Z, DVec3::NEG_Z, DVec3::X, DVec3::NEG_X];
+    let took = sides.into_iter().any(|side| {
+        g.move_person(who, Pose { pos: at.pos + side * 1.2 + DVec3::Y * 0.05, rot: glam::DQuat::IDENTITY, ..*at });
+        ask(g, who, Action::PickUp { item: id }).is_ok()
+    });
+    assert!(took, "nobody reaches it");
+}
+/// Takes the crate out of the Tern's hold in Ann's hands and puts it on her rover.
+fn load(g: &mut Play) -> EntityId {
+    test(g, ANN, TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 });
+    still(g, 0.1);
+    let (id, c) = the_crate(g);
+    lift(g, ANN, id, &c.pose);
+    let r = at(g, ANN).1;
+    g.move_person(ANN, behind(&r));
+    still(g, 0.1);
+    let front = Pose { pos: r.pose.pos + r.pose.rot * DVec3::new(0.0, 0.0, 1.7), ..r.pose };
+    ask(g, ANN, Action::Place { pose: front, strap: true }).unwrap();
+    still(g, 0.5);
+    id
+}
+/// How far the crate is from where it goes on the bed.
+fn off(g: &Play) -> f64 {
+    let (r, c) = (at(g, ANN).1, the_crate(g).1);
+    assert_eq!(r.pose.frame, c.pose.frame);
+    tl_sim::rover::rover_spec("cob").unwrap().bed(&r.pose).pos.distance(c.pose.pos)
+}
+
+#[test]
+fn a_crate_rides_on_the_bed_and_comes_off_again() {
+    let mut g = out(&MemoryStorage::new(), &[ANN, BOB]);
+    let (rover, start) = at(&g, ANN);
+    let id = load(&mut g);
+    let c = the_crate(&g).1;
+    assert!(c.strapped && c.on.map(|o| o.0) == Some(rover) && off(&g) < 1e-9, "{c:?}");
+    g.move_person(ANN, tl_sim::rover::rover_spec("cob").unwrap().seat_pose("seat_driver", &at(&g, ANN).1.pose).map(|p| Pose { pos: p.pos - p.rot * DVec3::X * 1.1, ..p }).unwrap());
+    sit(&mut g, ANN, rover, "seat_driver").unwrap();
+    g.take_out();
+    run(&mut g, 5.0, go(1.0));
+    assert!(off(&g) < 1e-9, "left behind");
+    assert!(at(&g, ANN).1.pose.pos.distance(start.pose.pos) > 15.0);
+    still(&mut g, 6.0);
+    ask(&mut g, ANN, Action::LeaveSeat).unwrap();
+    // Not hers to take, and nobody else's rover to load.
+    let r = at(&g, ANN).1;
+    g.move_person(BOB, behind(&r));
+    assert_eq!(ask(&mut g, BOB, Action::PickUp { item: id }), Err(Refusal::NotAllowed));
+    g.move_person(BOB, Pose { pos: r.pose.pos + r.pose.up() + r.pose.forward() * 9.0, ..r.pose });
+    g.move_person(ANN, behind(&r));
+    ask(&mut g, ANN, Action::PickUp { item: id }).unwrap();
+    still(&mut g, 0.1);
+    let c = the_crate(&g).1;
+    assert!(c.on.is_none() && !c.strapped && c.held == Some(ANN), "{c:?}");
+    let beside = Pose { pos: r.pose.pos + r.pose.rot * DVec3::new(0.0, 0.0, 3.4), ..r.pose };
+    ask(&mut g, ANN, Action::Place { pose: beside, strap: false }).unwrap();
+    still(&mut g, 0.5);
+    assert!(the_crate(&g).1.held.is_none());
+}
+
+#[test]
+fn a_bed_takes_one_crate_and_only_from_those_who_may_drive() {
+    let mut g = out(&MemoryStorage::new(), &[ANN, BOB]);
+    load(&mut g);
+    let r = at(&g, ANN).1;
+    test(&mut g, ANN, TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 });
+    test(&mut g, BOB, TestAsk::Go { to: "wild/salt_flat".into(), ship: true });
+    test(&mut g, BOB, TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 });
+    still(&mut g, 0.1);
+    let front = Pose { pos: r.pose.pos + r.pose.rot * DVec3::new(0.0, 0.0, 1.7), ..r.pose };
+    for who in [ANN, BOB] {
+        let (id, c) = g.crates().crates().filter(|(_, c)| c.on.is_none() && c.held.is_none()).find(|(_, c)| g.jobs().ledger().holder(c.item).unwrap().owner == who).map(|(i, c)| (i, c.clone())).unwrap();
+        lift(&mut g, who, id, &c.pose);
+        g.move_person(who, behind(&r));
+        let refused = ask(&mut g, who, Action::Place { pose: front, strap: true });
+        assert_eq!(refused, Err(if who == ANN { Refusal::NoSpace } else { Refusal::Invalid }));
+        g.move_person(who, Pose { pos: r.pose.pos + r.pose.rot * DVec3::new(6.0, 0.3, 6.0), ..r.pose });
+    }
+    assert_eq!(g.crates().crates().filter(|(_, c)| c.on.is_some()).count(), 1);
+}
+
+#[test]
+fn a_loaded_rover_keeps_its_crate_through_a_hold_and_a_restart() {
+    let disk = MemoryStorage::new();
+    let mut g = out(&disk, &[ANN]);
+    load(&mut g);
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    for aboard in [false, true] {
+        if aboard {
+            let ship = g.ship(item).unwrap().0;
+            let light = g.ship(item).unwrap().1.cargo.mass;
+            let hold = tl_sim::cabin::cabin("tern").unwrap();
+            let door = hold.door("door_cargo").unwrap();
+            let foot = hold.entries.iter().find(|e| hold.way_in(e).is_some_and(|w| w.name == door.name)).unwrap();
+            let inward = (door.pos - foot.pos).with_y(0.0).normalize();
+            let pose = Pose { frame: FrameId::Interior(ship), pos: door.pos + inward * 2.6 + DVec3::Y * 0.3, rot: glam::DQuat::from_rotation_arc(DVec3::NEG_Z, inward) };
+            *g.rover_mut(ANN).unwrap() = tl_sim::rover::RoverState::new(pose);
+            still(&mut g, 3.0);
+            let more = g.ship(item).unwrap().1.cargo.mass - light;
+            assert!(more > 540.0, "the ship feels only {more} kg");
+        }
+        assert!(off(&g) < 1e-9);
+        let was = the_crate(&g).1;
+        g.save();
+        drop(g);
+        g = open(&disk, &[ANN]);
+        still(&mut g, 1.0);
+        let now = the_crate(&g).1;
+        assert!(now.item == was.item && now.strapped && now.on.is_some() && off(&g) < 1e-9, "{now:?}");
+        assert_eq!(matches!(now.pose.frame, FrameId::Interior(_)), aboard);
+    }
+}
+
+#[test]
+fn a_test_world_gives_one_loaded() {
+    let mut g = out(&MemoryStorage::new(), &[ANN]);
+    let rover = |good: &str| Action::Test(TestAsk::Rover { model: "cob".into(), load: Some(good.into()) });
+    assert_eq!(ask(&mut g, ANN, rover("tea_and_coffee_tonne")), Err(Refusal::NoSpace), "freight is too large");
+    for _ in 0..2 {
+        ask(&mut g, ANN, rover("tea_and_coffee")).unwrap();
+        still(&mut g, 1.0);
+        assert!(the_crate(&g).1.on.is_some() && off(&g) < 1e-9);
+    }
 }

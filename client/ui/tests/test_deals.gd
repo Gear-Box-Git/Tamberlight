@@ -352,6 +352,33 @@ func test_a_yes_without_news_ends_the_wait() -> void:
 	_shut(s)
 
 
+func test_buy_keep_fetch_and_sell_rovers() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	var choose := func(key: String) -> void:
+		s.waiting = false
+		for r in s._rows.get_children():
+			if str(r.get_meta("key", "")) == key:
+				r.grab_focus()
+		same(s.chosen, key, "chosen")
+	var press := func(key: String, words: String, wanted: Dictionary) -> void:
+		choose.call(key)
+		_button(s, words).pressed.emit()
+		same(g.asked[-1], wanted, words)
+	g.asked.clear()
+	press.call("cob", "Buy for 12,000", {"type": "BuyRover", "model": "cob", "at_most": 12000})
+	same(s.explain(UiWords.REFUSALS["NoSpace"]), "You own as many rovers as one person may.", "why not")
+	s._pick_group(UiYardScreen.YOURS)
+	press.call("401", "Bring it to my ship", {"type": "BringRover", "rover": "401"})
+	same(s.explain(UiWords.REFUSALS["NotAllowed"]), "It is brought to your ship. Land her in a hangar here first.", "no ship here")
+	press.call("402", "Fetch it into store for 600", {"type": "StoreRover", "rover": "402", "at_most": 600})
+	choose.call("401")
+	_button(s, "Sell it back for 7,200").pressed.emit()
+	_button(s, "Press again to sell it").pressed.emit()
+	same(g.asked[-1], {"type": "SellRover", "rover": "401", "at_least": 7200}, "sold at the second press")
+	_shut(s)
+
+
 func test_buy_keep_and_sell_ships() -> void:
 	var s := UiYardScreen.new()
 	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))

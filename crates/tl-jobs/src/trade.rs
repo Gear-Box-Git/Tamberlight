@@ -139,7 +139,7 @@ impl<S: Storage> Jobs<S> {
         match self.items.get(&item) {
             Some(i) => match &i.kind {
                 ItemKind::Crate { good, .. } => self.content.goods.get(good).map_or(0, |g| g.value * i64::from(i.condition) / 1000),
-                ItemKind::Ship { .. } => 1_000_000,
+                ItemKind::Ship { .. } | ItemKind::Rover { .. } => 1_000_000,
                 ItemKind::Gear { worth, .. } => *worth,
             },
             None => 0,
@@ -266,7 +266,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         let worth = |s: &Side| s.items.iter().map(|i| self.worth(*i)).sum::<i64>().saturating_add(s.credits);
-        let is_ship = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Ship { .. }));
+        let is_ship = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Ship { .. } | ItemKind::Rover { .. }));
         // A ship has no fixed price, so it cannot excuse a large payment by a new account.
         let got = |s: &Side| worth(s) - s.items.iter().filter(|i| is_ship(i)).map(|i| self.worth(*i)).sum::<i64>();
         let linked = |i: &&ItemId| self.items.get(i).is_some_and(|i| i.share.is_some());

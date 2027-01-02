@@ -18,6 +18,7 @@ var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 var rovers: Dictionary[int, RoverModel] = {}
+var loads := {} ## the rover that each crate on one is on
 ## Who sits in which rover, and the seat.
 var riders: Dictionary[int, Array] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
@@ -406,6 +407,7 @@ func _remove(id: int) -> void:
 		if near != null:
 			unseen[id] = [goods.get(id, ""), near, near.global_transform.affine_inverse() * at]
 	crates.erase(id)
+	loads.erase(id)
 	packs.erase(id)
 	goods.erase(id)
 	_appeared.erase(id)
@@ -464,6 +466,10 @@ func _on_event(event: Dictionary) -> void:
 			_unseat(event["who"])
 		"CrateStrapped" when crates.has(event["id"]):
 			crates[event["id"]].set_strapped(event["strapped"])
+			if event.get("on") != null:
+				loads[event["id"]] = event["on"]
+			else:
+				loads.erase(event["id"])
 
 
 func _seam(place: int, point: String, state: Dictionary) -> void:

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 53;
+pub const PROTOCOL: u32 = 54;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -292,7 +292,7 @@ pub enum GameEvent {
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
-    CrateStrapped { id: EntityId, strapped: bool },
+    CrateStrapped { id: EntityId, strapped: bool, on: Option<EntityId> },
     Fight(FightEvent),
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
@@ -332,7 +332,7 @@ pub enum GameEvent {
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
     /// Which lamps of a rover are on, as in `DriveInput`, and percent of its battery left.
-    Rover { id: EntityId, lamps: u8, charge: u8 },
+    Rover { id: EntityId, lamps: u8, charge: u8, cargo: u32 },
     /// What a new player can begin as, by key. Empty once they have chosen.
     Begin { starts: Vec<String> },
 }

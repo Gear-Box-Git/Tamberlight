@@ -61,6 +61,13 @@ struct Box3 {
     half: DVec3,
 }
 
+/// Where a crate goes: the middle of its underside, and the largest that fits, metres.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Bed {
+    pub pos: DVec3,
+    pub size: f64,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct Bounds {
     min: DVec3,
@@ -76,9 +83,13 @@ struct Springs {
 /// Its shape, from the file the model's builder writes. Origin on the ground between the axles, nose -Z.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Shape {
+    pub name: String,
+    pub maker: String,
     pub seats: Vec<RoverSeat>,
     wheels: [Wheel; 4],
     solids: Vec<Box3>,
+    #[serde(rename = "crate")]
+    pub bed: Bed,
     steer_max_deg: f64,
     suspension: Springs,
     bounds: Bounds,
@@ -170,6 +181,11 @@ pub fn rovers_agree(a: &RoverState, b: &RoverState) -> bool {
 }
 
 impl RoverSpec {
+    /// From nose to tail, metres.
+    pub fn length(&self) -> f64 {
+        self.shape.bounds.max.z - self.shape.bounds.min.z
+    }
+
     pub fn seat(&self, name: &str) -> Option<&RoverSeat> {
         self.shape.seats.iter().find(|s| s.name == name)
     }
@@ -210,6 +226,30 @@ impl RoverSpec {
         let wheels = self.shape.wheels.iter().map(|w| (w.hub, DVec3::new(w.width / 2.0, w.radius * 0.8, w.radius * 0.8)));
         let body = self.shape.solids.iter().map(|b| (b.pos, b.half));
         body.chain(wheels).map(|(at, half)| (pose.frame, Block { at: pose.pos + pose.rot * at, half, rot: pose.rot, point: None }))
+    }
+
+    /// Where the crate on its bed stands.
+    pub fn bed(&self, rover: &Pose) -> Pose {
+        Pose { pos: rover.pos + rover.rot * self.shape.bed.pos, ..*rover }
+    }
+
+    /// Where it would stand if it were put down here, if it fits. `others` is what is solid of the other rovers.
+    pub fn stand_at(&self, at: &Pose, around: &Around, others: &[(FrameId, Block)]) -> Option<Pose> {
+        let mut foot = FootState::new(at.frame, at.pos, DVec3::Y, 0.0);
+        foot.basis = at.rot;
+        let (mut space, _) = around.for_rover(&foot)?;
+        let near = others.iter().filter(|(f, b)| *f == at.frame && b.at.distance(at.pos) < 6.0);
+        space.boxes.solids.extend(near.map(|(_, b)| Solid { centre: b.at, half: b.half, rot: b.rot, vel: DVec3::ZERO }));
+        let up = at.up();
+        // All four wheels on one floor, and nothing where its body goes.
+        let floor = self.shape.wheels.iter().map(|w| {
+            let over = at.pos + at.rot * DVec3 { y: 0.5, ..w.hub };
+            space.ray(over, up * -1.5).map(|h| (over - h.point).dot(up))
+        }).collect::<Option<Vec<_>>>()?;
+        let (low, high) = floor.iter().fold((f64::MAX, f64::MIN), |(a, b), d| (a.min(*d), b.max(*d)));
+        let pose = Pose { pos: at.pos + up * (0.5 - low + 0.02), ..*at };
+        let clear = || self.balls(&pose).all(|(c, r)| space.push_out(Capsule { radius: r, height: r * 2.0 }, c, up).length() < 1e-3);
+        (high - low < 0.05 && clear()).then_some(pose)
     }
 
     /// Its body as balls, in the frame it is in.

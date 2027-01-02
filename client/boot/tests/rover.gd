@@ -41,7 +41,12 @@ func _run() -> void:
 		for a: Array in row["asks"]:
 			game.request(asks.ask(a))
 			await _wait(0.6)
-		await _drive(title.to_snake_case().replace(" ", "_"))
+		if title == "Loading a rover":
+			if say(await _until(func() -> bool: return boot.entities.rovers.size() == 1, 20), "loading_a_rover: a rover stands there"):
+				await _wait(2.0)
+				await _load("loading_a_rover")
+		else:
+			await _drive(title.to_snake_case().replace(" ", "_"))
 	game.leave()
 	await _wait(0.5)
 	boot.queue_free()
@@ -101,6 +106,35 @@ func _drive(title: String) -> void:
 	say(rover.driver == null, title + ": nobody at the wheel")
 	await _wait(1.0)
 	await _shot(title + "_6_out")
+
+
+## Takes the crate off a rover with the real keys, and straps it on again.
+func _load(title: String) -> void:
+	var rover: Node3D = boot.entities.rovers.values()[0]
+	var aboard := func() -> int: return boot.entities.loads.values().count(rover.id)
+	if not say(await _until(func() -> bool: return aboard.call() == 1, 5), title + ": a crate is on it"):
+		return
+	var crate: int = boot.entities.loads.find_key(rover.id)
+	# Round to its back: the row puts the player at its left side.
+	_press(KEY_D, true)
+	await _wait(1.4)
+	_press(KEY_D, false)
+	var offered := func() -> bool: return boot.hands.use.get("text", "") == "Pick up the crate"
+	_press(KEY_W, true)
+	var near: bool = await _until(offered, 4)
+	_press(KEY_W, false)
+	if not say(near, title + ": the crate is offered: " + str(boot.hands.use.get("text", "nothing"))):
+		return
+	await _tap(KEY_F)
+	say(await _until(func() -> bool: return aboard.call() == 0 and game.local_state()["person"]["carrying"] != null, 5), title + ": in hand")
+	await _wait(0.5)
+	say(boot.ui.state.prompts.any(func(p: Dictionary) -> bool: return p["text"] == "Strap it on the rover"), title + ": can go back on")
+	await _shot(title + "_in_hand")
+	await _tap(KEY_R)
+	say(await _until(func() -> bool: return aboard.call() == 1, 5), title + ": strapped on again")
+	await _wait(0.5)
+	var off: Vector3 = boot.entities.nodes[crate].global_position - rover.global_transform * rover.bed()
+	say(off.length() < 0.02, title + ": %.3f m from its place" % off.length())
 
 
 func _tap(key: Key) -> void:

@@ -112,6 +112,12 @@ const ALL: Array[Dictionary] = [
 	{"title": "Driving a rover", "about": "On Oru's salt flat, with a two-seat rover in front of you and a Tern with her cargo door near by.", "needs": "rovers",
 		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "wild/salt_flat"], ["foot", "wild/salt_flat"], ["rover", "cob"]],
 		"then": "Walk to a seat and press F. W, A, S and D drive, Space brakes hard, L goes through the lamps and V shows it from behind. Stop before you get out. Open the Tern's cargo door, drive up the ramp, and take it with you to another moon: it charges in the hold. Start this again to have it brought back to you."},
+	{"title": "Loading a rover", "about": "On the salt flat, with a crate of tea on the rover's bed and another in the Tern's hold.", "needs": "rovers",
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "wild/salt_flat"], ["crates", "tea_and_coffee", 1], ["foot", "wild/salt_flat"], ["rover", "cob", "tea_and_coffee"]],
+		"then": "Walk behind it and press F to take the crate off, and R to strap it on again. Drive with it: the rover is slower to start. Only crates you can carry fit."},
+	{"title": "Buying a rover", "about": "By the ship seller's desk at Corrin with your Tern in the hangar and 50,000 credits.", "needs": "rovers",
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["money", 50000], ["foot", "corrin_hall/term_ships"]],
+		"then": "Open the desk, choose the Cob under For sale and buy it. Then choose it under Yours and have it brought to your ship, and take the lift to your hangar. Put away what you do not need, or sell it back."},
 	{"title": "A rover on Sill's ice", "about": "On the ice of Sill, where everything weighs less.", "needs": "rovers",
 		"asks": [["mend"], ["ship", "wild/frozen_sea"], ["foot", "wild/frozen_sea"], ["rover", "cob"]],
 		"then": "Drive over a rise at speed and it flies. It lands on its wheels if you let it. If it ends up on its side, walk up to it and press F."},
@@ -220,7 +226,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
-		"rover": value = {"type": "Rover", "model": a[1]}
+		"rover": value = {"type": "Rover", "model": a[1], "load": a[2] if a.size() > 2 else null}
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

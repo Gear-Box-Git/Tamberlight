@@ -586,6 +586,13 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
+    pub(crate) fn rover(&self, id: ItemId) -> Result<(), JobError> {
+        match self.items.get(&id).map(|i| &i.kind) {
+            Some(ItemKind::Rover { .. }) => Ok(()),
+            _ => Err(Refusal::Gone.into()),
+        }
+    }
+
     pub(crate) fn at(&self, site: Option<&str>) -> Result<Place, JobError> {
         match site {
             None => Ok(Place::Loose),
@@ -944,7 +951,8 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, hands), item));
-        if let (Place::Ship(_), Some(mut job)) = (&at.place, job) {
+        let flew = matches!(at.place, Place::Ship(s) if self.rover(s).is_err());
+        if let Some(mut job) = job.filter(|_| flew) {
             // Taken off again before the destination: the guide goes back to loading.
             let place = |g| self.steps(&job).iter().position(|s| s.goal == g).unwrap_or(0);
             let (load, deliver) = (place(Goal::Load), place(Goal::Deliver));
@@ -962,7 +970,11 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
-        self.ship(ship)?;
+        // Only a ship takes a job's crates on their way: on a rover they have still to be loaded.
+        let flies = self.rover(ship).is_err();
+        if flies {
+            self.ship(ship)?;
+        }
         let at = self.carried(who, item)?;
         let hold = Place::Ship(ship);
         if self.ledger.items_at(&hold).count() >= capacity {
@@ -970,7 +982,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, hold.clone()), item));
-        if let Some(job) = self.crate_job(item)? {
+        if let Some(job) = self.crate_job(item)?.filter(|_| flies) {
             let aboard = |i: ItemId| i == item || self.ledger.holder(i).is_some_and(|h| h.place == hold);
             if job.waiting().all(aboard) {
                 if let Some(job) = self.moved_on(job, |g| *g == Goal::Load) {

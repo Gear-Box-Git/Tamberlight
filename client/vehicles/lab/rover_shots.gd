@@ -60,6 +60,13 @@ func _run() -> void:
 	await _pose(rover, people, rest)
 	for side: Array in [["front", -2.6, 1.5, -4.0], ["left", -4.6, 1.3, 0.0], ["back", 2.6, 1.8, 4.0], ["top", -1.5, 5.0, -0.5]]:
 		await _shot(side[0], Vector3(side[1], side[2], side[3]), Vector3(0, 0.85, 0))
+	var crate := CargoCrate.create("tea_and_coffee")
+	rover.add_child(crate)
+	crate.transform.origin = rover.bed()
+	crate.set_strapped(true)
+	for side: Array in [["loaded_left", -3.6, 1.6, 2.4], ["loaded_back", 1.4, 1.9, 3.6], ["loaded_top", -0.6, 3.6, 1.6]]:
+		await _shot(side[0], Vector3(side[1], side[2], side[3]), Vector3(0, 0.9, 0.8))
+	crate.queue_free()
 	await _shot("hands", Vector3(-1.5, 1.75, -0.75), Vector3(-0.33, 1.1, -0.2))
 	await _shot("feet", Vector3(-1.7, 1.0, -0.2), Vector3(-0.33, 0.6, -0.3))
 	await _pose(rover, people, rest.merged({"steer": 0.55, "speed": 6.0, "wheels": [0.14, -0.12, -0.12, 0.14]}, true))

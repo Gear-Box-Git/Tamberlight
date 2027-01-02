@@ -67,6 +67,11 @@ static func vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
 
+## Where the crate on its bed stands, in its own axes.
+func bed() -> Vector3:
+	return vec(shape["crate"]["pos"])
+
+
 ## Where somebody in this seat has their hips, in its own axes.
 func seat(called: String) -> Dictionary:
 	for s: Dictionary in shape["seats"]:

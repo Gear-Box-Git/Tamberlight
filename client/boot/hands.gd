@@ -39,6 +39,8 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## How near the bed of a rover is for a crate to go on it. The server allows 2.5 m from the feet.
+const BED_REACH := 2.3
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
@@ -96,8 +98,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
-		if ship >= 0:
-			out.push_front({"action": "strap", "text": "Strap it down"})
+		if ship >= 0 or _bed_near(feet) >= 0:
+			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the rover"})
 		return out + _use_prompt(ship, feet, camera, false)
 	fight = me.get("combat", {})
 	var here := _use_prompt(ship, feet, camera, true)
@@ -128,7 +130,7 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
-			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
+			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap or _bed_near(Game.transform_of(me["id"]).origin) >= 0):
 				return {"type": "Place", "pose": _in_front(me["pose"], me["person"].get("look_yaw", 0.0)), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
 		return {}
@@ -399,6 +401,15 @@ static func _in_front(pose: Dictionary, turn: float) -> Dictionary:
 
 func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
+
+
+## The rover within reach with nothing on its bed yet, or -1.
+func _bed_near(feet: Vector3) -> int:
+	for id: int in entities.rovers:
+		var bed: Vector3 = entities.rovers[id].global_transform * entities.rovers[id].bed()
+		if bed.distance_to(feet) < BED_REACH and not id in entities.loads.values():
+			return id
+	return -1
 
 
 ## The same names as `is_pump` in crates/tl-server/src/rescue.rs.

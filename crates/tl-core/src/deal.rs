@@ -61,6 +61,14 @@ pub enum DealAsk {
     BringShip { ship: ItemId },
     /// One in store, back to the seller.
     SellShip { ship: ItemId, at_least: i64 },
+    /// The new rover waits in store. Rovers are sold where ships are, and listed with them.
+    BuyRover { model: String, at_most: i64 },
+    /// Brings one of yours out of store to your ship in the hangar here.
+    BringRover { rover: ItemId },
+    /// Puts one away, from wherever it stands empty. Refused if that would cost more than `at_most`.
+    StoreRover { rover: ItemId, at_most: i64 },
+    /// One in store, back to the seller.
+    SellRover { rover: ItemId, at_least: i64 },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -80,14 +88,27 @@ pub enum DealNews {
     /// The table is gone. `done` if the trade was made.
     SwapOver { done: bool },
     Works(Works),
-    Ships { for_sale: Vec<ShipRow>, mine: Vec<OwnShip> },
+    Ships { for_sale: Vec<ShipRow>, mine: Vec<OwnShip>, rovers: Vec<ShipRow>, my_rovers: Vec<OwnRover> },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShipRow {
-    /// File name in `data/ships`.
+    /// File name in `data/ships`, or in `data/vehicles`.
     pub model: String,
     pub price: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnRover {
+    pub rover: ItemId,
+    pub model: String,
+    pub in_store: bool,
+    /// What the seller gives for it.
+    pub back: i64,
+    /// What it costs to have it put away from where it stands now. Nothing at this port.
+    pub fetch: i64,
+    /// There is a crate on it, which has to come off first.
+    pub loaded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
