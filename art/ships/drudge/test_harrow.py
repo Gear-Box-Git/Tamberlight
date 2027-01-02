@@ -38,7 +38,7 @@ class Harrow(unittest.TestCase):
             d, r = s.data, H.ron(n)
             floor = r["lift"][0][1]                              # lift engines end at the runner floor too
             for g in d["gear"]:
-                travel = sum(m["axis"][1]*m["amount"]*-m["rest"] for m in d["motions"] if m["part"] in (g["name"], g["name"]+"_foot"))
+                travel = sum(m["axis"][1]*m["amount"]*-m["rest"] for m in d["motions"] if m["part"] in [g["name"]+k for k in ("", "_mid", "_foot")])
                 self.assertAlmostEqual(g["pos"][1]+travel, floor, delta=.1, msg=f"{n} {g['name']}")
 
     def test_seams_follow_the_corners(self):

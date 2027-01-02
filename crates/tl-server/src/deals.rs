@@ -825,7 +825,16 @@ impl Deals {
     }
 }
 
+/// Where the harbour puts crates it brings in, at this port or else at the first.
+pub(crate) fn freight_site(station: Option<&str>) -> &'static str {
+    PORTS.iter().find(|p| Some(p.station) == station).unwrap_or(&PORTS[0]).freight
+}
+
 /// The market of a station, if it has a shop.
+/// Whether players can buy and sell at this place of the market.
+pub(crate) fn is_shop(market: &str) -> bool {
+    PORTS.iter().any(|p| p.market == market)
+}
 pub(crate) fn market_of(station: &str) -> Option<&'static str> {
     port_named(station).map(|p| p.market)
 }

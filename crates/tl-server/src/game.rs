@@ -89,6 +89,8 @@ mod airlock;
 mod hull_work;
 #[path = "open_ground.rs"]
 mod open_ground;
+#[path = "notices.rs"]
+mod notices;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -394,6 +396,8 @@ struct Ship {
     stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
+    /// Taken by players from whoever had her. Lent as well, but saved, by `boarding.rs`.
+    prize: bool,
     /// Its last long burn: where to, which place there it was given, and the tick it has left that by.
     lane: Option<(u16, u64, u64)>,
     /// The base its pilot has asked to be taken to.
@@ -407,6 +411,10 @@ struct Ship {
 const LANE_CLEAR: f64 = 120.0;
 
 impl Ship {
+    /// Whether crates can be put down aboard. In one on loan they would go when she does.
+    fn holds_crates(&self) -> bool {
+        !self.lent || self.prize
+    }
     /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
     fn may_open(&self, door: &str) -> bool {
         self.state.on_ground() || self.port().is_some_and(|m| m.door == door)
@@ -464,10 +472,10 @@ impl crate::work::Around for Near<'_> {
         self.ships.iter().find(|(_, s)| s.item == item).map(|(id, _)| *id)
     }
     fn ship_item(&self, ship: EntityId) -> Option<ItemId> {
-        self.ships.get(&ship).filter(|s| !s.lent).map(|s| s.item)
+        self.ships.get(&ship).filter(|s| s.holds_crates()).map(|s| s.item)
     }
     fn hold(&self, ship: EntityId) -> Option<&Hold> {
-        self.holds.get(&self.ships.get(&ship).filter(|s| !s.lent)?.model)
+        self.holds.get(&self.ships.get(&ship).filter(|s| s.holds_crates())?.model)
     }
     fn person(&self, who: AccountId) -> Option<Pose> {
         self.people.get(&who).map(|p| p.pose())
@@ -819,6 +827,7 @@ impl<S: Storage> Game<S> {
             game.add_ship(item, saved.get(&key(item)).map(Vec::as_slice))?;
         }
         game.free_caught_ships();
+        game.open_prizes()?;
         game.with_crates(|work, jobs, near, next_id| {
             work.reload(jobs, near, next_id)?;
             work.drop_all(jobs, near, now)
@@ -1270,7 +1279,7 @@ impl<S: Storage> Game<S> {
     /// is never shared, or throwaway accounts could earn it for someone.
     fn shares(&self, who: AccountId, offer: u64) -> (u16, Vec<tl_jobs::CrewMember>) {
         let Some(c) = &self.circles else { return (1, Vec::new()) };
-        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().jobs[&o.def].paid_by_mint);
+        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().def(&o.def).is_some_and(|d| d.paid_by_mint));
         if minted { (1, Vec::new()) } else { c.split(who, &self.near(), self.now) }
     }
 
@@ -1410,7 +1419,7 @@ impl<S: Storage> Game<S> {
         let shelved = stowed.and_then(|port| self.stations.iter().position(|s| s.id == port));
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, lane, bound: None, onward: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, prize: false, lane, bound: None, onward: None },
         );
         if let Some(i) = shelved {
             self.put_away(id, i);
@@ -1777,6 +1786,7 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),
@@ -2320,6 +2330,7 @@ impl<S: Storage> Game<S> {
             onward: None,
             excused: true,
             lent: true,
+            prize: false,
             pilot: None,
             waiting: None,
             queued: None,
@@ -3386,6 +3397,9 @@ impl<S: Storage> Game<S> {
     }
 
     fn ship_record(&self, s: &Ship) -> RecordChange {
+        RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&self.saved_ship(s)).expect("finite numbers"))
+    }
+    fn saved_ship(&self, s: &Ship) -> SavedShip {
         let elsewhere = self.stations.iter().enumerate().filter(|(i, _)| s.at != Some(*i));
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
@@ -3393,7 +3407,7 @@ impl<S: Storage> Game<S> {
         saved.lane = s.lane;
         saved.borrower = s.pilot.filter(|p| *p != s.owner);
         saved.air = airlock::missing(s);
-        RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
+        saved
     }
 
     /// Saves the time and every ship. Called every few seconds and before stopping.
@@ -3404,6 +3418,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
         records.extend(self.fight.iter().flat_map(|f| f.records()));
         records.extend(self.combat_records());
+        records.extend(self.prize_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));

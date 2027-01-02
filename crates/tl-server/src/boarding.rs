@@ -3,12 +3,17 @@
 //!
 //! A raider is a ship of `tl-combat`'s until somebody clamps on to her. Then she becomes a [`Ship`]
 //! like any other, with the same id, so that her rooms, doors and air work as they do everywhere else.
-//! She is never in the books: nobody can keep her, and a server that stops forgets her.
+//! She is never in the books: nobody can keep her. She is saved by herself until she is sold or left,
+//! with the crates in her hold, which are in the books and belong to whoever picks them up.
+//!
+//! A freighter that stopped for players is boarded in the same way. Her crew let them in and stay out
+//! of their way, but the ship stays theirs: only what is in her hold can be taken.
 //!
 //! Players hear of cutting as `PointChanged` on the ship: `cut_<door>`, from 0 to 1.
 
 use super::*;
-use crate::fight::aboard::Holds;
+use crate::{fight::aboard::Holds, save::{KIND_PRIZE, KIND_SYSTEMS}};
+use serde::{Deserialize, Serialize};
 use tl_combat::{Tell, To};
 use tl_sim::{alongside, cabin::CabinDoor, Alongside};
 
@@ -45,6 +50,12 @@ pub(super) struct Prize {
     crew: usize,
     /// They stand in her rooms with guns. Otherwise they give up to the first who gets in.
     manned: bool,
+    /// They have been told to. Not yet, after a restart.
+    called: bool,
+    /// A freighter. Her crew keep her.
+    freighter: bool,
+    /// The job that sent for her.
+    pub job: Option<u64>,
     hold: Option<Hold>,
     /// Doors somebody has begun to cut.
     cuts: BTreeMap<String, Cut>,
@@ -62,6 +73,32 @@ struct Hold {
     from: (DVec3, DQuat),
     since: Tick,
     seconds: f64,
+}
+
+/// A prize between one run of the server and the next.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    name: String,
+    model: String,
+    ship: SavedShip,
+    bounty: i64,
+    /// How many of her crew still fought.
+    crew: usize,
+    #[serde(default)]
+    freighter: bool,
+    #[serde(default)]
+    job: Option<u64>,
+    /// Who sat down at her controls.
+    #[serde(default)]
+    taken: Option<AccountId>,
+    #[serde(default)]
+    sold: bool,
+    /// The ship that had her on its clamps.
+    #[serde(default)]
+    held: Option<ItemId>,
+    /// How far each door was cut.
+    #[serde(default)]
+    cuts: BTreeMap<String, f64>,
 }
 
 struct Cut {
@@ -115,7 +152,8 @@ impl<S: Storage> Game<S> {
         if new {
             let got = self.combat.as_mut().ok_or(Refusal::Invalid)?.hand_over(target)?;
             let lent = Ship {
-                item: fleet::item(NOBODY, target),
+                // Numbers of ships come round again after a restart, and this one may be saved.
+                item: ItemId(rand::random()),
                 owner: NOBODY,
                 levers: PilotInput { mode: got.state.visible.mode, ..PilotInput::default() },
                 state: got.state,
@@ -126,14 +164,18 @@ impl<S: Storage> Game<S> {
                 model,
                 excused: true,
                 lent: true,
+                prize: true,
                 pilot: None,
                 waiting: None,
                 queued: None,
                 stowed: None,
                 lane: None, bound: None, onward: None,
             };
+            let item = lent.item;
             self.ships.insert(target, lent);
-            self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, manned: false, hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
+            self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, manned: false, called: false, freighter: got.freighter, job: got.tag.filter(|_| got.freighter), hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
+            self.jobs.know_prize(item, true);
+            self.fill_hold(target, got.hold);
         }
         if let Some(p) = self.prizes.get_mut(&target) {
             p.hold = Some(hold);
@@ -215,6 +257,9 @@ impl<S: Storage> Game<S> {
     /// Her crew take up arms, where fighting on foot is on. Those who find no room do not count.
     fn man_prize(&mut self, id: EntityId) {
         let Some(crew) = self.prizes.get(&id).map(|p| p.crew) else { return };
+        if let (Some(p), true) = (self.prizes.get_mut(&id), self.fight.is_some()) {
+            p.called = true;
+        }
         let kinds: Vec<_> = CREW.into_iter().cycle().take(crew).collect();
         let Some(there) = self.fight(|f, h| f.man(h, id, &kinds)).filter(|n| *n > 0) else { return };
         if let Some(p) = self.prizes.get_mut(&id) {
@@ -285,7 +330,7 @@ impl<S: Storage> Game<S> {
     /// Whether a seat aboard may be taken, as far as being a prize goes. `true` if she is there for the taking.
     pub(super) fn prize_seat(&self, ship: EntityId) -> Result<bool, Refusal> {
         match self.prizes.get(&ship) {
-            Some(p) if p.sold || self.crew_fights(ship) => Err(Refusal::NotAllowed),
+            Some(p) if p.sold || p.freighter || self.crew_fights(ship) => Err(Refusal::NotAllowed),
             Some(p) => Ok(!p.taken),
             None => Ok(false),
         }
@@ -362,6 +407,10 @@ impl<S: Storage> Game<S> {
             let there = self.in_system(&self.ships[&id].state.pose);
             let inside = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
             let used = self.people.values().any(|p| inside(p.foot.frame));
+            // They were aboard when the server stopped.
+            if self.fight.is_some() && !self.prizes[&id].called && self.crew_fights(id) {
+                self.man_prize(id);
+            }
             // Without fighting on foot, her crew give up to the first who gets in.
             if !self.prizes[&id].manned && self.crew_fights(id) && self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
                 self.beat_crew(id);
@@ -373,7 +422,7 @@ impl<S: Storage> Game<S> {
                 p.seen = tick;
             }
             if !used && (p.sold || p.seen.0 + LEFT * SECOND < tick.0) {
-                self.remove_prize(id);
+                self.remove_prize(id, false);
             }
         }
     }
@@ -393,7 +442,10 @@ impl<S: Storage> Game<S> {
             return; // when somebody is here to be paid
         }
         let shares: Vec<_> = crew.iter().map(|a| (*a, share)).collect();
-        if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
+        // Together, or a server that stops here would sell her again.
+        let mut ctx = Ctx::new(TxId(rand::random()), self.now);
+        ctx.records.extend(self.prize_record(id, true));
+        if let Err(e) = self.jobs.reward(ctx, &shares) {
             return log("prize money", e);
         }
         let news = tl_combat::encode(&Tell::Sold { name: p.name.clone(), share });
@@ -413,14 +465,165 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    fn remove_prize(&mut self, id: EntityId) {
+    /// She is gone: blown up, or sold or left. Then the harbour's tugs bring in what players left aboard.
+    fn remove_prize(&mut self, id: EntityId, blown_up: bool) {
+        if let Some((item, pose)) = self.ships.get(&id).map(|s| (s.item, s.state.pose)) {
+            let port = self.nearest_port(&pose).map(|(i, _)| self.stations[i].key);
+            self.clear_hold(item, if blown_up { None } else { Some(crate::deals::freight_site(port)) });
+            self.jobs.know_prize(item, false);
+            let records = [KIND_PRIZE, KIND_SYSTEMS].map(|kind| RecordChange::delete(kind, key(item))).into();
+            if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
+                log("forgetting a prize", e);
+            }
+        }
         self.prizes.remove(&id);
         self.end_loan(id);
+    }
+
+    /// Prizes stay behind when people go to another server: theirs are given up, and the crates they have
+    /// in anybody's are brought in, where the move finds them.
+    pub(super) fn leave_prizes(&mut self, who: &[AccountId]) {
+        let all: Vec<_> = self.prizes.iter().filter_map(|(id, p)| Some((*id, p.taken, self.ships.get(id)?))).map(|(id, taken, s)| (id, taken && who.contains(&s.owner), s.item, s.state.pose)).collect();
+        for (id, theirs, item, pose) in all {
+            if theirs {
+                self.remove_prize(id, false);
+                self.combat.iter_mut().for_each(|c| c.remove(id));
+                continue;
+            }
+            let site = crate::deals::freight_site(self.nearest_port(&pose).map(|(i, _)| self.stations[i].key));
+            let ledger = self.jobs.ledger();
+            let crates: Vec<_> = ledger.items_at(&tl_ledger::Place::Ship(item)).filter(|i| ledger.holder(*i).is_some_and(|h| who.contains(&h.owner))).collect();
+            for c in crates {
+                if let Err(e) = self.jobs.bring_ashore(Ctx::new(TxId(rand::random()), self.now), c, site) {
+                    log("a crate in a prize", e);
+                }
+            }
+        }
+        self.pass_on_notices();
+    }
+
+    /// Empties a hold: what nobody has picked up is gone, and players' crates go to this site, or with the ship.
+    fn clear_hold(&mut self, ship: ItemId, site: Option<&str>) {
+        let aboard: Vec<_> = self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).collect();
+        for item in aboard {
+            let found = self.jobs.ledger().holder(item).is_some_and(|h| h.owner == tl_jobs::finders_keepers());
+            let ctx = Ctx::new(TxId(rand::random()), self.now);
+            let done = match site.filter(|_| !found) {
+                Some(site) => self.jobs.bring_ashore(ctx, item, site),
+                None => self.jobs.destroy(ctx, item),
+            };
+            if let Err(e) = done {
+                log("a crate in a prize", e);
+            }
+        }
+        self.pass_on_notices();
+    }
+
+    // Her hold, and saving her
+
+    /// The ship that has this job's freighter on its clamps.
+    pub(super) fn holder_for(&self, job: u64) -> Option<EntityId> {
+        self.prizes.values().find(|p| p.job == Some(job))?.hold.as_ref().map(|h| h.by)
+    }
+
+    fn fill_hold(&mut self, id: EntityId, goods: Vec<String>) {
+        let Some(item) = self.ships.get(&id).map(|s| s.item) else { return };
+        let mut ctx = Ctx::new(TxId(rand::random()), self.now);
+        ctx.records.extend(self.prize_record(id, false));
+        ctx.records.extend(self.combat.as_ref().and_then(|c| c.record(id)).map(|r| RecordChange::put(KIND_SYSTEMS, key(item), r)));
+        if let Err(e) = self.jobs.stock_prize(ctx, item, &goods) {
+            log("the hold of a prize", e);
+        }
+        self.pass_on_notices();
+    }
+
+    fn prize_record(&self, id: EntityId, sold: bool) -> Option<RecordChange> {
+        let (p, s) = (self.prizes.get(&id)?, self.ships.get(&id)?);
+        let crew = if p.taken { 0 } else { self.fight.as_ref().filter(|_| p.manned).map_or(p.crew, |f| f.fighting(id).min(p.crew)) };
+        let saved = Saved {
+            name: p.name.clone(),
+            model: s.model.clone(),
+            ship: self.saved_ship(s),
+            bounty: p.bounty,
+            crew,
+            freighter: p.freighter,
+            job: p.job,
+            taken: p.taken.then_some(s.owner),
+            sold: sold || p.sold,
+            held: p.hold.as_ref().and_then(|h| self.ships.get(&h.by)).map(|s| s.item),
+            cuts: p.cuts.iter().map(|(door, c)| (door.clone(), c.done)).collect(),
+        };
+        Some(RecordChange::put(KIND_PRIZE, key(s.item), serde_json::to_vec(&saved).expect("finite numbers")))
+    }
+
+    pub(super) fn prize_records(&self) -> Vec<RecordChange> {
+        self.prizes.keys().filter_map(|id| self.prize_record(*id, false)).collect()
+    }
+
+    /// Puts the prizes of the last run back, before the crates and the people in them, and before combat.
+    pub(super) fn open_prizes(&mut self) -> Result<(), String> {
+        let rows = self.jobs.ledger_mut().records(KIND_PRIZE).map_err(|e| e.to_string())?;
+        let mut held = Vec::new();
+        for (k, row) in rows {
+            let Ok(item) = u128::from_str_radix(&k, 16).map(ItemId) else { continue };
+            self.jobs.know_prize(item, true);
+            let saved = serde_json::from_slice::<Saved>(&row).map_err(|e| log("a saved prize is unreadable", e)).ok();
+            let back = saved.and_then(|p| p.ship.restore(self.specs.get(&p.model)?).filter(|s| self.is_there(s.pose.frame)).map(|s| (p, s)));
+            let Some((p, state)) = back else {
+                self.clear_hold(item, Some(crate::deals::freight_site(None)));
+                self.jobs.know_prize(item, false);
+                continue;
+            };
+            let id = self.new_id();
+            let levers = p.ship.levers().unwrap_or(PilotInput { mode: state.visible.mode, ..PilotInput::default() });
+            let ship = Ship {
+                item,
+                owner: p.taken.filter(|_| !p.sold).unwrap_or(NOBODY),
+                levers,
+                state,
+                at: None,
+                was: Was::default(),
+                doors: CabinDoors::default(),
+                air: airlock::filled(&p.model, &p.ship.air),
+                model: p.model,
+                excused: true,
+                lent: true,
+                prize: true,
+                pilot: None,
+                waiting: None,
+                queued: None,
+                stowed: None,
+                lane: None, bound: None, onward: None,
+            };
+            self.ships.insert(id, ship);
+            held.extend(p.held.map(|by| (id, by)));
+            let cuts = p.cuts.into_iter().map(|(door, done)| (door, Cut { by: NOBODY, done })).collect();
+            self.prizes.insert(id, Prize { name: p.name, bounty: p.bounty, crew: p.crew, manned: false, called: false, freighter: p.freighter, job: p.job, hold: None, cuts, taken: p.taken.is_some(), sold: p.sold, seen: self.tick });
+        }
+        for (id, by) in held {
+            let hold = self.held_again(id, by);
+            if let Some(p) = self.prizes.get_mut(&id) {
+                p.hold = hold;
+            }
+        }
+        Ok(())
+    }
+
+    /// The clamps as they were, if the two ships still lie together.
+    fn held_again(&self, id: EntityId, by: ItemId) -> Option<Hold> {
+        let (by, me) = self.ships.iter().find(|(_, s)| s.item == by)?;
+        let her = self.ships.get(&id)?;
+        let to = alongside((&me.model, &self.specs[&me.model]), (&her.model, &self.specs[&her.model]))?;
+        let (pose, _) = self.world.change_frame(&her.state.pose, &her.state.vel, me.state.pose.frame, self.tick)?;
+        let turn = me.state.pose.rot.inverse();
+        let from = (turn * (pose.pos - me.state.pose.pos), turn * pose.rot);
+        (from.0.length() < to.pos.length() + NEAR).then(|| Hold { by: *by, seconds: (from.0.distance(to.pos) / DRAW).max(LEAST), to, from, since: self.tick })
     }
 
     /// She blew up. Whoever was in her or beside her is hurt, and is in the ship that held her, or out in the open.
     pub(super) fn prize_lost(&mut self, id: EntityId) {
         let by = self.prizes.get(&id).and_then(|p| p.hold.as_ref()).map(|h| h.by);
+        let job = self.prizes.get(&id).and_then(|p| p.job);
         let Some(state) = self.ships.get(&id).map(|s| s.state.clone()) else { return };
         let caught = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
         let there: Vec<_> = self.people.iter().filter(|(_, p)| caught(p.foot.frame)).map(|(a, p)| (*a, p.id, p.pose())).collect();
@@ -437,6 +640,9 @@ impl<S: Storage> Game<S> {
             }
             self.fight(|f, h| f.hurt_aboard(h, body, BLAST, true));
         }
-        self.remove_prize(id);
+        self.remove_prize(id, true);
+        if let Some(tag) = job {
+            self.hired_news(&tl_combat::Happened::ConvoyLost { ship: id, tag: Some(tag), by: Vec::new() });
+        }
     }
 }

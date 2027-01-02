@@ -42,6 +42,9 @@ fn open_with(disk: &MemoryStorage, market: MarketSpec, life: bool) -> G {
         g.turn_on(Preview::Life).unwrap();
     }
     g.turn_on(Preview::Trade).unwrap();
+    // As in every world online: whoever takes a job may have a party to share its pay with.
+    g.social = Some(tl_social::Rules::load(&data()).unwrap());
+    g.turn_on(Preview::Social).unwrap();
     g
 }
 /// A world that was well off until now.

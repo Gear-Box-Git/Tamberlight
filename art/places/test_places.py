@@ -378,6 +378,11 @@ class Places(unittest.TestCase):
                         q = (at + (w * np.cos(a), y, w * np.sin(a)) - c["at"]) @ r
                         self.assertFalse((np.abs(q) < c["half"]).all(), f"{c} is in the way")
 
+    def test_nothing_is_in_the_way_of_the_tram(self):
+        """Its cars once went through the tops of four blocks of houses: what is drawn counts, not only what is solid."""
+        from .vantry import clearance
+        self.assertEqual(clearance.in_the_way(), [])
+
     def test_floors_do_not_lie_in_the_same_place(self):
         """Two floors at one height flicker, or one shows through the other."""
         from . import overlaps

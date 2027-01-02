@@ -160,21 +160,21 @@
         ],
     ),
     "medicine": (
-        way: "Collect the crates from Ruben at Corrin Ring. Fly them to the Harrow ice rig on Sill, coming in from the south-west.",
-        spot: (near: Place("corrin_hangar"), at: (18.0, 0.0, -11.6), yaw: -45.0),
+        way: "Collect the crates from Ruben in the arrivals hall at Corrin Ring. Fly them to the Harrow ice rig on Sill, coming in from the south-west.",
+        spot: (near: Place("corrin_hall"), at: (8.2, 0.16, 8.4), yaw: -90.0),
         radio: true,
         people: [
-            (who: "ruben", spot: (near: Place("corrin_hangar"), at: (20.6, 0.0, -14.0), yaw: 90.0)),
+            (who: "ruben", spot: (near: Place("corrin_hall"), at: (10.0, 0.18, 9.0), yaw: 90.0)),
             (who: "noor", spot: (near: Place("harrow_ice_rig"), at: (-6.2, 0.0, 9.4), yaw: 180.0)),
         ],
         props: [
-            (model: "bench", spot: (near: Place("corrin_hangar"), at: (18.4, 0.0, -16.4))),
-            (model: "papers", spot: (near: Place("corrin_hangar"), at: (18.4, 0.9, -16.4), yaw: 10.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (6.0, 0.17, 8.6))),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (6.0, 1.07, 8.6), yaw: 90.0)),
         ],
         tasks: [
-            (text: "Sign for the crates at Ruben's bench", act: Look, spot: (near: Place("corrin_hangar"), at: (18.4, 1.0, -16.4)), radius: 2.0,
+            (text: "Sign for the crates at Ruben's bench", act: Look, spot: (near: Place("corrin_hall"), at: (6.0, 1.17, 8.6)), radius: 2.0,
                 found: "In the box for the fee Ruben has written a number, crossed it out, and written NONE. He has underlined it twice."),
-            (text: "Fly the cold medicine to Noor, at the foot of the camp stairs", act: Bring(good: "story_medicine", crates: 6, from: (near: Place("corrin_hangar"), at: (17.4, 0.0, -8.0))),
+            (text: "Fly the cold medicine to Noor, at the foot of the camp stairs", act: Bring(good: "story_medicine", crates: 6, from: (near: Place("corrin_hall"), at: (8.6, 0.03, 3.4))),
                 spot: (near: Place("harrow_ice_rig"), at: (-6.0, 0.0, 13.0)), radius: 3.0),
         ],
     ),
