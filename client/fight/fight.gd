@@ -278,7 +278,7 @@ func _process(dt: float) -> void:
 	if not doing.is_empty():
 		doing["gone"] += dt
 	_count_down(dt)
-	if state["context"] == "foot":
+	if state["context"] == "foot" or is_down():
 		_keys(state, dt)
 	var limbs: Array = (state["own_person"] if state.get("own_person") is Dictionary else {}).get("limbs", [1, 1, 1, 1, 1, 1])
 	people.step(dt, me(), limbs, _camera)
@@ -525,7 +525,7 @@ func sent(action: Dictionary) -> void:
 
 ## What the buttons do now, put before what `Hands` offers.
 func prompts(rest: Array) -> Array:
-	if not on or ui.state.context != "foot":
+	if not on or ui.state.context != "foot" and not (is_down() and ui.state.context in ["pilot", "gunner"]):
 		return rest
 	if wakes_in >= 0.0:
 		return []

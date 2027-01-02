@@ -164,6 +164,20 @@ func test_warnings_in_words() -> void:
 	same(UiWarnings.of(s).size(), 2, "helmet and air")
 	s.person = {"outside": "safe", "helmet": false, "air": 0.05}
 	same(UiWarnings.of(s), [], "neither matters in good air")
+	# In a seat the body is not drawn, and a pilot once bled to death without a word.
+	for seat in ["pilot", "gunner"]:
+		s.context = seat
+		s.ship = {}
+		s.fight = {"bleeding": 1}
+		s.person = {"outside": "safe", "helmet": false, "air": 1.0, "health": 0.9}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]), ["You are bleeding. Leave the seat and dress the wound"], "%s bleeds" % seat)
+		s.fight = {}
+		same(UiWarnings.of(s), [], "%s is well" % seat)
+		s.person = {"outside": "none", "helmet": false, "air": 1.0, "health": 0.2}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]),
+			["No good air here. Leave the seat and put your helmet on", "Badly hurt. Find a medical bed"], "%s has no air" % seat)
+		s.person = {"outside": "none", "helmet": true, "air": 1.0, "health": 0.9}
+		same(UiWarnings.of(s), [], "%s wears a helmet" % seat)
 
 
 func test_trip_panel() -> void:

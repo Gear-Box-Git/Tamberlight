@@ -146,7 +146,8 @@ func _process(dt: float) -> void:
 	if heard != "" and AudioDirector.current != null:
 		AudioDirector.current.play(heard)
 	var foot := fight.ui.state.context == "foot"
-	visible = fight.on and (foot or fight.wakes_in >= 0.0 or fight.is_stopped())
+	# In a seat too: whoever flies or shoots has to see that they are hurt.
+	visible = fight.on and (foot or fight.ui.state.context in ["pilot", "gunner"] or fight.wakes_in >= 0.0 or fight.is_stopped())
 	if not visible:
 		fight.ui.hud.markers.cover = Rect2()
 		return
@@ -165,7 +166,7 @@ func _process(dt: float) -> void:
 	if _scope.closeness > 0.0:
 		_scope.off = _wander()
 	var wanted: bool = fight.prison.is_empty() and fight.record.get("wanted", false)
-	_mine.visible = (not fight.prison.is_empty() or wanted) and not quiet
+	_mine.visible = (foot or dead or fight.is_stopped()) and (not fight.prison.is_empty() or wanted) and not quiet
 	if _mine.visible and wanted:
 		_mine.text = "Wanted. %s on your head" % UiWords.number(fight.record["bounty"])
 		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY)
