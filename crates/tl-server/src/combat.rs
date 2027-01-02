@@ -341,12 +341,12 @@ impl<S: Storage> Game<S> {
             self.damper_struck(*victim);
         }
         match what {
-            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
+            Happened::Beaten { bounty, by, tag, .. } | Happened::Away { bounty, by, tag, .. } => {
                 let mut crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
                 if crew.is_empty() {
                     return;
                 }
-                self.beat_a_raider(&crew);
+                self.beat_one(&crew, tag);
                 self.without_mentors(&mut crew, &by);
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {

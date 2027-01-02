@@ -203,7 +203,7 @@ func test_news_on_the_wrist() -> void:
 	check(_says(a, "Nothing out of the ordinary"), "a quiet day")
 	state.take({"news": UiDemo.news(), "time": 600.0})
 	a.refresh()
-	for words in ["Cold medicine for Vantry", "2.5 of 4 tonnes", "40 min left", "ended well", "ended badly"]:
+	for words in ["Cold medicine for Vantry", "2.5 of 4 tonnes", "40 min left", "Raiders hold the Patience", "Still going on", "ended well", "ended badly"]:
 		check(_says(a, words), words)
 	var told := []
 	state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))

@@ -9,12 +9,16 @@
 //! What counts is what stays: kilograms in less kilograms out again, over everybody, so selling the same crate
 //! round and round adds nothing. What players carried off in the day before is added to the goal, so
 //! making a shortage to end it is work for nothing. The job that comes with it is paid by its client, and is
-//! there once for each player and event.
+//! there once for each player and event. Raiders who come for an event pay the bounty that raiders always pay.
+//!
+//! Some events are at a [`Ground`], away from the ports, and can grow: food runs out round the wreck of the
+//! Patience, raiders come for what is left, and if nobody stops them they stay. `game::siege` flies them and takes
+//! in what players bring there. Everyone who is playing hears of those, wherever they are.
 
 use crate::residents::Residents;
 use serde::{Deserialize, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, path::Path};
-use tl_core::{event::{Counts, EventCard, EventNews}, AccountId, TxId};
+use tl_core::{event::{Counts, EventCard, EventNews}, AccountId, ItemId, TxId};
 use tl_jobs::{rush, Content, JobError, Jobs};
 use tl_ledger::{derive_id, Entry, RecordChange, Storage};
 use tl_market::{world, Market, MarketError};
@@ -40,15 +44,48 @@ pub struct Rules {
     talked_of_minutes: u64,
     /// By place.
     voices: BTreeMap<String, String>,
+    /// Where events can be besides the ports.
+    grounds: Vec<Ground>,
     kinds: Vec<Kind>,
+}
+
+/// A place without a shop that events can be at. Its name in `data/market/places.ron` has the stores it lives on.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ground {
+    pub place: String,
+    name: String,
+    /// The building it is, in `client/assets/places`. Without it in the world, nothing happens there.
+    pub built: String,
+    /// Where ships hand over what they bring: the middle in the building's own axes and half the size, metres.
+    pub hands: ([f64; 3], [f64; 3]),
+    /// Raiders start this far off, metres.
+    pub from: f64,
+    /// Whose homes feel how it ends, and go on talking about it.
+    people: Vec<String>,
+    /// Who thinks better of those who helped.
+    client: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Kind {
+pub(crate) struct Kind {
     id: String,
+    /// The ground it is at. The others are at any port.
+    #[serde(default)]
+    at: String,
+    /// What it can be about at a ground. At ports, `jobs.ron` says so.
+    #[serde(default)]
+    goods: Vec<String>,
+    /// The raiders who come, in order, by their names in `data/combat/raiders.ron`. Only they count.
+    #[serde(default)]
+    pub(crate) ships: Vec<String>,
+    /// How it ended stays in the news until something else happens there.
+    #[serde(default)]
+    lasts: bool,
     cause: Cause,
     goal: Goal,
+    /// 0 is until somebody ends it.
     minutes: u32,
     /// Trust for each who helped, if it ends well.
     points: i32,
@@ -87,6 +124,8 @@ enum Cause {
     Unhappy(f64),
     /// This many ships bound for here were lost in the last three hours.
     Losses(usize),
+    /// Only another that ended badly.
+    Grown,
 }
 
 /// A share of the normal stock, and the least and the most, in kilograms.
@@ -98,7 +137,7 @@ enum Goal {
 }
 
 /// What an ending does to the shop, in shares of its stock. All of it goes through the ledger.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 enum Effect {
     /// A freighter sets off with this share of the normal stock, from whoever has it to spare.
     Freighter(f64),
@@ -109,7 +148,12 @@ enum Effect {
     Idle(f64),
     /// So many freighters on their way here are lost.
     Robbed(usize),
+    /// It becomes this kind, unless what brought it about has passed by itself: then it has ended well.
+    Grows(String),
 }
+
+/// Time left of an event that only people can end.
+pub const ENDLESS: u32 = u32::MAX;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Live {
@@ -178,6 +222,8 @@ struct Step {
     entries: Vec<Entry>,
     thanks: Vec<(AccountId, String, i32)>,
     mood: i32,
+    /// Whose mood it is.
+    people: Vec<String>,
     place: String,
     says: String,
 }
@@ -201,7 +247,9 @@ impl Events {
         let text = std::fs::read_to_string(data.join("events/events.ron")).map_err(bad)?;
         let rules: Rules = ron::from_str(&text).map_err(bad)?;
         rules.check(jobs.content())?;
-        let state = Self::saved(jobs).map_err(bad)?;
+        let mut state = Self::saved(jobs).map_err(bad)?;
+        let there = |place: &str| rules.grounds.iter().find(|g| g.place == place).is_none_or(|g| g.here().is_some());
+        state.live.retain(|l| there(&l.place));
         let e = Self { rules, state, told: BTreeSet::new(), shown: Vec::new(), out: Vec::new(), boards: false, unsure: false };
         jobs.set_rush(e.rush(jobs.content()));
         Ok(e)
@@ -233,13 +281,29 @@ impl Events {
     }
 
     /// What residents have to say something about, as place and kind: `relief`, and for some hours after it
-    /// `relief_met` or `relief_missed`.
+    /// `relief_met` or `relief_missed`. What happens at a ground is talked of at every port too.
     pub fn talk(&self) -> Vec<(String, String)> {
-        let now = self.state.live.iter().map(|l| (l.place.clone(), l.kind.clone()));
-        now.chain(self.talked_of().map(|o| (o.place.clone(), format!("{}_{}", o.kind, if o.met { "met" } else { "missed" })))).collect()
+        let mut out = vec![];
+        let mut add = |place: &str, kind: String, fresh: bool| match self.ground(place) {
+            None => out.push((place.to_owned(), kind)),
+            Some(g) => {
+                let ports = self.rules.voices.keys().filter(|v| fresh && self.ground(v).is_none());
+                out.extend(g.people.iter().chain(ports).map(|p| (p.clone(), kind.clone())));
+            }
+        };
+        self.state.live.iter().for_each(|l| add(&l.place, l.kind.clone(), true));
+        self.talked_of().for_each(|o| add(&o.place, format!("{}_{}", o.kind, if o.met { "met" } else { "missed" }), self.is_fresh(o)));
+        out
+    }
+    fn is_fresh(&self, o: &Over) -> bool {
+        self.state.clock < o.at + self.rules.talked_of_minutes * 60
+    }
+    /// The last thing that happened at a place where that stays so.
+    fn stands(&self, state: &State, o: &Over) -> bool {
+        self.kind(&o.kind).is_some_and(|k| k.lasts) && !state.live.iter().any(|l| l.place == o.place) && state.over.iter().rfind(|x| x.place == o.place) == Some(o)
     }
     fn talked_of(&self) -> impl Iterator<Item = &Over> {
-        self.state.over.iter().filter(|o| self.state.clock < o.at + self.rules.talked_of_minutes * 60)
+        self.state.over.iter().filter(|o| self.is_fresh(o) || self.stands(&self.state, o))
     }
 
     fn rush(&self, content: &Content) -> BTreeMap<String, u64> {
@@ -248,6 +312,24 @@ impl Events {
 
     fn kind(&self, id: &str) -> Option<&Kind> {
         self.rules.kinds.iter().find(|k| k.id == id)
+    }
+    fn ground(&self, place: &str) -> Option<&Ground> {
+        self.rules.grounds.iter().find(|g| g.place == place)
+    }
+    /// The news of a ground goes to everybody.
+    fn hears(&self, place: &str, at: Option<&str>) -> bool {
+        at == Some(place) || self.ground(place).is_some()
+    }
+    /// What is on away from the ports: where, what, the raiders it brings and the mark they carry.
+    pub(crate) fn afield(&self) -> impl Iterator<Item = (&Ground, &Live, &[String], u64)> {
+        self.state.live.iter().filter_map(|l| {
+            let i = self.rules.grounds.iter().position(|g| g.place == l.place)?;
+            Some((&self.rules.grounds[i], l, self.kind(&l.kind).map_or(&[][..], |k| &k.ships), mark(i)))
+        })
+    }
+    /// Every ground and the mark its raiders carry.
+    pub(crate) fn grounds(&self) -> impl Iterator<Item = (&Ground, u64)> {
+        self.rules.grounds.iter().enumerate().map(|(i, g)| (g, mark(i)))
     }
 
     // Goods
@@ -288,14 +370,23 @@ impl Events {
 
     // Ships
 
-    /// Someone beat raiders. `true` if it counted, and has to be saved.
-    fn beaten(&mut self, crew: &[AccountId]) -> bool {
-        let beat = |k: &str| self.rules.kinds.iter().any(|x| x.id == k && matches!(x.goal, Goal::Beat(_)));
-        let Some(l) = self.state.live.iter_mut().find(|l| beat(&l.kind)) else { return false };
-        for (i, who) in crew.iter().enumerate() {
-            *l.tally.entry(hex(*who)).or_default() += i64::from(i == 0);
+    /// Someone beat a raider, who carried this mark. It counts for every event that is about raiders anywhere, and
+    /// for the one she came for. Gives what has to be saved, if it counted.
+    fn beaten(&self, crew: &[AccountId], tag: Option<u64>) -> Option<State> {
+        let mut state = self.state.clone();
+        let mut counted = false;
+        for l in &mut state.live {
+            let Some(k) = self.kind(&l.kind).filter(|k| matches!(k.goal, Goal::Beat(_))) else { continue };
+            let theirs = self.rules.grounds.iter().position(|g| g.place == l.place).map(mark);
+            if !k.ships.is_empty() && (tag.is_none() || tag != theirs) {
+                continue;
+            }
+            for (i, who) in crew.iter().enumerate() {
+                *l.tally.entry(hex(*who)).or_default() += i64::from(i == 0);
+                counted = true;
+            }
         }
-        !crew.is_empty()
+        counted.then_some(state)
     }
 
     /// A freighter or a player's ship bound for a place was destroyed. What the market had on its way there
@@ -304,7 +395,7 @@ impl Events {
         let (mut state, mut market) = (self.state.clone(), market.clone());
         state.losses.push((place.into(), state.clock));
         let entries = rob(&mut market, place, 1)?;
-        Ok(Step { tx: TxId(rand::random()), state, market, entries, thanks: vec![], mood: 0, place: String::new(), says: String::new() })
+        Ok(Step { tx: TxId(rand::random()), state, market, entries, thanks: vec![], mood: 0, people: vec![], place: String::new(), says: String::new() })
     }
 
     // Time
@@ -318,17 +409,20 @@ impl Events {
             return None;
         }
         let since = |o: &Over| (self.state.clock - o.at) / 60;
-        for p in &c.ports {
-            let busy = self.state.live.iter().any(|l| l.place == p.place) || self.state.over.iter().any(|o| o.place == p.place && since(o) < self.rules.rest_minutes);
+        // At a ground one thing leads to another, so they all count as the same kind.
+        let ports = c.ports.iter().map(|p| (p.place.as_str(), "", self.rules.rest_minutes));
+        let grounds = self.rules.grounds.iter().filter(|g| g.here().is_some()).map(|g| (g.place.as_str(), g.place.as_str(), self.rules.same_minutes));
+        for (place, at, rest) in ports.chain(grounds) {
+            let busy = self.state.live.iter().any(|l| l.place == place) || self.state.over.iter().any(|o| o.place == place && since(o) < rest);
             if busy {
                 continue;
             }
-            for k in &self.rules.kinds {
-                if self.state.over.iter().any(|o| o.place == p.place && o.kind == k.id && since(o) < self.rules.same_minutes) {
+            for k in self.rules.kinds.iter().filter(|k| k.at == at) {
+                if self.state.over.iter().any(|o| o.place == place && o.kind == k.id && since(o) < self.rules.same_minutes) {
                     continue;
                 }
-                if let Some(good) = self.caused(c, market, &mood, k, &p.place) {
-                    return Some(self.begin(c, self.state.clone(), market.clone(), vec![], k, &p.place, &good));
+                if let Some(good) = self.caused(c, market, &mood, k, place) {
+                    return Some(self.begin(c, self.state.clone(), market.clone(), vec![], k, place, &good));
                 }
             }
         }
@@ -337,7 +431,7 @@ impl Events {
 
     /// Whether what brings this about is so, and the good it is about.
     fn caused(&self, c: &Content, market: &Market, mood: &impl Fn(&str) -> Option<f64>, k: &Kind, place: &str) -> Option<String> {
-        let goods = || c.rush.keys().filter_map(|key| key.strip_prefix(&rush::key(&k.id, place, "")));
+        let goods = || k.about(c, place);
         match k.cause {
             Cause::Short => market.shortages().into_iter().filter(|s| s.place == place && goods().any(|g| g == s.good)).find(|s| {
                 let goal = self.goal(market, k, place, &s.good);
@@ -352,6 +446,7 @@ impl Events {
                 let recent = self.state.losses.iter().filter(|(p, at)| p == place && self.state.clock < at + GRIEF).count();
                 (recent >= n).then(String::new)
             }
+            Cause::Grown => None,
         }
     }
 
@@ -372,28 +467,35 @@ impl Events {
         state.begun += 1;
         // A player may take their record to another copy of the system, so numbers must differ there.
         let id = u64::from(rand::random::<u32>()) << 20 | (state.begun & 0xf_ffff);
-        let live = Live { id, kind: k.id.clone(), place: place.into(), good: good.into(), goal: self.goal(&market, k, place, good), left_s: k.minutes * 60, half: false, tally: BTreeMap::new() };
+        let live = Live { id, kind: k.id.clone(), place: place.into(), good: good.into(), goal: self.goal(&market, k, place, good), left_s: if k.minutes == 0 { ENDLESS } else { k.minutes * 60 }, half: false, tally: BTreeMap::new() };
         let says = words(c, &k.lines.start, &live, k);
         if matches!(k.cause, Cause::Losses(_)) {
             state.losses.retain(|l| l.0 != place);
         }
         state.live.push(live);
-        Step { tx: part("event.begin", id), state, market, entries, thanks: vec![], mood: 0, place: place.into(), says }
+        Step { tx: part("event.begin", id), state, market, entries, thanks: vec![], mood: 0, people: vec![], place: place.into(), says }
     }
 
     fn end(&self, c: &Content, market: &Market, i: usize) -> Option<Step> {
         let (mut state, mut next) = (self.state.clone(), market.clone());
         let l = state.live.remove(i);
         let done = l.done();
-        let met = done >= l.goal;
+        let kind = self.kind(&l.kind);
+        let grows = kind.and_then(|k| k.missed.iter().find_map(|e| if let Effect::Grows(into) = e { self.kind(into) } else { None }));
+        let passed = || kind.is_some_and(|k| matches!(k.cause, Cause::Short) && self.caused(c, market, &|_| None, k, &l.place).as_deref() != Some(l.good.as_str()));
+        let met = done >= l.goal || grows.is_some() && passed();
+        let grows = grows.filter(|_| !met);
         let over = Over { kind: l.kind.clone(), place: l.place.clone(), good: l.good.clone(), goal: l.goal, done, met, at: state.clock };
         let clock = state.clock;
-        // Only as far back as anyone looks.
-        state.over.retain(|o| clock < o.at + self.rules.same_minutes.max(self.rules.talked_of_minutes) * 60);
-        state.over.push(over);
+        // Only as far back as anyone looks. What grows is not over.
+        let was = state.clone();
+        state.over.retain(|o| clock < o.at + self.rules.same_minutes.max(self.rules.talked_of_minutes) * 60 || self.stands(&was, o));
+        if grows.is_none() {
+            state.over.push(over);
+        }
         state.moved.retain(|m| clock < (m.2 + 1) * 3_600 + DAY);
         state.losses.retain(|(_, at)| clock < at + GRIEF);
-        let empty = || Step { tx: part("event.end", l.id), state: state.clone(), market: market.clone(), entries: vec![], thanks: vec![], mood: 0, place: l.place.clone(), says: String::new() };
+        let empty = || Step { tx: part("event.end", l.id), state: state.clone(), market: market.clone(), entries: vec![], thanks: vec![], mood: 0, people: vec![], place: l.place.clone(), says: String::new() };
         // A kind that is no longer in the data just stops.
         let Some(k) = self.kind(&l.kind) else { return Some(empty()) };
         let mut entries = vec![];
@@ -403,29 +505,36 @@ impl Events {
                 Err(e) => eprintln!("an event's end at {}: {e:?}", l.place),
             }
         }
-        let client = c.ports.iter().find(|p| p.place == l.place).map(|p| p.client.clone());
+        let ground = self.ground(&l.place);
+        let client = ground.map(|g| &g.client).or_else(|| c.ports.iter().find(|p| p.place == l.place).map(|p| &p.client)).cloned();
+        let people = ground.map_or_else(|| vec![l.place.clone()], |g| g.people.clone());
         let least = if matches!(k.goal, Goal::Beat(_)) { 0 } else { A_HAND };
         let helped = l.tally.iter().filter(|(_, n)| met && **n >= least).filter_map(|(who, _)| u128::from_str_radix(who, 16).ok());
         let thanks = helped.filter_map(|who| Some((AccountId(who), client.clone()?, k.points))).collect();
         let (mood, line) = if met { (k.mood.met, &k.lines.met) } else { (k.mood.missed, &k.lines.missed) };
-        Some(Step { entries, thanks, mood, market: next, says: words(c, line, &l, k), ..empty() })
+        let says = words(c, line, &l, k);
+        let step = Step { entries, thanks, mood, people, market: next, says, ..empty() };
+        let Some(into) = grows else { return Some(step) };
+        // Both in one: the end of this and the beginning of that.
+        let begun = self.begin(c, step.state.clone(), step.market.clone(), vec![], into, &l.place, &l.good);
+        Some(Step { state: begun.state, ..step })
     }
 
     /// Someone in a test world wants to see one now.
     fn on_request(&self, c: &Content, market: &Market, kind: &str, place: &str) -> Option<Result<Step, MarketError>> {
         let k = self.kind(kind)?;
+        let place = if k.at.is_empty() { place } else { self.ground(&k.at).filter(|g| g.here().is_some())?.place.as_str() };
         let mut state = self.state.clone();
         if let Some(i) = state.live.iter().position(|l| l.place == place) {
             if state.live[i].kind == kind {
                 state.live[i].left_s = state.live[i].left_s.min(30);
-                return Some(Ok(Step { tx: TxId(rand::random()), state, market: market.clone(), entries: vec![], thanks: vec![], mood: 0, place: String::new(), says: String::new() }));
+                return Some(Ok(Step { tx: TxId(rand::random()), state, market: market.clone(), entries: vec![], thanks: vec![], mood: 0, people: vec![], place: String::new(), says: String::new() }));
             }
             // Another kind makes way for it, as if it had never been.
             state.live.remove(i);
         }
         // What a person can carry a little of: the one with the smallest goal.
-        let goods = c.rush.keys().filter_map(|key| key.strip_prefix(&rush::key(kind, place, "")));
-        let good = goods.min_by_key(|g| (self.goal(market, k, place, g), normal(market, place, g))).unwrap_or_default();
+        let good = k.about(c, place).min_by_key(|g| (self.goal(market, k, place, g), normal(market, place, g))).unwrap_or_default();
         let mut next = market.clone();
         let entries = match k.cause {
             Cause::Short => next.run_down(place, good, market.stock(place, good)? - normal(market, place, good)? / 4),
@@ -438,7 +547,7 @@ impl Events {
     fn tick(&mut self, c: &Content) -> Vec<(String, String)> {
         self.state.clock += EVERY;
         let mut says = vec![];
-        for l in &mut self.state.live {
+        for l in self.state.live.iter_mut().filter(|l| l.left_s != ENDLESS) {
             l.left_s = l.left_s.saturating_sub(EVERY as u32);
             let Some(k) = self.rules.kinds.iter().find(|k| k.id == l.kind) else { continue };
             if !l.half && l.left_s <= k.minutes * 30 && l.left_s > 0 {
@@ -452,8 +561,10 @@ impl Events {
     // Telling players
 
     fn say(&mut self, place: &str, text: &str, here: &[(AccountId, Option<&str>)]) {
+        let everyone = self.ground(place).is_some();
+        let hears = |at: Option<&str>| everyone || at == Some(place);
         let who = self.rules.voices.get(place).map_or(place, String::as_str).to_owned();
-        self.out.extend(here.iter().filter(|(_, at)| *at == Some(place)).map(|(a, _)| (*a, EventNews::Says { who: who.clone(), text: text.into() })));
+        self.out.extend(here.iter().filter(|(_, at)| hears(*at)).map(|(a, _)| (*a, EventNews::Says { who: who.clone(), text: text.into() })));
     }
 
     /// Those who have come to a place since its event began hear of it too.
@@ -463,7 +574,7 @@ impl Events {
             Some((l.id, l.place.clone(), words(c, if l.half { &k.lines.half } else { &k.lines.start }, l, k)))
         }).collect();
         for (id, place, text) in lines {
-            let new: Vec<_> = here.iter().filter(|(a, at)| *at == Some(place.as_str()) && !self.told.contains(&(*a, id))).copied().collect();
+            let new: Vec<_> = here.iter().filter(|(a, at)| self.hears(&place, *at) && !self.told.contains(&(*a, id))).copied().collect();
             self.say(&place, &text, &new);
             self.told.extend(new.iter().map(|(a, _)| (*a, id)));
         }
@@ -488,7 +599,7 @@ impl Events {
         let w = |t: &str| words(c, t, l, k);
         Some(EventCard {
             kind: l.kind.clone(),
-            place: name_of(c, &l.place).into(),
+            place: self.ground(&l.place).map_or_else(|| name_of(c, &l.place), |g| &g.name).into(),
             title: capital(w(&k.title)),
             about: w(&k.about),
             helps: w(&k.helps),
@@ -526,6 +637,11 @@ pub(crate) struct Traded {
 
 fn record(s: &State) -> RecordChange {
     RecordChange::put(KIND_EVENTS, KEY, serde_json::to_vec(s).expect("plain data"))
+}
+/// What the raiders of a ground carry, so that what becomes of them counts for it. Jobs are marked with their
+/// own numbers, which are spread over all there are.
+fn mark(ground: usize) -> u64 {
+    1 << 63 | ground as u64
 }
 fn part(name: &str, id: u64) -> TxId {
     TxId(derive_id(name, &[id.into()]))
@@ -572,6 +688,24 @@ impl Words for Counts {
     }
 }
 
+impl Ground {
+    /// Where it stands, if this world has it.
+    pub fn here(&self) -> Option<&'static tl_sim::Built> {
+        tl_sim::scene().iter().find(|b| b.name == self.built)
+    }
+}
+
+impl Kind {
+    /// The goods it can be about at a place.
+    fn about<'a>(&'a self, c: &'a Content, place: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+        let key = rush::key(&self.id, place, "");
+        match self.at.as_str() {
+            "" => Box::new(c.rush.keys().filter_map(move |k| k.strip_prefix(&key))),
+            _ => Box::new(self.goods.iter().map(String::as_str)),
+        }
+    }
+}
+
 impl Goal {
     fn counts(self) -> Counts {
         if let Goal::Beat(_) = self { Counts::Raiders } else { Counts::Kilograms }
@@ -579,9 +713,9 @@ impl Goal {
 }
 
 impl Effect {
-    fn carry_out(self, m: &mut Market, place: &str, good: &str) -> Result<Vec<Entry>, MarketError> {
+    fn carry_out(&self, m: &mut Market, place: &str, good: &str) -> Result<Vec<Entry>, MarketError> {
         let part = |kg: i64, share: f64| (kg as f64 * share) as i64;
-        match self {
+        match *self {
             Effect::Freighter(share) => {
                 let worst = || m.shortages().into_iter().find(|s| s.place == place).map(|s| s.good);
                 let Some(good) = (if good.is_empty() { worst() } else { Some(good.to_owned()) }) else { return Ok(vec![]) };
@@ -599,6 +733,8 @@ impl Effect {
                 Ok(out)
             }
             Effect::Robbed(n) => rob(m, place, n),
+            // `end` sees to it.
+            Effect::Grows(_) => Ok(vec![]),
         }
     }
 }
@@ -609,17 +745,33 @@ impl Rules {
         if let Some(p) = unvoiced {
             return Err(bad(format!("{} has nobody to read things out", p.place)));
         }
+        for g in &self.grounds {
+            if !self.voices.contains_key(&g.place) || !c.clients.contains_key(&g.client) {
+                return Err(bad(format!("{} needs a voice and a client", g.place)));
+            }
+        }
         for (i, k) in self.kinds.iter().enumerate() {
             let wrong = |what: &str| Err(bad(format!("{}: {what}", k.id)));
-            if k.minutes == 0 || self.kinds[..i].iter().any(|o| o.id == k.id) {
+            if k.minutes == 0 && k.ships.is_empty() || self.kinds[..i].iter().any(|o| o.id == k.id) {
                 return wrong("takes no time, or is there twice");
             }
-            if !matches!(k.goal, Goal::Beat(_)) && !c.ports.iter().all(|p| c.rush.keys().any(|key| key.starts_with(&rush::key(&k.id, &p.place, "")))) {
+            let ground = self.grounds.iter().find(|g| g.place == k.at);
+            if ground.is_none() != k.at.is_empty() || ground.is_none() && (!k.ships.is_empty() || !k.goods.is_empty()) {
+                return wrong("is at no known ground");
+            }
+            let grown = |into: &String| self.kinds.iter().any(|o| o.id == *into && o.at == k.at && matches!(o.cause, Cause::Grown));
+            if k.missed.iter().any(|e| matches!(e, Effect::Grows(into) if !grown(into))) || k.met.iter().any(|e| matches!(e, Effect::Grows(_))) {
+                return wrong("cannot grow into that");
+            }
+            if ground.is_some() && (k.goods.is_empty() || k.goods.iter().any(|g| !c.goods.contains_key(g))) {
+                return wrong("needs goods");
+            }
+            if ground.is_none() && !matches!(k.goal, Goal::Beat(_)) && !c.ports.iter().all(|p| c.rush.keys().any(|key| key.starts_with(&rush::key(&k.id, &p.place, "")))) {
                 return wrong("needs goods in jobs.ron");
             }
             let shares = k.met.iter().chain(&k.missed).all(|e| match e {
                 Effect::Freighter(s) | Effect::RunDown(s) | Effect::Spoil(s) | Effect::Idle(s) => (0.0..=1.0).contains(s),
-                Effect::Robbed(_) => true,
+                Effect::Robbed(_) | Effect::Grows(_) => true,
             });
             let goal = match k.goal {
                 Goal::Bring { share, least, most } | Goal::CarryOff { share, least, most } => (0.0..=1.0).contains(&share) && 0 < least && least <= most,
@@ -660,7 +812,8 @@ impl crate::deals::Deals {
             e.say(&place, &text, here);
             // Said to all who are here, so nobody needs to hear it again on arriving.
             let ids: Vec<_> = e.state.live.iter().filter(|l| l.place == place).map(|l| l.id).collect();
-            e.told.extend(here.iter().filter(|(_, at)| *at == Some(place.as_str())).flat_map(|(a, _)| ids.iter().map(|id| (*a, *id))));
+            let hear: Vec<_> = here.iter().filter(|(_, at)| e.hears(&place, *at)).collect();
+            e.told.extend(hear.into_iter().flat_map(|(a, _)| ids.iter().map(|id| (*a, *id))));
         }
         // One of each at most, and the rest at the next look.
         for _ in 0..e.rules.most {
@@ -678,7 +831,7 @@ impl crate::deals::Deals {
     fn carry_out<S: Storage>(&mut self, jobs: &mut Jobs<S>, residents: Option<&mut Residents>, step: Step, here: &[(AccountId, Option<&str>)], now: u64) -> Result<(), JobError> {
         let mut ctx = tl_jobs::Ctx::new(step.tx, now);
         ctx.records = vec![record(&step.state), crate::deals::market_record(&step.market)];
-        let felt = residents.filter(|_| step.mood != 0).map(|r| (r.cheered(&step.place, step.mood), r));
+        let felt = residents.filter(|_| step.mood != 0).map(|r| (r.cheered(&step.people, step.mood), r));
         if let Some(((_, saved), _)) = &felt {
             ctx.records.push(saved.clone());
         }
@@ -698,20 +851,51 @@ impl crate::deals::Deals {
                 e.say(&step.place, &step.says, here);
             }
             if let Some(id) = begun {
-                e.told.extend(here.iter().filter(|(_, at)| *at == Some(step.place.as_str())).map(|(a, _)| (*a, id)));
+                let hear: Vec<_> = here.iter().filter(|(_, at)| e.hears(&step.place, *at)).map(|(a, _)| (*a, id)).collect();
+                e.told.extend(hear);
             }
             jobs.set_rush(e.rush(jobs.content()));
         }
         Ok(())
     }
 
-    /// Raiders were beaten by these people.
-    pub(crate) fn raiders_beaten<S: Storage>(&mut self, jobs: &mut Jobs<S>, crew: &[AccountId]) -> Result<(), JobError> {
+    /// A raider was beaten by these people. `tag` is the mark she carried, if she came for something.
+    pub(crate) fn raiders_beaten<S: Storage>(&mut self, jobs: &mut Jobs<S>, crew: &[AccountId], tag: Option<u64>) -> Result<(), JobError> {
         self.ready(jobs)?;
         let Some(e) = &mut self.events else { return Ok(()) };
-        if e.beaten(crew) {
-            let records = vec![e.record()];
-            jobs.ledger_mut().commit(tl_ledger::Batch { tx: TxId(rand::random()), entries: vec![], records })?;
+        if let Some(state) = e.beaten(crew, tag) {
+            jobs.ledger_mut().commit(tl_ledger::Batch { tx: TxId(rand::random()), entries: vec![], records: vec![record(&state)] })?;
+            e.state = state;
+        }
+        Ok(())
+    }
+
+    /// The good that people at a ground still need, if they do.
+    pub(crate) fn wanted_at(&self, ground: &str) -> Option<&str> {
+        let e = self.events.as_ref()?;
+        let l = e.state.live.iter().find(|l| l.place == ground)?;
+        (matches!(e.kind(&l.kind)?.goal, Goal::Bring { .. }) && l.done() < l.goal).then_some(l.good.as_str())
+    }
+
+    /// A player's crate is handed over at a ground and paid for out of its till, at the price its store would
+    /// give. Everything in one batch, and what it counts for with it.
+    pub(crate) fn hand_over<S: Storage>(&mut self, jobs: &mut Jobs<S>, ground: &str, who: AccountId, item: ItemId, tax: i64, now: u64) -> Result<(), JobError> {
+        self.ready(jobs)?;
+        let Some(tl_jobs::ItemInfo { kind: tl_jobs::ItemKind::Crate { good: crated, job: None }, condition, listed: false, .. }) = jobs.item(item).cloned() else { return Ok(()) };
+        let good = jobs.content().traded(&crated).to_owned();
+        let kg = crate::deals::crate_kg(jobs, &crated)? * i64::from(condition) / 1000;
+        if self.wanted_at(ground) != Some(good.as_str()) || kg <= 0 {
+            return Ok(());
+        }
+        let mut next = self.market.clone();
+        let sale = next.sell(who, world(), ground, &good, kg, tl_market::Condition::Clean, tax, 0).map_err(crate::deals::why)?;
+        let counted = self.events.as_ref().map(|e| e.traded(ground, &good, who, kg));
+        let mut ctx = tl_jobs::Ctx::new(TxId(derive_id("event.hand_over", &[item.0])), now);
+        ctx.records.push(crate::deals::market_record(&next));
+        ctx.records.extend(counted.iter().map(|t| t.record.clone()));
+        if jobs.sell_to_market(ctx, who, item, sale.entries, sale.quote.net)? == tl_ledger::Outcome::Applied {
+            self.market = next;
+            self.events.iter_mut().zip(counted).for_each(|(e, t)| e.keep(jobs, t, who));
         }
         Ok(())
     }

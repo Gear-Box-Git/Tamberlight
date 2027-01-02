@@ -255,5 +255,21 @@
             banned: [],
             stolen_percent: 65,
         ),
+        (
+            // What the cutters who take plate off the wreck live on. No shop: players bring food to her hangar, and
+            // only while it runs out (data/events). Freighters think it hardly worth the trip, so it runs low for
+            // an hour or two when food is dear at Corrin Ring, and for longer if somebody buys up the food there.
+            key: "patience", name: "The Patience", till: 60000, till_max: 120000,
+            shelves: [
+                (good: "food", stock: 12000, price: 124, empty_price: 138, room: 24000),
+            ],
+            makes: [],
+            uses: [
+                (good: "food", kg_per_day: 8000),
+            ],
+            works: [
+            ],
+            banned: [],
+        ),
     ],
 )

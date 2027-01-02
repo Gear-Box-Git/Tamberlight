@@ -639,7 +639,7 @@ func _news() -> void:
 			_live.append(func() -> void: left.text = UiWords.ago((state.time - float(e["until"])) / 60.0))
 			v.add_child(UiKit.label("It ended well: %s" % e["so_far"] if e["well"] else "It ended badly: only %s" % e["so_far"], "Body", "good" if e["well"] else "danger"))
 		else:
-			_live.append(func() -> void: left.text = "%s left" % UiWords.minutes(maxf(0.0, float(e["until"]) - state.time) / 60.0))
+			_live.append(func() -> void: left.text = "Still going on" if e["until"] == null else "%s left" % UiWords.minutes(maxf(0.0, float(e["until"]) - state.time) / 60.0))
 			v.add_child(UiKit.wrapped(e["about"]))
 			v.add_child(UiKit.wrapped(e["helps"], "Strong"))
 			var b := UiBar.make(100.0, true)
