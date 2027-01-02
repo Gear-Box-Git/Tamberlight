@@ -393,7 +393,11 @@ impl Work {
         let free = self.free_spot(around, &near, edge, |p| room(p) == here).or_else(|| self.free_spot(around, &near, edge, |_| true));
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
-            FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), false, usize::MAX),
+            // Freight that only dock hands can shift is strapped again, since nobody could do it by hand.
+            FrameId::Interior(_) => {
+                let freight = jobs.content().goods.get(&self.crates[&id].good).is_some_and(|g| !g.by_hand);
+                self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), freight, usize::MAX)
+            }
             _ => self.put_down(jobs, around, ctx, who, id, free.unwrap_or_else(|| self.settled(&self.upright(&pose), edge))),
         }
     }

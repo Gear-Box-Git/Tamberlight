@@ -383,7 +383,9 @@ impl<S: Storage> Game<S> {
         let Some(p) = self.prizes.get(&id) else { return };
         let by = p.hold.as_ref().map(|h| h.by);
         let aboard = |f: FrameId| matches!(f, FrameId::Interior(s) | FrameId::Beside(s) if s == id || Some(s) == by);
-        let crew: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && aboard(p.foot.frame)).map(|(a, _)| *a).collect();
+        let mut crew: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && aboard(p.foot.frame)).map(|(a, _)| *a).collect();
+        // Whose catch it is: the ship that holds her, or else whoever took her controls.
+        self.without_mentors(&mut crew, &[by.unwrap_or(id)]);
         let hull = self.combat.as_ref().map_or(0.0, |c| c.hull_left(id));
         let price = (p.bounty as f64 * PRICE * (SCRAP + (1.0 - SCRAP) * hull)) as i64;
         let share = price / (crew.len() as i64).max(1);

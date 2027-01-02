@@ -1205,6 +1205,12 @@ impl<S: Storage> Game<S> {
     fn may_take(&self, taker: AccountId, owner: AccountId) -> bool {
         self.circles.as_ref().is_none_or(|c| c.social().may_take(taker, owner, self.now))
     }
+    /// Drops from a bounty's crew whoever may take nothing from an owner of one of `ships`: money made
+    /// with a student's ship is not split with their mentor.
+    fn without_mentors(&self, crew: &mut Vec<AccountId>, ships: &[EntityId]) {
+        let owners: Vec<_> = ships.iter().filter_map(|s| self.ships.get(s)).map(|s| s.owner).collect();
+        crew.retain(|a| owners.iter().all(|o| self.may_take(*a, *o)));
+    }
     fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
         who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
     }
