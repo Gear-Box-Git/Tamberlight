@@ -891,7 +891,10 @@ func _ships_between(to: Vector3) -> Array:
 # Flying
 
 func _fly(here: Callable) -> void:
-	if boot.ui.state.context != "pilot":
+	# On a pad the nose cannot come round to where the gates are, so it begins in the air.
+	var hers: Variant = Game.local_state().get("ship")
+	var on_pad: bool = hers is Dictionary and hers.get("speed", 1.0) < 0.5 and _lead().get("distance", 0.0) > 1000.0 and not _fights
+	if boot.ui.state.context != "pilot" or on_pad:
 		await _ask(["ship", "flight/vantry" if Game.local_state().get("here", "") == "oru" else "flight/near"])
 		await _until(func() -> bool: return boot.ui.state.context == "pilot", 4.0)
 	while boot.ui.controls.flight_mode != "Work":
