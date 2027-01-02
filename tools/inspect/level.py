@@ -92,7 +92,7 @@ def level(P, n, area, piece, colour):
     twice = np.maximum(2 * area[b], 1e-12)[:, None]
     x = np.einsum("twk,tk->tw", np.cross(r, e2[:, None]), n[b]) / twice
     y = np.einsum("twk,tk->tw", np.cross(e1[:, None], r), n[b]) / twice
-    on = (x > .01) & (y > .01) & (x + y < .99)
+    on = (x > 1e-5) & (y > 1e-5) & (x + y < 1 - 1e-5)
     good = on.any(1)
     a, b, on, q = a[good], b[good], on[good], q[good]
     return a, b, on.mean(1) * area[a], np.einsum("tw,twk->tk", on, q) / np.maximum(on.sum(1), 1)[:, None]

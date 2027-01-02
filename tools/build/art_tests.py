@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the tests of the art scripts, several at a time. Like `python -m unittest discover` in each folder, and no less.
 
-  art_tests.py                      all of them, and the search for stand-in print
+  art_tests.py                      all of them, and the searches for stand-in print and for surfaces that flicker
   art_tests.py --at-once 2          with less memory
   art_tests.py --part 1/2           every second share of them, for one of two machines
 
@@ -20,6 +20,10 @@ FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/pr
 # Files of which every test goes to a process of its own, because each takes long. The tests of any other file in
 # art/places stay together: reading the building kits takes up to a minute, and the tests themselves seconds.
 APART = {"test_places"}
+
+
+# Searches through every finished model: stand-in print, and two colours in one plane, which flicker.
+SEARCHES = {"bars": ["tools/check/print/bars.py"], "level": ["-W", "ignore", "tools/inspect/level.py"]}
 
 
 def tests(suite):
@@ -52,8 +56,8 @@ def part_of(found, part):
 def run(share):
     folder, top, name = share
     start = time.monotonic()
-    if name == "bars":
-        got = subprocess.run([sys.executable, "tools/check/print/bars.py"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    if name in SEARCHES:
+        got = subprocess.run([sys.executable, *SEARCHES[name]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
         return name, 1, got.returncode == 0, got.stdout, time.monotonic() - start
     warnings.simplefilter("ignore", ResourceWarning)
     sys.path.insert(0, str(ROOT / top))
@@ -71,8 +75,8 @@ def main():
     path = list(sys.path)
     found = part_of(shares(), a.part)
     sys.path[:] = path  # bpy adds folders in which the processes below would find another, broken bpy
-    bars = a.part.startswith("1/")
-    todo = [("", ".", "bars")] * bars + list(found)
+    searches = list(SEARCHES) if a.part.startswith("1/") else []
+    todo = [("", ".", s) for s in searches] + list(found)
     ran, failed = 0, []
     # A process of its own for each, because some tests leave settings or much memory behind.
     with multiprocessing.get_context("spawn").Pool(a.at_once, maxtasksperchild=1) as pool:
@@ -84,7 +88,7 @@ def main():
             print(f"{'ok' if good else 'FAILED':6} {took:4.0f} s  {name}", flush=True)
             if failed and os.environ.get("STOP_EARLY"):
                 break
-    wanted = bars + sum(map(len, found.values()))
+    wanted = len(searches) + sum(map(len, found.values()))
     print(f"{ran} of {wanted} tests ran")
     if failed or ran != wanted:
         sys.exit(tell(", ".join(failed)))

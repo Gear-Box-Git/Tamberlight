@@ -75,6 +75,21 @@ xvfb-run -a $G --path client --rendering-method gl_compatibility --fixed-fps 60 
 `doing=` is what they do while they stand (`Manners.Doing`), `turn=` the side you look from, `seed=` which person. `people_at.gd` shows everybody
 who stands about a place, where they stand and with whom: `place=burrow groups=4`, `busy=Lean`, or `rounds=1` for those who walk. Options are at the top of each file.
 
+### Surfaces that flicker: `level.py`
+
+Two colours in exactly one plane flicker as the player moves: a bolt sunk level with its frame, a stripe level with its door.
+
+```sh
+python3 tools/inspect/level.py                                       # every model, about a minute; runs with the art tests
+python3 tools/inspect/level.py --show places/harrow.glb              # where they are
+python3 tools/inspect/level.py --lift places/harrow.glb              # mend them in the file
+```
+
+Every exporter of ships, places and gear ends with `level.lift`, which moves the smaller surface 0.6 mm out of the larger one, so a
+model built again has none. If the check stops your work because a file was built before that, run `--lift` on it. Draw bolts and labels so
+that they stand proud by themselves all the same: a lifted bolt is still a flat one. `level.json` holds what is left; numbers there only go down.
+In a place it compares surfaces within one part. `checks.py` looks between parts, along the floors people walk.
+
 ## 2. Measurements: `measure.py`
 ```sh
 python3 tools/inspect/measure.py client/assets/ships/tern/tern_in.glb --json /tmp/tern.json
