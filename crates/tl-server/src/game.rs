@@ -53,7 +53,7 @@ use tl_core::{
     msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
-    social::{Doing, SocialAsk},
+    social::{Doing, SocialAsk, SocialNews},
     story::StoryAsk,
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
@@ -77,8 +77,8 @@ use tl_world::{body, Environment, World};
 mod patrols;
 #[path = "rounds.rs"]
 mod rounds;
-#[path = "loans.rs"]
-mod loans;
+#[path = "patrol_loans.rs"]
+mod patrol_loans;
 #[path = "boarding.rs"]
 mod boarding;
 #[path = "airlock.rs"]
@@ -89,6 +89,9 @@ mod hull_work;
 mod open_ground;
 #[path = "rescue.rs"]
 mod rescue;
+/// Lent ships that do not come back.
+#[path = "loans.rs"]
+pub mod loans;
 #[path = "rides.rs"]
 mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
@@ -244,6 +247,8 @@ pub struct Game<S> {
     pub history_days: Option<u32>,
     /// Friends, parties and companies. `None` unless switched on.
     circles: Option<Circles>,
+    /// Since when somebody flies a ship whose owner wants it back, in Unix seconds.
+    overdue: BTreeMap<EntityId, u64>,
     /// Their limits, for when they are switched on.
     pub social: Option<tl_social::Rules>,
     /// The written stories. `None` unless switched on.
@@ -289,7 +294,7 @@ pub struct Game<S> {
     menders: hull_work::Menders,
     patrols: patrols::Patrols,
     rounds: rounds::Rounds,
-    loans: loans::Loans,
+    patrol_loans: patrol_loans::Loans,
     /// Who put each player's ship out of action last.
     downed: BTreeMap<EntityId, EntityId>,
 }
@@ -743,6 +748,7 @@ impl<S: Storage> Game<S> {
             cases: None,
             market: None,
             circles: None,
+            overdue: BTreeMap::new(),
             social: None,
             sight: Sight::default(),
             wicks: None,
@@ -773,7 +779,7 @@ impl<S: Storage> Game<S> {
             menders: Default::default(),
             patrols: Default::default(),
             rounds: Default::default(),
-            loans: Default::default(),
+            patrol_loans: Default::default(),
             downed: Default::default(),
         };
         let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
@@ -1235,6 +1241,7 @@ impl<S: Storage> Game<S> {
         for who in over {
             let _ = self.leave_seat(who); // tried again in a second if there is no room to stand
         }
+        self.tow_in_loans();
     }
 
     pub fn tick(&self) -> Tick {
@@ -1359,7 +1366,7 @@ impl<S: Storage> Game<S> {
         let shelved = stowed.and_then(|port| self.stations.iter().position(|s| s.id == port));
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed: None, lent: false, lane, bound: None, onward: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, lane, bound: None, onward: None },
         );
         if let Some(i) = shelved {
             self.put_away(id, i);
@@ -1406,6 +1413,7 @@ impl<S: Storage> Game<S> {
     /// A player connected, or came back. Sends them everything from `Welcome` on.
     pub fn join(&mut self, who: AccountId, name: &str) -> Result<EntityId, Refusal> {
         self.resettle();
+        let name = &self.circles.as_ref().map_or_else(|| name.to_string(), |c| c.name_for(who, name));
         let known = if self.start == Start::Hall { self.jobs.newcomer(who) } else { self.jobs.new_player(who) };
         let first = known.map_err(|e| refusal("new player", e))?;
         self.add_ship(first, None).map_err(|e| {
@@ -1637,9 +1645,14 @@ impl<S: Storage> Game<S> {
         let Some(p) = self.people.get(&who).filter(|_| here.len() <= SMALL) else { return };
         let (about, name) = (p.id, p.name.clone());
         let hangar = |a: AccountId| self.ships.values().filter(|s| s.owner == a).find_map(|s| self.stations[0].pad_under(&self.world, &s.state.pose, self.tick));
-        let players: Vec<_> = here.iter().map(|(a, name)| Present { name: name.clone(), hangar: hangar(*a) }).collect();
+        let players: Vec<_> = here.iter().map(|(a, name)| (*a, Present { name: name.clone(), hangar: hangar(*a) })).collect();
         for (a, _) in here.into_iter().filter(|(a, _)| change != Coming::Again || *a == who) {
-            self.send(a, ToClient::Event(GameEvent::Here { about, name: name.clone(), change, players: players.clone() }));
+            // Nobody hears from this that someone who blocked them is here.
+            if self.blocked(a, who) {
+                continue;
+            }
+            let players = players.iter().filter(|(b, _)| !self.blocked(a, *b)).map(|(_, p)| p.clone()).collect();
+            self.send(a, ToClient::Event(GameEvent::Here { about, name: name.clone(), change, players }));
         }
     }
 
@@ -1996,9 +2009,9 @@ impl<S: Storage> Game<S> {
     fn hail(&mut self, who: AccountId, station: u16) -> Result<(), Refusal> {
         let i = self.stations.iter().position(|s| s.id == station).ok_or(Refusal::Invalid)?;
         let flying = self.flying(who);
-        // A wreck needs a tow, wherever it is and whichever port is asked.
+        // A wreck, or one that a borrower left somewhere, needs a tow, wherever it is and whichever port is asked.
         let wreck = |id: &EntityId| self.ships[id].state.hull <= 0.0;
-        if let Some(id) = flying.filter(wreck).or_else(|| self.own_ships(who).find(|id| flying.is_none() && wreck(id))) {
+        if let Some(id) = flying.filter(wreck).or_else(|| self.own_ships(who).find(|id| flying.is_none() && (wreck(id) || self.left_by_another(*id)))) {
             return self.tow(who, id);
         }
         let ship = flying.ok_or(Refusal::NotAllowed)?;
@@ -2049,11 +2062,11 @@ impl<S: Storage> Game<S> {
         far.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Whether a ship may be towed: it is wrecked, has no fuel, or stands still by a port or an outpost,
-    /// where it could be stuck.
+    /// Whether a ship may be towed: it is wrecked, has no fuel, was left somewhere by a borrower, or stands
+    /// still by a port or an outpost, where it could be stuck.
     fn needs_tow(&self, id: EntityId) -> bool {
         let s = &self.ships[&id].state;
-        if s.hull <= 0.0 || s.fuel <= 0.0 {
+        if s.hull <= 0.0 || s.fuel <= 0.0 || self.left_by_another(id) {
             return true;
         }
         if self.by_an_outpost(s) {
@@ -2819,7 +2832,7 @@ impl<S: Storage> Game<S> {
             self.step_wards();
             self.step_patrols();
             self.step_rounds();
-            self.step_loans();
+            self.step_patrol_loans();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     // One that its owner has called is not in sight yet: `step_calls` goes on with it.
@@ -3348,6 +3361,7 @@ impl<S: Storage> Game<S> {
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
         saved.lane = s.lane;
+        saved.borrower = s.pilot.filter(|p| *p != s.owner);
         saved.air = airlock::missing(s);
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }

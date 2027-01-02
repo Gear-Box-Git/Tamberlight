@@ -102,7 +102,7 @@ func _ready() -> void:
 		row.add_child(b)
 	UiNav.add_to(self)
 	UiSettings.shared().changed.connect(_on_setting)
-	open_app(app if app != "" else "Jobs")
+	open_app(app if app in pages() else "Jobs")
 
 
 ## Half a tab at an end could be the whole strip, so an arrow says there is more that way.

@@ -145,7 +145,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
-		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
+		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so try that in a shared world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},

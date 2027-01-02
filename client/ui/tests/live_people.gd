@@ -1,6 +1,6 @@
 extends SceneTree
 ## Two players become friends, party up, talk and lend a ship through the real screens, on a real server
-## with these switched on. About 15 seconds. It starts itself again as the second player.
+## as everybody starts it. About 15 seconds. It starts itself again as the second player.
 ##
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://ui/tests/live_people.gd
 ##
@@ -31,7 +31,7 @@ func _run() -> void:
 	var pids: Array = []
 	if not second:
 		var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server" + (".exe" if OS.has_feature("windows") else ""))
-		pids.append(OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--preview", "social", "--start", "seat",
+		pids.append(OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--start", "seat",
 			"--save", OS.get_user_data_dir().path_join("server_people"), "--data", ProjectSettings.globalize_path("res://../data")]))
 		await create_timer(1.5).timeout
 		var home := OS.get_user_data_dir().path_join("bob")
@@ -77,6 +77,15 @@ func _ann() -> void:
 	ui.link.say("Ready?", "Party")
 	await _until(func() -> bool: return ["Bob", "Ready."] in heard)
 	_say(["Bob", "Ready."] in heard, "party talk both ways: %s" % [heard])
+	_group(UiPeopleScreen.FRIENDS)
+	_row("add")
+	for c in s._foot.get_children():
+		if c is LineEdit:
+			c.text_changed.emit("Nobody")
+	_press("Ask them")
+	await _until(func() -> bool: return not s.waiting)
+	_say(s.answer.begins_with("Nobody with that name"), "a refusal is told: %s" % s.answer)
+	_say("Others know you as Ann" in s._sub.text, "and what others call her: %s" % s._sub.text)
 	_group(UiPeopleScreen.LESSONS)
 	_press("Ask for a mentor")
 	await _until(func() -> bool: return ui.state.social["lessons"]["asking"] and not s.waiting)
@@ -108,6 +117,14 @@ func _group(name: String) -> void:
 			c.pressed.emit()
 			return
 	_say(false, "no group called %s" % name)
+
+
+func _row(key: String) -> void:
+	for c in ui.screen._rows.get_children():
+		if c.get_meta("key", "") == key:
+			c.grab_focus()
+			return
+	_say(false, "no row called %s" % key)
 
 
 func _press(words: String) -> void:
