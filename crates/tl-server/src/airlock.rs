@@ -32,7 +32,8 @@ pub(super) fn missing(s: &Ship) -> Vec<(String, f64)> {
 impl<S: Storage> Game<S> {
     /// How much air there is outside a ship. On a port, the station's own.
     pub(super) fn air_beyond(&self, s: &Ship) -> f64 {
-        if s.port().is_some() { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
+        // A patrol's collar holds the air in.
+        if s.port().is_some() || self.rounds.collars.values().any(|c| c.0 == s.item) { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
     }
 
     /// Whether an outside door may be open now: people can walk out, or float beside her.
@@ -79,6 +80,28 @@ impl<S: Storage> Game<S> {
             s.air.ask(cabin, &mut s.doors, door, outside, burns);
         }
         self.tell_ship_doors(id, was);
+    }
+
+    /// A patrol's officers come and go by this outer door, sealed to their own ship. Once a second.
+    pub(super) fn step_collars(&mut self) {
+        let wanted = self.fight.as_ref().map(|f| f.collars()).unwrap_or_default();
+        for (id, door, _) in &wanted {
+            if let Some(s) = self.ships.get(id) {
+                self.rounds.collars.insert(*id, (s.item, door.clone()));
+            }
+        }
+        let all: Vec<_> = self.rounds.collars.iter().map(|(id, c)| (*id, c.1.clone())).collect();
+        for (id, door) in all {
+            let open = wanted.iter().any(|w| w.0 == id && w.2);
+            // The seal stays until the door is shut, or her air would go.
+            if self.ships.get(&id).is_none_or(|s| !open && s.doors.open(&door) <= 0.0 && s.doors.heading(&door) == 0.0) {
+                self.rounds.collars.remove(&id);
+                continue;
+            }
+            let was = self.ship_doors(id);
+            self.ships.get_mut(&id).expect("just seen").doors.set(&door, open);
+            self.tell_ship_doors(id, was);
+        }
     }
 
     /// A long burn moves only the ship and what is inside. Whoever is out on the hull keeps the ordinary
@@ -180,7 +203,7 @@ impl<S: Storage> Game<S> {
                     doors.set(&d.name, false);
                 }
             }
-            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id)).map(|(_, f)| f.foot.pos)).collect();
+            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id).chain(f.officers(id))).map(|(_, f)| f.foot.pos)).collect();
             doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b));
             air.step(cabin, &mut doors, outside, TICK_DT);
             let s = self.ships.get_mut(&id).expect("just seen");

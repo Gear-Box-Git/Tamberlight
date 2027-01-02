@@ -118,6 +118,8 @@ pub struct Police {
     seized: Vec<AccountId>,
     /// Stops of ships that are over, by the ship.
     let_go: BTreeMap<EntityId, StopEnd>,
+    /// How many officers have gone aboard ships, for their names in the books.
+    pub(super) officers: u64,
 }
 
 /// How closely a search is made, 0 to 1000.
@@ -524,6 +526,15 @@ impl Fight {
         self.police.stopped.get(&who).is_some_and(|s| s.flying.is_some())
     }
 
+    /// Whether a patrol has told this ship to hold still, and is not done with her.
+    pub(super) fn ship_is_stopped(&self, ship: EntityId) -> bool {
+        self.ship_stopped_who(ship).is_some()
+    }
+
+    pub(super) fn stopped_pilot(&self, ship: EntityId) -> Option<AccountId> {
+        self.ship_stopped_who(ship).map(|s| s.0)
+    }
+
     fn ship_stopped_who(&self, ship: EntityId) -> Option<(AccountId, Option<(StopAnswer, TxId)>)> {
         self.police.stopped.iter().find_map(|(w, s)| s.flying.filter(|f| f.ship == ship).map(|f| (*w, f.said)))
     }
@@ -720,7 +731,10 @@ impl Fight {
                 self.me(who, call.news(h.now));
                 self.police.calls.push(call);
             }
-            LawScene::Lockdown => self.law.book.set_points(area, i64::MAX, h.now),
+            LawScene::Lockdown => {
+                self.law.book.set_points(area, i64::MAX, h.now);
+                self.police.alone.remove(&who);
+            }
             LawScene::Checkpoint => {
                 let from = self.law.book.spec().level(Level::Crackdown).from;
                 self.law.book.set_points(area, from + 20, h.now);

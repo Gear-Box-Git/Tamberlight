@@ -166,6 +166,7 @@ impl Fight {
             let (kind, post) = (&self.data.kinds[&m.kind], match m.of {
                 npc::Of::Post(i) => self.posts[i].key.clone(),
                 npc::Of::Ship { n, .. } => format!("aboard.{n}"),
+                npc::Of::Search { .. } => "officer".into(),
             });
             if kind.side != Side::Outlaw || self.law.book.is_outlaw(who) {
                 return Err(Refusal::NotAllowed);

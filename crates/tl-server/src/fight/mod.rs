@@ -15,8 +15,10 @@ mod made;
 pub mod moving;
 mod npc;
 mod police;
+mod search;
 pub mod ships;
 pub use police::ShipStop;
+pub use search::Searching;
 mod prison;
 mod range;
 mod shop;
@@ -234,6 +236,8 @@ pub struct Fight {
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
     police: police::Police,
+    /// Officers aboard ships, by the ship.
+    searches: BTreeMap<EntityId, search::Search>,
     /// What the scanner of the marshal who asks now has found on whoever they stop.
     hot: Option<tl_law::stop::Load>,
     /// Players who brought in another alive since this was last read: who, and whom.
@@ -348,6 +352,7 @@ impl Fight {
             beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
             police: police::Police::default(),
+            searches: BTreeMap::new(),
             hot: None,
             brought_in: Vec::new(),
             rng: StdRng::seed_from_u64(h.tick().0),

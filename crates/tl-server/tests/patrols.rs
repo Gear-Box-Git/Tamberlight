@@ -584,3 +584,261 @@ fn a_lockdown_brings_one_warship_and_no_second() {
     p.rest(90);
     assert!(p.in_prison(ANN), "{:?}", p.radio(ANN));
 }
+
+// Officers who come aboard at Lockdown
+
+impl Play {
+    fn officers(&self, ship: EntityId) -> Vec<(AccountId, DVec3, bool)> {
+        self.g.fighting().unwrap().officers(ship).map(|(w, f)| (w, f.foot.pos, f.body.is_up())).collect()
+    }
+    /// Ann's ship told to hold still at Lockdown, up to when the first officer stands in her.
+    fn boarded(&mut self) -> EntityId {
+        self.threat("corrin", 1_000);
+        self.stopped();
+        let ship = self.ship(ANN);
+        for _ in 0..90 {
+            self.rest(1);
+            if self.officers(ship).len() == 2 {
+                self.rest(5);
+                return ship;
+            }
+        }
+        panic!("nobody came aboard: {:?}", self.radio(ANN));
+    }
+    /// Until no officer is left in her. Gives how many seconds that took.
+    fn alone_again(&mut self, ship: EntityId) -> u32 {
+        for n in 0..180 {
+            if self.officers(ship).is_empty() {
+                self.rest(3);
+                return n;
+            }
+            self.rest(1);
+        }
+        panic!("they never left: {:?}", self.officers(ship));
+    }
+    /// The least air there was in any room of hers.
+    fn least_air(&self, ship: EntityId) -> f32 {
+        let air = self.told.iter().filter_map(|(_, m)| match m {
+            ToClient::Event(GameEvent::PointChanged { target, point, open }) if *target == ship && point.starts_with("air_") => Some(*open),
+            _ => None,
+        });
+        air.fold(1.0, f32::min)
+    }
+}
+
+#[test]
+fn at_lockdown_two_officers_come_aboard_look_through_her_and_go() {
+    let mut p = Play::two();
+    p.threat("corrin", 1_000);
+    let ship = p.boarded();
+    assert!(p.ends().is_empty(), "nothing is settled before they have looked");
+    let (mut seen, mut still) = (std::collections::BTreeSet::new(), 0);
+    let c = tl_sim::cabin::cabin("tern").unwrap();
+    while p.ends().is_empty() {
+        p.rest(1);
+        still += 1;
+        assert!(still < 120, "{:?}", p.officers(ship));
+        for (_, at, _) in p.officers(ship) {
+            seen.extend(c.rooms.iter().filter(|r| (at + DVec3::Y * 0.3).cmpge(r.min).all() && at.cmple(r.max).all()).map(|r| r.name.clone()));
+        }
+    }
+    assert!(seen.contains("hold") && seen.contains("cockpit") || seen.len() >= 4, "{seen:?}");
+    assert_eq!(p.ends(), [StopEnd::Waved], "{:?}", p.radio(ANN));
+    p.alone_again(ship);
+    p.rest(5);
+    assert!(p.least_air(ship) > 0.9, "the patrol's collar holds her air in, and her own people breathe a little: {}", p.least_air(ship));
+    assert!(p.g.ship(p.g.jobs().player(ANN).unwrap().first_ship).is_some());
+    p.later(60);
+    assert!(p.patrols().is_empty(), "and the patrol goes its way: {:?}", p.patrols());
+    assert!(p.crimes(ANN).is_empty());
+}
+
+#[test]
+fn whoever_pays_at_lockdown_is_searched_too_and_keeps_a_clean_record() {
+    let mut p = Play::two();
+    p.smuggles();
+    p.threat("corrin", 1_000);
+    p.stopped();
+    p.answer(StopAnswer::Pay);
+    let (ship, before) = (p.ship(ANN), p.money(ANN));
+    let mut most = 0;
+    for _ in 0..180 {
+        p.rest(1);
+        most = most.max(p.officers(ship).len());
+        if !p.ends().is_empty() && p.officers(ship).is_empty() {
+            break;
+        }
+    }
+    assert_eq!((most, p.ends()), (2, vec![StopEnd::Fined]));
+    assert!(p.money(ANN) < before && p.crimes(ANN).is_empty());
+    assert_eq!(p.cases(), 0);
+}
+
+#[test]
+fn a_crackdown_sends_nobody_aboard() {
+    let mut p = Play::two();
+    p.threat("corrin", 130);
+    p.stopped();
+    let ship = p.ship(ANN);
+    for _ in 0..60 {
+        p.rest(1);
+        assert!(p.officers(ship).is_empty());
+    }
+    assert!(!p.ends().is_empty());
+}
+
+#[test]
+fn officers_find_what_is_in_the_hold_and_then_go() {
+    let mut p = Play::two();
+    p.smuggles();
+    let ship = p.boarded();
+    assert_eq!(p.cases(), 1, "until they have been through her");
+    p.alone_again(ship);
+    assert_eq!(p.ends(), [StopEnd::Caught], "{:?}", p.radio(ANN));
+    assert_eq!((p.cases(), p.crimes(ANN)), (0, vec!["Smuggling".to_string()]));
+}
+
+#[test]
+fn whoever_flies_off_with_officers_aboard_has_them_to_deal_with() {
+    let mut p = Play::two();
+    let ship = p.boarded();
+    p.hands.insert(ANN, PilotInput { translate: DVec3::new(0.0, 1.0, -0.4), ..Default::default() });
+    for _ in 0..90 {
+        p.rest(1);
+        if !p.ends().is_empty() {
+            break;
+        }
+    }
+    assert_eq!(p.ends(), [StopEnd::Ran], "{:?}", p.radio(ANN));
+    p.rest(60);
+    let down = !p.g.fighting().unwrap().may_act(ANN, p.g.tick());
+    assert!(down || p.in_prison(ANN) || p.officers(ship).is_empty(), "they do not sit by: {:?}", p.officers(ship));
+}
+
+#[test]
+fn killing_an_officer_aboard_is_murder() {
+    let mut p = Play::two();
+    let ship = p.boarded();
+    let victim = p.officers(ship)[0].0;
+    p.g.with_fight(|f, h| f.harm_for_test(h, victim, Some(ANN), tl_core::person::Limb::Head, 5_000.0));
+    p.rest(3);
+    assert!(p.crimes(ANN).contains(&"Murder".to_string()), "{:?}", p.crimes(ANN));
+}
+
+#[test]
+fn officers_leave_when_the_pilot_is_gone() {
+    let mut p = Play::two();
+    let ship = p.boarded();
+    p.g.leave(ANN);
+    for _ in 0..180 {
+        p.rest(1);
+        if p.officers(ship).is_empty() {
+            return;
+        }
+    }
+    panic!("they never left");
+}
+
+/// Every ship has a way in for them, and rooms they can walk to. What they cannot get to they give up on.
+fn officers_find_their_way_about(part: usize) {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/ships");
+    let mut models: Vec<_> = std::fs::read_dir(data).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron")).map(|p| p.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+    models.sort();
+    assert!(models.len() > 20, "{models:?}");
+    let mut bad = Vec::new();
+    for m in models.iter().filter(|m| tl_sim::cabin::cabin(m).is_some_and(|c| c.seat(tl_server::game::PILOT).is_some())).skip(part).step_by(4) {
+        let mut p = Play::two();
+        p.g.allow_tests();
+        p.g.request(ANN, TxId(rand::random()), Action::Test(tl_core::test::TestAsk::Ship { model: m.clone() })).unwrap_or_else(|e| panic!("{m}: {e:?}"));
+        p.rest(1);
+        p.g.request(ANN, TxId(rand::random()), Action::Test(tl_core::test::TestAsk::Go { to: "flight/out".into(), ship: true })).unwrap();
+        p.rest(2);
+        let FrameId::Interior(ship) = p.g.where_is(ANN).unwrap().frame else { panic!("{m}") };
+        p.told.clear();
+        let begun = p.g.with_fight(|f, h| {
+            f.stop_ship(h, ship, ANN, ship, StopWhy::Checkpoint, Default::default());
+            f.search_ship(h, ship)
+        });
+        if begun != Some(true) {
+            bad.push(format!("{m}: no way in"));
+            continue;
+        }
+        let (mut took, mut far) = (0, 0.0_f64);
+        let from = p.officers(ship)[0].1;
+        while p.g.fighting().unwrap().searching(ship, p.g.tick()) == tl_server::fight::Searching::Looks && took < 100 {
+            p.rest(1);
+            took += 1;
+            far = p.officers(ship).iter().map(|o| o.1.distance(from)).fold(far, f64::max);
+        }
+        p.g.with_fight(|f, h| f.board_ship(h, ship));
+        let left = (0..100).find(|_| {
+            p.rest(1);
+            p.officers(ship).is_empty()
+        });
+        p.rest(4);
+        println!("{m}: looked for {took} s, up to {far:.1} m in, gone after {left:?} s, least air {}", p.least_air(ship));
+        if took >= 90 || far < 2.0 || left.is_none_or(|l| l > 85) || p.least_air(ship) < 1.0 {
+            bad.push(format!("{m}: looked {took} s, {far:.1} m, left {left:?}, air {}", p.least_air(ship)));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+// In four parts, which run side by side.
+#[test]
+fn officers_find_their_way_about_in_every_ship_1() {
+    officers_find_their_way_about(0);
+}
+#[test]
+fn officers_find_their_way_about_in_every_ship_2() {
+    officers_find_their_way_about(1);
+}
+#[test]
+fn officers_find_their_way_about_in_every_ship_3() {
+    officers_find_their_way_about(2);
+}
+#[test]
+fn officers_find_their_way_about_in_every_ship_4() {
+    officers_find_their_way_about(3);
+}
+
+impl Play {
+    /// Tick by tick, whether a patrol ship would fire on Ann's.
+    fn ever_aimed_at(&mut self, seconds: u32) -> bool {
+        let ship = self.ship(ANN);
+        (0..seconds * 30).any(|_| {
+            self.g.step(|_, _| Control::None);
+            self.told.extend(self.g.take_out());
+            let c = self.combat();
+            // Those on their way home count too.
+            let all: Vec<_> = c.patrols().map(|p| p.id).collect();
+            all.into_iter().any(|id| c.hunts(id, ship))
+        })
+    }
+}
+
+/// They went for her with everything as they turned for home: whom they came for was forgotten a moment
+/// before whom they aimed at.
+#[test]
+fn a_patrol_that_lets_her_go_does_not_fire_on_her() {
+    let mut p = Play::two();
+    p.threat("corrin", 130);
+    p.stopped();
+    assert!(!p.ever_aimed_at(75));
+    assert_eq!(p.ends(), [StopEnd::Waved], "{:?}", p.radio(ANN));
+    assert!(p.patrols().is_empty(), "they have gone home");
+}
+
+/// The same when a wanted pilot pays, and the patrol that came for her is called off.
+#[test]
+fn a_patrol_that_is_called_off_does_not_fire_on_whoever_paid() {
+    let mut p = Play::two();
+    p.charge(ANN, Crime::Piracy, "corrin", 5);
+    p.hands.insert(ANN, PilotInput { translate: DVec3::new(0.0, 1.0, 0.0), ..Default::default() });
+    p.later(250);
+    p.rest(8);
+    assert!(!p.patrols().is_empty());
+    p.g.request(ANN, TxId(9), Action::Fight(FightAction::PayFines)).unwrap();
+    assert!(!p.ever_aimed_at(10));
+    assert!(p.patrols().is_empty(), "{:?}", p.patrols());
+}
