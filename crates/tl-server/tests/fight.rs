@@ -1106,3 +1106,30 @@ fn a_bad_head_wound_leaves_a_scar_until_a_clinic_removes_it() {
     g.join(BOB, "Bob").unwrap();
     assert_eq!(scars(&g, BOB), [0; 3]);
 }
+
+/// Guards, clerks and robbers at the far ends of the system used to look, walk and turn for nobody.
+#[test]
+fn whoever_holds_a_post_waits_until_somebody_comes_near() {
+    let mut g = open(&MemoryStorage::default());
+    g.join(ANN, "Ann").unwrap();
+    g.move_person(ANN, floor(12.0));
+    rest(&mut g, 90); // they come, and settle on the floor
+    let world = tl_world::World::tamber();
+    let outside = |g: &G, p: &Pose| world.change_frame(p, &Default::default(), tl_core::FrameId::System, g.tick()).unwrap().0.pos;
+    let posts = |g: &G| g.fighting().unwrap().others().filter_map(|(id, _, pose, foot)| Some((id, pose, *foot?))).collect::<Vec<_>>();
+    let far = |g: &G, p: &Pose| outside(g, p).distance(outside(g, &foot(g, ANN).pose())) > 1_000.0;
+    let moved = |g: &G, was: &[(EntityId, Pose, FootState)]| {
+        let now: HashMap<_, _> = posts(g).into_iter().map(|(id, _, f)| (id, f)).collect();
+        was.iter().filter(|(id, _, f)| now.get(id).is_some_and(|n| n.pos != f.pos || n.look_yaw != f.look_yaw)).count()
+    };
+    let was: Vec<_> = posts(&g).into_iter().filter(|p| far(&g, &p.1)).collect();
+    assert!(was.len() > 5, "only {} are far off", was.len());
+    rest(&mut g, 30 * 30);
+    assert_eq!(moved(&g, &was), 0, "of {} with nobody near", was.len());
+    // Somebody comes to one of them at Vantry, and those there carry on.
+    let town = tl_core::FrameId::Body(tl_world::body::VANTRY);
+    let there = was.iter().find(|p| p.1.frame == town).expect("a guard at Vantry").1;
+    g.move_person(ANN, Pose { pos: there.pos + there.rot * DVec3::X * 1.5, ..there });
+    rest(&mut g, 30 * 30);
+    assert!(moved(&g, &was) > 0, "they never woke");
+}

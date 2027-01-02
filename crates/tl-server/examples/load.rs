@@ -4,12 +4,14 @@
 //!
 //! `game` runs the world alone in this process. `net` starts the real server program and connects
 //! that many real clients to it on this computer, so both share its processors.
+//! `TL_LINE=150,3` puts a bad line before each of them: milliseconds each way and per cent lost.
+//! `TL_SHARDS=2` runs that many copies of the system, each for its part of the players.
 //! `TL_SERVER` names another build of the server to compare with.
 //! `save` times saves to disk, which happen every ten seconds.
 //! `long` plays that many seconds of game time as fast as it can, saving to disk as the server does,
 //! and says how much memory it holds as it goes. Every five minutes one player leaves and returns.
 //! Scenes: `battle` is everyone's ship within 5 km, `fight` the same with every gun firing, `close`
-//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry,
+//! a fight within 500 m, `raiders` (`game` only) the fight with a computer-run ship for every five players, `hall` everyone on foot on one pad at Vantry,
 //! `stand` the same with three in four of them standing still, `gunfight` the same with
 //! guns in hand and every trigger held, one in four of them level and the rest over people's heads,
 //! `squads` the same in groups of twenty kilometres apart on Oru,
@@ -25,13 +27,12 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use tl_core::{fight::*, msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, TxId, SNAPSHOT_HZ, TICK_HZ};
-use tl_flight::ShipSpec;
+use tl_core::{fight::*, msg::*, ship::PilotInput, AccountId, EntityId, FrameId, Pose, Tick, TxId, SNAPSHOT_HZ, TICK_HZ};
 use tl_jobs::Content;
 use tl_ledger::{MemoryStorage, Storage};
-use tl_net::{Client, ClientEvent, ConnectOptions, Identity, InputClock};
+use tl_net::{badlink::{BadLink, Quality}, Client, ClientEvent, ConnectOptions, Identity, InputClock};
 use tl_combat::Tell;
-use tl_server::{game::Game, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_world::body;
 
 fn data() -> PathBuf {
@@ -39,8 +40,17 @@ fn data() -> PathBuf {
 }
 
 fn open<S: Storage>(store: S) -> Game<S> {
-    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
-    Game::open(store, Content::load(&data()).unwrap(), ships, 1_000).unwrap()
+    // Raiders fly the others.
+    let ships = ["tern", "stray", "pick", "wren", "stoat", "magpie", "drudge"].map(|m| (m.to_string(), tl_sim::cabin::ship_spec(m).unwrap().clone())).into();
+    tl_world::set_outposts(true);
+    let mut game = Game::open(store, Content::load(&data()).unwrap(), ships, 1_000).unwrap();
+    game.start = Start::Seat;
+    game.market = Some(tl_market::MarketSpec::standard());
+    game.data = Some(data());
+    game.social = Some(tl_social::Rules::load(&data()).unwrap());
+    // What every world has.
+    Preview::OPEN.iter().for_each(|p| game.turn_on(*p).unwrap());
+    game
 }
 
 fn in_ball(rng: &mut StdRng, radius: f64) -> DVec3 {
@@ -59,7 +69,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
     for (i, a) in who.iter().enumerate() {
         let item = game.jobs().player(*a).unwrap().first_ship;
         let pos = match scene {
-            "battle" | "fight" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
+            "battle" | "fight" | "raiders" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
             "close" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 500.0),
             "spread" => {
                 if i % 10 == 0 {
@@ -91,8 +101,10 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
                 game.move_person(*a, Pose { frame: FrameId::Body(body::ORU), pos: up * (r + ground + 0.05), rot: DQuat::from_rotation_arc(DVec3::Y, up) });
                 continue;
             }
-            _ => continue,
+            "join" => continue,
+            _ => panic!("no scene is called {scene}"),
         };
+        game.put_at_controls(*a).unwrap();
         let turn = DQuat::from_euler(glam::EulerRot::YXZ, rng.random_range(-3.0..3.0), rng.random_range(-1.0..1.0), 0.0);
         game.ship_mut(item).unwrap().pose = Pose { frame: corrin, pos, rot: turn };
     }
@@ -100,7 +112,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
 
 /// Whether everybody holds the trigger.
 fn fights(scene: &str) -> bool {
-    matches!(scene, "fight" | "close")
+    matches!(scene, "fight" | "close" | "raiders")
 }
 
 /// Whether everybody fires a gun in their hands.
@@ -166,6 +178,17 @@ fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
             game.request(*a, TxId(i as u128), ready()).unwrap();
+        }
+    }
+    if scene == "raiders" {
+        let world = tl_world::World::tamber();
+        let mut rng = StdRng::seed_from_u64(11);
+        for i in 0..who.len() / 5 {
+            let at = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0), rot: DQuat::IDENTITY };
+            let mut next = 1_000_000 + i as u64 * 10;
+            let kind = ["scrap", "digger", "wren", "stoat", "magpie", "drudge"][i % 6];
+            let mut id = || { next += 1; EntityId(next) };
+            game.combat_mut().unwrap().raider(&world, kind, &at, Default::default(), &mut id).unwrap();
         }
     }
     if guns(scene) {
@@ -347,9 +370,14 @@ fn online(scene: &str, players: usize, seconds: f64) {
     }
     let beside = || std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("tamberlight-server");
     let program = std::env::var_os("TL_SERVER").map_or_else(beside, PathBuf::from);
+    let shards: usize = std::env::var("TL_SHARDS").map_or(1, |n| n.parse().expect("TL_SHARDS is a number"));
+    let bad = std::env::var("TL_LINE").ok().map(|l| {
+        let (ms, lost) = l.split_once(',').expect("TL_LINE is milliseconds,per cent");
+        Quality::new(ms.parse::<u64>().unwrap() * 2, 30, lost.parse().unwrap())
+    });
     let mut server = Command::new(program)
         .args(if fights(scene) { &["--preview", "combat"][..] } else if guns(scene) { &["--preview", "fight"][..] } else { &[] })
-        .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--players", &players.to_string(), "--save"])
+        .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--shards", &shards.to_string(), "--players", &players.div_ceil(shards).to_string(), "--save"])
         .arg(&folder)
         .arg("--data")
         .arg(data())
@@ -361,9 +389,13 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let mut said = BufReader::new(server.stdout.take().unwrap());
     said.read_line(&mut line).unwrap();
     let port = line.strip_prefix("LISTENING port=").and_then(|l| l.split(' ').next()).unwrap().to_string();
+    let address = format!("127.0.0.1:{port}");
+    // One of these carries 50 players well.
+    let lines: Vec<_> = bad.iter().flat_map(|q| (0..players.div_ceil(50)).map(|_| BadLink::start(address.parse().unwrap(), *q).unwrap())).collect();
     let mut clients = Vec::new();
-    for id in ids {
-        clients.push((Client::connect(ConnectOptions::new(format!("127.0.0.1:{port}"), "Someone", id)).unwrap(), None::<InputClock>));
+    for (i, id) in ids.into_iter().enumerate() {
+        let to = lines.get(i / 50).map_or(address.clone(), |l| l.addr().to_string());
+        clients.push((Client::connect(ConnectOptions::new(to, "Someone", id)).unwrap(), None::<InputClock>));
         std::thread::sleep(Duration::from_millis(5));
     }
     let settle = Duration::from_secs_f64(5.0 + players as f64 / 50.0);
@@ -466,6 +498,7 @@ fn main() {
     let seconds = word(3, "5").parse().expect("seconds");
     println!("{mode} {scene} {players}");
     if mode == "net" {
+        assert!(scene != "raiders", "raiders are only put into the world alone");
         online(&scene, players, seconds);
     } else if mode == "long" {
         long(&scene, players, seconds);
