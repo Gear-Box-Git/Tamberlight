@@ -221,6 +221,7 @@ impl<S: Storage> Jobs<S> {
             ship: None,
             lost: 0,
             missing: BTreeMap::new(),
+            thanks: Vec::new(),
             score: None,
             contract: Some(w.terms),
             pay: w.flat,

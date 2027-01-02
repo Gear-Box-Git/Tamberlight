@@ -576,6 +576,34 @@ func _run() -> void:
 	expect(hints.call(), ["Crack the rock (hold)", "Put the tool away"])
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
+	# Every ore asks for something else, and says so once it is tested.
+	var game := root.get_node("/root/Game")
+	var wants: Dictionary = game.seam("burrow_prospect", "seam_1")
+	rock.lode = wants
+	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Crack the belt lampstone: brittle, never drill it too cold or too hot")
+	tools.head = "Cutter"
+	expect(hints.call()[0], "Warm the belt lampstone to %d%%, now 10%% (hold)" % ceili(wants["enough"] * 100.0))
+	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Warm the belt lampstone: too hot, let it cool")
+	tools.head = "Drill"
+	rock.lode = SeamRock.USUAL
+	var icy := SeamRock.create(2, game.seam("windfall", "seam_1"))
+	var bare := SeamRock.create(2)
+	expect(icy.lode["rock"] and icy.get_child_count() == bare.get_child_count() + 1, true)
+	bare.free()
+	icy.free()
+	var rig := Place.new()
+	rig.place = "windfall"
+	root.add_child(rig)
+	var out_there: Node3D = load("res://boot/entities.gd").new()
+	out_there.places[77] = rig
+	out_there._seam(77, "seam_2", {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false})
+	var lying: SeamRock = out_there.seams["77/seam_2"]
+	expect(lying.position, Vector3(27.0, 0.4, 10.0))
+	expect((lying.basis * Vector3.FORWARD).y > 0.7 and (lying.basis * Vector3.FORWARD).x < -0.5, true)
+	rig.free()
+	out_there.free()
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
 	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
@@ -626,6 +654,34 @@ func _run() -> void:
 	expect([person.visible, marks._looks["Person"][1].visible], [false, true])
 	marks.show_marks([])
 	expect(marks._looks["Person"][1].visible, false)
+	# Everything a job can lay out has a shape, and none of it sinks into the floor.
+	for thing_look: String in ["Crate", "Beacon", "Panel", "Scrap", "Rock"]:
+		for nth in 3:
+			var thing := JobThings.make(thing_look, nth)
+			all.add_child(thing)
+			expect(thing.find_children("*", "MeshInstance3D", true, false).is_empty(), false)
+			thing.free()
+	# A guard walks where the server says, the ring goes with them, and they stand upright on any floor.
+	var eyes := JobEyes.new()
+	all.add_child(eyes)
+	var guard := {"name": "Night guard", "people": true, "moves": 1.3, "reach": 4.0, "position": Vector3(5, 0, 0), "way": Vector3.FORWARD, "up": Vector3.RIGHT}
+	var patrol := {"name": "Patrol cutter", "people": false, "moves": 20.0, "reach": 60.0, "position": Vector3(0, 90, 0), "way": Vector3.RIGHT, "up": Vector3.UP}
+	var rider := {"who": 0, "position": Vector3(3, 1, 0), "way": Vector3.BACK, "up": Vector3.UP}
+	eyes.show_eyes([guard, patrol], [rider], 0.1)
+	for i in 5:
+		guard["position"] += Vector3.FORWARD * 0.13
+		eyes.show_eyes([guard, patrol], [rider], 0.1)
+	expect(eyes._eyes[0]["node"].global_basis.y.is_equal_approx(Vector3.RIGHT), true)
+	expect(eyes._eyes[0]["ring"].global_position.distance_to(guard["position"]) < 0.1, true)
+	expect(is_equal_approx(eyes._eyes[0]["walked"].length(), 0.65), true)
+	expect(eyes._eyes[1]["node"].global_position, Vector3(0, 90, 0))
+	expect(eyes._riders[0].global_position, Vector3(3, 1, 0))
+	# The first one gone leaves the other, and the end of the job leaves nobody.
+	eyes.show_eyes([patrol], [], 0.1)
+	expect([eyes._eyes.size(), eyes._eyes[0]["name"], eyes._riders.size()], [1, "Patrol cutter", 0])
+	eyes.show_eyes([], [], 0.1)
+	await process_frame
+	expect(eyes.get_child_count(), 0)
 
 	# The outside view: straight behind and above, looking past the ship the way it flies.
 	var out := ShipView.new()
@@ -743,6 +799,14 @@ func _run() -> void:
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# A site that only the job's own card knows. It led to the pilot's seat.
+	st.jobs = [{"goal": "Deliver", "good": "parcel", "to": "vantry.port", "drops": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	var desk_way: Dictionary = guide.markers(st, all, vantry.global_position, -1, true)[0]
+	expect([desk_way["name"], desk_way["position"].is_equal_approx(vantry.global_transform * Vector3(25.0, 1.2, -8.0))], ["Port desk", true])
+	# Crates that are still out of sight lead to where they wait, and did not lead anywhere.
+	st.jobs = [{"goal": "Load", "good": "no_such_good", "waits": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	expect(guide.markers(st, all, vantry.global_position, -1, false)[0]["name"], "Port desk")
+	st.jobs = [{"goal": "Burn"}]
 	# The marker led through the hull of a ship that was shut, with no word of how to get in.
 	var into := func(carrying: bool) -> Array:
 		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]

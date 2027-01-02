@@ -439,7 +439,7 @@ fn a_market_purchase_makes_crates_once() {
     let (_, mut j) = three();
     fill_the_shop(&mut j).unwrap();
     let items = j.ledger_mut().audit().unwrap().items;
-    let buy = |j: &mut J, name: &str, good: &str, n: u32, at: &str, gross| j.buy_from_market(ctx(name), ANN, good, n, site(at), tea_from_the_shop(ANN, n.into()), gross);
+    let buy = |j: &mut J, name: &str, good: &str, n: u32, at: &str, gross| j.buy_from_market(ctx(name), ANN, good, n, site(at), None, tea_from_the_shop(ANN, n.into()), gross);
     for (good, n, at, gross) in [("tea_and_coffee", 0, "vantry.pad", 0), ("tea_and_coffee", 25, "vantry.pad", 2_500), ("tea_and_coffee", 1, "nowhere", 100), ("moon_dust", 1, "vantry.pad", 100), ("tea_and_coffee", 1, "vantry.pad", -1)] {
         assert_eq!(refused(buy(&mut j, "bad", good, n, at, gross)), Refusal::Invalid);
     }
@@ -455,12 +455,12 @@ fn a_market_purchase_makes_crates_once() {
     }
     assert_eq!(j.ledger_mut().audit().unwrap().items, items + 3);
     let ship = j.player(ANN).unwrap().first_ship;
-    j.buy_from_market(ctx("aboard"), ANN, "tea_and_coffee", 1, Place::Ship(ship), tea_from_the_shop(ANN, 1), 100).unwrap();
+    j.buy_from_market(ctx("aboard"), ANN, "tea_and_coffee", 1, Place::Ship(ship), None, tea_from_the_shop(ANN, 1), 100).unwrap();
     assert_eq!(j.ledger().holder(bought_id(ctx("aboard").tx, 0)).unwrap().place, Place::Ship(ship));
     let items = items + 1;
     // More than she has.
     let dear = Entry::credits(Holder::wallet(ANN), Holder::wallet(npc_account("shop")), 9_601).to_vec();
-    assert_eq!(refused(j.buy_from_market(ctx("dear"), ANN, "tea_and_coffee", 1, site("vantry.pad"), dear, 9_601)), Refusal::NotEnoughMoney);
+    assert_eq!(refused(j.buy_from_market(ctx("dear"), ANN, "tea_and_coffee", 1, site("vantry.pad"), None, dear, 9_601)), Refusal::NotEnoughMoney);
     assert_eq!(j.ledger_mut().audit().unwrap().items, items + 3);
 }
 
@@ -621,7 +621,7 @@ fn story(j: &mut J) -> Result<(), JobError> {
     j.cancel_order(ctx("cancel"), ANN, id("order"))?;
     j.send_money(ctx("send"), CAT, ANN, 12)?;
     fill_the_shop(j)?;
-    j.buy_from_market(ctx("shop"), CAT, "tea_and_coffee", 2, site("vantry.pad"), tea_from_the_shop(CAT, 2), 200)?;
+    j.buy_from_market(ctx("shop"), CAT, "tea_and_coffee", 2, site("vantry.pad"), None, tea_from_the_shop(CAT, 2), 200)?;
     j.post(late("again"), ANN, wanted("contract_guard", vec![], 100, terms(1_000, 60, 0)))?;
     j.update(90_000 + 40 * 86_400)
 }

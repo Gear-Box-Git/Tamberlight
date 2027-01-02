@@ -1,0 +1,140 @@
+// Courier: points, choices, care and eyes, by the job's key.
+{
+    "courier_yusufs_glasses": (
+        marks: [(step: 5, by: Foot, near: Vantry, at: (27.5, 0.0, -8.0), radius: 2.5, seconds: 1.0, look: Person)],
+        care: (what: "Lenses unharmed", first: 1, last: 5, most_g: 3.5, jolt: 2.0, knock: 2.0),
+    ),
+    "courier_canyon_letters": (
+        marks: [
+            (step: 0, by: Foot, near: Vantry, at: (12.0, 0.0, 24.5), radius: 2.5, seconds: 1.0, look: Crate),
+            (step: 1, by: Foot, near: Vantry, at: (28.8, 0.3, 11.0), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 1, by: Foot, near: Vantry, at: (7.0, 0.3, 97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 1, by: Foot, near: Vantry, at: (7.0, 0.3, -97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 1, by: Foot, near: Vantry, at: (66.5, 0.3, 4.3), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 2, by: Foot, near: Vantry, at: (27.5, 0.0, -8.0), radius: 2.5, seconds: 1.0, look: Person),
+        ],
+    ),
+    "courier_cake_for_pim": (
+        marks: [
+            (step: 3, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, counts: 5),
+            (step: 4, by: Landed, near: At("tall_story"), at: (0.0, 0.0, 20.0), radius: 1.0, seconds: 2.0),
+            (step: 5, by: Foot, near: At("tall_story"), at: (6.0, 0.0, 12.0), radius: 2.5, seconds: 1.0, look: Person, tells: "The keeper has waited all week for this."),
+        ],
+        care: (what: "Icing", first: 1, last: 6, most_g: 2.0, jolt: 1.0, knock: 1.0, gains: [(3, 10.0)]),
+    ),
+    "courier_vaccine_whiteout": (
+        marks: [
+            (step: 3, by: Ship, near: At("reefwright_limpet"), at: (0.0, 900.0, 900.0), radius: 80.0, most: 150.0, hot: 600.0),
+            (step: 3, by: Ship, near: At("reefwright_limpet"), at: (0.0, 500.0, 500.0), radius: 70.0, most: 150.0, hot: 600.0),
+            (step: 3, by: Ship, near: At("reefwright_limpet"), at: (0.0, 250.0, 150.0), radius: 60.0, most: 150.0, hot: 600.0),
+            (step: 4, by: Landed, near: At("reefwright_limpet"), at: (0.0, 6.0, 46.0), radius: 1.0, seconds: 2.0),
+            (step: 5, by: Tool(Scan), near: At("reefwright_limpet"), at: (-12.0, 0.5, 30.0), radius: 3.0, seconds: 2.0, look: Beacon, hides: 10.0),
+            (step: 5, by: Tool(Scan), near: At("reefwright_limpet"), at: (12.0, 0.5, 30.0), radius: 3.0, seconds: 2.0, look: Beacon, hides: 10.0),
+            (step: 5, by: Tool(Scan), near: At("reefwright_limpet"), at: (-14.0, 0.5, 50.0), radius: 3.0, seconds: 2.0, look: Beacon, hides: 10.0),
+        ],
+    ),
+    "courier_dry_tanks": (
+        marks: [
+            (step: 1, by: Ship, near: At("odd_lot"), at: (0.0, 900.0, -100.0), radius: 90.0, hides: 500.0, look: Beacon, tells: "This is the pilot's lamp. Hold still beside it."),
+            (step: 2, by: Ship, near: At("odd_lot"), at: (0.0, 900.0, -100.0), radius: 90.0, seconds: 30.0, counts: 3, flows: true, most: 5.0, quiet: true, look: Beacon),
+            (step: 3, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0),
+            (step: 4, by: Landed, near: At("odd_lot"), at: (0.0, 13.0, -42.5), radius: 1.0, seconds: 2.0),
+        ],
+    ),
+    "courier_first_showing": (
+        marks: [
+            (step: 2, by: Ship, near: Vantry, at: (-220.0, -60.0, -500.0), radius: 50.0),
+            (step: 2, by: Ship, near: Vantry, at: (-160.0, -120.0, -1000.0), radius: 50.0),
+            (step: 2, by: Ship, near: Vantry, at: (-90.0, -130.0, -1500.0), radius: 50.0),
+            (step: 2, by: Ship, near: Vantry, at: (-40.0, -130.0, -2000.0), radius: 50.0),
+            (step: 2, by: Ship, near: Vantry, at: (-80.0, -130.0, -2500.0), radius: 50.0),
+        ],
+    ),
+    "courier_three_names": (
+        marks: [
+            (step: 0, by: Foot, near: At("ostrell_high_watch"), at: (6.0, 0.0, -10.0), radius: 2.5, seconds: 1.0, look: Person, tells: "Signed. Your notes now say one thing about the true copy."),
+            (step: 0, by: Foot, near: At("stack_halfway"), at: (4.0, 0.0, -5.0), radius: 2.5, seconds: 1.0, look: Person, tells: "Two names on the page."),
+            (step: 0, by: Foot, near: At("stack_pound"), at: (9.5, 0.0, -8.0), radius: 2.5, seconds: 1.0, look: Person),
+        ],
+        choices: [(
+            step: 1, near: At("stack_pound"), by: Tool(Scan), radius: 2.2, seconds: 1.0, clue_step: 0,
+            clues: ["High Watch says the true copy is", "Halfway says it is", "The Pound says it is"],
+            wrong: (Break, "true_page"),
+            options: [
+                (name: "Copy by the fuel post", at: (-11.0, 1.2, -10.0), look: Panel, signs: ["at one end of the row", "close to the fuel post", "not between two others"]),
+                (name: "Copy in the middle", at: (-11.0, 1.2, -5.0), look: Panel, signs: ["in the middle of the row", "not next to the fuel post", "between two others"]),
+                (name: "Copy at the far end", at: (-11.0, 1.2, 0.0), look: Panel, signs: ["at one end of the row", "far from the fuel post", "not between two others"]),
+            ],
+        )],
+        watch: (first: 0, last: 0, what: "foreman", eyes: [(name: "Foreman", near: At("stack_halfway"), path: [(-8.0, 0.0, -18.0), (10.0, 0.0, -18.0)], speed: 1.2, sees: People, reach: 7.0, quiet: 3.0)]),
+    ),
+    "courier_two_boxes_one_real": (
+        marks: [
+            (step: 0, by: Foot, near: Vantry, at: (7.0, 0.3, 97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 0, by: Foot, near: Vantry, at: (7.0, 0.3, -97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 3, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0),
+            (step: 6, by: Ship, near: At("stackhouse"), at: (0.0, 60.0, -900.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 6, by: Ship, near: At("stackhouse"), at: (0.0, 60.0, -500.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 7, by: Landed, near: At("stackhouse"), at: (0.0, 0.0, -36.0), radius: 1.0, seconds: 2.0),
+        ],
+        choices: [(
+            step: 1, near: Vantry, by: Tool(Scan), radius: 2.0, seconds: 1.0, clue_step: 0,
+            clues: ["The person by pad two says the real box is", "The person by pad three says it is"],
+            wrong: (Take, "wrong_box"),
+            options: [
+                (name: "Box towards pad two", at: (9.0, 0.4, 12.0), look: Crate, signs: ["on the pad two side of pad one", "not beside a fuel post"]),
+                (name: "Box by the fuel post", at: (2.4, 0.4, -24.0), look: Crate, signs: ["on the pad three side of pad one", "beside a fuel post"]),
+                (name: "Box beyond pad one", at: (-10.0, 0.4, -9.0), look: Crate, signs: ["on the pad three side of pad one", "not beside a fuel post"]),
+            ],
+        )],
+        watch: (first: 6, last: 6, what: "thief_ship", eyes: [(name: "Waiting ship", near: At("stackhouse"), path: [(-500.0, 60.0, -700.0), (500.0, 60.0, -700.0)], speed: 40.0, sees: Ships, reach: 350.0, quiet: 60.0)]),
+    ),
+    "courier_catch_the_lorry": (
+        marks: [
+            (step: 3, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -2600.0), radius: 70.0, least: 60.0, most: 90.0, look: Beacon),
+            (step: 3, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -2150.0), radius: 70.0, least: 60.0, most: 90.0, look: Beacon),
+            (step: 3, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -1700.0), radius: 70.0, least: 60.0, most: 90.0, look: Beacon),
+            (step: 3, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -1250.0), radius: 70.0, least: 60.0, most: 90.0, look: Beacon),
+            (step: 3, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -800.0), radius: 70.0, least: 60.0, most: 90.0, look: Beacon),
+            (step: 4, by: Ship, near: At("odd_lot"), at: (0.0, 150.0, -500.0), radius: 80.0, seconds: 30.0, most: 5.0, look: Beacon, tells: "The Lorry has your place. Take the crate to Odd Lot."),
+            (step: 5, by: Landed, near: At("odd_lot"), at: (0.0, 13.0, -42.5), radius: 1.0, seconds: 2.0),
+        ],
+    ),
+    "courier_plain_box": (
+        marks: [
+            (step: 3, by: Ship, near: At("false_bottom"), at: (0.0, 120.0, -900.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 3, by: Ship, near: At("false_bottom"), at: (0.0, 120.0, -500.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 4, by: Landed, near: At("false_bottom"), at: (0.0, 13.0, -58.0), radius: 1.0, seconds: 2.0),
+            (step: 5, by: Tool(Scan), near: At("false_bottom"), at: (-12.0, 0.8, -30.0), radius: 3.0, seconds: 2.0, look: Beacon, hides: 10.0, tells: "A blue key hangs under the lamp."),
+        ],
+        choices: [(
+            step: 6, near: At("false_bottom"), by: Foot, radius: 2.0, seconds: 1.0,
+            options: [
+                (name: "The quiet clerk", at: (-8.0, 0.0, -22.0), look: Person, score: 100, thanks: [("tea_house", 3)], tells: "The clerk takes the box and asks nothing."),
+                (name: "The one with the money", at: (-3.0, 0.0, -22.0), look: Person, score: 70, thanks: [("key_hall", 3), ("tea_house", -5)], tells: "Money changes hands. Sabine will hear of it."),
+            ],
+        )],
+        watch: (first: 3, last: 3, what: "scan_cutter", eyes: [(name: "Scanning ship", near: At("false_bottom"), path: [(-450.0, 120.0, -700.0), (450.0, 120.0, -700.0)], speed: 35.0, sees: Ships, reach: 330.0, quiet: 60.0)]),
+    ),
+    "courier_lamp_in_the_window": (
+        marks: [
+            (step: 0, by: Ship, near: At("harrow_relay_nineteen"), at: (-20.0, 120.0, 900.0), radius: 60.0),
+            (step: 0, by: Ship, near: At("harrow_relay_nineteen"), at: (-20.0, 100.0, 550.0), radius: 50.0, under: 220.0),
+            (step: 0, by: Ship, near: At("harrow_relay_nineteen"), at: (-20.0, 80.0, 250.0), radius: 40.0, under: 160.0),
+            (step: 1, by: Landed, near: At("harrow_relay_nineteen"), at: (0.0, 0.0, 38.0), radius: 1.0, seconds: 2.0),
+            (step: 2, by: Tool(Patch), near: At("harrow_relay_nineteen"), at: (-14.0, 1.2, 4.0), radius: 3.0, seconds: 4.0, look: Panel),
+            (step: 3, by: Foot, near: At("harrow_relay_nineteen"), at: (16.0, 0.0, 20.0), radius: 3.0, seconds: 30.0, tells: "The lamp has been answered. The boxes are by the pad."),
+            (step: 4, by: Tool(Patch), near: Aboard(Scanner), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 3.0),
+            (step: 6, by: Tool(Scan), near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 2.0),
+            (step: 7, by: Ship, near: At("reefwright_shell"), at: (0.0, 80.0, -1300.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 7, by: Ship, near: At("reefwright_shell"), at: (0.0, 80.0, -900.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 7, by: Ship, near: At("reefwright_shell"), at: (0.0, 80.0, -500.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 8, by: Landed, near: At("reefwright_shell"), at: (35.7, 6.0, -19.8), radius: 1.0, seconds: 2.0),
+        ],
+        watch: (first: 2, last: 7, what: "follower", eyes: [
+            (name: "Watcher", near: At("harrow_relay_nineteen"), path: [(-2.0, 0.0, 14.0), (-2.0, 0.0, 44.0)], speed: 1.2, sees: People, reach: 7.0, quiet: 3.0),
+            (name: "First follower", near: At("reefwright_shell"), path: [(-600.0, 80.0, -1100.0), (600.0, 80.0, -1100.0)], speed: 35.0, sees: Ships, reach: 340.0, quiet: 60.0),
+            (name: "Second follower", near: At("reefwright_shell"), path: [(600.0, 80.0, -700.0), (-600.0, 80.0, -700.0)], speed: 45.0, sees: Ships, reach: 340.0, quiet: 60.0),
+        ]),
+    ),
+}

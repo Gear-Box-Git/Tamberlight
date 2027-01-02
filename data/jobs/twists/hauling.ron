@@ -1,0 +1,140 @@
+// What makes each hauling job play unlike the next. See ../README.md, "Twists".
+{
+    "hauling_twelve_for_benno": (
+        marks: [(step: 0, by: Foot, near: At("lantern_drum_two"), at: (5.5, 0.0, -35.2), radius: 2.5, seconds: 1.5, tells: "Hana says: heavy ones low, and the same on both sides.")],
+    ),
+    "hauling_ice_before_it_melts": (
+        marks: [(step: 1, by: Foot, near: Aboard(Air), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0, tells: "The vents in the hold are shut, and your breath begins to show.")],
+        care: (what: "Cold", first: 1, last: 4, most_g: 4.0, jolt: 1.0, knock: 1.0, per_minute: 3.0, then: [(2, 1.0)]),
+    ),
+    "hauling_sleeping_shell": (
+        marks: [
+            (step: 0, by: Foot, near: At("reefwright_shell"), at: (-6.1, 0.0, 9.0), radius: 2.5, seconds: 2.0, tells: "The keeper whispers: one push, and then let it forget you."),
+            (step: 2, by: Ship, near: At("reefwright_shell"), at: (44.0, 12.0, 150.0), radius: 60.0, quiet: true, most: 40.0),
+            (step: 2, by: Ship, near: At("reefwright_shell"), at: (44.0, 20.0, 500.0), radius: 90.0, quiet: true, most: 60.0, tells: "The harbour sleeps on. You may start the engines."),
+        ],
+        care: (what: "Shell", first: 2, last: 5, most_g: 2.5, jolt: 3.0, knock: 4.0),
+    ),
+    "hauling_half_here_half_there": (
+        marks: [
+            (step: 2, by: Tool(Scan), near: At("stack_breakers"), at: (2.0, 1.2, 6.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 2, by: Tool(Scan), near: At("stack_breakers"), at: (-6.0, 1.2, -4.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 4, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0),
+        ],
+        choices: [(
+            step: 3, near: At("stack_breakers"), by: Tool(Scan), radius: 3.0, seconds: 2.0, clue_step: 2,
+            clues: ["Bolts on the cover", "The screw turns"], wrong: (Break, "old_pump"),
+            options: [
+                (name: "3 bolts, turns left", at: (14.0, 0.0, -6.0), look: Crate, signs: ["3", "left"]),
+                (name: "3 bolts, turns right", at: (6.0, 0.0, -6.0), look: Crate, signs: ["3", "right"]),
+                (name: "4 bolts, turns left", at: (-14.0, 0.0, 4.0), look: Crate, signs: ["4", "left"]),
+                (name: "4 bolts, turns right", at: (-10.0, 0.0, -10.0), look: Crate, signs: ["4", "right"]),
+            ],
+        )],
+    ),
+    "hauling_prison_garden": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, tells: "The leaves lift a little."),
+            (step: 2, by: Ship, near: Sky((over: Hale, lat: 17.511, lon: -21.056)), at: (0.0, 30000.0, 0.0), radius: 20000.0, tall: 8000.0, seconds: 40.0, counts: 40, flows: true, most: 200.0, tells: "The soil lies flat again. Go down gently."),
+            (step: 4, by: Foot, near: At("lantern_sunken_acre"), at: (1.0, 0.05, -3.0), radius: 2.5, seconds: 2.0, tells: "The grower reads it twice and starts to count the beds."),
+        ],
+        care: (what: "Seedlings", first: 1, last: 3, most_g: 2.5, jolt: 2.0, knock: 2.0, per_minute: 2.0, gains: [(1, 15.0), (2, 15.0)], zero: (Kill, "seed_trays")),
+    ),
+    "hauling_lopsided_ore": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0),
+            (step: 1, by: Foot, near: Aboard(Engines), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0, tells: "She sits level. Keep it that way."),
+            (step: 3, by: Ship, near: At("harrow_refinery"), at: (300.0, 0.0, 2200.0), radius: 70.0, most: 80.0),
+            (step: 3, by: Ship, near: At("harrow_refinery"), at: (-150.0, 120.0, 1600.0), radius: 65.0, most: 80.0),
+            (step: 3, by: Ship, near: At("harrow_refinery"), at: (250.0, 60.0, 1000.0), radius: 60.0, most: 80.0),
+            (step: 3, by: Ship, near: At("harrow_refinery"), at: (40.0, 20.0, 450.0), radius: 60.0, most: 50.0, tells: "The pads are straight ahead."),
+            (step: 5, by: Tool(Scan), near: At("harrow_refinery"), at: (56.0, 6.4, 0.8), radius: 3.0, seconds: 3.0, tells: "Seventeen thousand two hundred and eighty. Philippa will want to hear about that."),
+        ],
+    ),
+    "hauling_count_again": (
+        marks: [
+            (step: 0, by: Foot, near: At("stackhouse"), at: (4.8, 0.0, 3.0), radius: 2.5, seconds: 1.5, tells: "Fen says: two rooms have almost the same number. Somebody mixed them up."),
+            (step: 1, by: Tool(Scan), near: At("stackhouse"), at: (1.1, 1.2, 3.4), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("stackhouse"), at: (-8.9, 5.2, 4.0), radius: 3.5, seconds: 2.0, look: Panel),
+        ],
+        choices: [(
+            step: 2, near: At("stackhouse"), by: Foot, radius: 1.5, seconds: 2.0, clue_step: 1,
+            clues: ["The blankets went to the", "The stack is marked"], wrong: (Alarm, "lost_stack"),
+            options: [
+                (name: "First floor, a moon", at: (6.0, 4.0, 3.0), look: Crate, signs: ["first floor", "with a moon"]),
+                (name: "First floor, a fish", at: (2.0, 4.0, -3.0), look: Crate, signs: ["first floor", "with a fish"]),
+                (name: "Second floor, a moon", at: (-9.0, 8.0, 3.0), look: Crate, signs: ["second floor", "with a moon"]),
+                (name: "Second floor, a fish", at: (7.0, 8.0, -3.0), look: Crate, signs: ["second floor", "with a fish"]),
+                (name: "Third floor, a moon", at: (9.0, 12.0, -3.0), look: Crate, signs: ["third floor", "with a moon"]),
+            ],
+        )],
+    ),
+    "hauling_pumps_through_dust": (
+        marks: [
+            (step: 2, by: Ship, near: Sky((over: Oru, lat: -24.04, lon: 65.215)), at: (0.0, 24000.0, 0.0), radius: 8000.0, tall: 1200.0, least: 100.0, most: 500.0, hot: 750.0),
+            (step: 2, by: Ship, near: Sky((over: Oru, lat: -24.04, lon: 65.215)), at: (6000.0, 17000.0, 0.0), radius: 5000.0, tall: 800.0, least: 100.0, most: 500.0, hot: 750.0, tells: "The next lane lies to the west."),
+            (step: 2, by: Ship, near: Sky((over: Oru, lat: -24.04, lon: 65.215)), at: (-2000.0, 11000.0, 0.0), radius: 4000.0, tall: 500.0, least: 100.0, most: 500.0, hot: 750.0, tells: "Through. The shelter is almost below you."),
+            (step: 3, by: Foot, near: At("harrow_storm_shelter"), at: (4.0, 0.0, 14.0), radius: 2.0, seconds: 2.0),
+            (step: 3, by: Foot, near: At("harrow_storm_shelter"), at: (34.0, 0.0, 16.0), radius: 2.0, seconds: 2.0),
+            (step: 3, by: Foot, near: At("harrow_storm_shelter"), at: (32.6, 0.0, 51.04), radius: 2.0, seconds: 2.0, tells: "Three lamps burn round the pad."),
+            (step: 5, by: Tool(Patch), near: At("harrow_storm_shelter"), at: (3.0, 1.2, 0.0), radius: 3.0, seconds: 5.0, look: Steam),
+            (step: 5, by: Tool(Patch), near: At("harrow_storm_shelter"), at: (-4.0, 1.2, 0.0), radius: 3.0, seconds: 5.0, look: Steam, tells: "Both pumps cough, spit out the dust and run."),
+        ],
+    ),
+    "hauling_powder_road": (
+        marks: [
+            (step: 0, by: Foot, near: At("ostrell_bastion"), at: (-9.8, 0.0, -18.0), radius: 2.5, seconds: 2.0, tells: "Nash says: eight out, eight in, and do not let it roll."),
+            (step: 3, by: Ship, near: At("ostrell_high_watch"), at: (0.0, 2400.0, -5000.0), radius: 180.0, quiet: true, most: 250.0),
+            (step: 3, by: Ship, near: At("ostrell_high_watch"), at: (0.0, 1800.0, -3200.0), radius: 180.0, quiet: true, most: 250.0),
+            (step: 3, by: Ship, near: At("ostrell_high_watch"), at: (0.0, 1200.0, -1600.0), radius: 180.0, quiet: true, most: 250.0, tells: "You are through. Start the lift engines and land by the tower."),
+            (step: 5, by: Foot, near: At("ostrell_high_watch"), at: (3.0, 0.0, -10.0), radius: 2.0, seconds: 2.0, look: Person, tells: "The keeper signs, yawns and goes back to the watch room."),
+        ],
+        care: (what: "Ammunition", first: 2, last: 4, most_g: 3.0, jolt: 4.0, knock: 5.0, zero: (Break, "ammunition")),
+        watch: (first: 3, last: 3, what: "raider", eyes: [
+            (name: "High raider", near: At("ostrell_high_watch"), path: [(-1200.0, 2100.0, -4100.0), (1200.0, 2100.0, -4100.0)], speed: 60.0, sees: Ships, reach: 800.0, quiet: 180.0),
+            (name: "Low raider", near: At("ostrell_high_watch"), path: [(1000.0, 1500.0, -2400.0), (-1000.0, 1500.0, -2400.0)], speed: 50.0, sees: Ships, reach: 650.0, quiet: 160.0),
+        ]),
+    ),
+    "hauling_great_wheel": (
+        marks: [
+            (step: 2, by: Ship, near: Vantry, at: (-330.0, -150.0, -3500.0), radius: 60.0, most: 120.0),
+            (step: 2, by: Ship, near: Vantry, at: (-190.0, -140.0, -3000.0), radius: 60.0, most: 120.0, under: 60.0),
+            (step: 2, by: Ship, near: Vantry, at: (-80.0, -130.0, -2500.0), radius: 60.0, most: 120.0, under: 60.0),
+            (step: 2, by: Ship, near: Vantry, at: (-40.0, -130.0, -2000.0), radius: 60.0, most: 120.0, under: 60.0),
+            (step: 2, by: Ship, near: Vantry, at: (-90.0, -130.0, -1500.0), radius: 60.0, most: 120.0, under: 60.0),
+            (step: 2, by: Ship, near: Vantry, at: (-160.0, -120.0, -1000.0), radius: 60.0, most: 90.0, under: 60.0, tells: "The pads are above you now. Climb and call the tower."),
+            (step: 5, by: Tool(Patch), near: Vantry, at: (20.0, 1.0, -6.0), radius: 3.5, seconds: 5.0, look: Sparks),
+            (step: 5, by: Tool(Patch), near: Vantry, at: (25.0, 1.0, -10.0), radius: 3.5, seconds: 5.0, look: Sparks),
+            (step: 5, by: Tool(Patch), near: Vantry, at: (20.0, 1.0, -14.0), radius: 3.5, seconds: 5.0, look: Sparks, tells: "The frame holds. The tram will run again before the week is out."),
+        ],
+    ),
+    "hauling_slow_lorry_long_run": (
+        marks: [
+            (step: 1, by: Tool(Scan), near: At("ostrell_motor_pool"), at: (13.4, 5.2, 2.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("ostrell_motor_pool"), at: (5.0, 1.2, 6.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 3, by: Tool(Patch), near: Aboard(Cooler), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 4.0),
+            (step: 3, by: Tool(Patch), near: Aboard(Engines), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 4.0, tells: "Both pipes are cool again."),
+            (step: 5, by: Ship, near: At("burrow"), at: (0.0, 200.0, -3200.0), radius: 90.0, quiet: true),
+            (step: 5, by: Ship, near: At("burrow"), at: (250.0, 150.0, -2500.0), radius: 90.0, quiet: true),
+            (step: 5, by: Ship, near: At("burrow"), at: (100.0, 100.0, -1800.0), radius: 90.0, quiet: true, tells: "The last of them is behind you. Now brake, tail first."),
+            (step: 6, by: Ship, near: At("burrow"), at: (0.0, 80.0, -900.0), radius: 200.0, seconds: 20.0, counts: 20, flows: true, most: 30.0, tells: "She has stopped arguing. The pads are straight ahead."),
+            (step: 8, by: Foot, near: At("burrow"), at: (0.0, 0.0, 62.0), radius: 2.5, seconds: 2.0, tells: "Philippa pours the tea and says that the roof will outlive you both."),
+        ],
+        choices: [(
+            step: 4, near: At("burrow"), by: Ship, radius: 150.0, clue_step: 1,
+            clues: ["The dark road runs", "It lies on the side of the"], wrong: (Alarm, "dark_road"),
+            options: [
+                (name: "High road, tower side", at: (800.0, 1000.0, -3900.0), signs: ["high", "tower"]),
+                (name: "High road, mine side", at: (-800.0, 1000.0, -3900.0), signs: ["high", "mine"]),
+                (name: "Low road, tower side", at: (800.0, -400.0, -3900.0), signs: ["low", "tower"]),
+                (name: "Low road, mine side", at: (-800.0, -400.0, -3900.0), signs: ["low", "mine"]),
+            ],
+        )],
+        care: (what: "Load", first: 2, last: 6, most_g: 2.0, jolt: 2.5, knock: 4.0, zero: (Break, "turning_point")),
+        watch: (first: 5, last: 5, what: "raider", eyes: [
+            (name: "First raider", near: At("burrow"), path: [(-900.0, 180.0, -2850.0), (900.0, 180.0, -2850.0)], speed: 60.0, sees: Ships, reach: 550.0, quiet: 110.0),
+            (name: "Second raider", near: At("burrow"), path: [(800.0, 130.0, -2150.0), (-800.0, 130.0, -2150.0)], speed: 50.0, sees: Ships, reach: 500.0, quiet: 110.0),
+            (name: "Third raider", near: At("burrow"), path: [(-700.0, 300.0, -1900.0), (700.0, -100.0, -1900.0)], speed: 40.0, sees: Ships, reach: 450.0, quiet: 100.0),
+        ]),
+    ),
+}
