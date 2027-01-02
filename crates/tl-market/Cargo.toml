@@ -8,3 +8,6 @@ ron.workspace = true
 serde.workspace = true
 tl-core.workspace = true
 tl-ledger.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

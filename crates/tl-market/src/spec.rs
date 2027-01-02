@@ -87,6 +87,16 @@ impl Shelf {
         (2 * n * e * (b - a) - d * (b * b - a * a), 2000 * n)
     }
 
+    /// What `kg` cost with `stock` on hand, or `None` if there is not so much.
+    pub fn costs(&self, stock: i64, kg: i64) -> Option<i64> {
+        (kg > 0 && kg <= stock).then(|| self.worth_up(stock - kg, stock))
+    }
+
+    /// What a shop pays for `kg` with `stock` on hand, before tax, or `None` if it has no room.
+    pub fn pays(&self, stock: i64, kg: i64) -> Option<i64> {
+        (kg > 0 && kg <= self.room - stock).then(|| self.worth_down(stock, stock + kg))
+    }
+
     pub(crate) fn worth_down(&self, low: i64, high: i64) -> i64 {
         let (n, d) = self.worth(low, high);
         (n / d) as i64

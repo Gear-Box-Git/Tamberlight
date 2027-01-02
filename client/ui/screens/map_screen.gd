@@ -6,6 +6,7 @@ signal course_chosen(place: String)
 signal crossing_chosen(place: String) ## with the Wick drive; empty gives it up
 
 var view: UiMapView
+var look_at_first := "" ## the place that is chosen when the map opens, if anybody asked for one
 var town := {} ## one of `UiState.sites` chosen from the list on the card, or {} for the place itself
 var _card: PanelContainer
 var _facts: VBoxContainer
@@ -30,6 +31,8 @@ func _init() -> void:
 
 func build() -> void:
 	view = UiMapView.make(state)
+	if look_at_first != "":
+		view.current = look_at_first
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(view)
 	move_child(view, 0)

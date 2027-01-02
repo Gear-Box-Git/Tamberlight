@@ -613,6 +613,7 @@ impl Deals {
             });
             Some(ShelfRow {
                 bring: bring.collect(),
+                past: m.past(port.market, &s.good).to_vec(),
                 good: s.good.clone(),
                 sold_as: sold_as.into(),
                 crate_kg: kg,

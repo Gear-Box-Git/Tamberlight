@@ -6,6 +6,9 @@ use tl_core::AccountId;
 use tl_ledger::{Entry, Holder};
 
 const DAY: i64 = 24 * 60;
+const HOUR: i64 = 60;
+/// So many hours of prices are kept for each good.
+const HOURS_KEPT: usize = 12;
 
 /// Every shop's stock and till. A copy of what the ledger holds, kept here for pricing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -33,6 +36,9 @@ struct PlaceState {
     stock: BTreeMap<String, i64>,
     /// Fractions of a kilogram or batch left over from the last step.
     carry: BTreeMap<String, i64>,
+    /// What a tonne of each good cost at each of the last full hours, oldest first.
+    #[serde(default)]
+    past: BTreeMap<String, Vec<i64>>,
 }
 
 /// A computer-run freighter under way. The server flies a real ship for it, which can be raided.
@@ -89,6 +95,7 @@ impl Market {
                 till: p.till,
                 stock: p.shelves.iter().map(|s| (s.good.clone(), s.stock)).collect(),
                 carry: BTreeMap::new(),
+                past: BTreeMap::new(),
             })
             .collect();
         Self { spec, places, shipments: vec![], next_shipment: 1, minute: 0 }
@@ -122,7 +129,7 @@ impl Market {
             if was.is_none() {
                 pay(&mut out, world(), till(&p.key), now.till);
             }
-            let mut was = was.unwrap_or_else(|| PlaceState { till: now.till, stock: BTreeMap::new(), carry: BTreeMap::new() });
+            let mut was = was.unwrap_or_else(|| PlaceState { till: now.till, stock: BTreeMap::new(), carry: BTreeMap::new(), past: BTreeMap::new() });
             for (good, kg) in &mut now.stock {
                 match was.stock.remove(good) {
                     Some(old) => {
@@ -137,7 +144,8 @@ impl Market {
             for (good, kg) in was.stock {
                 carry(&mut out, warehouse(&p.key), world(), &good, kg);
             }
-            (now.till, now.carry) = (was.till, was.carry);
+            (now.till, now.carry, now.past) = (was.till, was.carry, was.past);
+            now.past.retain(|good, _| now.stock.contains_key(good));
         }
         for (key, was) in saved.places {
             pay(&mut out, till(&key), world(), was.till);
@@ -313,7 +321,25 @@ impl Market {
         for i in 0..self.places.len() {
             self.empty_till(i, &mut out);
         }
+        if self.minute / HOUR > (self.minute - minutes) / HOUR {
+            self.write_down_prices();
+        }
         out
+    }
+
+    fn write_down_prices(&mut self) {
+        for (p, st) in self.spec.places.iter().zip(&mut self.places) {
+            for s in &p.shelves {
+                let all = st.past.entry(s.good.clone()).or_default();
+                all.push(s.price_at(st.stock[&s.good]));
+                all.drain(..all.len().saturating_sub(HOURS_KEPT));
+            }
+        }
+    }
+
+    /// Credits per tonne at each of the last full hours, oldest first and twelve at most. Every shop shows its own.
+    pub fn past(&self, place: &str, good: &str) -> &[i64] {
+        self.index(place).ok().and_then(|i| self.places[i].past.get(good)).map_or(&[], Vec::as_slice)
     }
 
     /// A freighter was destroyed or robbed. What was aboard goes to `taker`: a raider's hold, or [`world`] if it burned.

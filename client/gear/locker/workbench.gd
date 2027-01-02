@@ -36,11 +36,24 @@ static func start_with(gun: Dictionary) -> void:
 func arrange(v: VBoxContainer) -> void:
 	home = "Workbench"
 	nothing = {"fit": "", "take_off": "", "gun": {}}
-	stage.size_flags_stretch_ratio = 0.8
+	# The more room the words take, the less the picture gets.
+	var big := clampf(float(UiSettings.shared().get_value("text_scale")) - 1.0, 0.0, 1.0)
+	stage.size_flags_stretch_ratio = lerpf(1.35, 0.85, big)
+	stage.room = "bench"
+	lines.across = true
 	v.add_child(stage)
 	_labels = GunLabels.new()
 	_labels.stage = stage
 	stage.add_child(_labels)
+	# The title and the purse lie on the picture, which is then the taller for it.
+	v.remove_child(top)
+	stage.add_child(top)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.theme_type_variation = "HudTitle"
+	_purse.theme_type_variation = "HudBody"
+	_purse.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_labels.keep_off = [_title, _purse]
 	var below := UiKit.hbox(48)
 	below.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(below)
@@ -49,7 +62,16 @@ func arrange(v: VBoxContainer) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	below.add_child(right)
 	_heading = UiKit.label("What it does", "Heading")
-	right.add_child(_heading)
+	# With large text the purse would leave no room for names along the top of the picture, so it goes down here.
+	if float(UiSettings.shared().get_value("text_scale")) > 1.3:
+		var head := HFlowContainer.new()
+		head.add_theme_constant_override("h_separation", 24)
+		head.add_child(_heading)
+		_purse.get_parent().remove_child(_purse)
+		head.add_child(_purse)
+		right.add_child(head)
+	else:
+		right.add_child(_heading)
 	var both := UiKit.vbox(8)
 	both.add_child(lines)
 	both.add_child(note)
@@ -135,11 +157,17 @@ func fill_slots() -> void:
 		list.add_child(UiKit.button("Leave the bench", close))
 		return
 	var b := _bench(nothing)
-	list.add_child(row(b["name"], _where(from) + ". Choose another", _gun_price(from), "slot:gun", true, nothing, open_slot.bind("gun")))
+	_marks(row(b["name"], _where(from) + ". Choose another", _gun_price(from), "slot:gun", true, nothing, open_slot.bind("gun")), "")
 	for s: Dictionary in b["slots"]:
 		var part: Dictionary = GearBook.part(s["part"]) if s["part"] != null else {}
 		var small: String = PLACES[s["slot"]] + (". " + part["line"] if part else ". %d kinds fit" % _fitting(s["slot"]).size())
-		list.add_child(row(part.get("name", "As made"), small, _price_words(s["part"]) if part else "", "slot:" + s["slot"], true, nothing, open_slot.bind(s["slot"])))
+		_marks(row(part.get("name", "As made"), small, _price_words(s["part"]) if part else "", "slot:" + s["slot"], true, nothing, open_slot.bind(s["slot"])), s["slot"])
+
+
+## Adds a row of the list of places, which marks its own name on the gun while it is in focus.
+func _marks(b: Control, place: String) -> void:
+	b.focus_entered.connect(func() -> void: _labels.marked = place)
+	list.add_child(b)
 
 
 func fill_choices() -> void:
@@ -215,8 +243,11 @@ func preview() -> void:
 	shown.assign(a["parts"])
 	var t := _thing(gun)
 	stage.show_gun(t["id"], shown, [] as Array[Color], GearStage.wear_shown(t.get("condition", 1.0)))
+	if slot != "":
+		_labels.marked = ""
 	_labels.places = a["slots"].map(func(s: Dictionary) -> Array:
-		return [MARKS.get(s["slot"], "mount_" + s["slot"]), PLACES[s["slot"]], s["slot"] == slot])
+		var name: String = GearBook.part(s["part"])["name"] if s["part"] != null else PLACES[s["slot"]]
+		return [MARKS.get(s["slot"], "mount_" + s["slot"]), name, s["slot"] == slot, s["slot"]])
 	var said: Array[String] = ["%s armour. %d rounds, %.0f cm long." % [a["stops_at"], a["capacity"], a["length_mm"] / 10.0]]
 	if gun["type"] == "New" and a.get("one_of_a_kind"):
 		said.append("No two of these are alike, so yours will differ a little.")

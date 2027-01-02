@@ -15,6 +15,18 @@ static func trade_buy(root: Node) -> void:
 	_open(root, UiTradeScreen.new(), UiDemo.deals())
 
 
+static func trade_trip(root: Node) -> void:
+	var s: UiTradeScreen = _open(root, UiTradeScreen.new(), UiDemo.deals())
+	s.state.take({"money": 900, "places": {"oru": {"trip_min": 6.0, "fuel": 0.14}}})
+
+
+static func trade_past(root: Node) -> void:
+	var s: UiTradeScreen = _open(root, UiTradeScreen.new(), UiDemo.deals())
+	await root.get_tree().process_frame
+	await root.get_tree().process_frame
+	s._detail_scroll.scroll_vertical = 9999
+
+
 static func trade_sell(root: Node) -> void:
 	var s: UiTradeScreen = _open(root, UiTradeScreen.new(), UiDemo.deals())
 	s._pick_group(UiTradeScreen.MINE)
