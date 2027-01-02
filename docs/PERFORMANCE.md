@@ -63,7 +63,7 @@ When a view gets lighter, lower its limit.
 A piece of ground that gives way to four finer ones used to jump into its new shape. Now the finer ones come in the shape,
 slope and colour of the old one and slide into their own in 0.6 s (`Settling` in `crates/tl-world/src/terrain.rs`). Each
 piece knows the coarse shape too: 12 bytes more a point, and about a quarter more time to build, on the threads that do
-that. To see it frame by frame: `slide=` in `tools/inspect/outdoors.gd`.
+that. The large rocks of the belt do the same. To see it frame by frame: `slide=` in `tools/inspect/outdoors.gd`.
 
 ## Shadows
 

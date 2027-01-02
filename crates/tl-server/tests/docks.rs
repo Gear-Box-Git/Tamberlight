@@ -7,7 +7,7 @@ use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Po
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
-use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::{dock_target, mated, ports, scene, Own, Port};
 
 const ANN: AccountId = AccountId(1000);
@@ -225,7 +225,7 @@ fn the_post_for_the_picket_is_delivered_and_paid() {
     game.start = Start::Flat;
     game.data = Some(data);
     game.market = Some(tl_market::MarketSpec::standard());
-    Preview::OPEN.into_iter().for_each(|p| game.turn_on(p).unwrap());
+    Preview::open_in(Kind::Solo).for_each(|p| game.turn_on(p).unwrap());
     game.join(ANN, "Ann").unwrap();
     let hangar = scene().iter().find(|b| b.name == "corrin_hangar").unwrap();
     game.move_person(ANN, hangar.out(DVec3::new(17.4, 0.0, 3.2), DQuat::IDENTITY));
