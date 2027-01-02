@@ -166,10 +166,10 @@ def far(path, name):
 
 
 def lift(path, rounds=4):
-    """Moves the smaller of two level surfaces a hair out of the larger one, in the file itself. Every exporter of models ends with this.
+    """Moves the smaller of two level surfaces a hair out of the larger one, or the larger one in, in the file itself. Every exporter of models ends with this.
     Returns how many surfaces it moved."""
     total = 0
-    for _ in range(rounds):
+    for turn in range(rounds):
         (P, n, area, names, mats, piece), a, b, share, _ = pairs(path)
         if not len(a):
             break
@@ -194,13 +194,18 @@ def lift(path, rounds=4):
                 over[small].add(big)
             for p in sorted(size, key=lambda k: (-size[k], -k)):
                 up[p] = 1 + max((up.get(q, 0) for q in over[p]), default=-1)
-            for p in (p for p in up if up[p]):
-                total += 1
+            # on the outside of a part the larger one sinks in instead, so that crates stack and walls meet as they did
+            edge = {m: turn < rounds / 2 and (P[names == m] @ way).max() < e + 2 * SAME for m in np.unique(names[on])}
+            for p in up:
                 mine = on[piece[on] == p]
-                step = (AWAY if far(path, names[mine[0]]) else HAIR) * up[p]
+                step = up[p] - max(up.values()) * edge[names[mine[0]]]
+                if not step:
+                    continue
+                total += 1
+                step *= AWAY if far(path, names[mine[0]]) else HAIR
                 for c in np.unique(np.round(P[mine].reshape(-1, 3) * 1e5).astype(np.int64), axis=0):
                     k = (names[mine[0]], *c.tolist())
-                    if -1e-9 < move[k] @ way < step / 2:    # a corner goes one way once, and not back again for a face on its other side
+                    if abs(move[k] @ way) < 1e-9:           # a corner goes one way once, and not back again for a face on its other side
                         move[k] = move[k] + way * step
         _move(path, move)
     return total

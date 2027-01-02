@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "../../../tools/inspect")]
 import bpy  # noqa: E402,F401
 import level  # noqa: E402
+import measure  # noqa: E402
 from shipkit import prims as P  # noqa: E402
 from shipkit.mats import GREEN, RED  # noqa: E402
 from shipkit.ship import Ship  # noqa: E402
@@ -40,13 +41,14 @@ class Level(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as d:
                 ship.export(d)
-                return level.faults(os.path.join(d, "probe_out_lod0.glb"))
+                path = os.path.join(d, "probe_out_lod0.glb")
+                return len(level.faults(path)), round(float(measure.load(path)[0][..., 1].max()), 5)
         finally:
             level.lift = keep
 
     def test_a_bolt_level_with_its_plate_is_found_and_lifted_when_written(self):
-        self.assertEqual(len(self.written(False)), 1)
-        self.assertEqual(self.written(True), [])
+        self.assertEqual(self.written(False), (1, .05))
+        self.assertEqual(self.written(True), (0, .05), "a model must not grow, or crates no longer stack")
 
     def test_a_door_shows_its_handle_in_front_of_the_stripe_from_both_sides(self):
         for way in (-1, 1):
