@@ -312,7 +312,7 @@ def tail(ship):
         o.join(P.nav_light("lightred", .09).at(s*1.9, -16.1, 5.36))
     ship.lamp("tail", (0, -16.6, -1.3), "#FF3A26", .6, 8, "nav")
     H.small_thrusters(ship, HULL, [(3.0, HULL.face(SIDE, .5)), (3.0, HULL.face(SIDE, .5, True)), (34.6, HULL.face(SIDE, .5)),
-                                   (34.6, HULL.face(SIDE, .5, True)), (31.4, HULL.face(SIDE, .6)), (31.4, HULL.face(SIDE, .6, True)),
+                                   (34.6, HULL.face(SIDE, .5, True)), (32.3, HULL.face(SIDE, .6)), (32.3, HULL.face(SIDE, .6, True)),
                                    (4.6, HULL.face(BELLY, .5)), (4.6, HULL.face(BELLY, .5, True)), (31, HULL.face(BELLY, .3))], .13, .36)
 
 

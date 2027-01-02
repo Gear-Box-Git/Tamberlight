@@ -71,8 +71,8 @@
   {"name": "engine_small_2", "pos": [-3.7, -1.425, 15.5], "fires": [-0.8944, 0.0, 0.4472], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
   {"name": "engine_small_3", "pos": [2.9571, -3.0179, -16.1], "fires": [0.9615, 0.0, -0.2747], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
   {"name": "engine_small_4", "pos": [-2.9571, -3.0179, -16.1], "fires": [-0.9615, 0.0, -0.2747], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_5", "pos": [3.5927, -1.7819, -12.9], "fires": [0.9895, 0.0, -0.1448], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_6", "pos": [-3.5927, -1.7819, -12.9], "fires": [-0.9895, 0.0, -0.1448], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_5", "pos": [3.461, -2.1771, -13.8], "fires": [0.9895, 0.0, -0.1448], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_6", "pos": [-3.461, -2.1771, -13.8], "fires": [-0.9895, 0.0, -0.1448], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
   {"name": "engine_small_7", "pos": [1.6, -5.5, 13.9], "fires": [0.0, -1.0, 0.0], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
   {"name": "engine_small_8", "pos": [-1.6, -5.5, 13.9], "fires": [0.0, -1.0, 0.0], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null},
   {"name": "engine_small_9", "pos": [0.8854, -5.3756, -12.5], "fires": [0.0, -0.9973, -0.073], "radius": 0.26, "kind": "small", "thrust": 1.0, "bay": null}

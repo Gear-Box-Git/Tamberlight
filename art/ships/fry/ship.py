@@ -100,7 +100,7 @@ def build():
         m = lambda v: v if sd > 0 else 1-v
         R.jets(ship, f"jet_nose_{w}", HULL.point, 13.55, m(.31), .3, (sd, 0, .2), .05)
         R.jets(ship, f"jet_tail_{w}", HULL.point, 1.5, m(.33), .3, (sd, 0, .3), .05)
-        R.jets(ship, f"jet_belly_{w}", HULL.point, 10.2, m(.10), .3, (0, 0, -1), .045)
+        R.jets(ship, f"jet_belly_{w}", HULL.point, 9.7, m(.10), .3, (0, 0, -1), .045)
         R.lens(ship, HULL.point, 13.4, m(.405), .13, .035)
         tip = WING.point(.35, .985, 0, 1, sd)
         out.join(P.nav_light("lightgreen" if sd > 0 else "lightred", .05).at(*tip))

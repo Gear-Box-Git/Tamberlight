@@ -73,7 +73,7 @@ class Sheet:
 @functools.cache
 def plan():
     lower, upper = (HULL.cq(1)+HULL.cq(2))/2, (HULL.cq(2)+HULL.cq(3))/2
-    pl = O.Plating(HULL, 0, LENGTH, [lower, upper, HULL.cq(1)*.52], (1.2, 2.9), BELLY+[GLASS], seed=12, tooth=.34, saw=.3)
+    pl = O.Plating(HULL, 0, LENGTH, [lower, upper, HULL.cq(1)*.52], (1.2, 2.9), BELLY+[GLASS], seed=12, tooth=.34, saw=.3, square_ends=True)
     return pl, Sheet(pl)
 
 
@@ -415,7 +415,7 @@ def belly_ramp(ship):
     drop = LOW-GROUND
     a = math.degrees(math.asin(drop/reach))
     r = ship.part("door_ramp", (0, y0, z))
-    wa, wb = (abs(HULL.point(S(y), _q)[0])-.02 for y in (y0, y1))
+    wa, wb = (abs(HULL.point(S(y), _q)[0])+.008 for y in (y0, y1))   # out to the plating, which stops 2 cm short of the opening
     zb = min(HULL.point(S(y0), 0)[2], HULL.point(S(y1), 0)[2])-z-.05
     g, lap = .40, .16                                          # the belly plate starts clear of the hinge, with a slanted joint
     wide = lambda y: np.interp(y, (0, ln), (wa, wb))
@@ -423,7 +423,7 @@ def belly_ramp(ship):
         n, v = len(ends), [(e*x(y), y, q) for e in (-1, 1) for y, q in ends]
         return Mesh().add(v, [tuple(range(n))[::-1], tuple(range(n, 2*n)), *[(k, (k+1) % n, n+(k+1) % n, n+k) for k in range(n)]], O.DARK)
     r.join(plate([(g, zb), (ln-.02, zb), (ln-.02, zb+.10), (g+lap, zb+.10)], wide))
-    ship.outside.join(plate([(0, zb), (g-.02, zb), (g+lap-.02, zb+.10), (0, zb+.10)], lambda y: wide(y)+.018).at(0, y0, z))
+    ship.outside.join(plate([(0, zb), (g-.02, zb), (g+lap-.02, zb+.10), (0, zb+.10)], wide).at(0, y0, z))
     for near, lo, hi in ((.02, -.03, 0), (.09, -.12, -.03)):
         r.join(P.slab([(-.78, near), (.78, near), (.78, ln-.02), (-.78, ln-.02)], lo, hi, O.DGREY))
     r.join(P.box(1.3, ln-.1, .02, "grate", 0, (0, ln/2, .01)))

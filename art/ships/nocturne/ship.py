@@ -136,7 +136,7 @@ def outside(ship, uv, regs, kuv):
     if fine():
         b, t = NOSE.belt(G0), QTOP                                  # a lap behind the joint between the nose and the rest
         for q0, q1 in ((0, b), (t, 1-t), (1-b, 1)):
-            out.join(C.tiled(HULL.skin([G0-.05, G0+.004], list(np.linspace(q0, q1, 16)), "paint", uv, nose_doors, -.006), HULL, BELLY))
+            out.join(C.tiled(HULL.skin([G0-.05, G0+.004], list(np.linspace(q0, q1, 12)), "paint", uv, nose_doors, -.006), HULL, BELLY))
     plain, letters = len(out.v), len(out.f)
     C.lettering(ship, HULL, "NOCTURNE", 1.35, 151, -4.4, gap="  ", out=.008)
     if detail() < 2:
@@ -195,7 +195,7 @@ def outside(ship, uv, regs, kuv):
     C.jets(ship, HULL, [(f"{a}_{b}", s, v) for a, s in (("fore", 165), ("aft", 14)) for b, v in
                         (("right", .2), ("left", .8), ("down_right", .07), ("down_left", .93))]+[("aft_up_right", 14, .4), ("aft_up_left", 14, .6)], .22)
     if detail() < 2:                                               # skylight ribs and an aerial spine along the roof
-        ridge = [HULL.point(s, .5, .05) for s in np.linspace(46, 132, 20)]
+        ridge = [HULL.point(s, .5, .05) for s in np.linspace(46, 132, 17)]
         out.join(P.tube(ridge, .10, C.BRASS, 6))
         for a, b in (ridge[1::-1], ridge[-2:]):
             out.join(P.lathe([(.10, 0), (.15, .02), (.15, .10), (.09, .20), (0, .24)], C.BRASS, 12).moved(P.between(b, 2*np.array(b)-a)))

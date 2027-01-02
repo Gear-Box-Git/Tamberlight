@@ -48,12 +48,12 @@
   {"name": "engine_lift_2", "pos": [-1.44, -1.0823, 3.06], "fires": [0.0, -1.0, 0.0], "radius": 0.2, "kind": "lift", "thrust": 0.25, "bay": "lift"},
   {"name": "engine_lift_3", "pos": [1.44, -1.0382, -3.06], "fires": [0.0, -1.0, 0.0], "radius": 0.2, "kind": "lift", "thrust": 0.25, "bay": "lift"},
   {"name": "engine_lift_4", "pos": [-1.44, -1.0382, -3.06], "fires": [0.0, -1.0, 0.0], "radius": 0.2, "kind": "lift", "thrust": 0.25, "bay": "lift"},
-  {"name": "jet_nose_right", "pos": [1.569, 0.5997, -5.95], "fires": [0.9806, 0.1961, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "jet_tail_right", "pos": [1.5559, 0.8264, 6.1], "fires": [0.9578, 0.2873, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "jet_belly_right", "pos": [1.2311, -1.2322, -2.6], "fires": [0.0, -1.0, 0.0], "radius": 0.045, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "jet_nose_left", "pos": [-1.569, 0.5997, -5.95], "fires": [-0.9806, 0.1961, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "jet_tail_left", "pos": [-1.5559, 0.8264, 6.1], "fires": [-0.9578, 0.2873, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "jet_belly_left", "pos": [-1.2311, -1.2322, -2.6], "fires": [0.0, -1.0, 0.0], "radius": 0.045, "kind": "small", "thrust": 1.0, "bay": null}
+  {"name": "jet_nose_right", "pos": [1.5673, 0.599, -5.966], "fires": [0.9806, 0.1961, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "jet_tail_right", "pos": [1.5687, 0.8388, 6.1212], "fires": [0.9578, 0.2873, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "jet_belly_right", "pos": [1.2635, -1.234, -2.1006], "fires": [0.0, -1.0, 0.0], "radius": 0.045, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "jet_nose_left", "pos": [-1.5673, 0.599, -5.966], "fires": [-0.9806, 0.1961, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "jet_tail_left", "pos": [-1.5687, 0.8387, 6.1212], "fires": [-0.9578, 0.2873, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "jet_belly_left", "pos": [-1.2635, -1.234, -2.1006], "fires": [0.0, -1.0, 0.0], "radius": 0.045, "kind": "small", "thrust": 1.0, "bay": null}
  ],
  "gear": [
   {"name": "gear_nose", "pos": [0.0, -2.052, -5.27], "group": "gear"},

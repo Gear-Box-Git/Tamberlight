@@ -200,7 +200,8 @@ def runners(ship, strips):
             for z0, y0, m in ((zt+.03, 0, H.YELLOW),):
                 o.join(P.box(.16, 149, .02, m, 0, (sd*22.6, y0, z0)))
         for i, y in enumerate(LIFT_Y):
-            H.lift_engine(ship, i*2+(1 if sd > 0 else 2), sd*LIFT_X, y, RUN["z0"], LIFT_R)
+            H.lift_engine(ship, i*2+(1 if sd > 0 else 2), sd*LIFT_X, y, RUN["z0"], LIFT_R,
+                          tuck=(y > 0)-(y < 0) if abs(y) > 70 else 0)        # the end ones have no room outboard
         for i, y in enumerate(FOOT_Y):
             n = f"gear_{('aft', 'mid', 'fore')[i]}_{'right' if sd > 0 else 'left'}"
             H.leg(ship, n, sd*FOOT_X, y, RUN["z0"], GROUND, RUN["z1"]-RUN["z0"], pad=2.9, strut=.85)
@@ -486,12 +487,12 @@ def stern(ship, reg):
         for z, m in ((-3.0, pal("#6A4632", .7, .2)), (2.2, H.YELLOW), (-8.3+.0, None)):
             if m is None:
                 continue
-            o.join(tank(2.35, 24, m).at(sd*15.7, -77, z))
+            o.join(tank(2.35, 21.5, m).at(sd*15.7, -75.75, z))            # ends ahead of the upper thrusters
             if detail() < 2:
-                for y in (-86, -77, -68):
+                for y in (-84, -76, -68):
                     o.join(P.box(1.2, .5, .7, DARK, .03, (sd*13.3, y, z)))
-                o.join(P.tube([(sd*15.7, -88, z), (sd*15.7, -90.2, z), (sd*12, -90.6, z)], .35, STEEL, 10, 1))
-        for y in (-86, -68):                                     # cradle down to the runner
+                o.join(P.tube([(sd*15.7, -86, z), (sd*15.7, -87.4, z), (sd*12, -87.8, z)], .35, STEEL, 10, 1))
+        for y in (-84, -68):                                     # cradle down to the runner
             o.join(P.box(.5, .5, 1.2, H.YELLOW, 0, (sd*15.7, y, -5.5)))
     # rockets on a thrust frame
     i = 0
@@ -528,7 +529,8 @@ def stern(ship, reg):
                     o.join(P.box(.34, .9, .36, H.YELLOW, 0, (sd*9.5, y+1.88*e-3.76, 6.68)))
             ship.moves(p, "panels", turn=sd*78, axis="y", start=.12*k, end=.8+.2*k)
             o.join(P.box(.5, 9.4, .16, DARK, 0, (sd*9.5, y, 6.55)))
-    H.small_thrusters(ship, STERN, [(S(-88.5), STERN.face(H.SIDE, t, p)) for t in (.4, .95) for p in (False, True)], .3, .85)
+    H.small_thrusters(ship, STERN, [(S(y), STERN.face(H.SIDE, t, p)) for y, t in ((-88.5, .4), (-90, .95)) for p in (False, True)],
+                      .3, .85)
 
 
 def crane(ship):

@@ -43,14 +43,14 @@
   {"name": "engine_lift_3", "pos": [0.8752, -0.8475, 2.7], "fires": [0.3862, -0.9224, 0.0], "radius": 0.15, "kind": "lift", "thrust": 1.0, "bay": null},
   {"name": "engine_lift_4", "pos": [-0.8752, -0.8475, 2.7], "fires": [-0.3862, -0.9224, 0.0], "radius": 0.15, "kind": "lift", "thrust": 1.0, "bay": null},
   {"name": "engine_main_1", "pos": [0.0, 0.26, 7.0], "fires": [0.0, 0.0, 1.0], "radius": 0.46, "kind": "main", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_fore_right", "pos": [0.867, -0.4566, -6.4], "fires": [0.9808, -0.195, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_fore_left", "pos": [-0.867, -0.4566, -6.4], "fires": [-0.9808, -0.195, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_fore_up_right", "pos": [0.6747, -0.7825, -6.4], "fires": [0.6454, -0.7638, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_fore_up_left", "pos": [-0.6747, -0.7825, -6.4], "fires": [-0.6454, -0.7638, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_aft_right", "pos": [0.685, -0.0345, 5.4], "fires": [0.9708, -0.2399, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_aft_left", "pos": [-0.685, -0.0345, 5.4], "fires": [-0.9708, -0.2399, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_aft_up_right", "pos": [0.4296, 0.8109, 5.4], "fires": [0.6326, 0.7745, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_aft_up_left", "pos": [-0.4296, 0.8109, 5.4], "fires": [-0.6326, 0.7745, 0.0], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null}
+  {"name": "engine_small_fore_right", "pos": [0.867, -0.4566, -6.4], "fires": [0.9592, -0.1907, -0.2088], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_fore_left", "pos": [-0.867, -0.4566, -6.4], "fires": [-0.9592, -0.1907, -0.2088], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_fore_up_right", "pos": [0.6747, -0.7825, -6.4], "fires": [0.6336, -0.7498, -0.1908], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_fore_up_left", "pos": [-0.6747, -0.7825, -6.4], "fires": [-0.6336, -0.7498, -0.1908], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_aft_right", "pos": [0.685, -0.0345, 5.4], "fires": [0.9286, -0.2295, 0.2916], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_aft_left", "pos": [-0.685, -0.0345, 5.4], "fires": [-0.9286, -0.2295, 0.2916], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_aft_up_right", "pos": [0.1838, 0.9384, 5.4], "fires": [0.2582, 0.9355, 0.2411], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_aft_up_left", "pos": [-0.1838, 0.9384, 5.4], "fires": [-0.2582, 0.9355, 0.2411], "radius": 0.044, "kind": "small", "thrust": 1.0, "bay": null}
  ],
  "gear": [
   {"name": "gear_nose", "pos": [0.0, -2.088, -4.65], "group": "gear"},
