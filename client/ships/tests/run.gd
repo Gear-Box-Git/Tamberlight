@@ -634,6 +634,12 @@ func _hidden_rooms(m: ShipModel) -> void:
 		return
 	seed(7)                                            # the same lines and views each time
 	m.set_aboard(true)
+	if _ship == "drudge":                              # down the stair hatch at a slant, past what was measured of it straight down
+		var eye := Vector3(-2.625, 0.6, -4.2536)
+		var there := Vector3(-2.4546, -5.2, -6.5358)
+		m.draw_rooms_from(eye, PackedVector3Array([there + Vector3(-.25, 0, -.25), there + Vector3(.25, 0, -.25), there + Vector3(.25, 0, .25), there + Vector3(-.25, 0, .25)]))
+		for k in m.data.rooms.size():
+			_ok(m.data.rooms[k].name != "ramp_bay" or m._drawn[k] == 1, "the deck below the stair hatch is missing in a slanting look")
 	var room_of := {}
 	for r in m._room_parts.size():
 		for g: MeshInstance3D in m._room_parts[r]:

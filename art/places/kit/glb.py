@@ -2,10 +2,15 @@
 the game swaps in the full material from materials.json by that name."""
 import json
 import struct
+import sys
+from pathlib import Path
 
 import numpy as np
 
 from .materials import MATERIALS, fallback
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[3] / "tools/inspect"))
+import level  # noqa: E402
 
 
 def write(path, meshes):
@@ -58,3 +63,4 @@ def write(path, meshes):
         f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(buf)))
         f.write(struct.pack("<I4s", len(js), b"JSON") + js)
         f.write(struct.pack("<I4s", len(buf), b"BIN\0") + bytes(buf))
+    level.lift(path)                    # no two colours in one plane: they flicker

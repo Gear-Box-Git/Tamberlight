@@ -3,11 +3,15 @@ import json
 import math
 import os
 import shutil
+import sys
 import tempfile
 import numpy as np
 from .mesh import Mesh, T, detail
 from . import mats
 from .mats import TILE, PLAIN, Palette
+
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../tools/inspect"))
+import level  # noqa: E402
 
 
 def game(p):
@@ -437,6 +441,7 @@ class Ship:
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=False,
                                   export_animations=False, export_image_format="AUTO", export_extras=False, export_vertex_color="ACTIVE",
                                   export_materials="EXPORT", export_cameras=False, export_lights=False)
+        level.lift(path)                                       # no two colours in one plane: they flicker
 
 
 def _facing(at):

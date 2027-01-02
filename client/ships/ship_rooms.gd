@@ -6,6 +6,7 @@ const SLIVER := 0.002                            # square metres of a doorway no
 const MARGIN := 0.3
 const MOST := 2.0
 const DOOR_EDGE := 0.08                          # doorways count as this much wider than they are
+const HATCH_EDGE := 0.25                         # and hatches: they are measured straight down or across, and a slanting look gets past a step or a rail
 const DOORWAY := 0.15                            # metres either side of an opening
 const MOST_STEPS := 400                          # looks through holes before giving up and drawing it all
 
@@ -66,7 +67,11 @@ func _init(d: ShipData) -> void:
 	measured = d.raw.has("openings")
 	for o: Dictionary in d.raw.get("openings", []):
 		var box := AABB(o.min, Vector3.ZERO).expand(o.max)
-		_cut(index[o.joins[0]], index[o.joins[1]], &"", _corners(box), PackedVector3Array())
+		var wide := box.grow(HATCH_EDGE)
+		var thin := box.size.min_axis_index()
+		wide.position[thin] = box.position[thin]
+		wide.size[thin] = box.size[thin]
+		_cut(index[o.joins[0]], index[o.joins[1]], &"", _corners(wide), PackedVector3Array())
 
 
 ## Doors with what is seen through each while shut: the box round its panes, by motion group.

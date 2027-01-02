@@ -11,6 +11,7 @@ Vertex colours feed client/gear/gear.gdshader:
 """
 import math
 import random
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -20,6 +21,9 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(1, str(ROOT / "tools/inspect"))
+import level  # noqa: E402
+
 OUT = ROOT / "client" / "assets" / "gear"
 FONTS = Path(__file__).resolve().parent / "fonts"
 
@@ -354,6 +358,7 @@ class Kit:
         bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_yup=True, export_apply=False,
                                   export_animations=False, export_texcoords=False, export_vertex_color="ACTIVE",
                                   export_all_vertex_colors=False)
+        level.lift(path)                # no two colours in one plane: they flicker
         print(f"{path.relative_to(ROOT)}: {tris} triangles")
         return tris
 

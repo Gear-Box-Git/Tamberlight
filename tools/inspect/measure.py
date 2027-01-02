@@ -25,6 +25,19 @@ TYPES = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
+def matrix(nd):
+    """Where a node of a model file stands in its parent."""
+    m = np.eye(4)
+    if "matrix" in nd:
+        m = np.array(nd["matrix"], float).reshape(4, 4).T
+    else:
+        x, y, z, w = nd.get("rotation", (0, 0, 0, 1))
+        m[:3, :3] = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                              [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]]) * np.array(nd.get("scale", (1, 1, 1)))
+        m[:3, 3] = nd.get("translation", (0, 0, 0))
+    return m
+
+
 def load(path):
     """Every triangle: corners (n,3,3), uv (n,3,2), part names, materials, double sided."""
     b = Path(path).read_bytes()
@@ -51,15 +64,7 @@ def load(path):
 
     def go(i, base):
         nd = g["nodes"][i]
-        m = np.eye(4)
-        if "matrix" in nd:
-            m = np.array(nd["matrix"], float).reshape(4, 4).T
-        else:
-            x, y, z, w = nd.get("rotation", (0, 0, 0, 1))
-            m[:3, :3] = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
-                                  [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]]) * np.array(nd.get("scale", (1, 1, 1)))
-            m[:3, 3] = nd.get("translation", (0, 0, 0))
-        m = base @ m
+        m = base @ matrix(nd)
         if "mesh" in nd:
             for q in g["meshes"][nd["mesh"]]["primitives"]:
                 p = read(q["attributes"]["POSITION"]).astype("f8") @ m[:3, :3].T + m[:3, 3]

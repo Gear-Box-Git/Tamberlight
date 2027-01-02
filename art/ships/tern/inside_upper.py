@@ -130,13 +130,7 @@ def lobby_front(k):
     ins.join(P.box(DOOR_W+.02, .05, .03, STEEL, 0, (0, Y(s-.025), CAB-.015)))       # sill between the top step and the cockpit floor
     for side, n in ((-1, "door_cockpit"), (1, "door_cockpit_right")):
         leaf = ship.part(n, (side*DOOR_W/4, Y(s), CAB), where="inside")
-        leaf.join(P.box(DOOR_W/2-.004, .05, DOOR_H-.01, "lining", .01, (0, 0, DOOR_H/2)))
-        for f in (-1, 1):
-            for z0, h in ((.12, .62), (.84, .28)):
-                leaf.join(P.box(.33, .012, h, CREAM, .005, (0, f*.028, z0+h/2)))
-            leaf.join(P.box(.44, .006, .07, GREEN, 0, (0, f*.027, .79)))
-            leaf.join(P.window(.26, .5, STEEL, "glass", .02, .05, .03).turned("x", -90*f).at(0, f*.034, 1.5))
-            leaf.join(P.box(.025, .045, .2, RED, .008, (-side*.18, f*.05, 1.0)))
+        leaf.join(P.door_leaf(DOOR_W/2-.004, DOOR_H-.01, stripe=GREEN, thick=.05, win=(.26, .50), wz=1.5, side=-side))
         ship.moves(leaf, "door_cockpit", slide=side*(DOOR_W/2+.01), axis="x")
     ship.door("door_cockpit", (0, Y(s), CAB), (DOOR_W, DOOR_H), ("lobby", "cockpit"))
     ship.solid((0, Y(s), CAB+DOOR_H/2), (DOOR_W, .05, DOOR_H), door="door_cockpit")
