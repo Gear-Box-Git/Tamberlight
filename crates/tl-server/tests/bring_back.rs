@@ -61,6 +61,10 @@ fn walks(game: &mut World_, what: &str) {
     assert!(matches!(from.person.as_ref().unwrap().stance, Stance::Stand | Stance::Crouch), "{what}: {from:?}");
     assert!(can_walk(game), "{what}: cannot walk from {:?}", from.pose);
 }
+/// At a wreck adrift nobody stands: there is no floor, and no weight.
+fn adrift(name: &str, stance: Stance) -> bool {
+    name.starts_with("wreck_") && stance == Stance::Float
+}
 fn can_walk(game: &mut World_) -> bool {
     (0..8).any(|i| {
         let at = me(game).pose;
@@ -83,8 +87,9 @@ fn every_way_in_can_be_stood_on_and_walked_from() {
         let at = me(&game).pose;
         let was = world.change_frame(&w, &Default::default(), at.frame, game.tick()).unwrap().0;
         let stands = matches!(me(&game).person.unwrap().stance, Stance::Stand | Stance::Crouch);
-        if !stands || at.pos.distance(was.pos) > 1.0 || !can_walk(&mut game) {
-            let b = scene().iter().filter(|b| b.pose.frame == w.frame).min_by(|a, b| a.pose.pos.distance(w.pos).total_cmp(&b.pose.pos.distance(w.pos))).unwrap();
+        let b = scene().iter().filter(|b| b.pose.frame == w.frame).min_by(|a, b| a.pose.pos.distance(w.pos).total_cmp(&b.pose.pos.distance(w.pos))).unwrap();
+        let floats = adrift(&b.name, me(&game).person.unwrap().stance);
+        if !(stands || floats) || at.pos.distance(was.pos) > 1.0 || !(floats || can_walk(&mut game)) {
             bad.push(format!("{} at {:?}: moved {:.1}, {:?}", b.name, b.pose.rot.inverse() * (w.pos - b.pose.pos), at.pos.distance(was.pos), me(&game).person.unwrap().stance));
         }
     }
@@ -192,7 +197,8 @@ fn every_place_in_the_test_menu_can_be_stood_on_and_walked_from() {
             e.pose.pos.distance(was.pos)
         };
         let stance = e.person.unwrap().stance;
-        if !matches!(stance, Stance::Stand | Stance::Crouch) || moved > 1.0 || !can_walk(&mut game) {
+        let floats = adrift(&spot.id, stance);
+        if !(floats || matches!(stance, Stance::Stand | Stance::Crouch)) || moved > 1.0 || !(floats || can_walk(&mut game)) {
             bad.push(format!("{}: moved {moved:.1}, {stance:?}, {first:?}", spot.id));
         }
     }

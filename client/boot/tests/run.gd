@@ -119,6 +119,29 @@ func _run() -> void:
 	all.places.erase(6)
 	ruin.queue_free()
 
+	# A small wreck: her log can be read again and again. A case offers what is in it, and nothing once it stands open and empty.
+	var wreck := Place.new()
+	wreck.place = "wreck_marigold"
+	wreck.position = Vector3(0, 0, 12000)
+	all.add_child(wreck)
+	all.places[7] = wreck
+	for i in 600:
+		if wreck.is_built: break
+		await process_frame
+	for it: Array in [["term_log", "Read the ship's log"], ["term_find_1", "Take what is in the case"], ["term_find_2", "Take what is in the case"]]:
+		var p: Dictionary = wreck.points().filter(func(q: Dictionary) -> bool: return q["name"] == it[0])[0]
+		var at := wreck.to_global(Place._v(p["at"]))
+		expect(offer(hands, me, -1, at + Vector3(0.1, 0, 0.1), at + Vector3(0.1, 1.2, 1)), [it[1]])
+		expect(hands.press(me, -1, use), {"type": "Interact", "target": 7, "point": it[0]})
+		if it[0] == "term_log":
+			continue
+		expect([wreck.get_node("off_" + it[0]).visible, wreck.get_node("on_" + it[0]).visible], [true, false])
+		wreck.set_point(it[0], 1.0, 0.0)
+		expect([wreck.get_node("off_" + it[0]).visible, wreck.get_node("on_" + it[0]).visible], [false, true])
+		expect(offer(hands, me, -1, at + Vector3(0.1, 0, 0.1), at + Vector3(0.1, 1.2, 1)), [])
+	all.places.erase(7)
+	wreck.queue_free()
+
 	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
 	var number := 20
 	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:

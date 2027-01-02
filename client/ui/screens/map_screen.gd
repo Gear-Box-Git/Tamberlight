@@ -349,7 +349,19 @@ func _towns(v: Control, id: String) -> void:
 		return UiMapView.id_of(str(s["name"])) == "" and s["at"] == id)
 	if there.is_empty():
 		return
-	v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places in the belt" if id == "grindstone" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))
+	# What was built first, then what came down.
+	var wreck := func(s: Dictionary) -> bool: return str(s["name"]).begins_with("Wreck of ")
+	var wrecks := there.filter(wreck)
+	there = there.filter(func(s: Dictionary) -> bool: return not wreck.call(s))
+	if not there.is_empty():
+		v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places in the belt" if id == "grindstone" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))
+	_choices(v, there)
+	if not wrecks.is_empty():
+		v.add_child(UiKit.label("Wrecks", "Row"))
+	_choices(v, wrecks)
+
+
+func _choices(v: Control, there: Array) -> void:
 	for s: Dictionary in there:
 		var chosen: bool = town.get("body") == s["body"]
 		var b := UiFillButton.make(UiKit.label(str(s["name"]), "Strong" if chosen else "Body"), func() -> void:

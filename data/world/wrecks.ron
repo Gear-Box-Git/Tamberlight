@@ -39,6 +39,6 @@
         log: "Storm count, day nine: fourteen. Fuel count, day nine: I may have been reading the other gauge. Notes and samples came off with me. If you ever count storms from up here, number six is the beautiful one."),
     "wreck_heavy_heart": (pays: 700, finds: ["metal_ore", "core_ice", "fine_steel", "metal_ore"],
         log: "It came in by the ore hold and left by the other side of the ore hold, and it took the ore with it. Forty years I have been taking rocks out of this belt. I suppose one of them was going to come back for its friends."),
-    "wreck_fair_shares": (pays: 700, finds: ["scrap", "salvaged_circuits", "copper_wire"],
+    "wreck_fair_shares": (pays: 700, finds: ["salvaged_circuits", "copper_wire"],
         log: "Rule one: make sure she is dead before you cut. We asked, and she did not answer. Turns out she was only thinking. Everybody has all their fingers. We are splitting what is left three ways, and what is left is a bill."),
 }

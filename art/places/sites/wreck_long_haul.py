@@ -9,5 +9,6 @@ def build():
     w.heap(6.5, 9.0, 18, 14, 2.9, 30)
     w.heap(-7.0, 5.5, 12, 20, 1.9, 25)
     w.heap(1.0, -13.5, 20, 11, 1.5, 10)
+    w.heap(-6.5, -11.5, 13, 15, 2.5, 30)
     w.scatter(12, (-3, -3), 18, size=(0.6, 2.4), mat="plate_rust", color=0.8)
     return w.log().finds((-9.0, -6.5), inside=3).arrive(-18, -14, -130).done()

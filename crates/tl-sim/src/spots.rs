@@ -128,7 +128,10 @@ pub fn spots(world: &World) -> Vec<Spot> {
     }
     for b in world.bodies() {
         let Some(built) = b.scene.as_deref().and_then(find) else { continue };
+        let wreck = built.name.starts_with("wreck_");
         let group = match world.anchor(b.id).map(|a| a.frame) {
+            Some(FrameId::Body(body::ORU | body::SILL | body::HALE)) if wreck => "Wrecks on the moons",
+            _ if wreck => "Wrecks in space",
             Some(FrameId::Body(body::ORU)) => "Outposts on Oru",
             Some(FrameId::Body(body::SILL)) => "Outposts on Sill",
             Some(FrameId::Body(body::HALE)) => "Outposts on Hale",
@@ -141,7 +144,10 @@ pub fn spots(world: &World) -> Vec<Spot> {
         // False Bottom's pad is too small for a Tern, so nothing larger than a Wren gets in there.
         let room = built.place.volumes("pad").next().is_some_and(|v| v.half.x.max(v.half.z) > TERN);
         let port = ports().iter().any(|p| p.pose.frame == FrameId::Body(b.id)).then_some(Berth::OffPort { station: b.id, out: 400.0 });
-        let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 }).or(port);
+        // Nobody built a pad by a wreck. Still in the air or in space, looking at her.
+        let (up, out) = if b.kind == Kind::Station { (30.0, 260.0) } else { (120.0, 220.0) };
+        let near = wreck.then(|| Berth::There(Pose { frame: FrameId::Body(b.id), pos: DVec3::new(0.0, up, out), rot: DQuat::IDENTITY }));
+        let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 }).or(port).or(near);
         all.push(Spot { foot, ship, ..spot(built.name, b.name.as_str(), group) });
     }
     let wild: Vec<Wild> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");

@@ -71,7 +71,7 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
     tl_world::set_outposts(true);
     let sites = World::current();
     let outposts: Vec<&Built> = scene().iter().filter(|b| b.is_outpost()).collect();
-    assert_eq!(outposts.len(), 58);
+    assert_eq!(outposts.len(), 78);
     let ways = ways_in();
     let disk = MemoryStorage::new();
     let crates: Vec<ItemId> = (0..outposts.len()).map(|i| give(&disk, who(i))).collect();
@@ -146,7 +146,8 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
         if s.vel.linear.length() > 2.0 && s.pose.frame != FrameId::System {
             bad.push(format!("{}: the ship goes {:.1} m/s", b.name, s.vel.linear.length()));
         }
-        let home = s.pose.frame == FrameId::Body(body::CORRIN);
+        // A wreck has no pads: whoever stood in one finds their ship in the store at home.
+        let home = s.pose.frame == FrameId::Body(body::CORRIN) || (b.name.starts_with("wreck_") && s.pose.frame == FrameId::System);
         if moon.is_some() && !home {
             let g = tl_sim::ground_under(&g.world, &s.pose, g.tick()).map(|x| x.height - spec.standing_height());
             if !g.is_some_and(|h| (-1.0..2.5).contains(&h)) {
