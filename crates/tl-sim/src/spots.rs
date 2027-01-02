@@ -91,7 +91,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("corrin_hall"),
         RING,
-        &[("hall", "Arrivals hall"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores"), ("term_ships", "Ships and rovers for sale")],
+        &[("hall", "Arrivals hall"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores")],
     );
     inside(
         find("vantry"),
@@ -103,6 +103,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
         MINE,
         &[("arrive_1", "The gate"), ("post_hall_1", "Hall and weigh gate"), ("ore_1", "Digging face of block A"), ("mend_1", "Pump room"), ("post_lift_1", "The lift"), ("watch_g1", "Great chamber"), ("watch_g2", "Old workings"), ("vent_1", "First air shaft"), ("vent_2", "Second air shaft"), ("vent_3", "Third air shaft")],
     );
+    inside(find("corrin_hall"), RING, &[("term_ships", "Ships and rovers for sale")]);
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
     inside(find("harrow_garage"), "Outposts on Oru", &[("term_shop", "Harrow garage, the shop"), ("term_repair", "Harrow garage, repairs")]);
