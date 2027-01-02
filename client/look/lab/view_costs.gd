@@ -11,8 +11,8 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 ## Views allowed to go over for now, with the reason in docs/PERFORMANCE.md. Lower these, never raise them.
 const FOR_NOW := {
 	"hangar": {"lamps": 48},
-	"ships_22": {"draws": 3260, "triangles": 4_420_000, "lamps": 62},
-	"pad": {"draws": 2380, "triangles": 3_930_000, "lamps": 46},
+	"ships_22": {"draws": 2800, "triangles": 4_350_000, "lamps": 62},
+	"pad": {"draws": 2260, "triangles": 3_150_000, "lamps": 46},
 	"street": {"lamps": 52},
 	"street_full": {"triangles": 4_360_000, "lamps": 52},
 }
