@@ -108,6 +108,17 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
     inside(find("harrow_garage"), "Outposts on Oru", &[("term_shop", "Harrow garage, the shop"), ("term_repair", "Harrow garage, repairs")]);
     inside(find("ostrell_dust_clinic"), "Outposts on Oru", &[("bed_med_1", "Leeward, the clinic")]);
+    for (place, name) in [
+        ("harrow_refinery", "Harrow refinery, ship hall"),
+        ("ostrell_bastion", "Ostrell Bastion, ship hall"),
+        ("stackhouse", "Stackhouse, ship hall"),
+        ("lantern_drum_two", "Lantern Gardens, ship hall"),
+        ("reefwright_shell", "Reefwright shell, ship hall"),
+        ("odd_lot", "Odd Lot, ship hall"),
+        ("burrow", "Burrow, ship hall"),
+    ] {
+        inside(find(place), "Stations in space", &[("arrive_1", name)]);
+    }
     for (station, group) in [(body::CORRIN, RING), (body::VANTRY, VANTRY)] {
         for (pad, p) in pad_list(station).iter().enumerate() {
             let (name, pad) = (if p.bay.is_some() { "Hangar" } else { "Pad" }, pad as u16);
