@@ -1,14 +1,14 @@
 //! Civil ships at the ports: their lanes, a day of them, and how they get on with players.
 
 use glam::{DQuat, DVec3};
-use std::{collections::{BTreeMap, HashMap, HashSet}, path::{Path, PathBuf}, time::{Duration, Instant}};
+use std::{collections::{BTreeMap, HashMap, HashSet}, path::{Path, PathBuf}, sync::Once, time::{Duration, Instant}};
 use tl_core::{msg::*, ship::PilotInput, story::LocalNews, AccountId, EntityId, FrameId, Pose, Tick, TxId, Velocity, TICK_DT};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_residents::{residents::Where, Library, Population, Setting};
 use tl_server::{game::{Game, Start}, preview::Preview, stations::Station, traffic::{Around, Lane, Phase, Traffic, BURN, MOST, REACH, TURN}};
-use tl_sim::{cabin::ship_spec, pads, scene, ship_in_way};
+use tl_sim::{berths, cabin::ship_spec, pads, scene, ship_in_way};
 use tl_world::{body, World};
 
 const ANN: AccountId = AccountId(1000);
@@ -19,6 +19,23 @@ fn data() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
 }
 
+/// The lesser ports are outposts.
+fn open_all() {
+    static OPEN: Once = Once::new();
+    OPEN.call_once(|| tl_world::set_outposts(true));
+}
+
+/// Every port that civil ships come to.
+fn ports() -> Vec<u16> {
+    open_all();
+    let lesser = ["harrow_refinery", "lantern_drum_two", "ostrell_bastion", "odd_lot", "reefwright_shell", "stackhouse", "burrow"];
+    let id = |n: &str| match scene().iter().find(|b| b.name == n).unwrap().pose.frame {
+        FrameId::Body(id) => id,
+        f => panic!("{n} stands in {f:?}"),
+    };
+    [body::CORRIN, body::VANTRY].into_iter().chain(lesser.into_iter().map(id)).collect()
+}
+
 fn least(a: &Lane, b: &Lane) -> f64 {
     let along = |l: &Lane| (0..600).map(|i| l.at(f64::from(i) * 10.0).0).collect::<Vec<_>>();
     let (a, b) = (along(a), along(b));
@@ -27,10 +44,12 @@ fn least(a: &Lane, b: &Lane) -> f64 {
 
 #[test]
 fn every_lane_is_clear_of_buildings_pads_and_the_other_lanes() {
-    let world = World::tamber();
+    open_all();
+    let world = World::current();
     let began = Instant::now();
     let t = Traffic::new(&world, &[]);
     println!("lanes worked out in {:?}", began.elapsed());
+    assert_eq!(t.ports.iter().map(|p| p.body).collect::<Vec<_>>(), ports());
     for port in &t.ports {
         println!("port {}: {} berths, {:?}", port.body, port.berths.len(), port.models());
         port.unused.iter().for_each(|w| println!("  not used: {w}"));
@@ -46,7 +65,7 @@ fn every_lane_is_clear_of_buildings_pads_and_the_other_lanes() {
                 }
             }
             // Players fly straight out from hangars, and up from pads.
-            for (k, pad) in (0u16..).zip(pads(port.body)) {
+            for (k, pad) in (0u16..).zip(berths(port.body)) {
                 let way = if b.pad.is_some() { pad.up() } else { pad.forward() };
                 for s in (0..150).map(|s| f64::from(s) * 20.0).filter(|_| b.pad != Some(k)) {
                     for lane in [&b.arrive, &b.leave] {
@@ -74,7 +93,8 @@ struct Alone {
 
 impl Alone {
     fn new(tick: u64) -> Self {
-        let world = World::tamber();
+        open_all();
+        let world = World::current();
         let setting = Library::load(&data()).unwrap().setting;
         let people = Population::new(&setting, 7);
         Self { stations: Station::all(&world), traffic: Traffic::new(&world, &[]), world, setting, people, tick: Tick(tick), next: 1, spent: Duration::ZERO }
@@ -93,6 +113,13 @@ impl Alone {
     }
 }
 
+/// Three ports at a time.
+fn at_every_port(look: impl Fn(u16) + Sync) {
+    for some in ports().chunks(3) {
+        std::thread::scope(|s| some.iter().for_each(|p| drop(s.spawn(|| look(*p)))));
+    }
+}
+
 fn beside(port: u16) -> Pose {
     Pose { frame: FrameId::Body(port), pos: DVec3::new(-60.0, 30.0, 200.0), rot: DQuat::IDENTITY }
 }
@@ -108,8 +135,8 @@ fn in_a_wall(world: &World, pose: &Pose, spec: &ShipSpec, tick: Tick) -> Option<
 
 #[test]
 fn ships_come_and_go_all_day_smoothly_and_clear_of_everything() {
-    let mut g = Alone::new(0);
-    for port in [body::CORRIN, body::VANTRY] {
+    at_every_port(|port| {
+        let mut g = Alone::new(0);
         let eyes = [beside(port)];
         let mut last: HashMap<EntityId, (Pose, Velocity, f64)> = HashMap::new();
         let (mut stood, mut went, mut most, mut flew) = (HashSet::new(), HashSet::new(), 0, 0);
@@ -173,7 +200,8 @@ fn ships_come_and_go_all_day_smoothly_and_clear_of_everything() {
         let busy: Vec<usize> = (0..24).map(|h| hours.get(&h).map_or(0, HashSet::len)).collect();
         println!("port {port}: {} stood, {} left, {most} at once, tail first {flew} ticks, turn {worst_turn:.2} rad/s, push {worst_push:.1} m/s2, by hour {busy:?}", stood.len(), went.len());
         println!("  {:.1} us a tick here", (g.spent - began).as_secs_f64() * 1e6 / DAY as f64);
-        assert!(stood.len() > 40 && went.len() > 40);
+        let least = if [body::CORRIN, body::VANTRY].contains(&port) { 40 } else { 25 };
+        assert!(stood.len() > least && went.len() > least, "port {port}: {} stood, {} left", stood.len(), went.len());
         assert!(busy.iter().filter(|n| **n > 0).count() == 24, "some at every hour: {busy:?}");
         // Nobody looks on any more.
         for _ in 0..30 {
@@ -182,7 +210,7 @@ fn ships_come_and_go_all_day_smoothly_and_clear_of_everything() {
         assert_eq!(g.traffic.ships().count(), 0);
         let st = g.stations.iter().find(|s| s.id == port).unwrap();
         assert!((0..st.tower.pads()).all(|p| st.tower.is_free(p)), "every pad is given back");
-    }
+    });
 }
 
 #[test]
@@ -205,7 +233,7 @@ fn whoever_flies_is_a_resident_who_is_in_the_air_then() {
 
 #[test]
 fn they_wait_for_players_in_the_way_and_never_touch_them() {
-    for port in [body::CORRIN, body::VANTRY] {
+    at_every_port(|port| {
         let mut g = Alone::new(DAY / 10);
         // A Tern that hangs in the middle of each lane in turn, 300 m out.
         let eyes = [beside(port)];
@@ -236,7 +264,7 @@ fn they_wait_for_players_in_the_way_and_never_touch_them() {
             g.step(&eyes, &[], &[]);
         }
         assert!(held.iter().all(|(id, out)| g.traffic.get(*id).is_none_or(|c| (c.out() - out).abs() > 50.0 || c.phase == Phase::Standing)));
-    }
+    });
 }
 
 #[test]
@@ -308,6 +336,7 @@ fn they_land_on_nobody_and_take_no_pad_from_a_player() {
 }
 
 fn open(life: bool, previews: &[Preview]) -> Game<MemoryStorage> {
+    open_all();
     let specs = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut g = Game::open(MemoryStorage::new(), Content::load(&data()).unwrap(), specs, NOW).unwrap();
     g.start = Start::Seat;
@@ -427,7 +456,7 @@ fn shots_stop_at_her_shield_and_she_is_none_the_worse() {
 #[test]
 #[ignore]
 fn what_it_costs() {
-    for port in [body::CORRIN, body::VANTRY] {
+    for port in ports() {
         let mut g = Alone::new(DAY / 24);
         let ship = |n: usize| (Pose { pos: DVec3::new(300.0 * n as f64, 400.0, 900.0), ..beside(port) }, Velocity { linear: DVec3::X * 40.0, angular: DVec3::ZERO }, 24.0);
         let ships: Vec<_> = (0..32).map(ship).collect();

@@ -206,6 +206,11 @@ fn somebody_waits_in_every_ship_hall_at_any_hour() {
     assert_eq!(halls.len(), with_desks, "{halls:?}");
     for hall in halls {
         let spots: Vec<u16> = (0u16..).zip(&setting.stands).filter(|(_, s)| s.address == hall).map(|(i, _)| i).collect();
+        for s in spots.iter().map(|s| &setting.stands[usize::from(*s)].spot) {
+            let b = tl_sim::scene().iter().find(|b| matches!(&s.near, Near::Place(n) if b.name == n)).unwrap();
+            let town = b.name == "vantry_hall"; // Oru has air of its own
+            assert!(town || b.place.keeps_air(DVec3::from(s.at) + DVec3::Y), "no air at {hall} at {:?}", s.at);
+        }
         let mut crowd = Crowd::default();
         let (mut sum, mut least, mut looks) = (0, usize::MAX, 0);
         for minute in (0..tl_residents::residents::DAY).step_by(20) {
