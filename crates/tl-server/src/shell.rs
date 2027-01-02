@@ -10,7 +10,7 @@
 //! leaves before she lights. `tl_sim::place_beside` keeps them out of each other. They light after
 //! `part_burns`, which looks only at drives that have just lit, so it never moves one out of the shell.
 //!
-//! Needs friends, so without `--preview social` nobody can ask.
+//! Needs friends.
 
 use super::*;
 use tl_core::shell::{Mate, ShellEnd, ShellNews};

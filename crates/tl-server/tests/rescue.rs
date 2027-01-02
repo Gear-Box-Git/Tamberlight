@@ -245,7 +245,7 @@ fn a_pump_fills_the_tank_of_the_emergency_burn_too() {
         .flat_map(|b| b.place.points.iter().filter(|p| p.name == "term_ship").map(move |p| ((b.pose.pos + b.pose.rot * p.at).distance(me), b, p.at)))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .unwrap();
-    let target = g.building_named(&desk.name).unwrap();
+    let target = g.building_named(desk.name).unwrap();
     g.move_person(ANN, Pose { frame: desk.pose.frame, pos: desk.pose.pos + desk.pose.rot * (at + DVec3::Y * 0.02), rot: desk.pose.rot });
     let before = g.jobs().ledger().credits(ANN);
     let fuel = ship(&g, ANN).1.fuel;
