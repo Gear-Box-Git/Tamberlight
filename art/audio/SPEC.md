@@ -110,6 +110,9 @@ Inside the ship the player is in.
 | `tool/out`, `tool/away` | hand tool leaving and entering its holster | Foot |
 | `tool/beam`, `patch`, `cutter`, `drill`, `scan`, `med` | loops, one for each head, under load | World |
 | `weather/wind`, `weather/storm`, `weather/grit` | loops, stereo: wind; a dust storm; dust on a helmet or hull | Outside |
+| `weather/snow`, `weather/filings` | loops, stereo: Sill's ice storm; Hale's metal dust ticking on a helmet or hull, faint | Outside |
+| `weather/static.1-4` | a spark of static close by, in metal dust, placed | World |
+| `weather/thunder.1-3`, `weather/thunder_far.1-3` | a bolt a few kilometres off; one so far that only the low end is left. Placed on the side it comes from, late by its distance | Outside |
 | `weather/gust.1-3` | one swell of wind over the loops, stereo | Outside |
 | `bed/cave`, `cave/drip.1-3` | stereo place bed; a drop into water, placed | World |
 | `wick/warm`, `wick/glass` | loops: the drive taking hold; the thin note left when all else is off | Ship |
