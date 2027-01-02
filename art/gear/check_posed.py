@@ -6,10 +6,9 @@ where the game itself puts it.
     python art/gear/check_posed.py --keep          rewrite posed_short.json, after the poses or the code that hangs armour change
     python art/gear/check_posed.py --poses F       with poses already written by client/gear/dev/posed.gd
 
-Slots can only reach their neighbours (NEAR), so trying every pair of neighbouring pieces tries every mix. The one
-third party is a helmet, which pushes the shoulder plates aside: pairs with a helmet are tried with the plates
-where that helmet leaves them, and the other pairs with arms are tried both with no helmet and with the helmet that
-pushes the plates furthest. A pack is no heavier than its chest, and the powered suit is only worn whole.
+Slots can only reach their neighbours (NEAR), so trying every pair of neighbouring pieces tries every mix. Third
+parties only count where they move something: a helmet and a chest plate push the shoulder plates aside, so a pair
+with arms is tried with the plates where its own helmet or chest leaves them, alone and with the widest other one on. A pack is no heavier than its chest, and the powered suit is only worn whole.
 
 A fault is one piece more than SINK inside another where it can be seen: a ray from the place must get away past
 both pieces and the suit. Joints of one slot's own parts are made to overlap and are not looked at.
@@ -37,6 +36,7 @@ MAKERS = ("harrow", "ostrell", "reefwright", "calloway", "dray")
 WEIGHTS = ("light", "medium", "heavy")
 SETS = [f"{m}_{w}" for m in MAKERS for w in WEIGHTS] + ["ostrell_powered"]
 SLOTS = ("helmet", "chest", "arms", "legs", "boots", "pack")
+WIDEST_HELMET, WIDEST_CHEST = "calloway_heavy", "harrow_heavy"  # as in posed.gd
 NEAR = [("helmet", "chest"), ("helmet", "arms"), ("helmet", "pack"), ("chest", "arms"), ("chest", "legs"),
         ("chest", "pack"), ("arms", "pack"), ("arms", "boots"), ("legs", "boots")]
 # How far one piece may sink into another before it shows, and cloth may stand proud of a plate.
@@ -164,12 +164,12 @@ def bend(body, pose, names=("suit_pressure", "gloves", "ring_neck"), pack=None):
     return np.concatenate(out), np.concatenate(faces)
 
 
-def matrix(body, pose, set_name, slot, part, helmet=None, pack=None):
+def matrix(body, pose, set_name, slot, part, outfit="", pack=None):
     """Where a node of a piece is, in the skeleton's space."""
     one = POSES["people"][body]["poses"][pose]
     bone, at = POSES["people"][body]["place"][slot if slot in ("helmet", "pack") else ""][part]
     if part.startswith("shoulder"):
-        now = one["caps"][set_name].get(helmet or "", {}).get(part) or one["plain"][part]
+        now = one["caps"][set_name][outfit][part] if outfit else one["plain"][part]
         return square(now) @ square(at)
     return square(bones_of(body, pose, pack)[bone]) @ square(at)
 
@@ -262,20 +262,19 @@ def plugged(a, b, p):
     return (a, b) == ("chest", "pack") and 0.03 < abs(p[0]) < 0.13 and p[2] < -0.10 and -0.09 < p[1] < 0.07
 
 
-def helmets_for(body, pose, a, one, b, two):
-    """The helmets with which to place the shoulder plates for this pair."""
-    if "helmet" in (a, b):
-        return [one if a == "helmet" else two]
+def outfits_for(a, one, b, two):
+    """The outfits (see posed.gd) with which to place the shoulder plates for this pair."""
     if "arms" not in (a, b):
-        return [None]
-    arms = one if a == "arms" else two
-    caps = POSES["people"][body]["poses"][pose]["caps"][arms]
-    plain = POSES["people"][body]["poses"][pose]["plain"]
-    if arms == "ostrell_powered" or not caps:
-        return [None]
-    worst = max((h for h in caps if h != "ostrell_powered"), default=None,
-                key=lambda h: sum(np.linalg.norm(np.subtract(caps[h][s], plain[s])) for s in caps[h]))
-    return [None] + ([worst] if worst else [])
+        return [""]
+    helmet = one if a == "helmet" else None
+    chest = one if a == "chest" else None
+    if helmet == "ostrell_powered" or chest == "ostrell_powered" or "ostrell_powered" in (one, two):
+        return [f"h:{helmet}" if helmet else f"c:{chest}" if chest else "", "b:ostrell_powered:ostrell_powered"]
+    if helmet:
+        return [f"h:{helmet}", f"b:{WIDEST_CHEST}:{helmet}"]
+    if chest:
+        return [f"c:{chest}", f"b:{chest}:{WIDEST_HELMET}"]
+    return ["", f"b:{WIDEST_CHEST}:{WIDEST_HELMET}"]
 
 
 def pairs(job):
@@ -287,15 +286,15 @@ def pairs(job):
             continue
         for pose in POSES["people"][body]["poses"]:
             pack = two if b == "pack" else None
-            for helmet in helmets_for(body, pose, a, one, b, two):
+            for outfit in outfits_for(a, one, b, two):
                 shape_a, shape_b = PIECES[one, a], PIECES[two, b]
                 for pa, pb in itertools.product(shape_a, shape_b):
-                    if "helmet" not in (a, b) and helmet and not (pa.name.startswith("shoulder") or pb.name.startswith("shoulder")):
+                    if outfit.startswith("b:") and not (pa.name.startswith("shoulder") or pb.name.startswith("shoulder")):
                         continue
                     x = swung(body, pose, pa) if pa.name == "hose" else pa
                     y = swung(body, pose, pb) if pb.name == "hose" else pb
-                    ma = matrix(body, pose, one, a, pa.name, helmet, pack)
-                    mb = matrix(body, pose, two, b, pb.name, helmet, pack)
+                    ma = matrix(body, pose, one, a, pa.name, outfit, pack)
+                    mb = matrix(body, pose, two, b, pb.name, outfit, pack)
                     into = np.linalg.solve(mb, ma)
                     c = move(into, x.corners)
                     low, high = c.min(0), c.max(0)
@@ -323,7 +322,7 @@ def pairs(job):
                             cloth[body, pose] = BVHTree.FromPolygons(p.tolist(), f.tolist())
                         trees = [BVHTree.FromPolygons(move(m, s.v).tolist(), s.f.tolist()) for m, s in ((ma, x), (mb, y))]
                         if seen(Vector(world.tolist()), trees + [cloth[body, pose]]):
-                            found[name] = (far, body, pose, helmet, [round(float(v), 2) for v in world])
+                            found[name] = (far, body, pose, outfit, [round(float(v), 2) for v in world])
                             break
     return [(*k, *v) for k, v in found.items()]
 
@@ -341,7 +340,7 @@ def covered(job):
             for part in PIECES[set_name, slot]:
                 if part.name == "hose":
                     continue
-                m = matrix(body, pose, set_name, slot, part.name, set_name if slot == "arms" else None)
+                m = matrix(body, pose, set_name, slot, part.name, f"h:{set_name}" if slot == "arms" else "")
                 v = move(m, part.v)
                 n = part.n @ np.linalg.inv(m[:3, :3])
                 n /= np.linalg.norm(n, axis=1)[:, None]
@@ -390,7 +389,7 @@ def say(bad, rows=8):
         for (pa, pb), xs in sorted(groups.items(), key=lambda kv: -len(kv[1])):
             print(f"    {pa} into {pb}: {len(xs)} mixes")
             for x in xs[:rows]:
-                print(f"        {x[2]:18} {x[3]:18} {x[6] * 1000:3.0f} mm  {x[7]} {x[8]} helmet {x[9]} at {x[10]}")
+                print(f"        {x[2]:18} {x[3]:18} {x[6] * 1000:3.0f} mm  {x[7]} {x[8]} with {x[9]} at {x[10]}")
 
 
 def dump(short, to):

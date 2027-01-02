@@ -105,13 +105,13 @@ func _pose(body: String, pose: String, width: float) -> Dictionary:
 	var rig := _rig(body)
 	rig.set_pack_width(width)
 	var best := {}
-	var best_score := -INF
+	var most := [-INF] # a lambda keeps its own copy of a number
 	var gait := pose.ends_with("_a") or pose.ends_with("_b")
 	var skeleton := rig.get_skeleton()
 	_move(rig, pose, 150 if gait else 90, func(frame: int) -> void:
 		# The two ends of a stride or a climb: where one thigh or hand is furthest, then the other.
-		if gait and frame > 60 and _score(skeleton, pose) > best_score:
-			best_score = _score(skeleton, pose)
+		if gait and frame > 60 and _score(skeleton, pose) > most[0]:
+			most[0] = _score(skeleton, pose)
 			best.assign(_read(body, skeleton)))
 	if best.is_empty():
 		best = _read(body, skeleton)
