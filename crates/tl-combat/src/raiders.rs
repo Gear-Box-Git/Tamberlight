@@ -540,7 +540,7 @@ impl Combat {
         let (Some(me), false) = (h.track.now(), npc.leaving && h.quiet > 5.0) else { return Vec::new() };
         let them = h.target.and_then(|t| self.ships.get(&t)).and_then(|o| Some((o.track.now()?.seen_from(world, me.pose.frame, self.tick)?, o.status())));
         let Some((them, Status::Working)) = them else { return Vec::new() };
-        if npc.beat.as_ref().is_some_and(|b| h.target.is_some_and(|t| !b.may_fire(t))) {
+        if npc.beat.as_ref().is_some_and(|b| h.target.is_some_and(|t| !b.may_fire(t, self.ships.get(&t).is_some_and(Hull::raider)))) {
             return Vec::new();
         }
         let gap = them.pose.pos - me.pose.pos;
