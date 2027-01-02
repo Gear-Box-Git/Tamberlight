@@ -769,6 +769,36 @@ func play_contracts() -> void:
 	ui.close_all()
 
 
+## A miner's first step, from the landing pad: where the drill is, which button brings it out, and the way there.
+func play_first_seam() -> void:
+	for a: Array in [["ship", "pad/7/0"], ["foot", "vantry/term_jobs_vantry"]]:
+		game.request(TryList.ask(a))
+	await wait(3.0)
+	var offer := func() -> Array: return ui.state.offers.filter(func(o: Dictionary) -> bool: return o.get("title", "") == "Three from the cutting")
+	game.request({"type": "ListJobs"})
+	await until(func() -> bool: return not offer.call().is_empty(), 10)
+	if not say(not offer.call().is_empty(), "the job is on the board"):
+		return
+	game.request({"type": "AcceptJob", "offer": offer.call()[0]["id"]})
+	await until(func() -> bool: return goal() == "Seam", 10)
+	await wait(1.0)
+	var cap: String = UiBindings.shared().glyph("tool_head", ui.controls.device)
+	say("You carry the drill already" in ui.state.objective.get("how", ""), "told: %s" % ui.state.objective)
+	say("Take out the drill" in words(), "offered at once: %s, on %s" % [words(), cap])
+	var seams: Array = ui.state.markers.filter(func(m: Dictionary) -> bool: return m.get("name", "") == "Seam")
+	if not say(not seams.is_empty(), "the way to a seam is marked"):
+		return
+	for i in 40:
+		look_at(seams[0]["position"])
+		await wait(0.03)
+	note("compass: %d, the seam is %.0f m off" % [ui.state.heading, seams[0]["distance"]])
+	await picture("first_seam_pad")
+	await press("tool_head")
+	await wait(0.5)
+	say(boot.tools.head == "Drill", "one press brings out the %s" % boot.tools.head)
+	await picture("first_seam_drill")
+
+
 func play_mining() -> void:
 	await start("Mining")
 	var rock: Node3D = boot.entities.seams.values().reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if a.global_position.distance_to(boot.camera.global_position) < b.global_position.distance_to(boot.camera.global_position) else b)

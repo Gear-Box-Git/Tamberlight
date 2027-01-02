@@ -433,7 +433,7 @@ func _job(j: Dictionary) -> Control:
 	if str(j.get("stage", "")) != "":
 		v.add_child(UiKit.wrapped("Next: %s" % j.get("now", j["stage"]), "Strong"))
 	if str(j.get("hint", "")) != "":
-		v.add_child(UiKit.wrapped(str(j["hint"]), "Quiet"))
+		v.add_child(UiKit.wrapped(UiHow.said(str(j["hint"]), UiControls.in_hand), "Quiet"))
 	# What you have found out so far, in an investigation.
 	for note: String in j.get("notes", []):
 		v.add_child(UiKit.wrapped(note))

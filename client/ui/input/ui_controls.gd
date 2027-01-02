@@ -43,6 +43,8 @@ var blocked := false:
 var typing := false
 ## Last used: "keys", "pad" or "stick". Key hints follow it.
 var device := "keys"
+## The same, for what has no controls of its own, such as the slate.
+static var in_hand := "keys"
 
 var throttle := 0.0
 var flight_mode := "Work"
@@ -560,4 +562,5 @@ func _dead(v: float, kind: String) -> float:
 func _use_device(d: String) -> void:
 	if d != device:
 		device = d
+		in_hand = d
 		device_changed.emit(d)

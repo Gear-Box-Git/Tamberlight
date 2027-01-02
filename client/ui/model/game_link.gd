@@ -250,8 +250,12 @@ func translate(d: Dictionary) -> Dictionary:
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
 	# Down at the place, what comes next is on foot, and markers on foot do not show from the seat.
 	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
-			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
+			and (d["jobs"][0].get("goal", "") in ON_FOOT or UiHow.tool(d) != "") and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
 		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
+	if out.get("objective") is Dictionary and not out["objective"].is_empty():
+		var how := UiHow.SEATED if out["objective"].get("hint", "") == LEAVE_SEAT else UiHow.of(d)
+		if how != "":
+			out["objective"] = out["objective"].merged({"how": how}, true)
 	# With nothing on, say what the test menu asked, or where work is. Boards are in Corrin's hall and its lodgings.
 	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
 	if not idle: # the one you had goes a moment after the task begins
@@ -311,7 +315,10 @@ func translate(d: Dictionary) -> Dictionary:
 	if not d.has("heading_known"):
 		out["heading_known"] = turn != null or d.has("heading")
 	if turn != null and not d.has("heading"):
-		out["heading"] = turn["heading"]
+		# On foot the eyes turn first and the body follows late, by up to 60 degrees.
+		var person: Variant = d.get("person")
+		var eyes: float = person.get("look_yaw", 0.0) if d.get("context") == "foot" and person is Dictionary else 0.0
+		out["heading"] = fposmod(turn["heading"] - rad_to_deg(eyes), 360.0)
 	return out
 
 

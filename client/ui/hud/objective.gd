@@ -29,6 +29,9 @@ func show_state(s: UiState) -> void:
 	var time := str(now["time"]) if now.get("time") else ""
 	now.erase("time")
 	now.get_or_add("title", "")
+	for part in ["hint", "how"]:
+		if str(now.get(part, "")) != "":
+			now[part] = UiHow.said(str(now[part]), controls.device if controls else "keys")
 	if now == _seen:
 		_tell_time(time)
 		return
@@ -122,6 +125,11 @@ func _build() -> void:
 		hint.set_meta("done", true) # the first to go when room is short
 		hint.set_meta("text", _seen["hint"])
 		add_child(hint)
+	if str(_seen.get("how", "")) != "":
+		var how := UiKit.wrapped(_seen["how"], "HudBody")
+		how.set_meta("done", false) # stays longer than the hint
+		how.set_meta("text", _seen["how"])
+		add_child(how)
 
 
 ## The heading, with the same mark as leads there, over a hairline.
