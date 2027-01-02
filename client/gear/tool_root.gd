@@ -23,8 +23,14 @@ var aim := {}
 var beams: Dictionary[int, int] = {}
 var charge := 1.0
 var filler := 0
+## How far a patch, a scan or a treatment is, and a point of a job or a story. Below 0 for none.
 var job := -1.0
+var point := -1.0
+## The seam in front of the player and the head that a job asks for here, as `ToolChoice` finds them, or null and "".
+var rock: SeamRock
+var wanted := ""
 var _since := 0.0
+var _told := 0.0
 var _drawn: Dictionary[int, MeshInstance3D] = {}
 var _mesh := CylinderMesh.new()
 
@@ -59,12 +65,21 @@ func forget() -> void:
 	aim = {}
 	beams.clear()
 	job = -1.0
+	point = -1.0
+	rock = null
+	wanted = ""
 
 
 func _on_event(e: Dictionary) -> void:
 	match e["type"]:
 		"Tool":
 			hear(e["value"])
+		"SeamBroke":
+			var it: SeamRock = entities.seams.get("%d/%s" % [e["target"], e["point"]])
+			if it != null:
+				it.break_open(e["how"])
+				if it == rock:
+					_broke(e["how"], it)
 
 
 func hear(news: Dictionary) -> void:
@@ -77,6 +92,9 @@ func hear(news: Dictionary) -> void:
 		"Working":
 			job = news["done"] if news["done"] != null else -1.0
 			_since = 0.0
+		"Job":
+			point = news["done"] if news["done"] != null else -1.0
+			_told = 0.0
 		"Refused":
 			_say(ToolWords.NO[news["why"]].left(1).to_upper() + ToolWords.NO[news["why"]].substr(1), "attention")
 		"Sealed":
@@ -137,19 +155,55 @@ static func _on_line(camera: Transform3D, at: Vector3, reach: float, across: flo
 
 func _process(dt: float) -> void:
 	_since += dt
+	_told += dt
 	if _since > STALE:
 		job = -1.0
+	if _told > STALE:
+		point = -1.0
 	var mine: int = entities.me if entities != null else -1
 	var tool: HandTool = entities.tool_of(mine) if entities != null else null
 	if tool == null:
 		aim = {} # it was told for the head that was out
-	panel.show_cell(tool != null and ui.state.context == "foot", charge, filler, job)
+	var out := tool != null and ui.state.context == "foot"
+	panel.show_cell(out, charge, filler, work(HandTool.HEADS[tool.head] if out else ""), dt)
+	_shake_hands(out)
 	for who: int in _drawn.keys():
 		if not beams.has(who):
 			_drawn[who].queue_free()
 			_drawn.erase(who)
 	for who: int in beams:
 		_draw_beam(who)
+
+
+## What `WorkGauge` shows. `head` is the one in hand, or "".
+func work(head: String) -> Dictionary:
+	if is_instance_valid(rock) and wanted == "" and head in ToolChoice.HEADS:
+		return WorkGauge.seam(rock.state, rock.lode, rock.heat_now(), head, rock.minutes_left())
+	if point >= 0.0 and (head != "" and head == wanted or ui.state.context == "pilot"):
+		return {"title": ToolWords.DOING.get(head, "Hold her here"), "about": "", "say": ["%d%%" % roundi(point * 100.0), ""], "done": point}
+	if job >= 0.0 and head in ToolWords.DOING:
+		return {"title": ToolWords.doing(head, aim, entities.me), "about": "", "say": ["%d%%" % roundi(job * 100.0), ""], "done": job}
+	return {}
+
+
+func _broke(how: String, it: SeamRock) -> void:
+	var words := WorkGauge.broke(how, it.lode, it.heat_now())
+	panel.gauge.tell(words[0], words[1], words[2])
+	_rumble(0.7 if how != "Shattered" else 1.0, 0.3)
+
+
+## The drill is felt in a controller while it bites.
+func _shake_hands(out: bool) -> void:
+	if out and is_instance_valid(rock) and rock.drilling() and Input.is_action_pressed("tool_use"):
+		_rumble(0.18, 0.1)
+
+
+func _rumble(hard: float, seconds: float) -> void:
+	if ui == null or ui.controls.device != "pad":
+		return
+	hard *= UiSettings.shared().get_value("rumble")
+	for pad in Input.get_connected_joypads():
+		Input.start_joy_vibration(pad, hard, hard * 0.5, seconds)
 
 
 func _draw_beam(who: int) -> void:

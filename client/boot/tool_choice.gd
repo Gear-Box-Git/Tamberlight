@@ -44,11 +44,13 @@ func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Inpu
 
 func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 	_work_here = false
+	_show(null, "")
 	if not _can_hold(me):
 		return []
 	var rock := _aimed_at(seams, camera)
 	var out := []
 	var wanted := _wanted_at(me, camera)
+	_show(rock, wanted)
 	_work_here = rock != null or wanted != "" or front != ""
 	if wanted != "" and head == wanted:
 		out = [_use(DEEDS[head])]
@@ -72,6 +74,13 @@ func _general(me: Dictionary) -> Dictionary:
 		return {"action": "tool_use", "text": "Let go to set it down", "off": ""}
 	var deed := ToolWords.deed(head, _aim(), me.get("id", -1))
 	return _use(deed[0], deed[1])
+
+
+## For the gauge round the point that the tool is on.
+func _show(rock: SeamRock, wanted: String) -> void:
+	if news != null:
+		news.rock = rock
+		news.wanted = wanted
 
 
 func _aim() -> Dictionary:
@@ -101,10 +110,12 @@ func _work(rock: SeamRock) -> Array:
 	var hot: bool = state["heat"] >= (ore["low"] + ore["high"]) / 2.0 and not state["ready"]
 	if head == "Cutter":
 		# It cools while you change tools and drill, so hot enough is a little more than it takes to crack.
-		if hot or (state["ready"] and state["heat"] >= ore["enough"]):
-			return [_use("Warm " + what, "too hot, let it cool" if hot else "hot enough to crack")]
-		if known:
-			return [_use("Warm %s to %d%%, now %d%%" % [what, ceili(ore["enough"] * 100.0), roundi(state["heat"] * 100.0)])]
+		if hot:
+			return [_use("Warm " + what, "too hot, let it cool")]
+		if state["ready"] and state["heat"] >= ore["enough"]:
+			if not known or state.get("scorched", false) or state.get("held", false):
+				return [_use("Warm " + what, "hot enough to crack")]
+			return [_use("Warm it more for a clean break")]
 		return [_use("Warm " + what)]
 	if not known:
 		return [_use("Test the rock")]

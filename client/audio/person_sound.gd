@@ -14,6 +14,8 @@ const SETTLE := 1.0
 const RUNG := 0.3
 const JETS := 1.2
 const HEADS := ["Beam", "Patch", "Scan", "Cutter", "Drill", "Med"]
+## These sound higher the hotter the rock that they are on, so that a good ear hears when to stop.
+const STRAINS := ["Cutter", "Drill"]
 enum { STAND, CROUCH, FALL, CLIMB, SWIM, FLOAT, SEATED }
 
 ## Floors by ship and room, read off the models. "" is every other room. Ships not here are plain deck.
@@ -362,7 +364,15 @@ func _wear(n: Near, body: Dictionary, dt: float) -> void:
 		n.loop = LoopLayer.new(n.rig.tool_mount(), id, true, 0.08, 0.15)
 		n.loop_id = id
 	if n.loop:
-		n.loop.to(db_to_linear(_carry(n)) if on and n.loop_id == id else 0.0, dt)
+		n.loop.to(db_to_linear(_carry(n)) if on and n.loop_id == id else 0.0, dt, _strain(n) if tool in STRAINS else 1.0)
+
+
+func _strain(n: Near) -> float:
+	if director.stage != null:
+		for rock: Node3D in director.stage.seams.values():
+			if rock.state.get("hands", 0) > 0 and rock.global_position.distance_to(n.rig.tool_mount().global_position) < 2.5:
+				return lerpf(0.9, 1.35, clampf(rock.heat_now() / rock.lode["bursts"], 0.0, 1.0))
+	return 1.0
 
 
 func _stop_loop(n: Near) -> void:

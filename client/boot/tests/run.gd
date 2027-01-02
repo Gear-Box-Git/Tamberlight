@@ -514,7 +514,7 @@ func _run() -> void:
 	seam_work._process(5.0)
 	expect(seam_work._sparks == null, true)
 	before = puffs.call()
-	seam_work.show_state(cold.merged({"gone": true}, true))
+	seam_work.break_open("Plain")
 	expect(puffs.call() != before, true)
 	seam_work.free()
 	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
@@ -583,7 +583,13 @@ func _run() -> void:
 	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call()[0], "Crack the belt lampstone: brittle, never drill it too cold or too hot")
 	tools.head = "Cutter"
-	expect(hints.call()[0], "Warm the belt lampstone to %d%%, now 10%% (hold)" % ceili(wants["enough"] * 100.0))
+	expect(hints.call()[0], "Warm the belt lampstone (hold)")
+	# Hot enough for anybody, and a little more for those who want it clean.
+	rock.show_state({"heat": wants["enough"] + 0.01, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false})
+	expect(hints.call()[0], "Warm it more for a clean break (hold)")
+	rock.show_state({"heat": wants["enough"] + 0.01, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false, "held": true})
+	expect(hints.call()[0], "Warm the belt lampstone: hot enough to crack")
+	_heat_between(rock)
 	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call()[0], "Warm the belt lampstone: too hot, let it cool")
 	tools.head = "Drill"
@@ -1051,6 +1057,25 @@ func _lying_view() -> void:
 	expect(absf(go.call()) < 0.05, true)
 	rig.queue_free()
 	camera.queue_free()
+
+
+## Between two tellings the heat goes on as it did, but not for long and never past the end.
+func _heat_between(rock: SeamRock) -> void:
+	rock.state = rock.state.merged({"heat": 0.4, "hands": 1}, true)
+	rock._told = Time.get_ticks_msec() - 130
+	rock.show_state(rock.state.merged({"heat": 0.413}, true))
+	expect(absf(rock._slope - 0.1) < 0.02, true)
+	rock._told -= 100
+	expect(rock.heat_now() > 0.42 and rock.heat_now() < 0.43, true)
+	rock._told -= 60000
+	expect(rock.heat_now() < 0.45, true)
+	# Nobody is at it, so it stays where the server said it is.
+	rock.state["hands"] = 0
+	expect(rock.heat_now(), 0.413)
+	# It breaks: pieces fly, and the cracks are gone.
+	rock._cracks = 0.8
+	rock.break_open("Clean")
+	expect([rock._shards != null, rock._cracks, rock.drilling()], [true, 0.0, false])
 
 
 ## The head for what is in front comes first, and a second button turns to any head.

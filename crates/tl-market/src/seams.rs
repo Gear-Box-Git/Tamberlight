@@ -144,6 +144,34 @@ mod tests {
         }
     }
 
+    /// Alone, with a moment to change tools, and with time to react.
+    #[test]
+    fn every_ore_can_be_broken_clean_by_one_person_with_a_good_eye() {
+        for (key, l) in &Seams::standard().lodes {
+            let r = &l.rules;
+            let clean = |stop: f64| {
+                let mut s = Seam { tested: true, ..Seam::default() };
+                while s.heat < stop {
+                    if s.step(r, &[Tool::Cutter], DT).is_some() {
+                        return false;
+                    }
+                }
+                (0..36).for_each(|_| {
+                    s.step(r, &[], DT);
+                });
+                // Too hot for the drill is no harm: they wait and watch.
+                while s.heat > r.ready.1 {
+                    s.step(r, &[], DT);
+                }
+                (0..((r.crack_s + 0.5) / DT) as u32).find_map(|_| s.step(r, &[Tool::Drill], DT)) == Some(Event::Cracked) && s.clean
+            };
+            let good = (0..1000).filter(|i| f64::from(*i) / 1000.0 < r.bursts && clean(f64::from(*i) / 1000.0)).count() as f64 / 1000.0;
+            let seconds = good / r.warms;
+            assert!(seconds > 0.6, "{key}: {seconds:.2} s in which to let go of the cutter");
+            assert!(!clean(r.enough()), "{key}: the least that will do is clean already");
+        }
+    }
+
     /// What is right for one ore has to be wrong for another, or they are one ore in different colours.
     #[test]
     fn each_ore_wants_handling_of_its_own() {

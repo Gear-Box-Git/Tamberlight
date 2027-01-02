@@ -15,6 +15,8 @@ const NO := {
 }
 const LIMBS := {"Head": "Head", "Chest": "Chest", "LeftArm": "Left arm", "RightArm": "Right arm", "LeftLeg": "Left leg", "RightLeg": "Right leg"}
 const PARTS := {"Reactor": "Reactor", "Cooler": "Cooler", "Shield": "Shield", "LongDrive": "Long drive", "AirPlant": "Air plant", "Scanner": "Scanner", "Engines": "Engines", "Tanks": "Fuel tanks"}
+## While the work goes on.
+const DOING := {"Patch": "Sealing", "Scan": "Scanning", "Cutter": "Cutting", "Drill": "Drilling", "Med": "Treating"}
 ## What each head does where there is nothing for it, and why not.
 const NOTHING := {
 	"Beam": ["Lift a crate", "point it at one close by"],
@@ -22,6 +24,17 @@ const NOTHING := {
 	"Scan": ["Scan it", "nothing in reach"],
 	"Med": ["Treat a wound", "nobody here is hurt"],
 }
+
+
+## The same, with what it is done to.
+static func doing(head: String, aim: Dictionary, me: int) -> String:
+	var on: Variant = aim.get("on")
+	var kind: String = "" if on == null else on["type"] if on is Dictionary else on
+	var mine: bool = kind == "Person" and on["value"] == me
+	var what: String = {"Hole": "the hole", "Person": "yourself" if mine else "them", "Crate": "the crate", "Ship": "the ship", "Part": "the " + str(PARTS.get(on["value"], on["value"])).to_lower() if kind == "Part" else "", "Rock": "the rock"}.get(kind, "")
+	if head == "Patch" and kind == "Person":
+		what = "your suit" if mine else "their suit"
+	return (DOING[head] + " " + what).strip_edges()
 
 
 ## What the trigger would do with `head`: the words, and why not or "". `aim` is {"on", "no"} as the server told it.

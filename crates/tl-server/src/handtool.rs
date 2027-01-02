@@ -589,10 +589,20 @@ impl<S: Storage> Game<S> {
             self.drop_beamed(who);
         }
         let Some(p) = self.people.get_mut(&who) else { return };
-        let kit = &mut p.kit;
+        let (kit, me) = (&mut p.kit, p.id);
         if !heals {
             kit.closing = None;
         }
+        // A wound closes bit by bit, and then the part of the body that is worst off mends.
+        let closing = kit.closing;
+        if heals {
+            if let (Some(Does::Med { wound_s, .. }), Some(ToolAt::Person(on))) = (spec().head(HeadKind::Med).map(|h| h.work), found.as_ref().map(|f| &f.at)) {
+                let well = || self.fight.as_ref().and_then(|f| f.reading(*on, me)).map(|r| if let Reading::Person { worst, .. } = r { worst.map_or(1.0, |w| f64::from(w.1)) } else { 1.0 });
+                doing = closing.map(|c| c.1 / wound_s).or_else(well).map(|d| (d * 20.0) as u8);
+            }
+        }
+        let Some(p) = self.people.get_mut(&who) else { return };
+        let kit = &mut p.kit;
         if kit.done != doing && (doing.is_some() || was.is_some() || kit.done.is_some()) {
             kit.done = doing;
             news.push(ToolNews::Working { done: doing.map(|d| f32::from(d) / 20.0) });

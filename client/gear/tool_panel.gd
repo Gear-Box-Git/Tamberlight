@@ -1,7 +1,7 @@
 class_name ToolPanel
 extends CanvasLayer
-## The hand tool on screen: charge and sealant while it is out, how far a job is, and what a scan found,
-## which stays a few seconds.
+## The hand tool on screen: charge and sealant while it is out, the work in front of it in `gauge`, and what a
+## scan found, which stays a few seconds.
 
 const STAYS := 7.0
 const WIDE := 300.0
@@ -15,7 +15,7 @@ var _lines: VBoxContainer
 var _cell: VBoxContainer
 var _left_in_it: Label
 var _charge: UiBar
-var _job: UiBar
+var gauge := WorkGauge.new()
 var _left := 0.0
 
 
@@ -44,11 +44,11 @@ func _ready() -> void:
 	_left_in_it = UiKit.label("", "HudBody")
 	_left_in_it.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_charge = UiBar.make(160)
-	_job = UiBar.make(220, true)
-	for c: Control in [_job, _left_in_it, _charge]:
+	for c: Control in [_left_in_it, _charge]:
 		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_cell.add_child(c)
 	add_child(_cell)
+	add_child(gauge)
 	_card.visible = false
 	_cell.visible = false
 
@@ -67,14 +67,17 @@ func show_reading(reading: Dictionary) -> void:
 		_lines.add_child(line)
 
 
-## `job` is how far a patch or scan is, below 0 for none.
-func show_cell(out: bool, charge: float, filler: int, job: float) -> void:
-	var quiet := ui != null and (ui.screen != null or ui.slate != null and ui.slate.raised())
-	_cell.visible = out and not quiet
+## The player is looking at a screen or their wrist.
+func busy() -> bool:
+	return ui != null and (ui.screen != null or ui.slate != null and ui.slate.raised())
+
+
+## `work` is for `gauge`: {} for none. Rock takes no charge, so the cell is left out while it is worked.
+func show_cell(out: bool, charge: float, filler: int, work: Dictionary, dt: float) -> void:
+	gauge.put({} if busy() else work, dt)
+	_cell.visible = out and not busy() and not work.has("heat")
 	_left_in_it.text = "Charge %d%%   Sealant %d" % [ceili(charge * 100.0), filler] if charge > 0.0 else "No charge   Sealant %d" % filler
 	_charge.value = charge
-	_job.value = maxf(job, 0.0)
-	_job.modulate.a = 1.0 if job >= 0.0 else 0.0 # it keeps its place, so the words do not jump
 
 
 func _process(dt: float) -> void:

@@ -273,6 +273,8 @@ pub struct Game<S> {
     depots: depots::Depots,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
+    /// What each was last told of how far they are at a point, in twentieths.
+    progress: HashMap<AccountId, u8>,
     /// Who did what, in investigations. Comes with trade.
     cases: Option<Cases>,
     /// Choices, care and eyes to stay out of. Comes with trade.
@@ -827,6 +829,7 @@ impl<S: Storage> Game<S> {
             vault: None,
             depots: Default::default(),
             marks: None,
+            progress: HashMap::new(),
             cases: None,
             twists: None,
             market: None,
@@ -3228,12 +3231,26 @@ impl<S: Storage> Game<S> {
         self.live_here();
         self.scan_animals(&workers);
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
-        let Some(mining) = self.mining.as_mut() else { return };
+        let Some(mining) = self.mining.as_mut() else { return self.tell_progress() };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
         for (place, event) in news {
             self.send_seen(place, event);
         }
         self.visit_marks(&workers);
+        self.tell_progress();
+    }
+
+    /// How far everyone is at a point of a job or a story, in twentieths.
+    fn tell_progress(&mut self) {
+        let marks = self.marks.iter().flat_map(|m| &m.doing);
+        let all = marks.chain(self.twists.iter().flat_map(|t| &t.doing)).chain(self.tales.iter().flat_map(|t| &t.doing));
+        let now: HashMap<AccountId, u8> = all.map(|(who, done)| (*who, (done * 20.0) as u8)).collect();
+        let over = self.progress.keys().filter(|w| !now.contains_key(w)).map(|w| (*w, None));
+        let news: Vec<_> = over.chain(now.iter().filter(|(w, d)| self.progress.get(w) != Some(d)).map(|(w, d)| (*w, Some(f32::from(*d) / 20.0)))).collect();
+        self.progress = now;
+        for (who, done) in news {
+            self.send(who, ToClient::Event(GameEvent::Tool(tl_core::tool::ToolNews::Job { done })));
+        }
     }
 
     /// Job by job, the ships and tools that may be at the next point.

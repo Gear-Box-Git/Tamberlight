@@ -6,7 +6,7 @@ use crate::work::{Around, Work};
 use glam::{DQuat, DVec3};
 use std::collections::BTreeMap;
 use tl_core::{
-    msg::{GameEvent, SeamState},
+    msg::{Broke, GameEvent, SeamState},
     person::ToolHead,
     AccountId, EntityId, Pose, TxId,
 };
@@ -22,8 +22,9 @@ const REACH: f64 = 2.6;
 const ACROSS: f64 = 0.7;
 /// Where the crate goes: this far out from the rock.
 const OUT: f64 = 1.2;
-/// Ticks between two tellings of the same seam.
+/// Ticks between two tellings of the same seam, and of one that somebody works, who steers by it.
 const TELL_EVERY: u64 = 6;
+const TELL_WORKED: u64 = 4;
 
 /// Someone with a tool working.
 pub struct Worker {
@@ -47,6 +48,9 @@ struct Spot {
     /// Crates in it when it is fresh, and now.
     rich: u8,
     left: u8,
+    /// A clean break has left one more crate in it since it was fresh. That happens once.
+    held: bool,
+    hands: u8,
     now: Seam,
     /// Unix seconds. Before this there is nothing to work on.
     back: u64,
@@ -60,7 +64,12 @@ struct Spot {
 #[serde(untagged)]
 enum Saved {
     Back(u64),
-    Left { back: u64, left: u8 },
+    Left {
+        back: u64,
+        left: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        held: bool,
+    },
 }
 
 #[derive(Default)]
@@ -77,13 +86,13 @@ impl Mining {
             let mut add = |name: &str, at: DVec3, yaw: f64, tilt: f64, rich: u8| {
                 let level = b.out(at, DQuat::from_rotation_y(yaw.to_radians()));
                 let key = format!("{}/{name}", b.name);
-                let (back, left) = match saved.get(&key).and_then(|v| serde_json::from_slice(v).ok()) {
-                    Some(Saved::Back(back)) => (back, rich),
-                    Some(Saved::Left { back, left }) => (back, left.clamp(1, rich)),
-                    None => (0, rich),
+                let (back, left, held) = match saved.get(&key).and_then(|v| serde_json::from_slice(v).ok()) {
+                    Some(Saved::Back(back)) => (back, rich, false),
+                    Some(Saved::Left { back, left, held }) => (back, left.clamp(1, rich), held),
+                    None => (0, rich, false),
                 };
                 let told = SeamState { gone: back > now, ..Default::default() };
-                it.spots.push(Spot { back, left, told, ..Spot::new(key, *id, name, level, tilt, Seams::standard().lode(b.name, name), rich) });
+                it.spots.push(Spot { back, left, held, told, ..Spot::new(key, *id, name, level, tilt, Seams::standard().lode(b.name, name), rich) });
             };
             for p in b.place.points.iter().filter(|p| p.kind == "seam") {
                 add(&p.name, p.at, p.yaw, 0.0, 1);
@@ -103,12 +112,16 @@ impl Mining {
     fn state(&self, s: &Spot, now: u64) -> SeamState {
         SeamState {
             // Coarse, so that a cooling rock does not send a message every tick.
-            heat: ((s.now.heat * 50.0).round() / 50.0) as f32,
+            heat: if s.hands > 0 { ((s.now.heat * 200.0).round() / 200.0) as f32 } else { ((s.now.heat * 50.0).round() / 50.0) as f32 },
             tested: s.now.tested.then(|| s.lode.good.clone()),
             drilled: ((s.now.drilled * 10.0).round() / 10.0) as f32,
             ready: if s.now.drilled > 0.0 { s.lode.rules.is_ready(s.now.heat) } else { s.lode.rules.stays_ready(s.now.heat) },
             gone: s.back > now,
             back_s: s.back.saturating_sub(now).min(u16::MAX.into()) as u16,
+            left: if s.now.tested { s.left } else { 0 },
+            scorched: s.now.scorched,
+            held: s.held,
+            hands: s.hands,
         }
     }
 
@@ -159,17 +172,19 @@ impl Mining {
             let (before, lode) = (s.now, s.lode);
             let rules = &lode.rules;
             let tools: Vec<Tool> = team.iter().map(|t| t.1).collect();
+            s.hands = tools.len().min(u8::MAX.into()) as u8;
             let event = s.now.step(rules, &tools, dt);
             let glows = !rules.is_ready(before.heat) && rules.is_ready(s.now.heat);
             let by = |tool: Tool| team.iter().find(|t| t.1 == tool).map(|t| t.0);
             let ends = matches!(event, Some(Event::Cracked | Event::Shattered));
+            let clean = s.now.clean && !s.held;
             if ends {
                 // Brittle rock can be ruined with the drill too.
                 let first = if event == Some(Event::Cracked) { Tool::Drill } else { Tool::Cutter };
                 let who = by(first).or(by(Tool::Drill)).expect("a tool did this");
                 let crack = event == Some(Event::Cracked);
-                match self.used_up(i, jobs, work, around, who, crack, now) {
-                    Ok(()) => {}
+                match self.used_up(i, jobs, work, around, who, if !crack { Broke::Shattered } else if clean { Broke::Clean } else { Broke::Plain }, now) {
+                    Ok(told) => out.push(told),
                     Err(e) => {
                         // The rock stays as it was, and the next tick tries again.
                         eprintln!("mining: {e}");
@@ -192,7 +207,7 @@ impl Mining {
             }
             let state = self.state(&self.spots[i], now);
             let s = &mut self.spots[i];
-            let due = event.is_some() || tick >= s.told_at + TELL_EVERY;
+            let due = event.is_some() || tick >= s.told_at + if s.hands > 0 { TELL_WORKED } else { TELL_EVERY };
             // Whoever was told how long it takes can count for themselves.
             if due && s.told != (SeamState { back_s: s.told.back_s, ..state.clone() }) {
                 (s.told, s.told_at) = (state.clone(), tick);
@@ -204,12 +219,14 @@ impl Mining {
 
     /// Saves what is left of a seam and, if it cracked well, the crate that came of it, all at once.
     #[allow(clippy::too_many_arguments)]
-    fn used_up<S: Storage>(&mut self, i: usize, jobs: &mut Jobs<S>, work: &mut Work, around: &impl Around, who: AccountId, crack: bool, now: u64) -> Result<(), JobError> {
+    fn used_up<S: Storage>(&mut self, i: usize, jobs: &mut Jobs<S>, work: &mut Work, around: &impl Around, who: AccountId, how: Broke, now: u64) -> Result<(EntityId, GameEvent), JobError> {
         let s = &self.spots[i];
         // Too much heat spoils all of it, however much there was.
-        let left = if crack { s.left - 1 } else { 0 };
+        let crack = how != Broke::Shattered;
+        let left = if how == Broke::Clean { s.left } else if crack { s.left - 1 } else { 0 };
+        let held = left > 0 && (s.held || how == Broke::Clean);
         let back = if left == 0 { now + s.lode.rules.back_s } else { 0 };
-        let saved = if left == 0 { Saved::Back(back) } else { Saved::Left { back, left } };
+        let saved = if left == 0 { Saved::Back(back) } else { Saved::Left { back, left, held } };
         let record = RecordChange::put(KIND_SEAM, s.key.clone(), serde_json::to_vec(&saved).expect("numbers"));
         let mut ctx = Ctx::new(TxId(rand::random()), now);
         ctx.records.push(record);
@@ -224,13 +241,14 @@ impl Mining {
         s.left = if left == 0 { s.rich } else { left };
         // The same rock, so what is in it is known.
         s.now.tested = left > 0;
-        Ok(())
+        s.held = held;
+        Ok((s.place, GameEvent::SeamBroke { target: s.place, point: s.point.clone(), how }))
     }
 }
 
 impl Spot {
     fn new(key: String, place: EntityId, point: &str, out: Pose, tilt: f64, lode: &'static Lode, rich: u8) -> Self {
         let face = Pose { rot: out.rot * DQuat::from_rotation_x(tilt.to_radians()), ..out };
-        Self { key, place, point: point.into(), face, out, lode, rich, left: rich, now: Seam::default(), back: 0, told: SeamState::default(), told_at: 0 }
+        Self { key, place, point: point.into(), face, out, lode, rich, left: rich, held: false, hands: 0, now: Seam::default(), back: 0, told: SeamState::default(), told_at: 0 }
     }
 }

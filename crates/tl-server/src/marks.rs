@@ -117,8 +117,12 @@ pub struct Marks {
     hot: HashSet<u64>,
     /// Which side of the next gate the ship was on, by job: the gate, and metres in front of it.
     before: HashMap<u64, (u32, f64)>,
+    /// How far those are who are at a point that takes a while, 0 to 1.
+    pub doing: Vec<(AccountId, f64)>,
 }
 
+/// A point that takes less than this is over before anybody could read how far it is, seconds.
+pub const SLOW: f64 = 1.0;
 /// How much of a flowing point is counted at once.
 const PARTS: u32 = 20;
 /// Going past a gate this many times its radius away is missing it. Further off, it is only flying about.
@@ -152,6 +156,7 @@ impl Marks {
         let mut hot = HashSet::new();
         let mut before = HashMap::new();
         let mut seen = Vec::new();
+        self.doing.clear();
         let content = jobs.content();
         for job in jobs.with_marks() {
             // Nothing happens while nobody of the crew is there.
@@ -213,10 +218,15 @@ impl Marks {
             *spent += dt;
             // What flows is counted in parts, and the last one is whatever is left of it.
             let part = if mark.flows { mark.counts.div_ceil(PARTS) } else { mark.counts };
-            if *spent < mark.seconds * f64::from(part) / f64::from(mark.counts) {
+            let needs = mark.seconds * f64::from(part) / f64::from(mark.counts);
+            let had: u32 = marks.iter().filter(|m| m.step == stage).take(n as usize).map(|m| m.counts).sum();
+            if *spent < needs {
+                if mark.seconds >= SLOW {
+                    let whole = f64::from(job.count_at(stage).saturating_sub(had)) + f64::from(part) * *spent / needs;
+                    self.doing.push((who, whole / f64::from(mark.counts)));
+                }
                 continue;
             }
-            let had: u32 = marks.iter().filter(|m| m.step == stage).take(n as usize).map(|m| m.counts).sum();
             let counts = part.min((had + mark.counts).saturating_sub(job.count_at(stage))).max(1);
             on.remove(&(job.id, stage, n));
             let timed = def.score.is_some() && content.twists.get(&job.def).is_none_or(|t| t.timed());

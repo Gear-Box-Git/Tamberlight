@@ -42,6 +42,8 @@ pub struct Twists {
     cared: HashMap<u64, Cared>,
     /// Seconds in the reach of an eye, by job and eye. `SURE` or more means seen and not yet lost sight of.
     eyed: HashMap<(u64, usize), f64>,
+    /// As in `Marks`.
+    pub doing: Vec<(AccountId, f64)>,
 }
 
 fn read((job, v): (String, Vec<u8>)) -> Option<(u64, Made)> {
@@ -98,6 +100,7 @@ impl Twists {
             self.made.insert(job, made);
         }
 
+        self.doing.clear();
         let mut did = Vec::new();
         let mut told = Vec::new();
         let mut held = HashMap::new();
@@ -124,6 +127,9 @@ impl Twists {
                         did.push(Did::Picked { who, job: job.id, step: c.step, pick: i });
                     } else {
                         held.insert(job.id, (i, spent));
+                        if c.seconds >= crate::marks::SLOW {
+                            self.doing.push((who, spent / c.seconds));
+                        }
                     }
                 }
             }

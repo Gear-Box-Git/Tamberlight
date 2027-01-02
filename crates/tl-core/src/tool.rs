@@ -11,6 +11,8 @@ pub enum ToolNews {
     Aim { on: Option<ToolAt>, no: Option<ToolNo> },
     /// How far a patch or a scan is, 0 to 1. `None` once it is over or broken off.
     Working { done: Option<f32> },
+    /// The same for a point of a job or a story that takes a while, with a tool, on foot or in a ship.
+    Job { done: Option<f32> },
     /// The trigger is held and it does not work.
     Refused { why: ToolNo },
     /// A suit or a hull is sealed.

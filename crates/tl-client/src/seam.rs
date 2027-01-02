@@ -16,6 +16,11 @@ pub fn shown(place: &str, point: &str) -> Value {
         "high": r.ready.1,
         "enough": r.enough(),
         "bursts": r.bursts,
+        "sweet": r.sweet(),
+        "scorches": r.scorches(),
+        "cools": r.cools,
+        "crack_s": r.crack_s,
+        "drill_warms": r.drill_warms,
         "stone": lode.stone,
         "crystal": lode.crystal,
     });

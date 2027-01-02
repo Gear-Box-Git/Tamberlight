@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 56;
+pub const PROTOCOL: u32 = 57;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -177,6 +177,24 @@ pub struct SeamState {
     pub gone: bool,
     /// Seconds until then, when this was sent.
     pub back_s: u16,
+    /// Crates left in it, once it is tested. 0 before.
+    pub left: u8,
+    /// It has been far too hot, so it no longer breaks clean.
+    pub scorched: bool,
+    /// A clean break has left one more crate in it already. It gives no second.
+    pub held: bool,
+    /// How many people are working on it now.
+    pub hands: u8,
+}
+
+/// How a seam gave way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Broke {
+    /// Hot all through, so the rock round it held, and there is one more crate in it than there was.
+    Clean,
+    Plain,
+    /// Ruined, and nothing came of it.
+    Shattered,
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -319,6 +337,8 @@ pub enum GameEvent {
     Wardrobe { owned: Vec<String>, rows: Vec<ClothesRow> },
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
+    /// The moment it cracks. Comes just before the `Seam` that says what is left.
+    SeamBroke { target: EntityId, point: String, how: Broke },
     Social(SocialNews),
     Story(StoryNews),
     Local(LocalNews),

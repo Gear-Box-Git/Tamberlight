@@ -348,6 +348,50 @@ fn what_is_left_of_a_seam_is_in_the_save_and_old_saves_open() {
     assert_eq!((gone(&mut g, "vantry"), gone(&mut g, "stack_pithead")), (Some(true), Some(false)));
 }
 
+/// What Ann heard of how her rock gave way.
+fn broke(g: &mut G, tool: ToolHead, seconds: f64) -> Option<Broke> {
+    for _ in 0..(seconds * 30.0) as u32 {
+        g.step(|_, _| Control::Foot(FootInput { tool: Some(tool), trigger: true, ..Default::default() }));
+        let how = g.take_out().into_iter().find_map(|(who, m)| if let (ANN, ToClient::Event(GameEvent::SeamBroke { point, how, .. })) = (who, m) { (point == "seam_test").then_some(how) } else { None });
+        if how.is_some() {
+            return how;
+        }
+    }
+    None
+}
+
+/// Hot all through, it leaves one more crate behind it. Once, or a good eye would never run out of rock.
+#[test]
+fn a_clean_break_leaves_one_more_crate_and_only_one() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, stand());
+    seam(&mut g, 2.0);
+    let told = work(&mut g, ToolHead::Drill, true, 2.2);
+    assert_eq!((told.last().unwrap().left, told.last().unwrap().hands), (1, 1));
+    work(&mut g, ToolHead::Cutter, true, 8.2);
+    assert_eq!(broke(&mut g, ToolHead::Drill, 2.0), Some(Broke::Clean));
+    let told = work(&mut g, ToolHead::Cutter, true, 8.2);
+    assert!(told.iter().all(|s| !s.gone && s.left == 1 && s.tested.is_some()), "{told:?}");
+    assert_eq!(broke(&mut g, ToolHead::Drill, 2.0), Some(Broke::Plain));
+    assert_eq!(dug(&g, ANN).len(), 2);
+    assert!(work(&mut g, ToolHead::Drill, true, 0.5).iter().all(|s| s.gone));
+}
+
+#[test]
+fn barely_warm_scorched_and_burst_rock_give_no_more_than_they_did() {
+    for (warm, rest, how, crates) in [(7.0, 0.0, Broke::Plain, 1), (9.3, 3.0, Broke::Plain, 1), (12.0, 0.0, Broke::Shattered, 0)] {
+        let mut g = open(&MemoryStorage::new());
+        join(&mut g, ANN, stand());
+        seam(&mut g, 2.0);
+        work(&mut g, ToolHead::Drill, true, 2.2);
+        let mut heard = broke(&mut g, ToolHead::Cutter, warm);
+        let told = work(&mut g, ToolHead::Drill, false, rest);
+        assert!(rest == 0.0 || told.last().unwrap().scorched, "{told:?}");
+        heard = heard.or(broke(&mut g, ToolHead::Drill, 2.5));
+        assert_eq!((heard, dug(&g, ANN).len()), (Some(how), crates), "{warm} s of the cutter");
+    }
+}
+
 /// The first mining job, from the board to the pay.
 #[test]
 fn three_crates_dug_and_sold_earn_the_job_its_pay() {

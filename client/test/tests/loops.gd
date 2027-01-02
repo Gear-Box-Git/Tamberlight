@@ -777,18 +777,33 @@ func play_mining() -> void:
 	for i in 60:
 		look_at(rock.global_position)
 		await wait(0.03)
+	# Pictures of one frame: where drawing is slow the server hears nothing meanwhile and puts the tool away.
+	# The gauge says what to do. First too early, for an ordinary crack, and then clean.
+	var advice := func() -> String: return boot.tool_news.panel.gauge.now.get("say", [""])[0]
 	await tool("Drill")
+	await work(rock, func() -> bool: return rock.state["drilled"] > 0.3, 20)
+	await picture("mine_testing", 1)
 	await work(rock, func() -> bool: return rock.state["tested"] != null, 20)
 	if not say(rock.state["tested"] != null, "tested: %s, offered %s" % [rock.state, words()]):
 		return
 	await tool("Cutter")
-	await work(rock, func() -> bool: return words().any(func(w: String) -> bool: return "hot enough" in w), 60)
+	await work(rock, func() -> bool: return rock.state["heat"] > 0.4, 60)
+	await picture("mine_warming", 1)
+	await work(rock, func() -> bool: return advice.call() == "Now for a clean break" and rock.state["heat"] > 0.85, 60)
 	if not say(rock.state["ready"], "warm: %s, offered %s" % [rock.state, words()]):
 		return
 	await tool("Drill")
 	var before: int = boot.entities.crates.size()
+	await picture("mine_ready", 1)
+	await work(rock, func() -> bool: return rock.state["held"], 30)
+	await picture("mine_clean_break", 1)
+	say(rock.state["held"] and rock.state["left"] == 1, "broke clean, with one more in it: %s" % rock.state)
+	await tool("Cutter")
+	await work(rock, func() -> bool: return advice.call() == "Hot enough to crack", 60)
+	await tool("Drill")
 	await work(rock, func() -> bool: return rock.state["gone"], 30)
-	say(rock.state["gone"], "cracked: %s" % rock.state)
+	await picture("mine_empty", 1)
+	say(rock.state["gone"], "and is empty after the second: %s" % rock.state)
 	await until(func() -> bool: return boot.entities.crates.size() > before, 5)
 	if not say(boot.entities.crates.size() > before, "it gave a crate"):
 		return

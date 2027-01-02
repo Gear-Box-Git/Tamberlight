@@ -32,6 +32,10 @@ fn whole() -> f64 {
     1.0
 }
 
+/// Where in the span that `ready` gives a clean break begins, as a part of it. Above what the tool tells a
+/// beginner to stop at, so it takes an eye on the heat, or somebody to keep it warm.
+const SWEET: f64 = 0.4;
+
 /// How long a brittle seam stands the drill at the wrong heat, seconds. Long enough to let go.
 pub const BITE_S: f64 = 0.7;
 
@@ -54,6 +58,12 @@ pub struct Seam {
     pub drilled: f64,
     /// Seconds a drill has now been on brittle rock at the wrong heat.
     pub wrong: f64,
+    /// It has been hotter than `Rules::scorches`.
+    pub scorched: bool,
+    /// The drill has found it too cold for a clean break since it began.
+    pub rough: bool,
+    /// With `Event::Cracked`: it was a clean break.
+    pub clean: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +90,16 @@ impl Rules {
         self.is_ready(heat) && self.is_ready(heat * (-self.cools * (self.crack_s + CHANGE_S)).exp() + self.drill_warms * self.crack_s)
     }
 
+    /// Rock that is at least this hot all the while it is drilled breaks clean.
+    pub fn sweet(&self) -> f64 {
+        self.ready.0 + (self.ready.1 - self.ready.0) * SWEET
+    }
+
+    /// Hotter than this it is scorched, and breaks clean no more. Half way from too hot to ruined.
+    pub fn scorches(&self) -> f64 {
+        (self.ready.1 + self.bursts) / 2.0
+    }
+
     /// The least heat to stop at: enough to change tools and still crack it.
     pub fn enough(&self) -> f64 {
         let (low, high) = self.ready;
@@ -97,6 +117,8 @@ impl Seam {
             *self = Self::default();
             return Some(Event::Shattered);
         }
+        self.scorched |= self.heat > rules.scorches();
+        self.clean = false;
         let takes = if self.tested { rules.crack_s } else { rules.test_s };
         self.wrong = if drills > 0.0 && self.tested && rules.brittle && !self.is_open(rules) { self.wrong + dt } else { 0.0 };
         if self.wrong >= BITE_S {
@@ -106,18 +128,21 @@ impl Seam {
         // Cold rock only blunts the drill once it is tested.
         if drills == 0.0 || (self.tested && !self.is_open(rules)) {
             self.drilled = 0.0;
+            self.rough = false;
             return None;
         }
+        self.rough |= self.heat < rules.sweet();
         self.drilled += drills * dt / takes;
         if self.drilled < 1.0 {
             return None;
         }
         self.drilled = 0.0;
         if self.tested {
-            *self = Self::default();
+            *self = Self { clean: !self.rough && !self.scorched, ..Self::default() };
             return Some(Event::Cracked);
         }
         self.tested = true;
+        self.rough = false;
         Some(Event::Tested)
     }
 
@@ -218,6 +243,33 @@ mod tests {
         // Testing it cold is safe.
         let mut s = Seam::default();
         assert_eq!((0..90).find_map(|_| s.step(&r, &[Tool::Drill], DT)), Some(Event::Tested));
+    }
+
+    /// Warms it to `heat`, lets go for as long as it takes to change tools, and drills.
+    fn broke(heat: f64) -> Seam {
+        let r = Rules::standard();
+        let mut s = warmed(0.0);
+        while s.heat < heat {
+            assert_eq!(s.step(&r, &[Tool::Cutter], DT), None);
+        }
+        let _ = work(&mut s, &[], CHANGE_S);
+        while !r.is_ready(s.heat) {
+            assert_eq!(s.step(&r, &[], DT), None);
+        }
+        assert_eq!(work(&mut s, &[Tool::Drill], r.crack_s + 0.1).0, Some(Event::Cracked), "{heat}");
+        s
+    }
+
+    #[test]
+    fn hot_all_through_breaks_clean_and_barely_warm_or_scorched_does_not() {
+        let r = Rules::standard();
+        assert!(!broke(r.enough()).clean, "the least that will do is not clean");
+        assert!(broke(0.84).clean && broke(0.92).clean);
+        assert!(!broke(r.scorches() + 0.01).clean);
+        // It is said once, and the next step forgets it.
+        let mut s = broke(0.84);
+        s.step(&r, &[], DT);
+        assert_eq!(s, Seam::default());
     }
 
     #[test]
