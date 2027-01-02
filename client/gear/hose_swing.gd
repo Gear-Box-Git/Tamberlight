@@ -121,7 +121,7 @@ func give_way(i: int, rooms: Array) -> PackedVector3Array:
 			var p := (now[a] + now[a + 1]) * 0.5 if half else now[a]
 			var start := p
 			for r in rooms.size():
-				var out: Vector3 = rooms[r].depth(frames[r] * p, THICK)
+				var out: Vector3 = rooms[r].depth(frames[r] * p, THICK + 0.010)
 				if out != Vector3.ZERO:
 					p += frames[r].basis.inverse() * out
 			for bone: Array in round_bones:

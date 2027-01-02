@@ -65,6 +65,8 @@ func _person(body: String, widths: Dictionary) -> Dictionary:
 				out["place"][slot][part] = [part, _flat(Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO))]
 			elif part.begins_with("knee"):
 				out["place"][slot][part] = [part, _flat(Transform3D.IDENTITY)]
+			elif part.begins_with("thigh"):
+				out["place"][slot][part] = ["plate_" + part, _flat(Transform3D.IDENTITY)]
 			else:
 				out["place"][slot][part] = [name, _flat(skeleton.get_bone_global_rest(bone).affine_inverse() * ArmourModel.place(skeleton, ArmourModel.BONES, part, slot, body))]
 	rig.free()
@@ -259,6 +261,10 @@ func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 	out["caps"] = caps
 	var legs := _wear(skeleton, body, "dray_medium", "legs")
 	for h in legs:
+		if h.get_child(0) is ThighPlate:
+			var plate := h.get_child(0) as ThighPlate
+			plate._follow()
+			bones["plate_" + h.name.trim_prefix("legs_")] = _flat(skeleton.get_bone_global_pose(plate._bone) * plate.transform)
 		if h.get_child(0) is KneeCap:
 			var cap := h.get_child(0) as KneeCap
 			cap._follow()

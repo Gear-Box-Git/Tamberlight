@@ -7,6 +7,10 @@ extends Node3D
 const FORWARD := 0.35
 const OUT := 0.7
 const MOST_OUT := 0.7 # radians
+## With the arm up the shoulder under it swells behind and on top, more than the plate has turned. It rides on that: how
+## far, outwards, up and back, and between which angles of the arm from hanging down.
+const RIDE := Vector3(0.012, 0.028, 0.033)
+const RAISED := Vector2(0.8, 1.6)
 ## The most it makes way for a helmet: radians, and metres.
 const MOST_ROCK := 0.9
 const MOST_SLIDE := 0.09
@@ -175,4 +179,8 @@ static func where(skeleton: Skeleton3D, bone: int, hang: Basis) -> Transform3D:
 	var turn := q.get_axis() * q.get_angle() if q.get_angle() > 0.0001 else Vector3.ZERO
 	turn = Vector3(turn.x * FORWARD, turn.y * FORWARD, clampf(turn.z * OUT, -MOST_OUT, MOST_OUT))
 	var kept := Basis(turn.normalized(), turn.length()) if turn.length() > 0.0001 else Basis.IDENTITY
-	return Transform3D(parent.inverse() * kept, rest.origin)
+	# `hang` turns an arm that hangs straight down into the rest pose.
+	var along := (swing * Vector3.DOWN)
+	var ride := RIDE * smoothstep(RAISED.x, RAISED.y, along.angle_to(Vector3.DOWN))
+	ride.x *= signf(skeleton.get_bone_global_rest(bone).origin.x)
+	return Transform3D(parent.inverse() * kept, rest.origin + parent.inverse() * ride)

@@ -273,6 +273,7 @@ def legs(w):
                     for t in (0.28, 0.55):
                         k.line(thigh, [(t, 112), (t + 0.02, 180), (t + 0.02, 260), (t, 328)], 0.0040, SINEW, 0.004, 8)
         with k.on("knee", s):
+            k.knee_pad(s, (-0.090, 0.075), (-60, 60), 0.010, "reef_dark")
             k.scale(shin, -0.105, 0.085, (-66, 66), off=0.010, flare=0.010 + 0.004 * g, thick=0.006, seed=s, sag=0.008, round=0.6, bulge=0.006)
         with k.on("shin", s):
             if w == "light":  # calf bands sit behind

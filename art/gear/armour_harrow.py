@@ -419,7 +419,9 @@ def legs(w):
                 k.band(thigh, (z - 0.022, z + 0.022), LEATHER, 0.0035 if w != "heavy" else 0.002, 0.004, (62, 322), 28, bevel=0)
                 buckle(k, thigh, z, 178, 0.0075, 0.026, 0.026)
         with k.on("knee", s):
-            knee(k, shin, {"light": 0.86, "medium": 0.94, "heavy": 1.04}[w], DARK, s + 3)
+            size = {"light": 0.86, "medium": 0.94, "heavy": 1.04}[w]
+            k.knee_pad(s, (-0.115 * size, 0.140 * size), (-54 * size ** 0.5, 54 * size ** 0.5), 0.003, LEATHER)
+            knee(k, shin, size, DARK, s + 3)
         with k.on("shin", s):
             if w == "light":
                 stripe(k, shin, (0.42, 0.52))

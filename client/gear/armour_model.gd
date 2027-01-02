@@ -63,6 +63,13 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		node.owner = null
 		node.reparent(hold, false)
 		node.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * place(skeleton, bones, part, slot, body)
+		if slot == "legs" and part.begins_with("thigh"):
+			var plate := ThighPlate.new()
+			hold.add_child(plate)
+			plate.transform = node.transform
+			node.reparent(plate, false)
+			node.transform = Transform3D.IDENTITY
+			plate.set_up(skeleton, bone, skeleton.find_bone(bones["shin" + part.right(2)]), skeleton.find_bone(bones["hand" + part.right(2)]))
 		if slot == "pack" and part == "chest" and weight != "powered": # whose pack is bolted on
 			var ride := PackRide.new()
 			hold.add_child(ride)
@@ -137,7 +144,7 @@ static func place(skeleton: Skeleton3D, bones: Dictionary, part: String, slot :=
 				size = Vector3(narrow, 1.0, narrow)
 			elif limb == "hose":
 				# From the pack, which keeps its size, to a chest plate, which does not.
-				size.z = fit["chest"][2]
+				size.z = fit["chest"][2] + 0.03
 				at_neck.z += HOSE_BACK * (1.0 - size.z)
 			return Transform3D(Basis.from_scale(size), at_neck)
 		if fit.has(limb):

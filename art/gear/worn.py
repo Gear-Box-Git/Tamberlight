@@ -275,6 +275,13 @@ class Worn(Kit):
             bm.faces.new((layers[0][j][i], layers[0][j2][i2], layers[1][j2][i2], layers[1][j][i]))
         return self._add(bm, mat, bevel, segments, angle=angle)
 
+    def knee_pad(self, side, t, a, off, mat="skin_cloth"):
+        """Padding that fills a knee cup whose underside is at `off`. Straight legs hide it in the suit. On a bent one, where the
+        cup stands away from thigh and shin, it is what you see, and not the inside of the cup."""
+        mid, half = (t[0] + t[1]) / 2, (t[1] - t[0]) / 2
+        return self.patch(limb("shin", side), (mid - half * 0.92, mid + half * 0.92), (a[0] * 0.92, a[1] * 0.92), mat, -0.034, 0.034 + off + 0.002, 4,
+                          across=6, along=6, bevel=0)
+
     def outline(self, skin, t, a, shape=5.0, taper=(1.0, 1.0), off=0.008, count=40, inset=1.0):
         """Points round the edge of the matching patch, for rims, seams and stitches."""
         pts = []
