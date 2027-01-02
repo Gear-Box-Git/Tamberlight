@@ -110,7 +110,7 @@ impl Maker {
     fn at_base(&mut self, now: u64) -> Option<MakeAsk> {
         match self.bases {
             None => return Some(MakeAsk::Mine),
-            Some(0) => return Some(MakeAsk::Claim { name: "Two Lamps".into(), heading: 0.0 }),
+            Some(0) => return Some(MakeAsk::Claim { name: "Two Lamps".into(), heading: 0.0, company: false }),
             Some(_) => {}
         }
         let Some(b) = &self.base else { return Some(MakeAsk::Base) };

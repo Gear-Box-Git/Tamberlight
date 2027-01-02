@@ -202,7 +202,11 @@ static func social() -> Dictionary:
 		"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"},
 		"roster": {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}, "bank": 12400,
 			"ranks": [{"name": "Head", "may": UiPeopleScreen.RIGHTS.keys(), "daily": 0}, {"name": "Officer", "may": ["Invite", "Dismiss", "Ranks", "Spend"], "daily": 2000}, {"name": "Member", "may": [], "daily": 0}],
-			"members": [{"who": 1, "name": "Sam", "rank": 0, "online": true}, {"who": 2, "name": "Ari", "rank": 1, "online": true}, {"who": 4, "name": "Moss", "rank": 2, "online": false}]}}
+			"members": [{"who": 1, "name": "Sam", "rank": 0, "online": true}, {"who": 2, "name": "Ari", "rank": 1, "online": true}, {"who": 4, "name": "Moss", "rank": 2, "online": false}],
+			"ships": [{"ship": "601", "model": "tern", "at": {"type": "Pad", "station": 5}, "hull": 0.9, "fuel": 0.5, "used": true, "user": "Ari"},
+				{"ship": "602", "model": "stray", "at": {"type": "Store", "station": 5}, "hull": 1.0, "fuel": 1.0, "used": false, "user": null},
+				{"ship": "603", "model": "pick", "at": null, "hull": 1.0, "fuel": 1.0, "used": false, "user": null}],
+			"bases": [{"id": 9, "name": "Lamp House", "body": 2, "station": true}, {"id": 10, "name": "Far Shed", "body": 3, "station": false}], "paint": null, "here": true}}
 
 
 ## `social` with a war going on, an offer to answer and two ships.

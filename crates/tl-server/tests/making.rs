@@ -254,17 +254,17 @@ fn a_base_is_claimed_built_and_runs_while_everyone_is_away() {
 
     // Aboard a ship beside it is near enough to work at a base, but the claim is where she stands.
     g.move_person(ANN, oru_pose(0.0));
-    ask(&mut g, ANN, "survey", MakeAsk::Survey { heading: 0.0 }).unwrap();
+    ask(&mut g, ANN, "survey", MakeAsk::Survey { heading: 0.0, company: false }).unwrap();
     let Some(MakeNews::Survey(s)) = news(&mut g, ANN).pop() else { panic!("no survey") };
     assert_eq!((s.fit, s.why_not), (true, None));
     let purse = g.jobs().ledger().credits(ANN);
     for _ in 0..2 {
-        ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+        ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false }).unwrap();
     }
     assert_eq!(purse - g.jobs().ledger().credits(ANN), s.fee, "paid once");
     let b = base(&mut g, ANN);
     assert_eq!((b.card.name.as_str(), b.card.body, b.may.own, b.crates.len(), b.air), ("Dust & Tea", body::ORU, true, 10, true));
-    ask(&mut g, BOB, "too near", MakeAsk::Survey { heading: 0.0 }).unwrap();
+    ask(&mut g, BOB, "too near", MakeAsk::Survey { heading: 0.0, company: false }).unwrap();
     assert!(matches!(news(&mut g, BOB)[..], [MakeNews::Survey(SurveyView { fit: false, why_not: Some(NoClaim::TooNear), .. })]));
 
     // The drones fetch the crates from the ship. There is no store yet, so the goods wait in the yard.
@@ -372,7 +372,7 @@ fn a_crash_while_drones_unload_a_ship_loses_and_copies_nothing() {
         let mut g = later(g, disk, &mut START.clone(), 0);
         ship_out(&mut g);
         g.move_person(ANN, oru_pose(0.0));
-        ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+        ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false }).unwrap();
         g.save();
         g
     };
@@ -410,7 +410,7 @@ fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
     ship_out(&mut g);
     g.move_person(ANN, oru_pose(0.0));
     join(&mut g, BOB, "Bob", oru_pose(12.0));
-    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false }).unwrap();
     let all = items(&base(&mut g, ANN).crates);
     ask(&mut g, ANN, "bring", MakeAsk::Bring { items: all }).unwrap();
 
@@ -474,7 +474,7 @@ fn shared(disk: &MemoryStorage) -> G {
     let mut g = open(disk, START);
     join(&mut g, ANN, "Ann", oru_pose(0.0));
     let bob = join(&mut g, BOB, "Bob", oru_pose(2.0));
-    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false }).unwrap();
     ask(&mut g, ANN, "admit", MakeAsk::Admit { who: bob, role: GuestRole::Builder }).unwrap();
     let homes = g.making().unwrap().homes().unwrap().bases();
     let yard = homes.yard(homes.bases().next().unwrap().0).unwrap();

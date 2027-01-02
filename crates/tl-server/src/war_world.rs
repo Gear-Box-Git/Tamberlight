@@ -56,7 +56,7 @@ impl<S: Storage> Game<S> {
 
     /// Whoever is at the controls of a ship, or else her owner. A war is with them, whoever she belongs to.
     pub(super) fn who_flies(&self, ship: EntityId) -> Option<AccountId> {
-        let owner = self.ships.get(&ship)?.owner;
+        let owner = self.keeper(self.ships.get(&ship)?);
         let pilot = self.people.iter().find(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == ship && s.name == PILOT));
         Some(pilot.map_or(owner, |p| *p.0))
     }
@@ -141,8 +141,11 @@ impl<S: Storage> Game<S> {
     }
 
     /// Ships that were staked or won and do not wait in a store: the world has them as the books do.
-    fn move_won_ships(&mut self) {
+    pub(super) fn move_won_ships(&mut self) {
         for item in self.circles.as_mut().map(Circles::take_moved).unwrap_or_default() {
+            if self.dock(item) {
+                continue;
+            }
             let Some(at) = self.jobs.ledger().holder(item).cloned() else { continue };
             let stored = matches!(at.place, Place::Store(_));
             match self.ships.iter_mut().find(|(_, s)| s.item == item) {
@@ -182,7 +185,7 @@ impl<S: Storage> Game<S> {
         }
         let bodies: BTreeMap<EntityId, AccountId> = self.people.iter().map(|(a, p)| (p.id, *a)).collect();
         let pilots: BTreeMap<EntityId, AccountId> = self.people.iter().filter_map(|(a, p)| Some((p.seat.as_ref().filter(|s| s.name == PILOT)?.ship, *a))).collect();
-        let whose = |id: &EntityId| bodies.get(id).or_else(|| pilots.get(id)).copied().or_else(|| self.ships.get(id).map(|s| s.owner));
+        let whose = |id: &EntityId| bodies.get(id).or_else(|| pilots.get(id)).copied().or_else(|| self.ships.get(id).map(|s| self.keeper(s)));
         // Somebody behind a wall is not in sight, and a mark would give them away.
         let around = self.around();
         let sees = |p: &Person, id: &EntityId| {

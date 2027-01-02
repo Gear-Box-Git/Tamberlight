@@ -9,6 +9,7 @@ const FRIENDS := "Friends"
 const NEAR := "Nearby"
 const MET := "Played with"
 const COMPANY := "Company"
+const HANGAR := "Company hangar"
 const RANKS := "Company ranks"
 const BLOCKED := "Blocked"
 const LESSONS := "Mentors"
@@ -26,13 +27,15 @@ const NO := {
 	"EditRank": {"Invalid": "A rank needs a name of 2 to 24 letters.", "NoSpace": "A company cannot have any more ranks."},
 	"PayIn": {"NotAllowed": "A new account can give away only a little each day. Ten finished jobs change that. Nobody can pay into a company that their mentor is in."},
 	"PayOut": {"NotAllowed": "That is more than your rank may take out in a day, or one of you teaches somebody in the company.", "NotEnoughMoney": "There is not that much in the bank."},
-	"Disband": {"NotAllowed": "Only the head can end the company, and not while they teach somebody in it."},
+	"Disband": {"NotAllowed": "Only the head can end the company, and not while they teach somebody in it.", "Busy": "First take out its ships, give up its bases and end its wars."},
+	"SetStation": {"Gone": "The company does not have that base any more."},
+	"War": {"Busy": "Somebody uses that ship, or it is at stake in a war. It can be taken once it is empty and at a port.", "NoSpace": "You cannot own more ships.", "TooFar": "The company's ships are in another copy of the world than you."},
 	"AskMentor": {"NotAllowed": "Mentors are for those who have finished fewer than ten jobs."},
 	"Pay": {"TooFar": "Walk up to them first. Money can be given only from a few steps away.", "Gone": "They are not here any more.",
 		"NotAllowed": "You cannot give them that. A new account has to finish a job first, and until it has finished ten it can give away only a little each day. Nothing passes from a student to their mentor, during the lessons or the week after."},
 }
-## What a rank allows, for those that do something already.
-const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank", "Remove": "Take ships from the company", "War": "Agree to wars"}
+## What a rank allows, for those that do something already. `Paint` waits for paint that ships can wear.
+const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank", "Use": "Fly its ships and work in its bases", "Remove": "Take out its ships and goods", "Station": "Claim and build its bases", "War": "Agree to wars"}
 
 var group := ""
 var chosen := "" ## key of the row
@@ -217,6 +220,8 @@ func listed(name: String) -> Array:
 			var out: Array = by_who.call(roster().get("members", []))
 			out.sort_custom(func(a: Array, b: Array) -> bool: return a[1]["rank"] < b[1]["rank"])
 			return out
+		HANGAR:
+			return roster().get("ships", []).map(func(s: Dictionary) -> Array: return ["ship:%s" % s["ship"], s]) + roster().get("bases", []).map(func(b: Dictionary) -> Array: return ["base:%d" % b["id"], b])
 		RANKS:
 			var ranks: Array = roster().get("ranks", [])
 			return range(ranks.size()).map(func(i: int) -> Array: return ["rank:%d" % i, ranks[i]])
@@ -242,9 +247,9 @@ func fill_lists() -> void:
 		group = WAITING if not listed(WAITING).is_empty() else PARTY if not party().is_empty() else FRIENDS
 	if group in [WAITING, MET, BLOCKED, RANKS] and listed(group).is_empty():
 		group = FRIENDS
-	for g: String in [WAITING, PARTY, FRIENDS, NEAR, LESSONS, MET, COMPANY, RANKS, BLOCKED]:
+	for g: String in [WAITING, PARTY, FRIENDS, NEAR, LESSONS, MET, COMPANY, HANGAR, RANKS, BLOCKED]:
 		var n := listed(g).size()
-		if n > 0 or g in [PARTY, FRIENDS, NEAR, LESSONS, COMPANY]:
+		if n > 0 or g in [PARTY, FRIENDS, NEAR, LESSONS, COMPANY] or (g == HANGAR and not roster().is_empty()):
 			group_row(g, n, g == group, _pick_group.bind(g))
 	if me().get("company") != null or not me().get("war", {}).get("wars", []).is_empty():
 		group_row("Company wars", -1, false, func() -> void: go.emit("war"))
@@ -265,9 +270,9 @@ func fill_lists() -> void:
 		list_row(own[0], own[1], own[2], [], chosen == own[0], _pick.bind(own[0]))
 	for r: Array in rows:
 		_row(r[0], r[1])
-	if rows.is_empty() and group in [PARTY, FRIENDS, NEAR]:
+	if rows.is_empty() and group in [PARTY, FRIENDS, NEAR, HANGAR]:
 		_rows.add_child(UiKit.wrapped({PARTY: "You are not in a party. Choose someone under Friends or Nearby and invite them.",
-			FRIENDS: "No friends here yet.", NEAR: "Nobody else is in sight."}[group], "Quiet"))
+			FRIENDS: "No friends here yet.", HANGAR: "The company has no ships or bases. Anyone in it can give it a ship, under Company wars. Whoever may claim a base for it does that on a moon, under Bases.", NEAR: "Nobody else is in sight."}[group], "Quiet"))
 
 
 func _summary() -> String:
@@ -294,6 +299,12 @@ func _row(key: String, r: Variant) -> void:
 		RANKS:
 			title = r["name"]
 			line = "May do everything" if key == "rank:0" else _rights(r)
+		HANGAR when key.begins_with("ship:"):
+			title = UiShipsScreen.title_of(r["model"])
+			line = _ship_line(r)
+		HANGAR:
+			title = r["name"]
+			line = "%s on %s" % ["The company's station" if r["station"] else "Base", UiGameLink.BODIES.get(int(r["body"]), "a moon")]
 		LESSONS:
 			title = r["name"]
 			line = "Would like a mentor" if key.begins_with("who:") else "Taught you" + (", %d of 5" % r["stars"] if r["stars"] != null else ". Not rated yet")
@@ -376,6 +387,8 @@ func fill_detail() -> void:
 		WAITING: _question(r[1], r[2])
 		PARTY: _mate(r)
 		COMPANY: _colleague(r)
+		HANGAR when chosen.begins_with("ship:"): _company_ship(r)
+		HANGAR: _company_base(r)
 		RANKS: _rank(int(chosen.trim_prefix("rank:")), r)
 		LESSONS: _lesson(r)
 		NEAR: _person(r["name"], {"type": "Near", "value": r["body"]}, r)
@@ -685,6 +698,50 @@ func _own_company() -> void:
 		foot_button("End the company", _ask_first.bind("End %s?" % c["name"], "Everyone in it is on their own again. What is in the bank goes to you. This cannot be undone.", "End it", "Disband"))
 	else:
 		foot_button("Leave the company", _ask_first.bind("Leave %s?" % c["name"], "What you put in the bank stays there.", "Leave", "LeaveCompany"))
+
+
+## Who uses a ship of the company, or where it is.
+static func _ship_line(s: Dictionary) -> String:
+	if s["at"] == null:
+		return "At stake in a war"
+	return _user(s) if s["used"] else UiShipsScreen.where(s["at"])
+
+
+static func _user(s: Dictionary) -> String:
+	return "%s uses it" % s["user"] if s["user"] != null else "Somebody uses it"
+
+
+func _company_ship(s: Dictionary) -> void:
+	_head(UiShipsScreen.title_of(s["model"]), "")
+	if s["at"] == null:
+		_detail.add_child(UiKit.wrapped("It is at stake in a war. Nobody can fly it until the war is over."))
+		return
+	_detail.add_child(UiKit.fact("Where", UiShipsScreen.where(s["at"])))
+	_detail.add_child(UiKit.fact("Now", _user(s) if s["used"] else "Free"))
+	_detail.add_child(UiKit.fact("Hull", UiWords.percent(s["hull"])))
+	_detail.add_child(UiKit.fact("Fuel", UiWords.percent(s["fuel"])))
+	if not _company_here():
+		return
+	if may("Use"):
+		_detail.add_child(UiKit.wrapped("You can call it at any port, under Your ships. Whoever flies it pays for fuel, repairs and having it brought.", "Quiet"))
+		foot_button("Your ships", func() -> void: go.emit("ships"))
+	if may("Remove"):
+		foot_button("Take it for yourself", _ask_first.bind("Take the %s?" % UiShipsScreen.title_of(s["model"]), "It is yours alone after that, in your own store at the ship seller's.", "Take it", {"type": "War", "value": {"type": "TakeShip", "value": s["ship"]}}), s["used"])
+
+
+func _company_base(b: Dictionary) -> void:
+	_head(b["name"], "The company's station, on %s." % UiGameLink.BODIES.get(int(b["body"]), "a moon") if b["station"] else "On %s." % UiGameLink.BODIES.get(int(b["body"]), "a moon"))
+	_detail.add_child(UiKit.wrapped("Everyone in the company can go in and sleep there. Working in it, taking goods out and building each need a rank that allows it.", "Quiet"))
+	if may("Station"):
+		foot_button("Do not call it the station any more" if b["station"] else "Call it the company's station", _do.bind({"type": "SetStation", "value": null if b["station"] else b["id"]}))
+	if _company_here():
+		foot_button("Your bases", func() -> void: go.emit("bases"))
+
+
+func _company_here() -> bool:
+	if not roster().get("here", true):
+		_detail.add_child(UiKit.wrapped("The company's ships and bases are in another copy of the world than you are. Here you can only look at them.", "Quiet"))
+	return roster().get("here", true)
 
 
 func _amount(words: String) -> void:

@@ -433,8 +433,8 @@ fn make_ok(ask: &MakeAsk) -> bool {
     match ask {
         MakeAsk::Bring { items } => items.len() <= MAX_ITEMS,
         MakeAsk::Pack { crate_of: k, .. } | MakeAsk::Make { design: k } | MakeAsk::Refine { process: k, .. } | MakeAsk::BuyPlan { design: k } | MakeAsk::Place { module: k, .. } => key(k),
-        MakeAsk::Survey { heading } => heading.is_finite(),
-        MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
+        MakeAsk::Survey { heading, .. } => heading.is_finite(),
+        MakeAsk::Claim { name, heading, .. } => name.len() <= MAX_POINT && heading.is_finite(),
         MakeAsk::Rename { name } => name.len() <= MAX_POINT,
         _ => true,
     }
@@ -493,6 +493,7 @@ fn social_ok(ask: &SocialAsk) -> bool {
         SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
         SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
         SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::SetPaint(Some(key)) => key.len() <= MAX_LABEL,
         SocialAsk::WearLook { look, .. } => look.len() <= MAX_LABEL,
         SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
         SocialAsk::War(ask) => war_ok(ask),
@@ -604,6 +605,7 @@ mod tests {
         both(SocialAsk::War(WarAsk::List { find: long(MAX_LABEL) }), SocialAsk::War(WarAsk::List { find: long(MAX_LABEL + 1) }));
         both(SocialAsk::War(WarAsk::AskAlly { war: 1, whom: by_name(MAX_NAME) }), SocialAsk::War(WarAsk::AskAlly { war: 1, whom: by_name(MAX_NAME + 1) }));
         both(SocialAsk::WearLook { look: long(MAX_LABEL), on: true }, SocialAsk::WearLook { look: long(MAX_LABEL + 1), on: true });
+        both(SocialAsk::SetPaint(Some(long(MAX_LABEL))), SocialAsk::SetPaint(Some(long(MAX_LABEL + 1))));
         let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
         both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));
         both(rank(3, 0), rank(MAX_LABEL + 1, 0));
@@ -624,7 +626,7 @@ mod tests {
 
     #[test]
     fn oversized_or_senseless_building_is_refused() {
-        let claim = |n: usize, heading: f32| Action::Make(MakeAsk::Claim { name: "x".repeat(n), heading });
+        let claim = |n: usize, heading: f32| Action::Make(MakeAsk::Claim { name: "x".repeat(n), heading, company: false });
         assert!(sizes_ok(&claim(20, 90.0)));
         assert!(!sizes_ok(&claim(65, 90.0)));
         assert!(!sizes_ok(&claim(20, f32::NAN)));

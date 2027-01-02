@@ -135,7 +135,7 @@ fn settle(g: &mut Game<MemoryStorage>, way: DVec3) -> (u64, DVec3) {
     lift(g, ANN, body::ORU, way, 3_000.0);
     until_down(g, ANN);
     fly(g, 60, false);
-    g.request(ANN, TxId(901), Action::Make(MakeAsk::Claim { name: "Two Lamps".into(), heading: 0.0 })).unwrap();
+    g.request(ANN, TxId(901), Action::Make(MakeAsk::Claim { name: "Two Lamps".into(), heading: 0.0, company: false })).unwrap();
     let homes = g.making().unwrap().homes().unwrap().bases();
     let (id, b) = homes.bases().next().unwrap();
     (id, Survey::place(&b.spot, b.level, DVec3::ZERO))

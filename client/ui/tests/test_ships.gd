@@ -49,6 +49,35 @@ func test_calls_the_ship_for_the_price_it_shows() -> void:
 	o[2]._shut(s)
 
 
+## A ship of the company: whose it is, who uses it, and the buttons that only it has.
+func test_a_ship_of_the_company() -> void:
+	var o: Array = await _open()
+	var s: UiShipsScreen = o[0]
+	var ship := func(id: String, call: Variant, yours: bool, user: Variant, away: bool) -> Dictionary:
+		return {"ship": id, "model": "tern", "at": {"type": "Pad", "station": 5}, "hull": 1.0, "fuel": 1.0, "crates": 0, "call": call,
+			"company": {"name": "Lamp and Line", "yours": yours, "user": user, "put_away": away}}
+	s.state.take({"fleet": {"type": "Yours", "port": 5, "told": false, "ships": [
+		ship.call("21", {"type": "Can", "fee": 0, "seconds": 0, "mend": false, "unload": false}, false, null, true),
+		ship.call("22", {"type": "Not", "value": "InUse"}, false, "Ari", false),
+		ship.call("23", {"type": "Not", "value": "InUse"}, false, null, false),
+		ship.call("24", {"type": "Not", "value": "Here"}, true, null, true)]}})
+	_choose(s, "21")
+	check(_says(s, "Lamp and Line") and _says(s, "Free"), "whose it is, and that it is free")
+	_press(o, "Take it over")
+	same(o[1].asked.back(), {"type": "Call", "ship": "21", "at_most": 0}, "takes it over")
+	s.waiting = false
+	_choose(s, "22")
+	check(_says(s, "Ari uses it") and _says(s, "Somebody else in your company"), "who has it")
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "and nothing to press")
+	_choose(s, "23")
+	check(_says(s, "Somebody uses it") and not _says(s, "Free"), "somebody it may not name")
+	_choose(s, "24")
+	check(_says(s, "You use it"), "your own turn")
+	_press(o, "Put it away for the others")
+	same(o[1].asked.back(), {"type": "PutAway", "ship": "24"}, "puts it away")
+	o[2]._shut(s)
+
+
 func test_only_a_ship_desk_fills_the_tank() -> void:
 	var o: Array = await _open()
 	var s: UiShipsScreen = o[0]

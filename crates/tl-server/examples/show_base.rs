@@ -68,7 +68,7 @@ fn main() {
     g.join(who, "Sam").unwrap();
     g.move_person(who, at(0.0, 0.0));
     step(&mut g, 5);
-    g.request(who, tx(), Action::Make(MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 })).unwrap();
+    g.request(who, tx(), Action::Make(MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false })).unwrap();
     let (id, b) = g.making().unwrap().homes().unwrap().bases().bases().next().map(|(id, b)| (id, b.spot)).unwrap();
     println!("claimed {id} at {b:?}");
     let yard = g.making().unwrap().homes().unwrap().bases().yard(id).unwrap();

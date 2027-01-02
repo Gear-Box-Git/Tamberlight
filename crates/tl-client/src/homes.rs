@@ -107,7 +107,7 @@ mod tests {
     use tl_world::body;
 
     fn card(id: u64, lat: f64) -> BaseCard {
-        BaseCard { id, name: format!("Base {id}"), body: body::ORU, lat, lon: 0.0, rent_minutes: 100, last: None }
+        BaseCard { id, name: format!("Base {id}"), body: body::ORU, lat, lon: 0.0, company: None, rent_minutes: 100, last: None }
     }
 
     /// Someone over the equator of Oru, this high.

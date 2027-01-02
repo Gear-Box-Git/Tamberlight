@@ -11,6 +11,7 @@ use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId,
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{derive_id, Asset, Batch, Entry, Holder, Ledger, Outcome, Place, RecordChange, Storage};
 use tl_sim::{base, AllDoors};
+use tl_social::{Company, Right, Social};
 use tl_world::{Environment, World};
 
 pub const KIND_LOG: &str = "base_log";
@@ -90,9 +91,37 @@ macro_rules! change {
     }};
 }
 
-fn by(who: AccountId) -> By<'static> {
-    // Companies come with the social preview.
-    By { who, social: None }
+/// The companies there are, as bases need to know them.
+#[derive(Clone, Copy, Default)]
+pub struct Firms<'a> {
+    /// `None` without the social preview.
+    pub social: Option<&'a Social>,
+    /// Companies have their bases in another copy of the world than this.
+    pub elsewhere: bool,
+}
+
+impl<'a> Firms<'a> {
+    pub fn by(self, who: AccountId) -> By<'a> {
+        By { who, social: self.social }
+    }
+    fn of(self, b: &Base) -> Option<(u64, &'a Company)> {
+        let Owner::Company(id) = b.owner else { return None };
+        Some((id, self.social?.company(id)?))
+    }
+    /// Everyone whose things may be in a base.
+    fn givers(self, b: &Base) -> Vec<AccountId> {
+        let members = self.of(b).into_iter().flat_map(|(_, x)| x.givers().copied());
+        person(b).into_iter().chain(members).collect()
+    }
+    /// Everyone who should hear about a base: of a company, those who look after its bases.
+    fn hear(self, b: &Base) -> Vec<AccountId> {
+        let members = self.of(b).into_iter().flat_map(|(_, x)| x.members.keys().copied().filter(|a| x.may(*a, Right::Station)));
+        let all: BTreeSet<_> = person(b).into_iter().chain(members).chain(b.guests.keys().copied()).collect();
+        all.into_iter().collect()
+    }
+}
+fn person(b: &Base) -> Option<AccountId> {
+    if let Owner::Person(p) = b.owner { Some(p) } else { None }
 }
 /// A module as anyone passing by sees it.
 fn look(r: &Rules, id: u32, m: &tl_bases::Module) -> ModuleLook {
@@ -117,12 +146,6 @@ fn role_shown(r: Role) -> GuestRole {
         Role::Keeper => GuestRole::Keeper,
         Role::Builder => GuestRole::Builder,
     }
-}
-
-/// Everyone who should hear about a base.
-fn people(b: &Base) -> impl Iterator<Item = AccountId> + '_ {
-    let owner = if let Owner::Person(p) = b.owner { Some(p) } else { None };
-    owner.into_iter().chain(b.guests.keys().copied())
 }
 
 impl Homes {
@@ -206,9 +229,9 @@ impl Homes {
     }
 
     /// The doors of a base open from outside only to its own people. Anyone can get out.
-    pub(crate) fn keeps_out(&self, id: EntityId, who: AccountId, at: DVec3, place: &tl_sim::place::Place) -> bool {
+    pub(crate) fn keeps_out(&self, id: EntityId, by: By, at: DVec3, place: &tl_sim::place::Place) -> bool {
         let Some((base, _)) = self.shown.iter().find(|(_, s)| s.id == id) else { return false };
-        !self.bases.friend(*base, by(who)) && base::outside(at, place)
+        !self.bases.friend(*base, by) && base::outside(at, place)
     }
 
     /// The base someone is standing at.
@@ -222,8 +245,8 @@ impl Homes {
     }
 
     /// The bases someone belongs to on a moon.
-    pub(crate) fn homes_of(&self, who: AccountId, moon: u16) -> impl Iterator<Item = (u64, &Base)> + '_ {
-        self.bases.bases().filter(move |(id, b)| matches!(b.spot, Spot::Moon { body, .. } if body == moon) && self.bases.friend(*id, by(who)))
+    pub(crate) fn homes_of<'a>(&'a self, by: By<'a>, moon: u16) -> impl Iterator<Item = (u64, &'a Base)> + 'a {
+        self.bases.bases().filter(move |(id, b)| matches!(b.spot, Spot::Moon { body, .. } if body == moon) && self.bases.friend(*id, by))
     }
 
     /// The middle of each plot of a base, in the frame of its moon. The first claimed comes first.
@@ -256,19 +279,19 @@ impl Homes {
     }
 
     /// A base stands here, and its people may fly to it: its name and where.
-    pub(crate) fn way_to(&self, id: u64, who: AccountId) -> Result<(u16, DVec3), Refusal> {
+    pub(crate) fn way_to(&self, id: u64, by: By) -> Result<(u16, DVec3), Refusal> {
         let b = self.bases.base(id).ok_or(Refusal::Gone)?;
         let Spot::Moon { body, .. } = b.spot else { return Err(Refusal::Invalid) };
-        if !self.bases.friend(id, by(who)) {
+        if !self.bases.friend(id, by) {
             return Err(Refusal::NotAllowed);
         }
         Ok((body, pose(b).ok_or(Refusal::Invalid)?.pos))
     }
 
     /// Beds in the bases of someone's own: a number for each that stays the same, where, and the base's name.
-    pub(crate) fn beds(&self, who: AccountId) -> Vec<(String, Pose, String)> {
+    pub(crate) fn beds(&self, by: By) -> Vec<(String, Pose, String)> {
         let r = self.bases.rules();
-        let mine = self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by(who)));
+        let mine = self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by));
         mine.filter_map(|(id, b)| Some((id, b, pose(b)?)))
             .flat_map(|(id, b, here)| {
                 let beds = b.modules.iter().filter(|(_, m)| m.now(r).is_some_and(|l| l.beds > 0));
@@ -288,8 +311,8 @@ impl Homes {
         self.dirty.insert(id);
     }
 
-    pub(crate) fn cards(&self, who: AccountId, now: i64) -> Vec<BaseCard> {
-        self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by(who))).filter_map(|(id, _)| self.card(id, now)).collect()
+    pub(crate) fn cards(&self, by: By, now: i64) -> Vec<BaseCard> {
+        self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by)).filter_map(|(id, _)| self.card(id, by.social, now)).collect()
     }
 
     fn covers(&self, b: &Base, at: DVec3) -> bool {
@@ -303,8 +326,8 @@ impl Homes {
             })
     }
 
-    fn may(&self, id: u64, who: AccountId) -> Leave {
-        let ok = |need| self.bases.may(id, by(who), need);
+    fn may(&self, id: u64, by: By) -> Leave {
+        let ok = |need| self.bases.may(id, by, need);
         Leave { work: ok(Need::Use), take: ok(Need::Take), build: ok(Need::Build), own: ok(Need::Own) }
     }
 
@@ -329,11 +352,11 @@ impl Homes {
         })
     }
 
-    fn card(&self, id: u64, now: i64) -> Option<BaseCard> {
+    fn card(&self, id: u64, social: Option<&Social>, now: i64) -> Option<BaseCard> {
         let b = self.bases.base(id)?;
         let Spot::Moon { body, lat, lon, .. } = b.spot else { return None };
         let last = self.logs.get(&id).and_then(|l| l.last()).map(|(m, h)| (now - m, h.clone()));
-        Some(BaseCard { id, name: b.name.clone(), body, lat, lon, rent_minutes: b.paid - now, last })
+        Some(BaseCard { id, name: b.name.clone(), body, lat, lon, company: Firms { social, elsewhere: false }.of(b).map(|c| c.1.name.clone()), rent_minutes: b.paid - now, last })
     }
 }
 
@@ -353,7 +376,7 @@ impl Making {
         for id in due {
             // One base that cannot be worked out must not stop the others.
             result = result.and(change!(self, jobs, at, TxId(0), pass(id)).map(drop));
-            self.pass_on_news(at.now);
+            self.pass_on_news(at);
         }
         self.sweep(jobs, at)?;
         result
@@ -362,7 +385,7 @@ impl Making {
     fn sweep<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment) -> Result<(), JobError> {
         let Some(h) = self.homes.as_mut().filter(|h| at.now > h.swept) else { return Ok(()) };
         h.swept = at.now;
-        let told: BTreeMap<u64, (String, Vec<AccountId>)> = h.bases.bases().filter(|(_, b)| b.dormant(at.now)).map(|(id, b)| (id, (b.name.clone(), people(b).collect()))).collect();
+        let told: BTreeMap<u64, (String, Vec<AccountId>)> = h.bases.bases().filter(|(_, b)| b.dormant(at.now)).map(|(id, b)| (id, (b.name.clone(), at.firms.hear(b)))).collect();
         for id in change!(self, jobs, at, TxId(0), sweep())? {
             self.forget(id);
             for (name, who) in told.get(&id).into_iter().flat_map(|(n, all)| all.iter().map(move |w| (n, w))) {
@@ -374,8 +397,8 @@ impl Making {
 
     /// What a base would put into a ship on its landing pad, for someone who may take from its store: kilograms
     /// of Ondra fuel, and the share of a tank they fill. `empty` is the share that is missing.
-    pub(crate) fn pad_fuel<S: Storage>(&self, jobs: &Jobs<S>, now: i64, who: AccountId, id: u64, empty: f64) -> Option<(i64, f64)> {
-        let h = self.homes.as_ref().filter(|h| h.may(id, who).take)?;
+    pub(crate) fn pad_fuel<S: Storage>(&self, jobs: &Jobs<S>, now: i64, by: By, id: u64, empty: f64) -> Option<(i64, f64)> {
+        let h = self.homes.as_ref().filter(|h| h.may(id, by).take)?;
         let (from, b) = (h.bases.holder(id)?, h.bases.base(id)?);
         let tank = h.bases.rules().base.pad_tank as f64;
         let kg = ((empty * tank).ceil() as i64).min(jobs.ledger().balance(&from, &Asset::Bulk(tl_bases::FUEL.into())));
@@ -399,7 +422,7 @@ impl Making {
     /// Which bases have one of their own people there. Raiders stay away from those.
     pub(crate) fn watch_bases(&mut self, land: &impl Land, online: &[AccountId]) {
         let Some(h) = &mut self.homes else { return };
-        let there: BTreeSet<u64> = online.iter().filter_map(|who| h.at(land, *who).filter(|id| h.bases.friend(*id, by(*who)))).collect();
+        let there: BTreeSet<u64> = online.iter().filter_map(|who| h.at(land, *who).filter(|id| h.bases.friend(*id, land.firms().by(*who)))).collect();
         let all: Vec<u64> = h.bases.bases().map(|b| b.0).collect();
         all.into_iter().for_each(|id| h.bases.watch(id, there.contains(&id)));
     }
@@ -411,32 +434,32 @@ impl Making {
         }
     }
 
-    fn pass_on_news(&mut self, now: i64) {
+    fn pass_on_news(&mut self, at: Moment) {
         let Some(h) = &mut self.homes else { return };
         for (id, n) in h.bases.take_news() {
             let (Some(what), Some(b)) = (h.happening(id, n), h.bases.base(id)) else { continue };
-            self.out.extend(people(b).map(|w| (w, MakeNews::Happened { base: id, name: b.name.clone(), what: what.clone() })));
-            h.note(id, now, what);
+            self.out.extend(at.firms.hear(b).into_iter().map(|w| (w, MakeNews::Happened { base: id, name: b.name.clone(), what: what.clone() })));
+            h.note(id, at.now, what);
         }
     }
 
-    pub(crate) fn base_desk<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, _: Moment, who: AccountId) -> Result<Option<Desk>, JobError> {
+    pub(crate) fn base_desk<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, who: AccountId) -> Result<Option<Desk>, JobError> {
         let Some(h) = &mut self.homes else { return Ok(None) };
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
-        let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
+        let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, at.by(who))) else { return Ok(None) };
         let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
-        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) || people(b).any(|a| self.students.contains(&a)) {
+        if at.firms.givers(b).iter().any(|a| self.hands_off.contains(a)) || b.guests.keys().any(|a| self.students.contains(a)) {
             return Err(Refusal::NotAllowed.into());
         }
         let r = h.bases.rules();
-        Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, who) }))
+        Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, at.by(who)) }))
     }
 
     /// Hands what this person has just unpacked to the base.
     pub(crate) fn hand_in<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment, who: AccountId, id: u64) -> Result<(), JobError> {
         let from = Homes::on_the_way(who);
         for h in self.heaps(jobs, &from) {
-            change!(self, jobs, at, TxId(rand::random()), bring(by(who), id, &from, &h.good, h.kg))?;
+            change!(self, jobs, at, TxId(rand::random()), bring(at.by(who), id, &from, &h.good, h.kg))?;
         }
         Ok(())
     }
@@ -446,7 +469,7 @@ impl Making {
         let tx = ctx.tx;
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
-        let apart = |h: &Homes, id: u64| h.bases.base(id).is_some_and(|b| self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)));
+        let apart = |h: &Homes, id: u64| h.bases.base(id).is_some_and(|b| at.firms.givers(b).iter().any(|a| self.hands_off.contains(a)));
         match ask {
             A::Mine => {
                 self.show_mine(at, who);
@@ -454,21 +477,26 @@ impl Making {
             }
             A::PayRent { base, .. } if apart(h, base) => return Err(Refusal::NotAllowed.into()),
             A::PayRent { base, days } => {
-                change!(self, jobs, at, tx, pay_rent(by(who), base, days.into()))?;
+                change!(self, jobs, at, tx, pay_rent(at.by(who), base, days.into()))?;
                 self.show_mine(at, who);
                 return Ok(());
             }
-            A::Survey { heading } => {
+            A::Survey { heading, company } => {
                 let spot = spot_at(land, h.bases.rules(), at.world, who, heading)?;
-                let view = self.look_over(at, who, spot)?;
+                let view = self.look_over(at, who, company, spot)?;
                 self.out.push((who, MakeNews::Survey(view)));
                 return Ok(());
             }
-            A::Claim { name, heading } => {
+            A::Claim { name, heading, company } => {
                 // Asked again after a lost reply, the ground is taken: by this very claim.
                 if jobs.ledger_mut().applied(tx)?.is_none() {
                     let spot = spot_at(land, h.bases.rules(), at.world, who, heading)?;
-                    change!(self, jobs, at, tx, claim(by(who), Owner::Person(who), &name, spot))?;
+                    // It would be out of reach of the company's bank and of its end.
+                    if company && at.firms.elsewhere {
+                        return Err(Refusal::TooFar.into());
+                    }
+                    let owner = at.owner(who, company).ok_or(Refusal::NotAllowed)?;
+                    change!(self, jobs, at, tx, claim(at.by(who), owner, &name, spot))?;
                 }
                 let id = Bases::id_of(tx);
                 return self.show_base(jobs, land, at, who, id);
@@ -478,8 +506,8 @@ impl Making {
         // Asked again: the base may be gone, as asked.
         let again = jobs.ledger_mut().applied(tx)?.is_some();
         let Some(id) = h.at(land, who) else { return if again { Ok(()) } else { Err(Refusal::TooFar.into()) } };
-        let may = h.may(id, who);
-        if !h.bases.friend(id, by(who)) || (apart(h, id) && !matches!(ask, A::Base | A::Ground)) {
+        let may = h.may(id, at.by(who));
+        if !h.bases.friend(id, at.by(who)) || (apart(h, id) && !matches!(ask, A::Base | A::Ground)) {
             return Err(Refusal::NotAllowed.into());
         }
         // Anything left on the way by a crash comes in first.
@@ -492,15 +520,15 @@ impl Making {
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
         // In a third person's base a student may have left things that their mentor could carry off.
-        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| people(b).any(|a| self.students.contains(&a))) {
+        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| b.guests.keys().any(|a| self.students.contains(a))) {
             return Err(Refusal::NotAllowed.into());
         }
         match ask {
             _ if again => {}
             A::Base => {}
             A::Ground => return self.show_ground(at, who, id),
-            A::Extend { x, z } => drop(change!(self, jobs, at, tx, extend(by(who), id, (x, z)))?),
-            A::Rename { name } => drop(change!(self, jobs, at, tx, rename(by(who), id, &name))?),
+            A::Extend { x, z } => drop(change!(self, jobs, at, tx, extend(at.by(who), id, (x, z)))?),
+            A::Rename { name } => drop(change!(self, jobs, at, tx, rename(at.by(who), id, &name))?),
             A::Admit { who: guest, role: r } => {
                 let guest = land.account(guest).filter(|g| *g != who).ok_or(Refusal::Gone)?;
                 if self.hands_off.contains(&guest) {
@@ -509,12 +537,12 @@ impl Making {
                 if land.apart(who, guest) > TALK {
                     return Err(Refusal::TooFar.into());
                 }
-                change!(self, jobs, at, tx, set_guest(by(who), id, guest, Some(role(r))))?;
+                change!(self, jobs, at, tx, set_guest(at.by(who), id, guest, Some(role(r))))?;
             }
             A::Dismiss { guest } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
                 let guest = b.guests.keys().copied().find(|g| guest_id(id, *g) == guest).ok_or(Refusal::Gone)?;
-                change!(self, jobs, at, tx, set_guest(by(who), id, guest, None))?;
+                change!(self, jobs, at, tx, set_guest(at.by(who), id, guest, None))?;
             }
             A::Place { module, x, z, turn } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
@@ -532,10 +560,10 @@ impl Making {
                 if shuts_in(at.world, &here, &looks, looks.iter().cloned().chain([new]).collect()) {
                     return Err(Refusal::NoSpace.into());
                 }
-                change!(self, jobs, at, tx, place(by(who), id, &module, Cell { x, z }, turn, &store))?;
+                change!(self, jobs, at, tx, place(at.by(who), id, &module, Cell { x, z }, turn, &store))?;
             }
-            A::Upgrade { id: module } => drop(change!(self, jobs, at, tx, upgrade(by(who), id, module, &store))?),
-            A::CancelBuild { id: module } => drop(change!(self, jobs, at, tx, cancel(by(who), id, module))?),
+            A::Upgrade { id: module } => drop(change!(self, jobs, at, tx, upgrade(at.by(who), id, module, &store))?),
+            A::CancelBuild { id: module } => drop(change!(self, jobs, at, tx, cancel(at.by(who), id, module))?),
             A::TakeDown { id: module } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
                 let looks = looks_of(b, h.bases.rules());
@@ -543,20 +571,20 @@ impl Making {
                 if pose(b).is_some_and(|here| shuts_in(at.world, &here, &looks, rest)) {
                     return Err(Refusal::NoSpace.into());
                 }
-                change!(self, jobs, at, tx, take_down(by(who), id, module))?;
+                change!(self, jobs, at, tx, take_down(at.by(who), id, module))?;
             }
-            A::Switch { id: module, on } => drop(change!(self, jobs, at, tx, switch(by(who), id, module, on))?),
+            A::Switch { id: module, on } => drop(change!(self, jobs, at, tx, switch(at.by(who), id, module, on))?),
             A::Rack { item } => self.rack(jobs, land, at, tx, who, id, item)?,
             A::Unrack { item } => self.unrack(jobs, land, at, tx, who, id, item)?,
             A::Abandon => {
-                change!(self, jobs, at, tx, leave(by(who), id))?;
+                change!(self, jobs, at, tx, leave(at.by(who), id))?;
                 self.forget(id);
                 self.show_mine(at, who);
                 return Ok(());
             }
             _ => return Err(Refusal::Invalid.into()),
         }
-        self.pass_on_news(at.now);
+        self.pass_on_news(at);
         self.show_base(jobs, land, at, who, id)
     }
 
@@ -572,7 +600,7 @@ impl Making {
         if !fine {
             return Err(Refusal::Gone.into());
         }
-        if change!(self, jobs, at, tx, rack(by(who), id, item))? == Outcome::Applied && is_crate {
+        if change!(self, jobs, at, tx, rack(at.by(who), id, item))? == Outcome::Applied && is_crate {
             self.moved.push(Notice::CrateMoved { item });
         }
         Ok(())
@@ -588,7 +616,7 @@ impl Making {
             Some(g) => Place::Ship(Self::ship_room(jobs, land, who, g.crate_edge_m)?),
         };
         let crated = good.is_some();
-        if change!(self, jobs, at, tx, unrack(by(who), id, item, &Holder::new(who, to)))? == Outcome::Applied && crated {
+        if change!(self, jobs, at, tx, unrack(at.by(who), id, item, &Holder::new(who, to)))? == Outcome::Applied && crated {
             self.moved.push(Notice::CrateMoved { item });
         }
         Ok(())
@@ -596,12 +624,15 @@ impl Making {
 
     // Showing
 
-    fn look_over(&self, at: Moment, who: AccountId, spot: Spot) -> Result<SurveyView, JobError> {
+    fn look_over(&self, at: Moment, who: AccountId, company: bool, spot: Spot) -> Result<SurveyView, JobError> {
         let b = &self.homes.as_ref().ok_or(Refusal::Invalid)?.bases;
         let s = survey(at.world);
         let under = s.under(b.rules(), &spot).ok_or(Refusal::NoSpace)?;
-        let why_not = match b.could_claim(&s, by(who), Owner::Person(who), &spot) {
+        let can = at.owner(who, company).map_or(Err(BaseError::NotAllowed), |owner| b.could_claim(&s, at.by(who), owner, &spot));
+        let why_not = match can {
+            _ if company && at.firms.elsewhere => Some(NoClaim::Elsewhere),
             Ok(_) => None,
+            Err(BaseError::NotAllowed) => Some(NoClaim::Rank),
             Err(BaseError::TooMany) => Some(NoClaim::TooMany),
             Err(BaseError::TooSteep) => Some(NoClaim::TooSteep),
             Err(BaseError::TooNear) => Some(NoClaim::TooNear),
@@ -613,7 +644,7 @@ impl Making {
 
     fn show_mine(&mut self, at: Moment, who: AccountId) {
         let Some(h) = &self.homes else { return };
-        let mine = h.cards(who, at.now);
+        let mine = h.cards(at.by(who), at.now);
         self.out.push((who, MakeNews::Bases(mine)));
     }
 
@@ -658,8 +689,8 @@ impl Making {
         let air = matches!(b.spot, Spot::Moon { body, .. } if at.world.body(body).is_some_and(|x| x.air.is_some()));
         let log = h.logs.get(&id).into_iter().flatten().rev().map(|(m, x)| (at.now - m, x.clone())).collect();
         let view = BaseView {
-            card: h.card(id, at.now).ok_or(Refusal::Gone)?,
-            may: h.may(id, who),
+            card: h.card(id, at.firms.social, at.now).ok_or(Refusal::Gone)?,
+            may: h.may(id, at.by(who)),
             plots: b.plots.iter().copied().collect(),
             modules: b.modules.iter().map(module).collect(),
             queue: queue.collect(),

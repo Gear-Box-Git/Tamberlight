@@ -214,6 +214,11 @@ impl Circles {
         (own, others.into_iter().filter(|m| town.body(m.0).is_some()).map(|(who, weight)| CrewMember { who, weight }).collect())
     }
 
+    /// Something on the page of this person's company is different now.
+    pub fn card_changed(&mut self, member: AccountId) {
+        self.changed.extend(self.social.company_of(member).map(|c| c.0));
+    }
+
     /// Someone connected, or came back.
     pub fn joined<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId) -> Result<(), SocialError> {
         self.known.insert(who(me), me);
@@ -416,6 +421,8 @@ impl Circles {
             }
             SocialAsk::PayOut { to, amount } => s.withdraw(l, ctx, me, known(to)?, amount),
             SocialAsk::Disband => s.disband(l, ctx, me),
+            SocialAsk::SetPaint(paint) => s.set_paint(l, ctx, me, paint),
+            SocialAsk::SetStation(base) => s.set_station(l, ctx, me, base.map(|b| b.to_string())),
 
             SocialAsk::AskMentor(yes) => s.ask_for_mentor(l, ctx, me, yes),
             SocialAsk::Teach(yes) => s.offer_to_teach(l, ctx, me, yes),
@@ -735,6 +742,11 @@ impl Circles {
             bank: jobs.ledger().credits(company_account(id)),
             ranks: x.ranks.iter().map(|r| RankCard { name: r.name.clone(), may: r.may.iter().copied().collect(), daily: r.daily }).collect(),
             members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.is_on(*a) && !self.social.blocked(me, *a) }).collect(),
+            // The game adds these, which stand in the world.
+            ships: Vec::new(),
+            bases: Vec::new(),
+            paint: x.paint.clone(),
+            here: true,
         })
     }
 }

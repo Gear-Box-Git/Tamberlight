@@ -71,7 +71,7 @@ impl<S: Storage> Game<S> {
             let pad = st.pad_under(&self.world, &s.state.pose, self.tick)?;
             pad_list(st.id).get(usize::from(pad))?.bay.map(|_| (st.id, pad))
         };
-        let mut own: Vec<_> = self.ships.values().filter(|s| s.owner == who && !s.lent).filter_map(|s| Some((Some(&s.item) != called, s.item, bay(s)?))).collect();
+        let mut own: Vec<_> = self.ships.values().filter(|s| !s.lent && (s.owner == who || self.using.get(&who) == Some(&s.item))).filter_map(|s| Some((Some(&s.item) != called, s.item, bay(s)?))).collect();
         own.sort_unstable();
         own.into_iter().map(|o| o.2).collect()
     }
@@ -168,7 +168,7 @@ impl<S: Storage> Game<S> {
         for st in &self.stations {
             let all = pad_list(st.id);
             let Some(pad) = all.iter().position(|p| p.pose.frame == at.frame && p.has_in_it(&at)) else { continue };
-            if self.ships.values().any(|s| s.owner == who && st.pad_under(&self.world, &s.state.pose, self.tick) == Some(pad as u16)) {
+            if self.ships.values().any(|s| (s.owner == who || s.pilot == Some(who) && self.may_fly_her(who, s)) && st.pad_under(&self.world, &s.state.pose, self.tick) == Some(pad as u16)) {
                 return None;
             }
             return self.arrival(st.id);
@@ -217,14 +217,15 @@ impl<S: Storage> Game<S> {
             if !st.tower.does(pad, need) {
                 return None;
             }
-            if !self.people.contains_key(&s.owner) {
+            if !self.people.contains_key(&s.owner) && self.used_by(s.item, None).is_none() {
                 return Some((0, Tick(0), *id));
             }
             let since = *self.store.alone.get(id)?;
             ((place.bay.is_some() || need.open) && self.tick.0 >= since.0 + KEPT * SECOND).then_some((1, since, *id))
         };
         let Some((_, _, id)) = self.ships.iter().filter_map(|(id, s)| alone(id, s)).min() else { return false };
-        let (owner, model, port) = (self.ships[&id].owner, self.ships[&id].model.clone(), st.id);
+        let owner = self.used_by(self.ships[&id].item, None).unwrap_or(self.ships[&id].owner);
+        let (model, port) = (self.ships[&id].model.clone(), st.id);
         if !self.put_away(id, station) {
             return false;
         }

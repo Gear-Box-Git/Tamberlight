@@ -428,7 +428,7 @@ fn a_mentor_cannot_use_the_stores_of_a_students_base() {
     stand(&mut t.g, BOB, beside(0.0));
     stand(&mut t.g, ANN, beside(2.0));
     stand(&mut t.g, CAT, beside(-2.0));
-    make(&mut t.g, BOB, MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+    make(&mut t.g, BOB, MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0, company: false }).unwrap();
     let [ann, _, cat] = t.ids;
     for who in [ann, cat] {
         make(&mut t.g, BOB, MakeAsk::Admit { who, role: GuestRole::Keeper }).unwrap();

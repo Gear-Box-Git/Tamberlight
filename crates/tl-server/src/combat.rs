@@ -42,7 +42,8 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn ship_name(&self, s: &Ship) -> String {
         let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
-        self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
+        let owner = self.people.get(&s.owner).map(|p| &p.name).or_else(|| self.firm_of(s).map(|(_, x)| &x.name));
+        owner.map_or(model.into(), |name| format!("{name}'s {model}"))
     }
 
     /// Whoever sits in a ship may be working a gun in it, whether or not they fly.
@@ -363,7 +364,7 @@ impl<S: Storage> Game<S> {
                 let sunk = self.cargo_lost(ship);
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
-                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then(|| self.payer(s))) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
                 self.bring_home(ship);

@@ -11,6 +11,8 @@ Every busy port has a **ship hall** where people meet, call a ship and take a li
 5. Fly out. Once the ship is well clear the bay is free.
 6. Coming home, the tower gives a bay that fits. The ship stays there. It is taken down into the store only when others are waiting for a hangar, and then only if its owner has left the game, or nobody has been near it for three minutes. You are told, and can call it up again for nothing.
 
+A ship that belongs to a company goes the same way, for whoever in it may fly it. They can also put it away themselves, so that the next one can call it (`firm.rs`).
+
 A ship in the store is out of the world: nobody can see, hit or enter it. Its owner, damage, fuel and cargo stay in the books untouched. That is `store.rs`; the ship seller at Corrin has a store of their own (`yard.rs`), for ships a player owns but has not brought out. Nothing is put in store with a person aboard, and nothing appears in a bay with a person in the way. The store has no limit, so nobody is ever without a place for a ship.
 
 ## Sizes

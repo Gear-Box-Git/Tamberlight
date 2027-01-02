@@ -352,8 +352,8 @@ fn nonsense(rng: &mut Rng) -> Vec<Action> {
         Action::Deal(DealAsk::Sell { items: vec![ItemId(0); 64], at_least: i64::MIN }), Action::Deal(DealAsk::Sell { items: vec![ItemId(1); 5000 / 16], at_least: 0 }),
         Action::Make(MakeAsk::Bring { items: vec![ItemId(u128::MAX); 64] }), Action::Make(MakeAsk::Bench), Action::Make(MakeAsk::Mine), Action::Make(MakeAsk::Base), Action::Make(MakeAsk::Ground),
         Action::Make(MakeAsk::Reclaim), Action::Make(MakeAsk::Abandon), Action::Make(MakeAsk::Extend { x: i32::MIN, z: i32::MAX }),
-        Action::Make(MakeAsk::Survey { heading: f32::NAN }), Action::Make(MakeAsk::Survey { heading: f32::MAX }), Action::Make(MakeAsk::PayRent { base: u64::MAX, days: u32::MAX }),
-        Action::Social(SocialAsk::ShowCompany), Action::Social(SocialAsk::LeaveParty), Action::Social(SocialAsk::Kick(Who(0))), Action::Social(SocialAsk::Lead(Who(u64::MAX))),
+        Action::Make(MakeAsk::Survey { heading: f32::NAN, company: false }), Action::Make(MakeAsk::Survey { heading: f32::MAX, company: false }), Action::Make(MakeAsk::PayRent { base: u64::MAX, days: u32::MAX }),
+        Action::Social(SocialAsk::ShowCompany), Action::Social(SocialAsk::SetStation(Some(u64::MAX))), Action::Ships(tl_core::calls::ShipAsk::PutAway { ship: ItemId(u128::MAX) }), Action::Social(SocialAsk::LeaveParty), Action::Social(SocialAsk::Kick(Who(0))), Action::Social(SocialAsk::Lead(Who(u64::MAX))),
         Action::Social(SocialAsk::Split(vec![(Who(0), u16::MAX); 64])), Action::Social(SocialAsk::Split(vec![(Who(0), 0); 500])), Action::Social(SocialAsk::Disband),
         Action::Test(TestAsk::Mend), Action::Test(TestAsk::Money { amount: i64::MAX }),
     ];
@@ -371,7 +371,7 @@ fn nonsense(rng: &mut Rng) -> Vec<Action> {
     }
     for w in words() {
         out.extend([Action::Interact { target: EntityId(1), point: w.clone() }, Action::Say { channel: Channel::Nearby, text: w.clone() }, Action::Say { channel: Channel::Radio(u16::MAX), text: w.clone() }]);
-        out.extend([Action::Deal(DealAsk::Buy { good: w.clone(), crates: 1, at_most: 1, aboard: false }), Action::Make(MakeAsk::Make { design: w.clone() }), Action::Make(MakeAsk::Claim { name: w.clone(), heading: 0.0 })]);
+        out.extend([Action::Deal(DealAsk::Buy { good: w.clone(), crates: 1, at_most: 1, aboard: false }), Action::Make(MakeAsk::Make { design: w.clone() }), Action::Make(MakeAsk::Claim { name: w.clone(), heading: 0.0, company: true })]);
         out.extend([Action::Social(SocialAsk::Befriend(Whom::Named(w.clone()))), Action::Social(SocialAsk::Found { name: w.clone(), tag: w })]);
     }
     for frame in [FrameId::System, FrameId::Body(u16::MAX), FrameId::Interior(EntityId(u64::MAX)), FrameId::Interior(EntityId(7))] {

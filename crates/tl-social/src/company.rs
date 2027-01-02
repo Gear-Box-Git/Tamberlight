@@ -7,7 +7,7 @@ use crate::{alike, good_key, good_name, Change, Ctx, Notice, Social, SocialError
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{msg::Refusal, social::{Asking, Right}, AccountId, ItemId};
-use tl_ledger::{npc_account, Entry, Holder, Ledger, Outcome, Place, Storage};
+use tl_ledger::{npc_account, Asset, Entry, Holder, Ledger, Outcome, Place, Storage};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rank {
@@ -47,7 +47,7 @@ pub struct Company {
     pub spent: (u64, BTreeMap<AccountId, i64>),
     /// Key of the paint scheme all company ships can wear. Looks only.
     pub paint: Option<String>,
-    /// Site key of the company's own station.
+    /// The number of the base that is the company's own station.
     pub station: Option<String>,
 }
 
@@ -58,7 +58,7 @@ pub fn company_account(company: u64) -> AccountId {
 
 impl Company {
     /// Whose money may be in the bank: members, and those who left lately.
-    fn givers(&self) -> impl Iterator<Item = &AccountId> {
+    pub fn givers(&self) -> impl Iterator<Item = &AccountId> {
         self.members.keys().chain(self.left.keys())
     }
     pub fn head(&self) -> Option<AccountId> {
@@ -88,6 +88,21 @@ impl Social {
     /// Companies that wait for this person's answer.
     pub fn company_offers(&self, who: AccountId, now: u64) -> impl Iterator<Item = (u64, &Company)> + '_ {
         self.companies.iter().filter(move |(_, x)| x.invited.get(&who).is_some_and(|i| i.until > now)).map(|(id, x)| (*id, x))
+    }
+    /// The company that this ledger account belongs to, if it is one's.
+    pub fn company_with(&self, account: AccountId) -> Option<(u64, &Company)> {
+        let id = *self.accounts.get(&account)?;
+        Some((id, self.companies.get(&id)?))
+    }
+    /// As [`Social::may_take`], where either can also be a company's account. A company gives what its people
+    /// gave it, and takes for all of them.
+    pub fn may_pass(&self, taker: AccountId, owner: AccountId, now: u64) -> bool {
+        match (self.company_with(taker), self.company_with(owner)) {
+            (Some(_), Some(_)) => true,
+            (Some((_, x)), None) => self.no_mentor(x, &[owner], now).is_ok(),
+            (None, Some((_, x))) => self.no_student(x, &[taker], now).is_ok(),
+            (None, None) => self.may_take(taker, owner, now),
+        }
     }
     pub fn company_of(&self, who: AccountId) -> Option<(u64, &Company)> {
         self.companies.iter().find(|(_, c)| c.members.contains_key(&who)).map(|(id, c)| (*id, c))
@@ -338,7 +353,7 @@ impl Social {
         })
     }
 
-    /// Names the company's station. The caller must first check that the company owns that site.
+    /// Names the company's station, one of its bases. The caller must first check that it owns that one.
     pub fn set_station<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, site: Option<String>) -> Result<Outcome, SocialError> {
         self.change_company(l, ctx, by, |s, id, x, _| {
             x.needs(by, Right::Station)?;
@@ -354,8 +369,7 @@ impl Social {
     }
 
     /// Ends the company. Its money goes to the head, who must first take out its ships and goods.
-    /// The ledger cannot list loose goods (`Asset::Bulk`) by owner, so before anything can give those to
-    /// a company, the caller must check that none are left here.
+    /// The caller must first check that it has no base.
     pub fn disband<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, head: AccountId) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, l, c| {
             let (id, x) = s.company_of(head).ok_or(Refusal::Gone)?;
@@ -364,7 +378,7 @@ impl Social {
             }
             s.no_student(x, &[head], ctx.now)?;
             let account = company_account(id);
-            if s.at_war(id) || l.items().any(|(_, h)| h.owner == account) {
+            if s.at_war(id) || l.holdings().any(|(h, a, n)| h.owner == account && a != Asset::Credits && n != 0) {
                 return Err(Refusal::Busy);
             }
             c.entries.extend(Entry::credits(Holder::wallet(account), Holder::wallet(head), l.credits(account)));
