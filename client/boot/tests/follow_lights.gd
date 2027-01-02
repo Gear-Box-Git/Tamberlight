@@ -123,7 +123,6 @@ func _from(eye: Vector3, to: Vector3, up: Vector3) -> void:
 	for i in 40:
 		boot.camera.global_transform = Transform3D(Basis.looking_at(to - eye, up), eye)
 		var now: Dictionary = game.local_state()
-		boot.scenery.run_to(now["time"], eye)
 		boot.scenery.light_way(now["lamps"], now["time"])
 		var place: Array = game.true_place(eye)
 		for part: Node3D in [boot.world, boot.caves, boot.belt]:
