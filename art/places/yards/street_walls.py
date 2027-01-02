@@ -418,8 +418,9 @@ def picture(m, at, yaw=0.0, w=0.5, h=0.38, kind=0, frame="timber_dark"):
         for i in range(n):
             x, t = -w * 0.42 + w * 0.84 * i / (n - 1), h * (0.0 + 0.05 * ((i * 5) % 3))
             u, top, c = w * 0.42 / n, h * (0.02 + 0.03 * ((i * 7) % 3)) + t / 2, (dark, "#57503F", "#484236")[i % 3]
+            foot = -h * (0.44 - 0.025 * ((i * 3) % 5))
             k = z + 0.0004 * (1 + i % 3)     # shoulder to shoulder, one a little before the next
-            VG.flat(d, G, [(x - u * 0.6, -h * 0.44), (x + u * 0.62, -h * 0.44), (x + u * 0.66, -h * 0.2), (x + u * 1.05, -h * 0.16), (x + u, top - h * 0.1), (x + u * 0.7, top - h * 0.03),
+            VG.flat(d, G, [(x - u * 0.6, foot), (x + u * 0.62, foot), (x + u * 0.66, -h * 0.2), (x + u * 1.05, -h * 0.16), (x + u, top - h * 0.1), (x + u * 0.7, top - h * 0.03),
                            (x + u * 0.2, top), (x - u * 0.2, top), (x - u * 0.7, top - h * 0.03), (x - u, top - h * 0.1), (x - u * 1.05, -h * 0.16), (x - u * 0.66, -h * 0.2)], 0.002, (0, 0, k), color=c)
             a, y = min(u * 0.48, h * 0.075), top + h * 0.06
             VG.flat(d, G, [(x + a * math.cos(q) * 0.82, y + a * math.sin(q) * 1.1) for q in np.linspace(0, 2 * math.pi, 11)[:-1]], 0.0026, (0, 0, k), color="#8E8068")
