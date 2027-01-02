@@ -74,8 +74,10 @@ fn battle(players: usize, ticks: usize) -> (f64, f64) {
 #[test]
 fn net_005_fifty_players_in_one_spot_keep_time() {
     // Without optimising, all of this is some ten times slower.
-    let (middle, _) = battle(50, if cfg!(debug_assertions) { 30 } else { 300 });
-    assert!(middle < TICK_DT * 1000.0, "{middle} ms");
+    // A machine that is short of time for a while gets two more tries: 40 ms were measured once where 3 are usual.
+    // A server that has become too slow fails them all.
+    let tries: Vec<f64> = (0..3).map(|_| battle(50, if cfg!(debug_assertions) { 30 } else { 300 }).0).take_while(|ms| *ms >= TICK_DT * 1000.0).collect();
+    assert!(tries.len() < 3, "{tries:?} ms");
 }
 
 #[test]
