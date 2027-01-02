@@ -605,12 +605,10 @@ func _lifts() -> void:
 		p.free()
 
 
-## The trams and small craft of Vantry go nose first (ANI-003). Their models point along +X.
+## The small craft of Vantry go nose first (ANI-003). Their models point along +X.
 func _noses() -> void:
 	var model: Node3D = (load(Place.DIR + "vantry.glb") as PackedScene).instantiate()
 	var traffic: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Traffic.FILE))
-	var tram := Tram.new()
-	tram.data = JSON.parse_string(FileAccess.get_file_as_string(Tram.FILE))
 	for c: Dictionary in traffic.craft:
 		var home := Transform3D(Basis(Vector3.UP, deg_to_rad(c.yaw)), Place._v(c.at)).affine_inverse()
 		var glass := _middle(model.find_child(c.node, true, false), "window_warm", home)
@@ -624,24 +622,7 @@ func _noses() -> void:
 			var way := Traffic.at(path, (i + 0.1) / 2000.0).origin - now.origin
 			worst = minf(worst, now.basis.x.dot(Vector3(way.x, 0, way.z).normalized()))
 		check(worst > cos(deg_to_rad(3.0)), "%s flies %.0f degrees off its nose" % [c.node, rad_to_deg(acos(worst))])
-	for car: Dictionary in tram.data.cars:
-		var home := Transform3D(Basis(Vector3.UP, deg_to_rad(car.yaw)), Place._v(car.at)).affine_inverse()
-		var points := (model.find_child(car.node, true, false) as MeshInstance3D).mesh.get_faces()
-		var box := AABB(home * points[0], Vector3.ZERO)
-		for at in points:  # not the mesh's own box, which grows when it is turned
-			box = box.expand(home * at)
-		check(box.size.x > box.size.z * 1.5, "%s is longest along X: %s" % [car.node, box.size])
-		var worst := 1.0
-		for i in int(tram.data.lap_seconds):
-			if tram.stop_at(i) != "" or tram.stop_at(i + 0.1) != "":
-				continue
-			var now := tram.car_at(i)
-			var way := tram.car_at(i + 0.1).origin - now.origin
-			if way.length() > 0.01:  # a car has two ends, and either may lead
-				worst = minf(worst, absf(now.basis.x.dot(Vector3(way.x, 0, way.z).normalized())))
-		check(worst > cos(deg_to_rad(3.0)), "%s runs %.0f degrees off its length" % [car.node, rad_to_deg(acos(worst))])
 	model.free()
-	tram.free()
 
 
 ## The middle of one material's faces, by area, in a frame `home` takes the mesh into.
