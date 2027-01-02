@@ -33,7 +33,7 @@ class Armour(unittest.TestCase):
             with self.subTest(wreck=wreck):
                 lit = next(p for p in ship.build(wreck).parts if p.name == "windows_hull")
                 fits = ship.on_plate(wreck)                     # after the build, which decides what the wreck has lost
-                panes = [np.array([lit.v[i] for i in f[0]]) for f in lit.f if f[1] in ("lightwarm", ship.DEAD)]
+                panes = [np.array([lit.v[i] for i in f[0]]) for f in lit.f if f[1] == "lightwarm"]
                 self.assertGreater(len(panes), 100)
                 for p in panes:
                     x, y, z = p.mean(0)

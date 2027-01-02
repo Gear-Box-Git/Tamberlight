@@ -61,6 +61,7 @@ MATERIALS = {
     "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
     "hill_stone": _m("#A39E97", 0.95, 0.0, "stone", 12.0, wrap=True),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
+    "boulder": _m("#FFFFFF", 0.95, 0.0, "stone", 3.5, wrap=True),  # loose rock of any moon: see ground_stone in kit/stone.py
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
     "strata_near": _m("#C08A62", 0.95, 0.0, "strata", 18.0),  # the same beds for rock at arm's length
