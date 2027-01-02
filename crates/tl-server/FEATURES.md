@@ -114,6 +114,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
 
+`tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS=1000` for the long one), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
+
 ## The law on foot
 
 Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
@@ -135,6 +137,11 @@ Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship comb
 - **Outlaws are fair game.** Every ship with one aboard is `Side::Wanted` to all who see her. Mark her, stop her and clamp on to bring them in alive for the whole bounty. Blowing her up pays two fifths, and they stay wanted.
 
 Known limits: there is no warship at Lockdown, and patrols come only for the wanted. They do not fly rounds, scan holds or stop anybody over goods.
+
+## Desks at the outposts
+
+- **Shops:** `deals::ports()` lists every port with a shop: `PORTS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
+- **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
 
 ## Friends, parties and companies
 
@@ -158,6 +165,9 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 ## Voice
 
 `tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
+
+## Old power in ruins
+`src/old_power.rs`, always on. A place whose art has the points `term_power_1`, `term_power_2` and so on, `term_start`, and doors named `door_old_...` gets it all: the switches first, then the generator, then the doors. None can be put back. Sand stops the generator after two hours, and what was opened stays open, also after a restart. Lamps in a group named `on_term_start` burn only while it runs.
 
 ## Events in the towns
 

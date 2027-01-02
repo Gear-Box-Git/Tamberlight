@@ -2,6 +2,7 @@ class_name ShipRooms
 extends RefCounted
 ## Which rooms can be seen from which. Lamps, reflections and the rooms' own parts only cost anything in those.
 
+const SLIVER := 0.002                            # square metres of a doorway nobody sees through. So thin a gap no longer clips what is behind it
 const MARGIN := 0.3
 const MOST := 2.0
 const DOOR_EDGE := 0.08                          # doorways count as this much wider than they are
@@ -162,7 +163,10 @@ static func _through(point: Vector3, frame: PackedVector3Array, gap: PackedVecto
 		gap = kept
 		if gap.size() < 3:
 			return PackedVector3Array()
-	return gap
+	var area := Vector3.ZERO
+	for k in range(2, gap.size()):
+		area += (gap[k - 1] - gap[0]).cross(gap[k] - gap[0]) * 0.5
+	return gap if area.length() > SLIVER else PackedVector3Array()
 
 
 func _cut(a: int, b: int, door: StringName, open: PackedVector3Array, shut: PackedVector3Array) -> void:

@@ -1,6 +1,6 @@
 // Where `dace_orrin` happens. data/stories/README.md explains the fields.
 // What stands in for what:
-// - the marshals' office: the back of Corrin's hangar, where Ilse Maddock always stands
+// - the marshals' office: Ilse Maddock's desk beside customs in Corrin's arrivals hall
 // - the Thaw: the mess on the Harrow ice rig
 // - the geyser field: the Warm Pools, with its springs and cones
 // - the crevasse mouth and Dace's cabin: Last Light, a one-room Ostrell shelter on the ice
@@ -13,12 +13,13 @@
 #![enable(implicit_some)]
 {
     "warrant": (
-        way: "Marshal-Captain Maddock has a desk at the back of the hangar at Corrin Ring, in the corner by the flat.",
-        spot: (near: Place("corrin_hangar"), at: (11.5, 0.0, 26.0), yaw: -110.0),
-        people: [(who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0))],
+        way: "Marshal-Captain Maddock has a desk in the arrivals hall at Corrin Ring, beside the customs gates.",
+        spot: (near: Place("corrin_hall"), at: (-2.9, 2.38, -32.6), yaw: 90.0),
+        people: [(who: "ilse", spot: (near: Place("corrin_hall"), at: (-5.5, 2.38, -32.6), yaw: -90.0))],
         props: [
-            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.0, 0.95, 31.4), yaw: 0.0)),
-            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (-4.4, 2.38, -32.6), yaw: -90.0)),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (-4.4, 3.24, -32.3), yaw: 90.0)),
+            (model: "lamp", spot: (near: Place("corrin_hall"), at: (-4.3, 3.37, -33.2), yaw: 90.0)),
         ],
     ),
     "ask": (
@@ -192,43 +193,46 @@
     ),
     "playback": (
         way: "Both reels are at the foot of the mast at Relay nineteen. Load them, and take them and Dace to the marshal at Corrin Ring.",
-        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -130.0),
+        spot: (near: Place("corrin_hall"), at: (-2.9, 2.38, -32.6), yaw: 90.0),
         heard: 12.0,
         people: [
-            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
-            (who: "dace", spot: (near: Place("corrin_hangar"), at: (17.4, 0.0, 29.4), yaw: 70.0)),
-            (who: "perpetua", spot: (near: Place("corrin_hangar"), at: (8.4, 0.0, 29.4), yaw: -61.0)),
+            (who: "ilse", spot: (near: Place("corrin_hall"), at: (-5.5, 2.38, -32.6), yaw: -90.0)),
+            (who: "dace", spot: (near: Place("corrin_hall"), at: (-5.6, 2.16, -31.0), yaw: -90.0)),
+            (who: "perpetua", spot: (near: Place("corrin_hall"), at: (-3.0, 2.66, -34.4), yaw: 140.0)),
         ],
         props: [
-            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
-            (model: "reel", spot: (near: Place("corrin_hangar"), at: (12.8, 0.95, 31.4), yaw: 0.0), size: 0.3, from: 1),
-            (model: "reel", spot: (near: Place("corrin_hangar"), at: (13.5, 0.95, 31.4), yaw: 0.0), size: 0.3, from: 1),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (-4.4, 2.38, -32.6), yaw: -90.0)),
+            (model: "lamp", spot: (near: Place("corrin_hall"), at: (-4.3, 3.37, -33.2), yaw: 90.0)),
+            (model: "reel", spot: (near: Place("corrin_hall"), at: (-4.4, 3.30, -32.7), yaw: 90.0), size: 0.3, from: 1),
+            (model: "reel", spot: (near: Place("corrin_hall"), at: (-4.4, 3.20, -32.0), yaw: 90.0), size: 0.3, from: 1),
         ],
         tasks: [
             (text: "Carry both reels to the marshal at Corrin Ring", act: Bring(good: "story_recording", crates: 2, from: (near: Place("harrow_relay_nineteen"), at: (4.0, 0.0, 3.0))),
-                spot: (near: Place("corrin_hangar"), at: (12.0, 0.0, 27.0)), radius: 3.0),
-            (text: "Start the reels on her desk and let them run", act: Look, spot: (near: Place("corrin_hangar"), at: (13.1, 1.1, 31.3)), radius: 2.0,
+                spot: (near: Place("corrin_hall"), at: (-3.2, 2.36, -32.4)), radius: 3.0),
+            (text: "Start the reels on her desk and let them run", act: Look, spot: (near: Place("corrin_hall"), at: (-4.4, 3.46, -32.4)), radius: 2.0,
                 found: "The tape runs out and the reel keeps turning. Nobody gets up to stop it. The marshal has written two times on her pad and ruled a line under them."),
         ],
     ),
     "handover": (
-        way: "Take Dace to Marshal-Captain Maddock, at the back of the hangar at Corrin Ring.",
-        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -110.0),
+        way: "Take Dace to Marshal-Captain Maddock, beside the customs gates in the arrivals hall at Corrin Ring.",
+        spot: (near: Place("corrin_hall"), at: (-2.9, 2.38, -32.6), yaw: 90.0),
         heard: 12.0,
         people: [
-            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
-            (who: "dace", spot: (near: Place("corrin_hangar"), at: (17.4, 0.0, 29.4), yaw: 70.0)),
+            (who: "ilse", spot: (near: Place("corrin_hall"), at: (-5.5, 2.38, -32.6), yaw: -90.0)),
+            (who: "dace", spot: (near: Place("corrin_hall"), at: (-5.6, 2.16, -31.0), yaw: -90.0)),
         ],
         props: [
-            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
-            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.3, 0.95, 31.4), yaw: 0.0)),
-            (model: "papers", spot: (near: Place("corrin_hangar"), at: (9.8, 0.95, 31.4), yaw: 0.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (-4.4, 2.38, -32.6), yaw: -90.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (-4.4, 1.96, -29.6), yaw: -90.0)),
+            (model: "lamp", spot: (near: Place("corrin_hall"), at: (-4.3, 3.37, -33.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (-4.4, 3.26, -32.4), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (-4.4, 2.86, -29.6), yaw: 90.0)),
         ],
         tasks: [
-            (text: "Report to the marshal with your prisoner", act: Go, spot: (near: Place("corrin_hangar"), at: (12.6, 0.0, 27.0)), radius: 2.5),
-            (text: "Read the cutter's log on her desk", act: Look, spot: (near: Place("corrin_hangar"), at: (13.3, 1.1, 31.3)), radius: 2.0,
+            (text: "Report to the marshal with your prisoner", act: Go, spot: (near: Place("corrin_hall"), at: (-3.2, 2.38, -32.6)), radius: 2.5),
+            (text: "Read the cutter's log on her desk", act: Look, spot: (near: Place("corrin_hall"), at: (-4.4, 3.46, -32.4)), radius: 2.0,
                 found: "INNER SEAL SLOW TO CLOSE. REPORTED. The same line comes up again and again, in the same patient handwriting. It is signed T. Reyes."),
-            (text: "Write and sign your statement at the next desk", act: Look, spot: (near: Place("corrin_hangar"), at: (9.8, 1.1, 31.3)), radius: 2.0,
+            (text: "Write and sign your statement at the next desk", act: Look, spot: (near: Place("corrin_hall"), at: (-4.4, 3.06, -29.6)), radius: 2.0,
                 found: "Your statement comes to two pages. The marshal reads it twice, underlines one sentence about an airlock, and signs below you."),
         ],
     ),
@@ -255,15 +259,16 @@
         ],
     ),
     "verdict": (
-        way: "The hearing is at Marshal-Captain Maddock's desk, at the back of the hangar at Corrin Ring.",
-        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -110.0),
+        way: "The hearing is at Marshal-Captain Maddock's desk, beside the customs gates in the arrivals hall at Corrin Ring.",
+        spot: (near: Place("corrin_hall"), at: (-2.9, 2.38, -32.6), yaw: 90.0),
         people: [
-            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
-            (who: "perpetua", spot: (near: Place("corrin_hangar"), at: (8.4, 0.0, 29.4), yaw: -61.0)),
+            (who: "ilse", spot: (near: Place("corrin_hall"), at: (-5.5, 2.38, -32.6), yaw: -90.0)),
+            (who: "perpetua", spot: (near: Place("corrin_hall"), at: (-3.0, 2.66, -34.4), yaw: 140.0)),
         ],
         props: [
-            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
-            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.3, 0.95, 31.4), yaw: 0.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (-4.4, 2.38, -32.6), yaw: -90.0)),
+            (model: "lamp", spot: (near: Place("corrin_hall"), at: (-4.3, 3.37, -33.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (-4.4, 3.26, -32.4), yaw: 90.0)),
         ],
     ),
 }

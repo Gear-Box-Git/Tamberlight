@@ -1,6 +1,8 @@
-"""Bank `music`: two original cues and their short endings, composed as note data and rendered by synthesis.
+"""Bank `music`: original themes of places and ship makers, composed as note data and rendered by synthesis.
 
-Both themes grow from one cell: up a step, up a fourth, down a step (D E A G in Corrin, G A D C in Oru).
+python art/audio/gen_music.py [name ...]    such as `sill maker_dray`; with no name, all of them
+
+Corrin and Oru are written here, the others in music_themes.py. Both themes grow from one cell: up a step, up a fourth, down a step (D E A G in Corrin, G A D C in Oru).
 In each piece it returns an octave higher at the single peak.
 
 corrin  D major, 4/4, slow. Piano asks with three notes; solo cello sings the theme (3-10); violins carry it
@@ -10,11 +12,13 @@ oru     G mixolydian, 3/4, a walking pulse of skin drum and plucked strings. Low
 
 Parts are written per bar as "note:beats"; "-" ties to the note before, "r" rests, "+" stacks notes.
 """
+import json, sys
 from multiprocessing import Pool
 import numpy as np
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d
-from tl_audio import SR, Bank, band, db, noise, rng
+import music_themes
+from tl_audio import OUT, SR, Bank, band, db, noise, rng
 
 HOP = 64
 CR = SR / HOP
@@ -145,7 +149,8 @@ ORU_SHORT = dict(
         drum={2: "low:2 tap:1", 3: "low:1.5 tap:.5 tap:1", 4: "low:2 tap:1", 5: "low:3", 6: "low:3"},
     ))
 
-PIECES = {"corrin": CORRIN, "oru": ORU, "corrin_short": CORRIN_SHORT, "oru_short": ORU_SHORT}
+PIECES = {"corrin": CORRIN, "oru": ORU, "corrin_short": CORRIN_SHORT, "oru_short": ORU_SHORT,
+          **music_themes.PLACES, **music_themes.MAKERS}
 
 
 def events(piece, part):
@@ -378,6 +383,7 @@ DESK = {
     "bass": ("bass", 1, .3, 0, .6, -7), "horn": ("horn", 2, -.3, .1, .8, -6), "reed": ("reed", 1, -.1, 0, .25, 1),
     "piano": ("piano", 0, -.18, .12, .35, 2), "piano_l": ("piano", 0, -.18, .12, .35, -5),
     "pluck": ("pluck", 0, .28, .06, .3, -4), "drum": ("drum", 0, -.05, .05, .5, -5), "metal": ("metal", 0, .35, .2, .9, -14),
+    "fiddle": ("violin", 1, -.15, 0, .3, 0), "alto": ("viola", 1, .1, 0, .28, 1), "horn1": ("horn", 1, -.15, 0, .55, 0),
 }
 
 
@@ -433,11 +439,12 @@ def render(name, pool, stems=False):
     tasks = []                            # (part, seconds or None, pan, job)
     for part in piece["parts"]:
         inst, players, pan, spread, far, _ = DESK[part]
+        pan = piece.get("pan", {}).get(part, pan)      # few players may all sit on one side
         ev = events(piece, part)
         if inst in INST:
             notes = [(float(at(b)), float(at(b + d)), midi(n[0]), level(piece, b), level(piece, b + d), b, d) for b, d, n in ev]
             top, low = max(x[2] for x in notes), min(x[2] for x in notes)
-            if part in ("solo", "vln1", "reed"):       # lines grow a little as they climb
+            if part in ("solo", "vln1", "reed", "fiddle", "alto"):       # lines grow a little as they climb
                 climb = lambda m: .06 * ((m - low) / max(1, top - low) - .5)
                 notes = [(a, e, m, u + climb(m), v + climb(m), b, d) for a, e, m, u, v, b, d in notes]
             phrases, cur = [], [notes[0]]
@@ -482,6 +489,7 @@ def render(name, pool, stems=False):
     out_stems = {}
     for part, x in buses.items():
         _, _, pan, _, far, g = DESK[part]
+        pan = piece.get("pan", {}).get(part, pan)
         x = x * db(g + piece.get("mix", {}).get(part, 0))
         refl = signal.fftconvolve(x.sum(axis=1)[:, None], early(pan, far), axes=0)[:n]
         d = x * (1 - .35 * far) + refl * (.16 + .16 * far)
@@ -512,12 +520,17 @@ def lufs(x):
 
 
 if __name__ == "__main__":
-    bank = Bank("music")
-    with Pool(4) as pool:
-        for name in PIECES:
+    want = sys.argv[1:] or list(PIECES)
+    if unknown := set(want) - set(PIECES):
+        sys.exit(f"no piece called {', '.join(unknown)}. There are: {', '.join(PIECES)}")
+    bank, index = Bank("music"), OUT / "music.json"
+    if index.exists():                    # what is not rendered now stays as it is
+        bank.items = {k: v for k, v in json.loads(index.read_text()).items() if k.split("/")[1] not in want}
+    with Pool(2) as pool:
+        for name in want:
             x = render(name, pool)
             x = x - x.mean(axis=0)
             peak = 20 * np.log10(np.abs(x).max()) - 20 - lufs(x)
             bank.save(f"music/{name}", x, bus="Music", peak=min(-1.5, peak), quality=6)
-            print(f"{name}: {len(x) / SR:.1f} s, peak {peak:.1f} dBFS at -20 LUFS")
+            print(f"{name}: {len(x) / SR:.1f} s, peak {peak:.1f} dBFS at -20 LUFS", flush=True)
     bank.close()

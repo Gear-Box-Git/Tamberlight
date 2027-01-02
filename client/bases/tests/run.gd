@@ -42,6 +42,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	_every_module()
 	_doorways()
+	_doors_move()
 	_screens_to_use()
 	_legs_reach_the_ground()
 	_placing_rules()
@@ -109,6 +110,29 @@ func _every_module() -> void:
 				check(over < 0.35, "%s level %d is %.2f m over its cells" % [key, level, over])
 			b.free()
 		check(tall > s.height * 0.8 and tall < s.height + 5.5, "%s is %.1f m tall, the rules say %.1f" % [key, tall, s.height])
+
+
+## A base's door starts shut and sets off gently, as every other door does.
+func _doors_move() -> void:
+	var s := BaseSite.new()
+	s.add_child(s.model)
+	s.model.build([_one("living", 1)])
+	var id: int = s.model.leaves.keys()[0]
+	var leaf: Node3D = s.model.leaves[id]
+	var shut := leaf.transform
+	var door := "door_%d" % id
+	check(s.point_open(door) == 0.0, "a door starts shut")
+	s.set_point(door, 1.0)
+	s._process(BaseSite.SLIDE_S * 0.1)
+	var first := leaf.position.distance_to(shut.origin)
+	check(first > 0.0 and first < BaseSite.SLIDE * 0.05, "it sets off gently, %.3f m in the first tenth" % first)
+	s._process(BaseSite.SLIDE_S * 0.4)
+	s.set_point(door, 1.0)
+	check(absf(leaf.position.distance_to(shut.origin) - BaseSite.SLIDE * 0.5) < 0.01, "told twice, it carries on from half way")
+	s.set_point(door, 0.0)
+	s._process(BaseSite.SLIDE_S)
+	check(leaf.transform.is_equal_approx(shut), "and shuts again")
+	s.free()
 
 
 func _doorways() -> void:

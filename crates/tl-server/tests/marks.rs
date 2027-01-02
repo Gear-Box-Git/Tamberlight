@@ -8,7 +8,6 @@ use tl_foot::FootInput;
 use tl_jobs::{marks::{By, Mark}, Content, Fact};
 use tl_ledger::MemoryStorage;
 use tl_server::{game::Game, preview::Preview};
-use tl_world::World;
 
 const ANN: AccountId = AccountId(1000);
 type G = Game<MemoryStorage>;
@@ -46,35 +45,7 @@ fn counts(g: &mut G) -> Vec<u32> {
     g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::JobCount { done, .. }) = m { Some(done) } else { None }).collect()
 }
 
-/// No gate is inside a building or the ground, and none is out of a ship's reach of the last.
-#[test]
-fn every_point_is_in_the_clear() {
-    let world = World::tamber();
-    for (key, marks) in &content().marks {
-        for (i, m) in marks.iter().enumerate() {
-            let at = m.pose();
-            let ground = tl_sim::ground_under(&world, &at, tl_core::Tick(0));
-            match m.by {
-                By::Ship => {
-                    let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry" && !b.name.starts_with("pit_")).map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
-                    assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
-                    // The port's own hangars line the canyon that the race goes down.
-                    let pit = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name.starts_with("pit_")).map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
-                    assert!(pit > 200.0 + m.radius, "{key} {i}: {pit} m from a hangar");
-                    assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
-                    assert!(m.under.is_none_or(|y| y > at.pos.y + m.radius), "{key} {i}: seen while going through it");
-                    if let Some(o) = marks[..i].last().filter(|o| o.step == m.step) {
-                        let apart = o.pose().pos.distance(at.pos);
-                        assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
-                    }
-                }
-                By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
-                By::Foot | By::Boarding => assert!(ground.is_some_and(|g| g.height.abs() < 0.6), "{key} {i}: not on the floor, {ground:?}"),
-                By::Landed => {}
-            }
-        }
-    }
-}
+// That every point is in the clear is checked in `peaceful.rs`.
 
 #[test]
 fn a_race_counts_gates_in_order_and_pays_by_the_clock() {

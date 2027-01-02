@@ -350,3 +350,48 @@ fn soldiers_drive_them_off_and_hold_the_post() {
     hold(&mut p, 62);
     assert!(p.paid());
 }
+
+/// A freighter that stopped can be clamped on to. Her crew let boarders in but keep the ship, the job's cargo
+/// comes across as it does alongside, and what else she carries is for whoever takes it.
+#[test]
+fn pirates_board_a_freighter_and_take_what_is_in_her_hold() {
+    use tl_combat::{encode, Ask, Side, Tell};
+    let mut p = Play::on("piracy_three_tonnes_of_lunch");
+    let her = p.freighter().unwrap().0;
+    let ask = |p: &mut Play, a: Ask| p.g.request(ANN, TxId(rand::random()), Action::Combat(encode(&a)));
+    p.shoot(|p| p.freighter().map(|f| f.0));
+    assert_eq!(p.stage(), Some(3), "stopped, not lost");
+    let (_, at, vel) = p.freighter().unwrap();
+    p.put(at + DVec3::Y * 40.0, vel);
+    p.run(2);
+    assert!(matches!(p.g.combat_mut().unwrap().introduce(her), Some(Tell::Contact(c)) if c.side == Side::Prize), "pilots are shown that they can");
+    ask(&mut p, Ask::Target(Some(her))).unwrap();
+    ask(&mut p, Ask::Clamp).unwrap();
+    // On her clamps, and with nobody at the controls, the cargo still comes across.
+    p.g.request(ANN, TxId(rand::random()), Action::LeaveSeat).unwrap();
+    for _ in 0..40 {
+        p.run(30);
+        if p.stage() != Some(3) && p.stage() != Some(4) {
+            break;
+        }
+    }
+    assert_eq!(p.stage(), Some(5), "loaded, and on to the long burn");
+    assert_eq!(p.freighter().unwrap().0, her, "and no second one has come");
+    let hold = Place::Ship(p.item());
+    assert!(p.g.jobs().job(p.job).unwrap().crates.iter().all(|c| p.g.jobs().ledger().holder(*c).unwrap().place == hold));
+
+    // There is more aboard, and she is not theirs to fly.
+    let more: Vec<_> = p.g.crates().crates().filter(|(_, c)| c.pose.frame == FrameId::Interior(her)).map(|(n, c)| (n, c.item, c.pose)).collect();
+    assert!(!more.is_empty());
+    let seat = tl_sim::cabin::cabin("wren").unwrap().seat("seat_pilot").unwrap().pos;
+    p.g.move_person(ANN, Pose { frame: FrameId::Interior(her), pos: seat, rot: DQuat::IDENTITY });
+    assert_eq!(p.g.request(ANN, TxId(rand::random()), Action::Interact { target: her, point: "seat_pilot".into() }), Err(Refusal::NotAllowed));
+    let (n, item, at) = more[0];
+    let taken = (0..12).any(|side| {
+        let way = DQuat::from_rotation_y(f64::from(side) * std::f64::consts::FRAC_PI_6) * DVec3::X;
+        p.g.move_person(ANN, Pose { frame: FrameId::Interior(her), pos: at.pos + way, rot: DQuat::IDENTITY });
+        p.g.request(ANN, TxId(rand::random()), Action::PickUp { item: n }).is_ok()
+    });
+    assert!(taken);
+    assert_eq!(p.g.jobs().ledger().holder(item).unwrap().owner, ANN);
+}
