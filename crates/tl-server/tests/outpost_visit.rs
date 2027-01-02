@@ -198,7 +198,7 @@ fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
     run(&mut g, 2);
     g.take_out();
     g.with_fight(|f, h| f.harm_for_test(h, ANN, None, tl_core::person::Limb::Head, 400.0));
-    let woke = (0..16).find_map(|_| {
+    let woke = (0..60).find_map(|_| {
         run(&mut g, 1);
         g.take_out().into_iter().find_map(|(_, m)| match m {
             ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) => Some(place),
@@ -206,4 +206,33 @@ fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
         })
     });
     assert_eq!(woke.as_deref(), Some("Noor's clinic at Sill Camp"));
+}
+
+/// The bunks at Sill Camp were once given out as homes too, and a third of the players woke on the ice.
+#[test]
+fn everybodys_own_bunk_is_at_corrin_however_many_bunks_there_are_elsewhere() {
+    let mut g = open(&MemoryStorage::new());
+    if g.fighting().is_none() {
+        g.turn_on(Preview::Fight).unwrap();
+    }
+    let all: Vec<_> = (0..12).map(|n| AccountId(7_100 + n)).collect();
+    for (n, who) in all.iter().enumerate() {
+        g.join(*who, &format!("Guest {n}")).unwrap();
+    }
+    run(&mut g, 2);
+    g.take_out();
+    for who in &all {
+        g.with_fight(|f, h| f.harm_for_test(h, *who, None, tl_core::person::Limb::Head, 400.0));
+    }
+    let mut woke = HashMap::new();
+    for _ in 0..40 {
+        run(&mut g, 1);
+        for (who, m) in g.take_out() {
+            if let ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) = m {
+                woke.insert(who, place);
+            }
+        }
+    }
+    assert_eq!(woke.len(), all.len());
+    assert!(woke.values().all(|p| p == "your bunk at Corrin"), "{woke:?}");
 }

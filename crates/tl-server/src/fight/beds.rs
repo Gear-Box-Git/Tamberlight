@@ -15,6 +15,8 @@ pub struct Supplies {
 
 /// What stands for the name of a building where the bed is in a player's base.
 const BASE: &str = "base";
+/// Where everybody's own bunk is. Bunks elsewhere are for who lies down in them.
+const LODGE: &str = "corrin_hall";
 
 /// A bed that exists now, wherever it is.
 pub struct Berth {
@@ -134,7 +136,7 @@ impl Fight {
         }
         let f = &self.fighters[&who];
         // Each has a bunk of their own in the lodgings at Corrin, so that not all wake in the first.
-        let bunks: Vec<_> = self.berths(h).into_iter().filter(|b| b.grade == Grade::Cot && b.bed.ship.is_none()).map(|b| b.bed).collect();
+        let bunks: Vec<_> = self.berths(h).into_iter().filter(|b| b.grade == Grade::Cot && b.bed.place == LODGE).map(|b| b.bed).collect();
         let bunk = &bunks[(who.0 % bunks.len() as u128) as usize];
         let here = outside(h.around, &f.foot.pose());
         let mine = |b: &Berth| f.bed.as_ref() == Some(&b.bed);
