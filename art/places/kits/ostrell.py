@@ -154,7 +154,7 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
                         k2 = max(1, round(np.linalg.norm(b - a) / 0.85))
                         spots += [a + (b - a) * j / k2 for j in range(k2)]
                     c0 = top.mean(0)
-                    for e in spots:  # six triangles each, rounded by the light alone
+                    for e in spots:  # ten triangles each, rounded by the light alone
                         e = e + (c0 - e) * min(0.09 * 1.42 / max(np.linalg.norm(c0 - e), 1e-6), 0.5)
                         o, w = len(P), [math.radians(60 * j) for j in range(6)]
                         rim = [R @ np.array([math.cos(t), math.sin(t), 0.0]) for t in w]
@@ -162,6 +162,7 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
                         N += [r * 0.85 + n * 0.53 for r in rim] + [n]
                         C += [col * 0.72] * 7
                         I += [(o + j, o + (j + 1) % 6, o + 6) for j in range(6)]
+                        I += [(o, o + j + 2, o + j + 1) for j in range(4)]  # shut behind: the plates are hollow
                 U += [((x - q[0]) @ R[:, 0], -(x - q[0]) @ R[:, 1]) for x in P[k:]]
                 if g.random() < studs:
                     bx(m, "belly" if g.random() < 0.5 else "mid", (0.5 + 1.4 * g.random(), 0.35 + 0.3 * g.random(), 0.7),

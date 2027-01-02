@@ -55,6 +55,7 @@ def ring_wall(m, r, n, h, doors=(), look="glass", y=0.0, gaps=(), at=(0, 0, 0), 
                 m.box("white_panel", (j, h, t), p(s * (dw + j) / 2, h / 2), q, bevel=0, skip="-x+x-y+y")
                 m.collide((j, h, t), p(s * (dw + j) / 2, h / 2), q)
                 m.box("yellow", (0.09, dh, t + 0.08), p(s * (dw / 2 + 0.03), dh / 2 - 0.02), q, bevel=0.012)
+                dado(m, p(s * ((dw / 2 + 0.08 + w / 2 - 0.1) / 2), 0, -t / 2), q @ ry(180), w / 2 - dw / 2 - 0.18, 0.75 if look == "glass" else 1.07)
             m.box("white_panel", (dw, h - dh, t), p(0, (h + dh) / 2), q, bevel=0, skip="-x+x-y+y")
             m.box("yellow", (dw + 0.158, 0.09, t + 0.09), p(0, dh + 0.03), q, bevel=0.012)
             m.collide((dw, h - dh, t), p(0, (h + dh) / 2), q)
@@ -142,6 +143,21 @@ def bowl(m, r, depth, neck, y=0.0, at=(0, 0, 0), seed=1, windows=True):
     return m
 
 
+def dado(m, at, q, w, top=0.95):
+    """Skirting, painted panels with joints and a rail along the foot of a wall. `at` is on its face at floor height, which looks to +Z."""
+    f = lambda x, y, z: np.asarray(at, float) + q @ np.array([x, y, z])
+    m.box("steel_dark", (w, 0.11, 0.022), f(0, 0.055, 0.011), q, bevel=0, skip="-z-x+x")
+    m.box("timber_pale", (w, 0.09, 0.042), f(0, top - 0.045, 0.021), q, bevel=0, skip="-z-x+x")
+    n = max(1, round(w / 1.25))
+    for i in range(n):
+        x = (i + 0.5) * w / n - w / 2
+        m.box("green", (w / n - 0.008, top - 0.2, 0.014), f(x, (top + 0.02) / 2, 0.007), q, bevel=0, skip="-z", color=PALE_GREEN)
+        if w / n > 0.5:
+            for a in (-1, 1):
+                for b in (0.17, top - 0.15):
+                    m.cyl("steel_satin", 0.008, 0.003, f(x + a * (w / n / 2 - 0.06), b, 0.014), q @ rx(90), seg=6)
+
+
 def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass", bay=2.5):
     """Arched greenhouse along Z, centred, floor at y=0. Doors are framed openings in its ends."""
     f = lambda u: np.array([w / 2 * math.cos(math.pi * u), h + rise * math.sin(math.pi * u)])
@@ -151,6 +167,10 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
         m.box("white_panel", (0.2, h, length), (s * (w / 2 + 0.1), h / 2, 0), bevel=0)
         m.box("timber", (0.3, 0.07, length - 0.02), (s * (w / 2 + 0.1), h, 0), bevel=0)
         m.collide((0.3, h + 0.4, length), (s * (w / 2 + 0.12), (h + 0.4) / 2, 0))
+        if look != "glass":
+            dado(m, (s * w / 2, 0, 0), ry(-90 * s), length - 0.36)
+            for i in range(1, n):  # joints between the wall's sheets
+                m.box("steel_dark", (0.002, h - 1.0, 0.007), (s * (w / 2 - 0.0005), (h + 0.92) / 2, -length / 2 + length * i / n), bevel=0, color=0.8)
     for i in range(k):
         a, b = f(i / k), f((i + 1) / k)
         c, ln, ang = (a + b) / 2, np.linalg.norm(b - a), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
@@ -175,6 +195,12 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
             rim = [(dw / 2 + 0.01, -0.03)] + rim + [(-dw / 2 - 0.01, -0.03), (-dw / 2 - 0.01, dh + 0.01), (dw / 2 + 0.01, dh + 0.01)]
         m.prism("white_panel", [(x, -v) for x, v in rim], 0.16, (0, 0, z - 0.08), rx(90))
         j = (w - dw) / 2 if door else w / 2
+        if look != "glass":
+            if door:
+                for e in (-1, 1):
+                    dado(m, (e * (dw / 2 + 0.07 + (j - 0.07) / 2), 0, z - s * 0.08), ry(90 + 90 * s), j - 0.07)
+            else:
+                dado(m, (0, 0, z - s * 0.08), ry(90 + 90 * s), w)
         for e in (-1, 1):
             m.collide((j, h + rise, 0.2), (e * (w / 2 - j / 2), (h + rise) / 2, z))
             if door:

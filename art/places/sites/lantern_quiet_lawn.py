@@ -5,7 +5,7 @@ Origin on the lawn, ground at y=0. Reception and the pad are towards +Z. Four wa
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import Mesh, ry
+from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
@@ -21,6 +21,28 @@ OUT = R + 0.24
 WARD_L, RECEPTION_L = 11.0, 9.0
 PAD_Z = 43.0
 WARDS = (2, 4, 8, 10)
+
+
+def head_rail(m, at, q):
+    """What hangs over a ward bed: a rail with sockets, gas taps, a call button and a reading lamp. `at` is on the wall, which looks to +Z."""
+    f = lambda x, y, z: np.asarray(at, float) + q @ np.array([x, y, z])
+    m.box("enamel", (1.5, 0.16, 0.055), f(0, 0, 0.0275), q, bevel=0.008, color="#D8DCD6")
+    for x in (-0.751, 0.751):
+        m.box("steel_dark", (0.012, 0.164, 0.06), f(x, 0, 0.03), q, bevel=0.003)
+    for x in (-0.58, -0.44):        # sockets
+        m.box("white", (0.1, 0.1, 0.01), f(x, 0, 0.059), q, bevel=0.004)
+        for e in (-0.02, 0.02):
+            m.box("rubber", (0.008, 0.022, 0.002), f(x + e, 0, 0.0645), q, bevel=0)
+    for x, mat in ((0.12, "paint_white"), (0.28, "yellow")):        # gas taps
+        m.cyl("steel_satin", 0.034, 0.014, f(x, 0, 0.055), q @ rx(90), seg=16)
+        m.cyl(mat, 0.024, 0.016, f(x, 0, 0.069), q @ rx(90), seg=12)
+        m.cyl("steel_dark", 0.009, 0.012, f(x, 0, 0.085), q @ rx(90), seg=8)
+    m.box("steel_dark", (0.07, 0.1, 0.012), f(0.5, 0, 0.061), q, bevel=0.004)
+    m.cyl("lamp_amber", 0.014, 0.008, f(0.5, 0, 0.067), q @ rx(90), seg=12, color=0.6)
+    m.box("steel_satin", (0.5, 0.035, 0.07), f(-0.12, 0.13, 0.06), q, bevel=0.01)        # the lamp, on two feet
+    m.box("lamp_warm", (0.46, 0.006, 0.045), f(-0.12, 0.111, 0.06), q, bevel=0, color=0.5)
+    for x in (-0.3, 0.06):
+        m.box("steel_dark", (0.03, 0.05, 0.025), f(x, 0.1, 0.0125), q, bevel=0)
 
 
 def build():
@@ -45,7 +67,6 @@ def build():
         c = q @ np.array([0, 0, OUT + WARD_L / 2])
         t = ld.tunnel(Mesh(), 7, WARD_L, 1.7, 2.2, door_a=True, door_b=False, look="white")
         t.box("tile_white", (7.0, 0.03, WARD_L), (0, 0.015, 0), bevel=0, skip="-y", color="#D8E2D2")
-        t.box("green", (6.95, 0.8, 0.02), (0, 0.5, WARD_L / 2 - 0.188), bevel=0, color="#D5E5D0")
         m.merge(t, c, q)
     names = {2: "HEARTS & LUNGS", 4: "BONES", 8: "SLEEP", 10: "SURGERY"}
     bed = 0
@@ -53,6 +74,7 @@ def build():
         q, a = side(N, i), 360 * i / N
         at = lambda x, y, z: q @ np.array([x, y, OUT + z])
         ld.sign(m, names[i], 0.2, q @ np.array([0, 2.92, R - 0.029]), q @ ry(180), w=2.8)
+        ld.sign(m, "THE LAWN", 0.17, at(0, 3.24, 0.215), q, w=1.5)  # over the end of the dome's rib
         p.light(at(0, 3.2, 3.5), "#FFF3E0", 1.8, 7, far=50)
         p.light(at(0, 3.2, 8.5), "#FFF3E0", 1.5, 7, far=50)
         if i == 10:          # operating room
@@ -79,6 +101,7 @@ def build():
                 bed += 1
                 p.put("ld_sick_bed", at(s * 2.35, 0.027, 2.2 + 3.1 * k), a - 90 * s)
                 p.point(f"bed_ward_{bed}", "bed", at(s * 0.7, 0, 2.2 + 3.1 * k), 1.4, label="Rest")
+                head_rail(m, at(s * 3.5, 1.36, 2.2 + 3.1 * k), q @ ry(-90 * s))
     # reception, an airlock between pad and lawn
     z0 = OUT + RECEPTION_L / 2
     t = ld.tunnel(Mesh(), 8, RECEPTION_L, 1.7, 2.6, look="white")
@@ -117,6 +140,9 @@ def build():
         for z in (-6, -2, 2, 6):
             if abs(x) + abs(z) < 11:
                 put_lawn(p, (x, 0.02, z), 90 * ((x + z) % 4))
+                for a, b in ((4, 0), (-4, 0), (0, 4), (0, -4)):  # a timber edge where the lawn stops
+                    if max(abs(x + a), abs(z + b)) > 7 or abs(x + a) + abs(z + b) >= 11:
+                        m.box("timber", (0.1 if a else 4.1, 0.1, 4.1 if a else 0.1), (x + a / 2, 0.035, z + b / 2), bevel=0.012)
     put_plant(p, "lg_tree_broad", (-1.2, 0, -1.0), 30, 1.05)
     put_plant(p, "lg_tree_apple", (5.2, 0, -4.6), 0, 0.85)
     for k, (x, z, yaw) in enumerate(((3.6, 2.4, 235), (-4.6, 3.2, 130), (0.6, -5.6, 5))):
