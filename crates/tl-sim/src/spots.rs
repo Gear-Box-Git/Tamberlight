@@ -86,12 +86,12 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("corrin_hangar"),
         RING,
-        &[("flat_1", "Your flat"), ("hangar", "Hangar floor"), ("term_guns", "Gun locker"), ("term_wardrobe", "Wardrobe"), ("term_jobs", "Job board"), ("term_ship", "Ship terminal")],
+        &[("hangar", "Hangar floor"), ("term_jobs", "Job board"), ("term_ship", "Ship terminal")],
     );
     inside(
         find("corrin_hall"),
         RING,
-        &[("hall", "Arrivals hall"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores")],
+        &[("hall", "Arrivals hall"), ("term_call_1", "Ship desk"), ("arrive_1", "Lodgings"), ("term_guns", "Gun wall"), ("term_wardrobe", "Wardrobe"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores")],
     );
     inside(
         find("vantry"),

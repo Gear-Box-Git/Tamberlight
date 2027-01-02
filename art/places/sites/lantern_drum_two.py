@@ -3,6 +3,7 @@
 Frame: origin on the deck in the middle of the drum, axis along Z, 6 m overhead. Pad and dock at the -Z end,
 cottages at the +Z end. Drums one and three stand either side and are only seen from outside.
 Along Z: pad -104..-56, airlock -56..-50, lobby -50..-42, market -42..-34, crops -32..16, lawn 18..34, cottages 35..55.
+The ship hall is the market: lifts along its +X side, ship desks on the lobby wall. The stack of hangars hangs on a stem under it.
 """
 import math
 
@@ -10,13 +11,16 @@ import numpy as np
 
 from ..kit.mesh import SERIF, Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits.lantern import AXIS, BAY, COT_D, CROPS, DOOR, KIT, R, path_light, pt, put_bed, put_cottage, put_lawn, put_plant, put_stall, row_number
+from ..kits.lantern import AXIS, BAY, COT_D, CREAM, CROPS, DOOR, KIT, R, path_light, pt, put_bed, put_cottage, put_lawn, put_plant, put_stall, row_number
+from ..kits import array, concourse
 from ..kits import props_lantern as L
 from ..kits.station import KIT as STATION
 
 HALF, BAYS = 56.0, 14
 APART = 48.0
 ROWS, ROW0, PITCH = 18, -30.7, 8 / 3
+LIFT_X, LIFT_Z = 11.9, -38.0                       # the front of the lift bank: 12 m along Z, doors towards -X
+STACK, STEM = (0, -115, -42), (0, -38)             # the stack's origin (ships leave towards -Z, far under the pad) and the stem's x, z
 
 
 def drum(p, x, walkable):
@@ -166,9 +170,6 @@ def pad(p):
         p.light((3 * s, 3.4, -58.2), "#FFC98A", 1.6, 9, far=150)
     for s in (-1, 1):        # where the drum's rim comes down to the pad
         p.collide((2.6, 3.2, 1.0), (15.64 * s, 1.6, -56.47), ry(-31 * s))
-    p.spawn("arrive_1", (3.0, 0, -62.0), yaw=180)
-    for i in range(3):
-        p.spawn(f"arrive_{i + 2}", (-3.0 + 2.0 * i, 0, -59.0), yaw=180)
     p.spawn("pad_1", (0, 0, -80), yaw=180)
     p.volume("pad_1", "pad", (0, 15, -81), (40, 30, 46))
     p.volume("bay_pad_1", "keep_clear", (0, 4.5, -81), (26, 9, 42))
@@ -180,16 +181,20 @@ def garden(p):
     for i in range(25):                                  # the public walk
         p.put("lg_path", (0, 0, -40 + 4 * i))
     for s in (-1, 1):
-        for i in range(24):
-            p.put("lg_path_slim", (13 * s, 0, -40 + 4 * i))
+        for i in range(24 if s < 0 else 21):
+            p.put("lg_path_slim", (13 * s, 0, -40 + 4 * (i if s < 0 else i + 3)))
+        if s > 0:                                      # half a length, from the end of the lifts
+            p.put("lg_path_slim", (13, 0, -31), 0, (1, 1, 0.5))
         for i in range(28):
-            p.put("lg_rail", (14.5 * s, 0, -54 + 4 * i), 90)
+            if s < 0 or i not in (3, 4, 5):            # the lift bank closes the edge from -44 to -32
+                p.put("lg_rail", (14.5 * s, 0, -54 + 4 * i), 90)
         for x in (4, 8):                                 # market square
             for z in (-40, -36):
                 p.put("lg_path", (x * s, 0, z))
         for z in (-33.0, 17.0, 34.6):                    # links to the side walks
             for x in (4, 8, 11):
-                p.put("lg_path_slim", (x * s, 0.004 if x == 11 else 0, z), 90)
+                if not (s > 0 and x == 11 and z < -32):
+                    p.put("lg_path_slim", (x * s, 0.004 if x == 11 else 0, z), 90)
         for i in range(7):
             p.put("lg_lamp_post", (2.35 * s, 0, -34 + 13.2 * i))
     for i in range(7):
@@ -216,10 +221,10 @@ def garden(p):
     p.point("term_shop_lantern", "terminal", (-7.0, 0, -37.6), 1.8, label="The Long Table")
     p.put("lg_potting_bench", (8.9, 0, -37.8), -90)
     p.point("term_good_lamp", "terminal", (7.9, 0, -37.8), 1.6, label="The good lamp")
-    for x, z, y in ((-4.0, -41.2, 0), (4.0, -41.2, 0), (6.0, -41.2, 0), (-6.0, -41.2, 0)):
-        p.put("lg_planter", (x, 0, z), y)
-    p.put("pr_crate_green", (9.4, 0, -40.8), 8)
-    p.put("pr_drum", (10.6, 0, -40.6), 0, tint="#A9C0A0")
+    for x in (-8.9, 8.9):       # the ship desks have the wall; the planters and stores stand round its ends
+        p.put("lg_planter", (x, 0, -42.25), 0)
+    p.put("pr_crate_green", (8.8, 0, -43.6), 8)
+    p.put("pr_drum", (9.9, 0, -44.0), 0, tint="#A9C0A0")
     # lawn and pond
     for s in (-1, 1):
         for x in (4, 8):
@@ -268,6 +273,87 @@ def garden(p):
         p.spawn(n, at, yaw)
 
 
+def hangars(p):
+    """The stack of hangars under the drum, and in the market the lifts and ship desks for it."""
+    array.stack(p, STACK, 0)
+    p.own_mesh("stack_stem", stem(Mesh()))
+    array.lifts(p, (LIFT_X, 0, LIFT_Z), -90, n=4)
+    for n, x in enumerate((-6.4, -4.8, -3.2, 3.2, 4.8, 6.4), 1):
+        array.desk(p, n, (x, 0, -41.99), 0)
+    array.arrive(p, [(-5.6 + 1.3 * (n % 4), 0, -39.2 + 1.3 * (n // 4), 180) for n in range(12)])
+    lift_porch(p)
+
+
+def lift_porch(p):
+    """Terrazzo before the lifts, a timber pergola over their doors, the name on a green board and hedges on the roof."""
+    m = Mesh()
+    back = LIFT_X + array.DEEP
+    m.slab("terrazzo", 10.0, LIFT_X, -0.01, 0.012, -44.0, -32.0, bevel=0)
+    m.slab("steel_dark", LIFT_X, back, -0.3, -0.012, -44.0, -32.0, bevel=0)
+    for z in (-43.85, -32.15):       # a post at each end, outside the walk to the doors
+        L.stick(m, "timber", (10.15, 0, z), (10.15, 3.2, z), 0.16, bevel=0.015, solid=True)
+        m.box("steel_dark", (0.26, 0.03, 0.26), (10.15, 0.015, z), bevel=0.006)
+        L.stick(m, "timber", (10.15, 2.65, z), (10.75, 3.14, z), 0.09, bevel=0.01)
+    m.box("timber", (0.14, 0.22, 11.95), (10.15, 3.27, LIFT_Z), bevel=0.015)
+    for i in range(13):              # rafters from the beam to the roof of the lifts
+        z = -43.85 + 11.7 * i / 12
+        m.box("timber_pale", (2.4, 0.12, 0.09), (11.15, 3.44, z), bevel=0.012)
+    for z in (-43.85, -40.95, -38.0, -35.05, -32.15):
+        m.box("timber", (0.1, 0.34, 0.1), (12.15, 3.22, z), bevel=0.008)
+    q = ry(-90)
+    m.box("green", (0.07, 0.56, 3.4), (10.06, 3.28, LIFT_Z), bevel=0.02, color="#D5E5D0")
+    m.text("paint_white", "HANGARS", 0.28, (10.02, 3.17, LIFT_Z), q, font=SERIF, track=0.08)
+    for z in (-40.95, -35.05):
+        m.rod("steel_dark", (10.15, 3.16, z), (10.15, 2.96, z), 0.012, seg=8)
+        m.box("steel_dark", (0.2, 0.04, 0.2), (10.15, 2.95, z), bevel=0.008)
+        m.box("lamp_warm", (0.14, 0.18, 0.14), (10.15, 2.85, z), bevel=0.02, color=0.7)
+        m.box("steel_dark", (0.17, 0.03, 0.17), (10.15, 2.75, z), bevel=0.006)
+        p.light((10.5, 2.75, z), "#FFC98A", 1.7, 7.0, far=60)
+    for z in (-42.0, -38.0, -34.0):   # troughs for the hedges that grow on the roof
+        m.box("timber_dark", (0.72, 0.3, 3.9), (13.6, 3.2, z), bevel=0.02)
+        put_plant(p, "lg_hedge", (13.6, 3.33, z), 90, (0.95, 0.65, 0.9), solid=False)
+    p.own_mesh("lift_porch", m)
+    for z in (-44.55, -31.45):
+        p.put("lg_planter", (12.7, 0, z), 0)
+
+
+def stem(m):
+    """What the stack hangs by: a round way down from the drum's bottom plate to the top of the frame, made like the drum
+    (white plate, cream hoops, tall windows), and four stays from the frame to the drum's hoops."""
+    (x, z), top, foot = STEM, AXIS - R + 0.1, STACK[1] + array.DECKS[-1] + 0.7
+    at = lambda y: (x, y, z)
+    long = top - foot
+    m.lathe("white_panel", [(2.9, 0), (2.9, long)], at(foot), seg=12, crease=20)
+    for y, r, h in ((foot, 3.5, 0.6), (foot + 3.4, 3.15, 0.3), (foot + 7.4, 3.15, 0.3), (foot + 11.4, 3.15, 0.3), (top - 0.7, 3.9, 0.5)):
+        m.lathe("white", [(2.85, 0), (r, 0), (r, h), (2.85, h)], at(y), seg=48, color=CREAM)
+    m.lathe("steel_dark", [(3.9, 0), (4.3, 0.1), (4.3, 0.5), (2.85, 0.5)], at(top - 0.75), seg=48)
+    m.lathe("green", [(2.93, 0), (2.93, 0.7)], at(foot + 2.4), seg=12, color="#D5E5D0", crease=20)
+    for i in range(12):
+        a = math.radians(30 * i + 15)
+        d, q = np.array([math.sin(a), 0, math.cos(a)]), ry(30 * i + 15)
+        c = np.array([x, 0, z]) + d * (2.9 * math.cos(math.radians(15)) + 0.02)
+        for y in (foot + 5.55, foot + 9.55):       # the windows, lit from inside
+            if i % 2 == 0:
+                m.box("steel_dark", (1.1, 2.7, 0.08), c + [0, y, 0], q, bevel=0.02)
+                m.box("lamp_warm", (0.9, 2.5, 0.04), c + [0, y, 0] + d * 0.045, q, bevel=0, color=0.45)
+                for dy in (-0.42, 0.42):
+                    m.box("white", (1.0, 0.07, 0.05), c + [0, y + dy, 0] + d * 0.07, q, bevel=0, color=CREAM)
+            else:
+                m.box("steel", (0.7, 2.4, 0.1), c + [0, y, 0], q, bevel=0.02)
+        a = math.radians(30 * i)                   # rods up the corners
+        e = np.array([math.sin(a), 0, math.cos(a)]) * 3.0 + [x, 0, z]
+        m.rod("steel", e + [0, foot + 0.6, 0], e + [0, top - 0.7, 0], 0.09, seg=8)
+    for s in (-1, 1):
+        for hoop in (-40.0, -32.0):
+            a = np.array([16.0 * s, foot, -37.0 if hoop > z else -39.0])
+            b = np.array([9.7 * s, AXIS - math.sqrt((R + 0.3) ** 2 - 9.7 ** 2), hoop])
+            m.rod("steel", a, b, 0.28, seg=12, caps=True)
+            m.box("steel_dark", (1.1, 0.5, 1.1), a + [0, 0.1, 0], bevel=0.05)
+            m.box("steel_dark", (0.9, 0.5, 0.7), b, rz(30 * s), bevel=0.05)
+    m.collide((6.0, long, 6.0), (x, (top + foot) / 2, z))
+    return m
+
+
 def outside(p):
     for s in (-1, 1):
         drum(p, APART * s, False)
@@ -286,16 +372,17 @@ def outside(p):
     p.put("ex_tanks", (0, AXIS, HALF + 11.5))
     p.put("ex_dish", (0, AXIS + 3.2, HALF + 4), rot=ry(30))
     p.put("ex_nav_light", (0, AXIS + R + 0.3, -HALF))
-    p.volume("lantern_nofly", "nofly", (0, AXIS, 4), (150, 60, 140))
+    p.volume("lantern_nofly", "nofly", (0, 11, 4), (150, 50, 140))     # stops above the stack and its ways out
 
 
 def build():
-    p = Place("lantern_drum_two", [KIT, STATION])
+    p = Place("lantern_drum_two", [KIT, STATION, array.KIT, concourse.KIT])
     drum(p, 0, True)
     pad(p)
     dock(p)
     garden(p)
     outside(p)
+    hangars(p)
     # The air stops at the outer door; the weight carries on across the pad.
     p.volume("gravity_drum", "gravity", (0, AXIS, 0), (2 * R, 2 * R, 2 * HALF + 1), (0, -9.81, 0))
     p.volume("interior_drum", "interior", (0, AXIS, 0), (2 * R, 2 * R, 2 * HALF))
@@ -313,4 +400,7 @@ def build():
     p.view("pad", (-13, 6.5, -99), (3, 2, -56), 70)
     p.view("outside", (-104, 46, -120), (4, 2, -8), 58)
     p.view("side", (34, 34, -40), (3, 2, 6), 72)
+    p.view("lifts", (5.5, 1.65, -33.5), (13, 1.6, -39.5), 80)
+    p.view("desks", (1.6, 1.65, -36.0), (-4.5, 1.2, -42), 80)
+    p.view("stack", (-120, -20, -170), (0, -60, -20), 60)
     return p

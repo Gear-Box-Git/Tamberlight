@@ -33,6 +33,7 @@ func _initialize() -> void:
 	await _left_half_built()
 	_numbers()
 	_vantry()
+	_stations()
 	_shades()
 	_crowd()
 	_glows()
@@ -58,7 +59,7 @@ func _left_half_built() -> void:
 		p.slowly = true
 		p.patience = -1
 		root.add_child(p)
-		while p._slice == 0:
+		while not p.data.has("name"):  # its file is read
 			await process_frame
 		for i in wait:
 			await process_frame
@@ -75,7 +76,7 @@ func _left_half_built() -> void:
 func _numbers() -> void:
 	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
 	var link := UiGameLink.new()
-	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+	for town: Array in [[5, "corrin", 26], [7, "vantry", 22], [56, "port", 12]]:
 		for pad: int in town[2]:
 			var n := str(pad + 1)
 			var line := {"type": "Cleared", "pad": pad}
@@ -83,7 +84,7 @@ func _numbers() -> void:
 			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
 			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
 			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
-	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}.") and tower.contains("cleared for pad {pad}."), "and the clips are read from the same words")
 	link.free()
 	var ring := CorrinRing.new()
 	root.add_child(ring)
@@ -126,6 +127,28 @@ func _vantry() -> void:
 	port.look_from(Vector3(0, 2000, 0))
 	check(not port.hall._inside_shown, "but not from high up")
 	port.queue_free()
+
+
+## Every station with hangars on it draws them, each painted with its number, and only the rooms that can be seen.
+func _stations() -> void:
+	for file: String in ["harrow_refinery", "ostrell_bastion", "stackhouse", "lantern_drum_two", "reefwright_shell", "odd_lot", "burrow"]:
+		var port := StationPort.new(file, Place._read(file).spawns)
+		port.slowly = false
+		root.add_child(port.hub)
+		port.stand()
+		check(port.bays.size() == 11, "%s has its hangars, not %d" % [file, port.bays.size()])
+		for i in port.bays.size():
+			var h := port.bays[i]
+			var n := i + 2  # after the open pad
+			var shown := range(1, Bays.NUMBERS + 1).filter(func(k: int) -> bool: return h._groups.has("home_%d" % k) and h._groups["home_%d" % k].visible and h._groups["home_%d" % k].get_child_count() > 0)
+			check(shown == [n], "hangar %d of %s is painted %s" % [n, file, shown])
+			check(port.piece(h.place, h.global_position + Vector3(0.1, 0, 0)) == h, "the server's hangar %d of %s is that one" % [n, file])
+			port.look_from(h.to_global(Vector3(0, 1.7, 0)))
+			check(port.bays.filter(func(p: Place) -> bool: return p._inside_shown) == [h], "in hangar %d of %s only it is drawn" % [n, file])
+			check(not port.hub._inside_shown and port.hub.visible, "and the rooms of %s are not" % file)
+			port.look_from(h.to_global(Vector3(0, 5, Bays.room_of(h).position.z - 20.0)))
+			check(h._inside_shown and port.hub._inside_shown, "hangar %d of %s can be seen from before its door" % [n, file])
+		port.hub.free()
 
 
 ## Of many people only the nearest few cast shadows, and what never cast one never does.

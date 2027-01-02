@@ -573,8 +573,8 @@ impl Fuzz {
     }
     fn fight(&mut self, i: usize) -> FightAction {
         let who = if self.chance(0.4) { self.bodies[i] } else { self.body() };
-        let point = self.pick(&["term_guns", "term_wardrobe", "term_gunsmith", "term_outfitter", "term_clinic", "bed", "bed_clinic", "ore_1", "weigh_1", "cook_1", "mend_1", "vent_1", ""]).to_string();
-        let place = self.pick(&["corrin_hangar", "vantry", "hale_prison"]);
+        let point = self.pick(&["term_guns", "term_wardrobe", "term_gunsmith", "term_outfitter", "term_clinic", "bed_2", "bed_clinic", "ore_1", "weigh_1", "cook_1", "mend_1", "vent_1", ""]).to_string();
+        let place = self.pick(&["corrin_hall", "vantry", "hale_prison"]);
         let target = self.game.building_named(place).unwrap_or(EntityId(1));
         let (gun, n) = (self.n(4) as u8, self.n(60));
         let id = self.pick(gear());
@@ -1496,8 +1496,8 @@ fn a_swap_moves_each_thing_once() {
 fn part_of_a_powered_suit_does_not_nail_a_player_down() {
     let mut f = Fuzz::new(&[Preview::Fight], false, 1, 5);
     f.wait(60);
-    let hangar = tl_sim::scene().iter().position(|b| b.name == "corrin_hangar" && b.place.point("term_wardrobe").is_some()).unwrap();
-    let target = f.game.building_named("corrin_hangar").unwrap();
+    let hangar = tl_sim::scene().iter().position(|b| b.name == "corrin_hall" && b.place.point("term_wardrobe").is_some()).unwrap();
+    let target = f.game.building_named("corrin_hall").unwrap();
     let at = tl_sim::scene()[hangar].out(tl_sim::scene()[hangar].place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY);
     f.game.move_person(who(0), at);
     f.wait(5);

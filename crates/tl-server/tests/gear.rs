@@ -20,6 +20,10 @@ const KNIFE: ItemId = ItemId(75);
 const SMOKE: ItemId = ItemId(76);
 type G = Game<MemoryStorage>;
 
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn content() -> Content {
     static CONTENT: OnceLock<Content> = OnceLock::new();
     CONTENT.get_or_init(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap()).clone()
@@ -57,12 +61,12 @@ fn open_with(disk: &MemoryStorage, on: &[Preview]) -> (G, EntityId) {
     for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
         g.join(who, name).unwrap();
         g.vouch(who);
-        g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
+        g.move_person(who, lodge().out(lodge().place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     }
     for _ in 0..4 {
         g.step(|_, _| Control::None);
         at = at.or(g.take_out().into_iter().find_map(|(_, m)| match m {
-            ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+            ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "corrin_hall" => Some(id),
             _ => None,
         }));
     }
@@ -169,7 +173,7 @@ fn a_made_suit_goes_on_and_off_with_everything_that_hangs_from_it() {
 
     // Buying another in its place, twice with one request, sends the made one back once.
     let buy = Action::Fight(FightAction::Buy { target: at, point: "term_wardrobe".into(), id: "dray_medium_chest".into(), count: 1 });
-    g.move_person(ANN, scene()[0].out(scene()[0].place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY));
+    g.move_person(ANN, lodge().out(lodge().place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY));
     g.step(|_, _| Control::None);
     for _ in 0..2 {
         g.request(ANN, TxId(9), buy.clone()).unwrap();
