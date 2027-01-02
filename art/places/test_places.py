@@ -125,6 +125,24 @@ class Places(unittest.TestCase):
         half = max(np.abs(one[0][:, 0]).max() for one in m.parts["black"])
         self.assertLess(max(abs(row[0][0]), row[-1][1]), half - 0.1)
 
+    def test_no_post_stands_before_a_sign_in_the_mine(self):
+        """Five of them hung behind the timber of a gate, the lift's posts or a mast."""
+        from .sites import hale_prison as h
+        p = h.build()
+        self.assertGreater(len(p.signs), 20)
+        self.assertEqual(faults.unread(p, faults.scene(p), (0.0, h.LOW)), [])
+        p.own_mesh("post", Mesh().box("yellow", (0.6, 5, 0.1), np.array([4.0, 2.5, -8.0])))
+        self.assertTrue([x for x in faults.unread(p, faults.scene(p), (0.0, h.LOW)) if "(4.00, 3.10, -9.00)" in x])
+
+    def test_a_big_clock_is_round(self):
+        """The mine's weigh scale had a face with 18 sides, a metre across and at eye height."""
+        from .kits import harrow
+        m = Mesh()
+        harrow.gauge(m, (0, 0, 0), 0.46)
+        rim = np.concatenate([q[0] for q in m.parts["paint_white"]])[:, :2]
+        ways = np.unique(np.round(np.arctan2(rim[:, 1], rim[:, 0]), 2)[np.hypot(*rim.T) > 0.3])
+        self.assertGreater(len(ways), 40)
+
     def test_the_fault_finder_finds_faults(self):
         """A floating shelf, a prop off the wall, one through another and a loose part must all be reported."""
         kit = Kit("t")
