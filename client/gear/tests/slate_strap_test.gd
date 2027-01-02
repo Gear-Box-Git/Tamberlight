@@ -50,6 +50,9 @@ func _person(body: String, worn: String) -> void:
 	rig.cradle_mount().add_child(straps)
 	rig.advance(STEP)
 	straps.step()
+	# A full hall once spent a fifth of its draws on slates too small to see.
+	for part: GeometryInstance3D in straps.parts():
+		_check(part.visibility_range_end == SlateStraps.NEAR, "%s: %s is drawn however far off" % [body, part.name])
 	var bare := _length(rig)
 	# Dressed after the slate went on, so that the straps have to notice.
 	if worn.begins_with("jacket"):

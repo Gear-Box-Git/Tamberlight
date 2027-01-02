@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the country, the caves, the belt and space from any place, at any hour and in any weather. See README.md.
-##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT] [sharp=1]
+##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT] [sharp=1] [wait=90]
 ## It draws the same world as the game with none of the game round it, so it starts quickly and needs little memory.
 ##
 ## Each line of FILE is one picture: a name, a kind, its numbers, and words. Angles are degrees, lengths metres.
@@ -9,16 +9,19 @@ extends SceneTree
 ##   NAME cave NUMBER X Y Z HEADING PITCH       in a cave's own frame; heading from +X towards +Z; the suit lamp is on
 ##   NAME space FRAME X Y Z TX TY TZ            from a point to another, in a body's or station's own axes; -1 is the system
 ##   NAME rock LEAST MOST ABOVE SIDE OFF        a belt rock by radius, from so many radii above it (see belt_lab.gd)
-##   NAME site SCENE X Y Z HEADING PITCH        at an outpost, which is built there; heading from its own -Z to +X
+##   NAME site SCENE X Y Z HEADING PITCH        at an outpost, which is built there; heading from its own -Z to +X;
+##                                              or at corrin_ring, all of it, from its hub's own axes
 ##   NAME ship MODEL AROUND ABOVE LENGTHS       a ship in open space, shut and stowed, from so many of its lengths off: AROUND 0 is its
 ##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
 ## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
-## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing).
+## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing),
+## detail=NUMBER (how many of its edges off ground gives way to finer pieces), slide=NUMBER (after the picture,
+## detail becomes this, and ten more, NAME_0 to NAME_9, show finer ground settle; with --fixed-fps 10 they are 0.1 s apart).
 
 const RADIUS := {2: 200000.0, 3: 125000.0, 4: 90000.0}
 const DAY := 9000
 
-var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": "", "sharp": "0"}
+var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": "", "sharp": "0", "wait": "90"}
 var world: Node3D
 var caves: Node3D
 var belt: Node3D
@@ -120,7 +123,7 @@ func _take(w: PackedStringArray) -> void:
 				seconds = _when(frame, Vector3(at[0], at[1], at[2]).normalized(), float(words.sun))
 		"space", "site":
 			if w[1] == "site":
-				frame = ground.site(w[2])
+				frame = 5 if w[2] == "corrin_ring" else int(ground.site(w[2]))
 				var a := deg_to_rad(n[3])
 				var b := deg_to_rad(n[4])
 				look = Vector3(sin(a) * cos(b), sin(b), -cos(a) * cos(b))
@@ -130,12 +133,19 @@ func _take(w: PackedStringArray) -> void:
 					for old: String in built:
 						built[old][0].queue_free()
 					built.clear()
-					var place := Place.new()
-					place.place = w[2]
-					root.add_child(place)
-					place.show_group("standin_terrain", false)
-					place.show_group("standin_ship", false)
-					built[w[2]] = [place, frame]
+					if w[2] == "corrin_ring":
+						var ring := CorrinRing.new()
+						root.add_child(ring)
+						ring.set_time(seconds)
+						ring.look_from(Vector3(n[0], n[1], n[2]))
+						built[w[2]] = [ring, frame]
+					else:
+						var place := Place.new()
+						place.place = w[2]
+						root.add_child(place)
+						place.show_group("standin_terrain", false)
+						place.show_group("standin_ship", false)
+						built[w[2]] = [place, frame]
 				if words.has("sun"):
 					seconds = _when(frame, Vector3.UP, float(words.sun))
 			else:
@@ -177,12 +187,20 @@ func _take(w: PackedStringArray) -> void:
 	cam.look_at_from_position(eye, eye + look, up if absf(look.dot(up)) < 0.995 else up.cross(Vector3.RIGHT))
 	for part: Node3D in [world, caves, belt]:
 		part.position = eye
+	if words.has("slide"):  # so that it is all there when the film starts
+		ground.set_detail_level(float(words.slide), world.STONES_REACH[2], world.BOULDERS_REACH[2])
+		world.set_view(frame, at[0], at[1], at[2], seconds)
+		while int(world.surroundings.get("unfinished", 0)) > 0:
+			await process_frame
+			world.set_view(frame, at[0], at[1], at[2], seconds)
+	if words.has("detail"):
+		ground.set_detail_level(float(words.detail), world.STONES_REACH[2], world.BOULDERS_REACH[2])
 	var quiet := 0
 	var rounds := 0
 	var waited := Time.get_ticks_msec()
 	while quiet < 4:
-		if Time.get_ticks_msec() - waited > 90000:
-			print("WRONG: the ground of %s was not finished, so its picture shows less than the game" % w[0])
+		if Time.get_ticks_msec() - waited > int(arg.wait) * 1000:
+			print("WRONG: the ground of %s was not finished, so its picture shows less than the game. Left of ground, caves, belt: %s" % [w[0], [world, caves, belt].map(func(part: Node3D) -> int: return int(part.surroundings.get("unfinished", 0)))])
 			break
 		rounds += 1
 		for part: Node3D in [world, caves, belt]:
@@ -197,7 +215,9 @@ func _take(w: PackedStringArray) -> void:
 		var a := deg_to_rad(n[4])
 		var b := deg_to_rad(n[5])
 		cam.look_at(eye + axes * Vector3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), axes.y)
-		caves.light_way(cam.global_basis, true)
+		for i in 120:  # it turns down for rock close by little by little
+			caves.light_way(cam.global_basis, true)
+			await process_frame
 	for name: String in built:
 		var place: Node3D = built[name][0]
 		place.visible = built[name][1] == frame
@@ -211,6 +231,13 @@ func _take(w: PackedStringArray) -> void:
 	for i in drawn:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, w[0]], 0.92)
+	if words.has("slide"):
+		ground.set_detail_level(float(words.slide), world.STONES_REACH[2], world.BOULDERS_REACH[2])
+		for i in 10:
+			world.set_view(frame, at[0], at[1], at[2], seconds)
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_jpg("%s/%s_%d.jpg" % [arg.out, w[0], i], 0.95)
+			print("%s_%d: %d pieces to come or to settle" % [w[0], i, int(world.surroundings.get("unfinished", 0))])
 	RenderingServer.render_loop_enabled = false
 	for ship in ships:
 		ship.free()

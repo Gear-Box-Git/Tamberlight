@@ -11,7 +11,7 @@ from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, armour, bx, mc, plate, sl
 from ..kits.station import KIT as STATION
-from ..ostrell.common import door, ground, inside, outer_door, pad, ramp, room, slab
+from ..ostrell.common import deck, door, ground, inside, outer_door, pad, ramp, room, slab
 
 F = 1.2  # floor height, clear of drifting snow
 
@@ -24,6 +24,8 @@ def build():
     slab(m, -22.5, 22.5, -56, -9, mat="steel_dark", color=0.8, depth=2.5)
     ramp(m, -22.5, -30, 90, drop=2.5, run=12, mat="steel_dark")
     drift.round_yards(m, [(-22.5, 22.5, -56, -9)], 6, clear=[(-3, 3, -9, 0)], lap=1.6, **drift.lie(p, drift.ICE))
+    deck(m, -22.5, 22.5, -56, -9, (0, 0, -33))
+    drift.tongues(m, (-22.5, 22.5, -56, -12), 8, 73, **drift.lie(p, drift.ICE))
     pad(p, m, "pad_1", 0, -33, 42, 42, "1")
     # one room and an airlock
     room(p, -2, 2, -5.0, -1.0, F, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door", ("w", 0): "ob_wall_service"})
@@ -76,7 +78,7 @@ def build():
         x0 = w0 - 0.12 - (w0 - w1) / (top - 0.45) * max(h - 0.45, 0)       # its upper edge lies inside the leaning skin
         x1, z = 5.0 + 6.4 * a ** 0.5 + 0.5 * math.sin(11 * u) * a, 8.5 - 14.4 * u
         return x0 + (x1 - x0) * v, (h + 0.55) * (1 - v) ** 2 - 0.55 + 0.05 * math.sin(7 * v + 13 * u) * v * (1 - v) * 4, z + (z - 1.3) * 0.25 * v
-    k = Mesh().sheet(drift.ICE["mat"], heap, 32, 12, color=drift.ICE["color"], both=False)
+    k = Mesh().sheet(drift.ICE["mat"], heap, 32, 12, color=drift.lie(p, drift.ICE)["color"], both=False)
     m.merge(drift.lay(k, drift.heading(p)))
     for ln, z in ((9.0, 1.3), (12.0, 1.3)):
         h = 1.55 if ln < 10 else 0.9

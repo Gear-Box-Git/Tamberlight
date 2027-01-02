@@ -34,7 +34,7 @@ const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"),
 const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.070, 0.088, 0.120), 4: Vector3(0.173, 0.216, 0.300)}
 ## By day, sunny slopes light the shade beside them. Oru's thick air does that by itself. A low Sun still shines
 ## straight on a cliff, so this does not fade with it until it sets.
-const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.28, 0.26, 0.24)}
+const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.50, 0.465, 0.43)}
 const STARLIGHT_TOP := 30000.0
 const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
 const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
@@ -229,7 +229,10 @@ func _stone(fine: int) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Tells these from the big boulders, which are solid and must keep their shape.
-	st.set_color(Color.BLACK)
+	# Green are those whose edges the shader wears down, for which it needs to know their faces.
+	st.set_color(Color.GREEN if fine == 2 else Color.BLACK)
+	if fine == 2:
+		_stone_skin.set_shader_parameter("cuts", PackedVector4Array(cuts.map(func(c: Plane) -> Vector4: return Vector4(c.normal.x, c.normal.y, c.normal.z, c.d))))
 	for cut in cuts:
 		var face := Array(corners).filter(func(p: Vector3) -> bool: return absf(cut.distance_to(p)) < 0.001)
 		if face.size() < 3:

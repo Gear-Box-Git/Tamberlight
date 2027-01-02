@@ -42,8 +42,8 @@ def nodes(path):
     return {n["name"]: (np.array(n.get("translation", (0, 0, 0)), float), g["nodes"][up[i]].get("name") if i in up else None) for i, n in enumerate(g["nodes"]) if "name" in n}
 
 
-def ship_bodies(s, tree):
-    """tree: {"out:" or "": nodes(...)}."""
+def ship_bodies(s, tree, free=FREE):
+    """tree: {"out:" or "": nodes(...)}. free: parts to leave out."""
     motions = {}
     for m in s.data.get("motions", []):
         motions.setdefault(m["part"], []).append(m)
@@ -60,10 +60,10 @@ def ship_bodies(s, tree):
         for n in t:
             up = chain(n)
             by = [c for c in up if c in motions]
-            if not by or FREE.search(n) or not (names == pre + n).any():
+            if not by or free.search(n) or not (names == pre + n).any():
                 continue
             for group in {m["group"] for c in by for m in motions[c]}:
-                if FREE.search(group):
+                if free.search(group):
                     continue
 
                 def pose(v, up=up, group=group, root=root):
