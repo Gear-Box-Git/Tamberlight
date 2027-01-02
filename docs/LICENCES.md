@@ -2,7 +2,7 @@
 
 | Item | Source | Licence | Used in |
 |---|---|---|---|
-| Barlow Bold, Barlow SemiBold, Barlow Condensed SemiBold (lettering painted on ships) | https://github.com/google/fonts/tree/main/ofl/barlow | SIL Open Font License 1.1, copy in `art/ships/fonts/OFL.txt` | `art/ships` |
+| Barlow Bold, Barlow SemiBold, Barlow Condensed SemiBold (lettering painted on ships, and the numbers in `client/ships/digits.png`) | https://github.com/google/fonts/tree/main/ofl/barlow | SIL Open Font License 1.1, copy in `art/ships/fonts/OFL.txt` | `art/ships` |
 | Godot 4.8 | godotengine.org | MIT | Client engine |
 | Rust crates | crates.io, listed in `Cargo.lock` | Each crate's own; to be checked automatically before the first release | Client and server |
 | Opus voice codec (libopus 1.6), built from source by the crate `opusic-sys` | opus-codec.org, crates.io | BSD 3-Clause; its notice must ship with the game | Client and server |

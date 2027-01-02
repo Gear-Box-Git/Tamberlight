@@ -409,8 +409,8 @@ macro_rules! hulls {
 }
 
 /// File name and contents.
-pub const HULLS: [(&str, &str); 22] = hulls! {
+pub const HULLS: [(&str, &str); 25] = hulls! {
     "arc_44" "commons" "conger" "drudge" "evensong" "fry" "gannet" "linnet"
     "magpie" "mastiff" "meridian" "nocturne" "patience" "pick" "relay" "shoal"
-    "slow_lorry" "stoat" "stoat_crew" "stray" "tern" "wren"
+    "slow_lorry" "stoat" "stoat_crew" "stray" "tern" "tern_cargo" "tern_escort" "tern_medical" "wren"
 };

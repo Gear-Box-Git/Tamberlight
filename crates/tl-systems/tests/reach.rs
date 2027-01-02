@@ -175,6 +175,30 @@ const STAND: &[(&str, PartKind, (f64, f64))] = &[
     ("tern", Scanner, (0.00, -17.15)),
     ("tern", Engines, (0.00, 5.10)),
     ("tern", Tanks, (-0.35, 5.10)),
+    ("tern_cargo", Reactor, (-0.35, 4.65)),
+    ("tern_cargo", Cooler, (1.25, 4.60)),
+    ("tern_cargo", Shield, (1.25, 4.60)),
+    ("tern_cargo", LongDrive, (0.95, 5.10)),
+    ("tern_cargo", AirPlant, (1.25, 4.60)),
+    ("tern_cargo", Scanner, (0.00, -17.15)),
+    ("tern_cargo", Engines, (0.00, 5.10)),
+    ("tern_cargo", Tanks, (-0.35, 5.10)),
+    ("tern_escort", Reactor, (-0.35, 4.65)),
+    ("tern_escort", Cooler, (1.25, 4.60)),
+    ("tern_escort", Shield, (1.25, 4.60)),
+    ("tern_escort", LongDrive, (0.95, 5.10)),
+    ("tern_escort", AirPlant, (1.25, 4.60)),
+    ("tern_escort", Scanner, (0.00, -17.15)),
+    ("tern_escort", Engines, (0.00, 5.10)),
+    ("tern_escort", Tanks, (-0.35, 5.10)),
+    ("tern_medical", Reactor, (-0.35, 4.65)),
+    ("tern_medical", Cooler, (1.25, 4.60)),
+    ("tern_medical", Shield, (1.25, 4.60)),
+    ("tern_medical", LongDrive, (0.95, 5.10)),
+    ("tern_medical", AirPlant, (1.25, 4.60)),
+    ("tern_medical", Scanner, (0.00, -17.15)),
+    ("tern_medical", Engines, (0.00, 5.10)),
+    ("tern_medical", Tanks, (-0.35, 5.10)),
     ("wren", Reactor, (0.00, 2.70)),
     ("wren", Cooler, (0.50, 2.75)),
     ("wren", Shield, (-0.85, 3.15)),
@@ -202,7 +226,7 @@ fn sys_001_flaps_and_tiles_are_in_reach_from_outside() {
             assert!(HullJob::FreeFlap { right }.in_reach(&spec, by) && !HullJob::FreeFlap { right: !right }.in_reach(&spec, by), "{}", spec.name);
         }
     }
-    assert_eq!(flaps, 13);
+    assert_eq!(flaps, 16);
 }
 
 #[test]
@@ -217,5 +241,16 @@ fn sys_001_every_part_is_in_reach_of_somebody_standing() {
         assert!(Job::SwapFuse(*part).in_reach(&spec, far, true, 0.0), "{model} {part:?}: the fuse shelf is at the seat");
     }
     let ships: std::collections::BTreeSet<_> = STAND.iter().map(|s| s.0).collect();
-    assert_eq!((ships.len(), STAND.len()), (22, 22 * PartKind::ALL.len()));
+    assert_eq!((ships.len(), STAND.len()), (25, 25 * PartKind::ALL.len()));
+}
+
+/// What is bolted on to a Tern wants power and room. Its weight, drag and turning are in crates/tl-flight/tests/fleet.rs.
+#[test]
+fn shp_006_fits_of_the_tern_change_power_armour_and_rooms() {
+    let [tern, medical, escort] = ["tern", "tern_medical", "tern_escort"].map(|m| SystemsSpec::named(m).unwrap());
+    let wants = |s: &SystemsSpec| s.power.normal.iter().map(|b| u32::from(*b)).sum::<u32>();
+    assert!(wants(&escort) > wants(&tern) && wants(&medical) != wants(&tern), "{} {} {}", wants(&tern), wants(&medical), wants(&escort));
+    let armour = |s: &SystemsSpec| s.plates.iter().map(|p| f64::from(p.hp as f32)).sum::<f64>();
+    assert!((armour(&escort) / armour(&tern) - 1.6).abs() < 0.01);
+    assert!(medical.hardpoints.is_empty() && medical.rooms.iter().any(|r| r.name == "treatment") && !tern.rooms.iter().any(|r| r.name == "treatment"));
 }

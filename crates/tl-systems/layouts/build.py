@@ -53,6 +53,18 @@ SHIPS = dict(
         ("seat_gunner_2", 8, dict(name="turret mid", z=30)), ("seat_gunner_4", 8, dict(name="turret stern", z=116, up=1)),
         ("Remote", 7, dict(name="turret belly fore", z=-72, up=-1)), ("Remote", 7, dict(name="turret belly aft", z=122, up=-1))], 6, 30000, {}),
 )
+# The Tern as the yard refits her (data/market/fits.ron). Each is the Tern but for what is named here. armour multiplies the plates,
+# and power replaces columns of the saved set-ups: what is bolted on wants power too.
+FITS = dict(
+    tern_cargo=dict(),
+    tern_medical=dict(front=[], turrets=[], roles={}, power={0: (1, 1, 0, 0, 0, 0), 4: (3, 4, 3, 2, 3, 2)}),
+    tern_escort=dict(turrets=[("seat_copilot", 5, dict(y=3.26, z=-2.0, up=1)), ("seat_copilot", 5, dict(y=3.26, z=3.5, up=1))], armour=1.6,
+                     power={0: (6, 8, 6, 0, 2, 0), 1: (5, 8, 5, 4, 3, 0)}, racks=[("Tally", 2, 3, (-3.95, -1.32, -.3)), ("Tally", 2, 3, (3.95, -1.32, -.3))]),
+)
+OF = {fit: fit.rsplit("_", 1)[0] for fit in FITS}              # the ship each is made from
+for fit, own in FITS.items():
+    maker, blocks, front, turrets, guards, scan, roles = SHIPS[OF[fit]]
+    SHIPS[fit] = (maker, blocks, own.get("front", front), own.get("turrets", turrets), guards, scan, own.get("roles", roles))
 # Stairs and arches the model does not list as doors, where the nearest rooms would be a wrong guess.
 STAIRS = dict(tern=[("dockside", "lobby")], meridian=[("lobby", "hall")], drudge=[("ramp_bay", "lobby")])
 # Multiplies shield, hull and armour, to bring a full crew to the strength in crates/tl-combat/tests/strength.rs.
@@ -104,7 +116,7 @@ def from_model(ship, m):
                 group[i] = new
     for a, b in doors:
         join(a, b)
-    for a, b in STAIRS.get(ship, []):
+    for a, b in STAIRS.get(OF.get(ship, ship), []):
         passages.append((names.index(a), names.index(b)))
         join(*passages[-1])
     while len(set(group)) > 1:
@@ -163,7 +175,9 @@ BASE = dict(  # columns: guns, shield, engines, long drive, air, cooling
 
 def write(ship, model):
     maker, blocks, front, turrets, guards, scan, _ = SHIPS[ship]
+    fit, made_of = FITS.get(ship, {}), OF.get(ship, ship)
     fly = flight(ship)
+    fly["mass"] = flight(made_of)["mass"]                       # pods and turrets make no stronger hull
     tough, gun = MAKERS[maker]
     names, boxes, doors, passages, seats, parts = from_model(ship, model)
     pilot = next(r for _, role, r in seats if role == "Pilot")
@@ -172,8 +186,10 @@ def write(ship, model):
     x, y, z = W/2, H/2, L/2
     base, sets = BASE["small" if blocks == 12 else "big"]
     times = blocks//base
+    for column, new in fit.get("power", {}).items():
+        sets = {k: tuple(new[i] if c == column else b for c, b in enumerate(v)) for i, (k, v) in enumerate(sets.items())}
     size = 1 if L < 20 else 2 if L < 50 else 3 if L < 100 else 4
-    own = TOUGH.get(ship, 1)
+    own = TOUGH.get(made_of, 1)
     hull = round(800*own*tough*(tonnes/62)**.5, -1)
     strength = round(300*own*(tonnes/62)**.42, -1)
     o = []
@@ -202,7 +218,8 @@ def write(ship, model):
         at = -z+(r+.5)*L/max(1, rows//2)
         plates += [(f"back {r+1}", (0, y, at)), (f"belly {r+1}", (0, -y, at))]
     # Plates are about a fiftieth of the ship's mass.
-    mass, drag = fly["mass"]*.03*tough/len(plates), L*H*.075/rows
+    hp, more = round(hp*fit.get("armour", 1), 1), fit.get("armour", 1)
+    mass, drag = fly["mass"]*.03*tough*more/len(plates), L*H*.075/rows
     for n, at in plates:
         o.append(f'        (name: "{n}", at: {vec(at)}, hp: {f(hp)}, stops: {f(stops)}, mass: {f(round(mass))}, drag: {f(round(drag, 1))}),')
     o += ["    ],", "    seats: ["]
@@ -228,7 +245,7 @@ def write(ship, model):
         side = 1 if i % 2 == 0 else -1
         point(f"guard {i+1}", "PointDefence", 4, (side*x*.9, 0, -z*.7+(i+.5)*L*.7/guards), (side, 0, 0), 1.6, "Lash", 2)
     rack = RACKS.get(ship)
-    racks = f'(missile: "{rack[0]}", count: {rack[1]}, size: {rack[2]}, at: {vec((0, -y*.8, 0))})' if rack else ""
+    racks = ", ".join(f'(missile: "{n}", count: {c}, size: {s}, at: {vec(at)})' for n, c, s, at in fit.get("racks") or ([(*rack, (0, -y*.8, 0))] if rack else []))
     tubes = ", ".join(f'(torpedo: "{n}", size: {s}, room: {names.index(r)}, spares: {c})' for n, s, r, c in TUBES.get(ship, []))
     o += ["    ],", f"    racks: [{racks}],", f"    tubes: [{tubes}],", f"    scan_range: {f(scan)},",
           f"    decoys: {6 if L < 50 else 20},", ")", ""]

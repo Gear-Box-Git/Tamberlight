@@ -160,7 +160,7 @@ fn the_law_and_a_fight_hold_people_where_they_are() {
 fn told_of(g: &mut G, known: &mut Vec<EntityId>, who: AccountId, model: &str) {
     for (_, m) in g.take_out().into_iter().filter(|(a, _)| *a == who) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, .. } if m == model => known.push(id),
+            ToClient::Spawn { id, kind: EntityKind::Ship { model: m, .. }, .. } if m == model => known.push(id),
             ToClient::Despawn { id } => known.retain(|i| *i != id),
             _ => {}
         }

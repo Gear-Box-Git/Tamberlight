@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # Seen in the world as it happens, so it needs no words.
-SEEN = {"PointChanged", "Seated", "LeftSeat", "CrateStrapped"}
+SEEN = {"PointChanged", "Seated", "LeftSeat", "CrateStrapped", "Painted"}
 # The interface works these out from other numbers.
 OWN_WAY = {"low_fuel": "v[\"fuel\"] < 0.15", "stall": "stalling"}
 QUOTED = re.compile(r'"([^"]*)"')

@@ -327,7 +327,7 @@ fn told(g: &mut Game<MemoryStorage>, all: &mut HashMap<EntityId, String>) -> Vec
     let mut said = Vec::new();
     for (_, m) in g.take_out() {
         match m {
-            ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model }, .. } => drop(all.insert(id, model)),
+            ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model, .. }, .. } => drop(all.insert(id, model)),
             ToClient::Despawn { id } => drop(all.remove(&id)),
             ToClient::Event(GameEvent::Local(LocalNews::Says { line, .. })) => said.push(line.text),
             _ => {}

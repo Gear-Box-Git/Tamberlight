@@ -3,6 +3,9 @@ extends SpotLight3D
 ## The lamp on your own suit, on and off with "lamp" while on foot or floating. Only you see it: the
 ## server does not know of it yet.
 
+## Set while a gun with a lamp of its own is in hand: the button is then for that one, and this stays as it is.
+static var on_gun := false
+
 const FOREHEAD := 1.62 ## metres above the feet
 
 var controls: UiControls
@@ -26,7 +29,7 @@ static func make(c: UiControls, l: UiGameLink) -> UiSuitLamp:
 
 func _process(_dt: float) -> void:
 	var walking := controls.context == "foot"
-	if walking and Input.is_action_just_pressed("lamp"):
+	if walking and not on_gun and Input.is_action_just_pressed("lamp"):
 		on = not on
 	var eye := get_viewport().get_camera_3d()
 	visible = on and walking and eye != null

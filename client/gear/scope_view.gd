@@ -20,6 +20,13 @@ var off := Vector2.ZERO: ## where the sights have wandered to, in pixels from th
 			queue_redraw()
 
 
+var warm := false: ## a warm sight, whose picture of the world is cold and dim
+	set(v):
+		if v != warm:
+			warm = v
+			queue_redraw()
+
+
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,6 +43,8 @@ func _draw() -> void:
 	var middle := size / 2.0 + off
 	var r := size.y * FILL
 	var wide := size.length()
+	if warm:
+		draw_circle(middle, r, Color(0.04, 0.08, 0.12, 0.35 * closeness))
 	# A ring wide enough to reach every corner, wherever the sights are.
 	draw_arc(middle, r + wide / 2.0, 0, TAU, 96, Color(0.01, 0.01, 0.012, closeness), wide)
 	draw_arc(middle, r, 0, TAU, 128, Color(0, 0, 0, closeness * 0.8), 6.0, true)

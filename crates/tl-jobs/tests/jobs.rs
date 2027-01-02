@@ -287,6 +287,27 @@ fn losing_the_only_crate_lets_a_new_player_start_again() {
     assert_eq!(audit.scrapped, 1);
 }
 
+/// All the crates of a job go down with one ship: the job ends once, and a repeated claim changes nothing.
+#[test]
+fn a_ship_lost_with_all_the_crates_of_a_job_ends_it_once() {
+    let (mut j, job, ship) = hauling();
+    load_all(&mut j, &job, ship, "x");
+    let before = j.ledger().credits(ANN);
+    let loss = Loss { at: 5, ready: 9, owed: 0, whole: 400, insides: String::new() };
+    assert_eq!(j.lose_ship(ctx("lost"), ship, loss.clone(), "corrin.hangar").unwrap(), Outcome::Applied);
+    assert_eq!(j.lose_ship(ctx("lost"), ship, loss.clone(), "corrin.hangar").unwrap(), Outcome::AlreadyApplied);
+    assert!(j.lose_ship(ctx("lost again"), ship, loss, "corrin.hangar").is_err(), "she is lost already");
+    assert_eq!(j.cargo_at_stake(ANN, ship).len(), job.crates.len(), "nothing is scrapped before it is settled");
+    let how = || Settled { price: 0, model: "tern", cargo: false, claimed: true };
+    assert!(j.settle_loss(ctx("not his"), BOB, ship, how()).is_err());
+    assert_eq!(j.settle_loss(ctx("s"), ANN, ship, how()).unwrap(), Outcome::Applied);
+    assert_eq!(j.settle_loss(ctx("s"), ANN, ship, how()).unwrap(), Outcome::AlreadyApplied);
+    assert!(j.settle_loss(ctx("s2"), ANN, ship, how()).is_err(), "there is nothing left to settle");
+    assert!(j.job(job.id).is_none() && j.ledger().credits(ANN) <= before, "no money is made by it");
+    assert_eq!(j.take_notices().iter().filter(|n| matches!(n, Notice::JobClosed { how: Closed::CargoLost, .. })).count(), 1);
+    assert_eq!(j.ledger_mut().audit().unwrap().scrapped, job.crates.len());
+}
+
 #[test]
 fn work_done_is_paid_however_the_job_ends() {
     let endings: [fn(&mut Jobs<MemoryStorage>, &Job); 3] = [

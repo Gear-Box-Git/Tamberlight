@@ -36,6 +36,8 @@ class Someone:
 	# What is on the rig now.
 	var rig: PersonRig
 	var gun: GunModel
+	var lit := false ## the lamp on the gun is switched on
+	var lamp: GunLamp
 	var worn: Array[Node3D] = []
 	var earned: Array[Node3D] = []
 	var jacket := false
@@ -78,8 +80,9 @@ func _init(entities: Node3D) -> void:
 # What the server says
 
 
-func hold(id: int, gun: Variant, how_held: String) -> void:
+func hold(id: int, gun: Variant, how_held: String, lit := false) -> void:
 	var s := _who(id)
+	s.lit = lit
 	var name: String = gun[0] if gun != null else ""
 	var parts: Array[String] = []
 	if gun != null:
@@ -142,11 +145,20 @@ func mine(hold_now: String, hands: Dictionary, spec: Dictionary) -> void:
 
 
 func forget(id: int) -> void:
+	if _all.has(id):
+		_unlight(_all[id])
 	_all.erase(id)
 
 
 func forget_all() -> void:
+	for s: Someone in _all.values():
+		_unlight(s)
 	_all.clear()
+
+
+## Whether the lamp on the gun of this person is lit.
+func is_lit(id: int) -> bool:
+	return _all.has(id) and _all[id].lit
 
 
 func how(id: int) -> String:
@@ -225,12 +237,14 @@ func step(dt: float, mine_id: int, limbs: Array, camera: Camera3D) -> void:
 			if rig != null:
 				_dress(s)
 		if rig == null:
+			_unlight(s)
 			continue
 		s.leaves -= dt
 		if s.leaves <= 0.0:
 			_take_up(s)
 		var inside := id == me and from_the_eyes(id, camera)
 		_pose(s, dt, id == me, inside)
+		_shine(s)
 		if id == me:
 			# Limbs in the server's order: head, chest, left arm, right arm, left leg, right leg.
 			rig.set_hurt(1.0 - limbs[4], 1.0 - limbs[5], 1.0 - limbs[2], 1.0 - limbs[3])
@@ -330,6 +344,25 @@ func _trail(s: Someone, dt: float) -> Vector2:
 	s.looked = now
 	s.trail = (s.trail * exp(-dt / maxf(0.01, s.spec.get("lag_s", 0.04)))).limit_length(TRAILS)
 	return s.trail * lerpf(1.0, 0.25, s.aimed)
+
+
+## The lamp goes where the gun is, and out when the gun cannot be seen to be held.
+func _shine(s: Someone) -> void:
+	var part := GunLamp.part_of(s.parts)
+	# A gun hidden behind the glass of a scope is still held.
+	if not s.lit or part == "" or s.gun == null or s.how != "Up" or not (s.gun.visible or s.scoped):
+		_unlight(s)
+		return
+	if s.lamp == null:
+		s.lamp = GunLamp.new(part, s.spec.get("light", 30.0))
+		add_child(s.lamp)
+	s.lamp.follow(s.gun, part)
+
+
+func _unlight(s: Someone) -> void:
+	if is_instance_valid(s.lamp):
+		s.lamp.queue_free()
+	s.lamp = null
 
 
 # On and off
@@ -465,6 +498,7 @@ func _take_up(s: Someone) -> void:
 
 
 func _drop_gun(s: Someone) -> void:
+	_unlight(s)
 	s.leaving = false
 	s.found = 1.0
 	if is_instance_valid(s.gun):

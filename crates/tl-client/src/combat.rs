@@ -52,7 +52,7 @@ impl Combat {
     pub fn hear(&mut self, m: &ToClient) -> Vec<Value> {
         match m {
             ToClient::Welcome { .. } => *self = Self::default(),
-            ToClient::Spawn { id, kind: tl_core::msg::EntityKind::Ship { model }, .. } => {
+            ToClient::Spawn { id, kind: tl_core::msg::EntityKind::Ship { model, .. }, .. } => {
                 self.specs.entry(model.clone()).or_insert_with(|| SystemsSpec::named(model));
                 self.models.insert(*id, model.clone());
             }
@@ -667,7 +667,7 @@ mod tests {
         v.centre_on(ME);
         for (id, model) in [(SHIP, "tern"), (RAIDER, "stray")] {
             let pose = Pose { frame: FrameId::System, pos: at, rot: DQuat::IDENTITY };
-            assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), Vec::<Value>::new());
+            assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into(), paint: Default::default() }, pose }), Vec::<Value>::new());
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
         tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default() }));

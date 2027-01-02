@@ -77,7 +77,7 @@ func test_the_store_and_the_queue() -> void:
 	var o: Array = await _open()
 	var s: UiShipsScreen = o[0]
 	var ship := func(id: String, station: int, call: Variant) -> Dictionary:
-		return {"ship": id, "model": "tern", "at": {"type": "Store", "station": station}, "hull": 1.0, "fuel": 1.0, "crates": 0, "call": call}
+		return {"ship": id, "model": "tern", "at": {"type": "Store", "station": station}, "hull": 1.0, "fuel": 1.0, "crates": 0, "cover": "Hull", "wait": 220, "call": call}
 	s.state.take({"fleet": {"type": "Yours", "port": 5, "told": false, "ships": [
 		ship.call("1", 5, {"type": "Can", "fee": 0, "seconds": 4, "mend": false, "unload": false}),
 		ship.call("2", 7, {"type": "Can", "fee": 120, "seconds": 40, "mend": false, "unload": false}),
@@ -104,3 +104,44 @@ func test_the_store_and_the_queue() -> void:
 func test_places_in_a_queue_and_a_lift_with_nowhere_to_go() -> void:
 	same([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(UiWords.ordinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd", "111th"], "ordinals")
 	same(UiWords.REFUSALS["NoHangar"], "No ship of yours is in a hangar here. Call one at a ship desk first.", "what a lift says")
+
+
+func test_a_destroyed_ship_is_paid_for_or_waited_for() -> void:
+	var o: Array = await _open()
+	var s: UiShipsScreen = o[0]
+	check(_says(s, "Wait if destroyed") and _says(s, "3 min 40 s"), "the wait is shown before leaving")
+	s.state.take({"fleet": UiDemo.lost(), "money": 1500})
+	_choose(s, "9")
+	for words: String in ["It was destroyed", "3:04", "for nothing", "what the yard fitted, its shells and missiles and your 6 crates"]:
+		check(_says(s, words), "says '%s'" % words)
+	check((o[2]._button(s, "Take what is insured") as Button).disabled, "nothing to take before the wait is over")
+	_press(o, "Have everything back now for 400")
+	same(o[1].asked.back(), {"type": "Settle", "ship": "9", "whole": true, "at_most": 400}, "pays")
+	s.waiting = false
+	s.state.take({"fleet": UiDemo.lost({"seconds": 0, "fee": 90})})
+	_choose(s, "9")
+	var before: int = o[1].asked.size()
+	_press(o, "Take what is insured for 90")
+	same(o[1].asked.size(), before, "asks first when something is lost for good")
+	_press(o, "Press again to give up")
+	same(o[1].asked.back(), {"type": "Settle", "ship": "9", "whole": false, "at_most": 90}, "takes what is insured")
+	s.waiting = false
+	s.state.take({"fleet": UiDemo.lost({"cover": "Cargo", "seconds": 0, "fit": false, "shells": false, "crates": 0})})
+	_choose(s, "9")
+	check(_says(s, "Everything that was in it comes back"), "fully insured")
+	_press(o, "Take what is insured. Free")
+	same(o[1].asked.back(), {"type": "Settle", "ship": "9", "whole": false, "at_most": 0}, "one press when nothing is lost")
+	s.waiting = false
+	s.state.take({"money": 20, "fleet": UiDemo.lost()})
+	_choose(s, "9")
+	check((o[2]._button(s, "Have everything back") as Button).disabled, "not without the money")
+	o[2]._shut(s)
+
+
+func test_what_is_said_when_a_ship_is_destroyed() -> void:
+	var told := func(v: Variant) -> String: return (UiShipsScreen.news(UiGameLink.variant(v)) + [""])[0]
+	same(told.call(UiDemo.lost().merged({"told": true}, true)), "Your Escort Tern was destroyed. Another is ready in 3 min 4 s, or at once for 400 credits. Open Your ships in the menu to choose how to have it back.", "at once")
+	check("Another is ready. Open" in told.call(UiDemo.lost({"seconds": 0}).merged({"told": true}, true)), "after a night away")
+	check("brought to Corrin Ring" in told.call({"type": "Saved", "model": "tern"}), "a passenger")
+	check("is ready at Corrin Ring" in told.call({"type": "Rebuilt", "model": "tern"}), "when the wait is over")
+	same([5, 60, 220, 1].map(UiWords.wait), ["5 seconds", "1 min", "3 min 40 s", "1 second"], "waits")

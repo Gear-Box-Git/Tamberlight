@@ -14,6 +14,9 @@ pub fn to_script<T: Serialize>(value: &T) -> Value {
 /// Adds to an event as scripts get it what only the built world says: the number painted in the
 /// hangar a ship has come to. A ship that is down in the open gets none.
 pub fn annotate(e: &GameEvent, told: &mut Value) {
+    if let GameEvent::Painted { paint, .. } = e {
+        told["paint"] = crate::livery::told(paint);
+    }
     let GameEvent::Ships(ShipNews::Here { station, pad, .. }) = e else { return };
     if let Some(p) = tl_sim::pad_list(*station).get(usize::from(*pad)).filter(|p| p.bay.is_some()) {
         told["value"]["hangar"] = p.number(usize::from(*pad)).into();

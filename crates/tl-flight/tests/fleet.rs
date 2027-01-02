@@ -7,7 +7,7 @@ use tl_core::{ship::*, FrameId, Pose};
 use tl_flight::*;
 
 /// (file, length in metres from the roster, has wings)
-const FLEET: [(&str, f64, bool); 22] = [
+const FLEET: [(&str, f64, bool); 25] = [
     ("pick", 12.0, false),
     ("drudge", 37.0, false),
     ("slow_lorry", 205.0, false),
@@ -20,6 +20,9 @@ const FLEET: [(&str, f64, bool); 22] = [
     ("shoal", 140.0, true),
     ("wren", 14.0, true),
     ("tern", 40.0, true),
+    ("tern_cargo", 40.0, true),
+    ("tern_medical", 40.0, true),
+    ("tern_escort", 40.0, true),
     ("gannet", 120.0, false),
     ("linnet", 15.0, true),
     ("evensong", 43.0, true),
@@ -379,4 +382,32 @@ fn all_tumble_without_spinning_up() {
         println!("{file}: {most:.1} rad/s");
         assert!(most < 4.0, "{file} {most}");
     });
+}
+
+// SHP-006
+#[test]
+fn each_fit_of_the_tern_flies_as_the_yard_says() {
+    let [tern, cargo, medical, escort] = ["tern", "tern_cargo", "tern_medical", "tern_escort"].map(load);
+    // Metres along a level runway, full, with flaps down and no lift engines, until the wings could carry her.
+    let run_up = |spec: &ShipSpec| {
+        let w = spec.wing.as_ref().unwrap();
+        let full = spec.dry_mass + spec.fuel_capacity + spec.cargo_capacity;
+        let air = oru(DVec3::Y * (RADIUS + 4.0));
+        let slope = 0.5 * air.air_density * w.area * (w.lift_zero + w.lift_slope * w.stall + w.flap_lift);
+        let (mut v, mut x) = (0.0, 0.0);
+        while slope * v * v < full * air.gravity.length() {
+            v += spec.main.thrust / full * 0.05;
+            x += v * 0.05;
+        }
+        x
+    };
+    for s in [&tern, &medical, &escort] {
+        assert!(run_up(&cargo) > run_up(s) * 1.1 && cargo.cargo_capacity > s.cargo_capacity, "{}: {} against {}", s.name, run_up(s), run_up(&cargo));
+    }
+    assert!((escort.limits.turn_rate.x / tern.limits.turn_rate.x - 0.86).abs() < 0.001 && (escort.limits.turn_rate.y / tern.limits.turn_rate.y - 0.86).abs() < 0.001);
+    // Nothing bolted on comes free.
+    for s in [&cargo, &medical, &escort] {
+        assert!(s.dry_mass > tern.dry_mass && s.hull.drag_front > tern.hull.drag_front && s.limits.turn_rate.x < tern.limits.turn_rate.x, "{}", s.name);
+    }
+    assert!(escort.hull.drag_front > medical.hull.drag_front, "turrets drag");
 }

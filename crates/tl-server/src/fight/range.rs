@@ -25,7 +25,7 @@ const HOUSE_GUN: &str = "ostrell_p9";
 /// What someone may ask for while there.
 pub(super) fn allowed(ask: &FightAction) -> bool {
     use FightAction as A;
-    matches!(ask, A::Draw { .. } | A::Reload { .. } | A::NextMode | A::Clear | A::Range { .. } | A::LeaveRange)
+    matches!(ask, A::Draw { .. } | A::Reload { .. } | A::NextMode | A::Clear | A::Light { .. } | A::Range { .. } | A::LeaveRange)
 }
 
 fn range() -> Option<&'static Built> {
@@ -122,7 +122,7 @@ impl Fight {
     }
 
     fn lend(&self, g: Lent) -> Result<Gun, Refusal> {
-        let spec = self.cat.gun(&g.id).filter(|s| s.ammo.energy() != Energy::CuttingHeat).ok_or(Refusal::Invalid)?;
+        let spec = self.cat.gun(&g.id).ok_or(Refusal::Invalid)?;
         stats::fit(&self.cat, spec, &g.parts, g.seed as u64).map_err(|_| Refusal::Invalid)?;
         let made = (g.quality != 500).then(|| Made { item: 0, quality: g.quality.clamp(0, 1000), by: String::new() });
         Ok(ready(spec, g.seed as u64, g.parts, made))

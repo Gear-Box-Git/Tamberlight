@@ -14,7 +14,7 @@ use tl_foot::{FootInput, FootState};
 use tl_gear::{
     armour::{Piece, PieceSlot, Weight, Worn},
     catalogue::{Ammo, Catalogue, Feed, GunSpec, Kind, Maker},
-    gun::{Gun, GunInput, Magazine, Pouch, Round},
+    gun::{repair_price, Gun, GunInput, Magazine, Pouch, Round},
     hold,
     made::Made,
     room,
@@ -231,6 +231,7 @@ impl Kit {
                 modes: spec.modes.len() as u8,
                 condition: g.condition as f32,
                 dirt: g.dirt as f32,
+                repair: repair_price(g.condition, spec.price),
                 seed: g.seed as i64,
                 made: made_card(&g.made),
             })
@@ -251,7 +252,7 @@ impl Kit {
             belt: self.pouch.belt.iter().map(|m| magazine_card(cat, m)).collect(),
             loops: room::loops(&cat.armour, &self.worn) as u32,
             bag: BagCard {
-                gear: self.bag.iter().map(stored_card).collect(),
+                gear: self.bag.iter().map(|s| stored_card(cat, s)).collect(),
                 magazines: self.pouch.pack.iter().map(|m| magazine_card(cat, m)).collect(),
                 loose: loose_cards(&self.pouch),
                 ..BagCard::default()
@@ -266,10 +267,10 @@ pub fn made_card(m: &Option<Made>) -> Option<MadeCard> {
     m.as_ref().map(|m| MadeCard { item: ItemId(m.item), quality: m.quality, by: m.by.clone() })
 }
 
-pub fn stored_card(s: &Stored) -> StoredCard {
-    let plain = |id: &str| StoredCard { id: id.into(), sides: None, parts: Vec::new(), seed: 0, condition: 1.0, loaded: 0, made: None };
+pub fn stored_card(cat: &Catalogue, s: &Stored) -> StoredCard {
+    let plain = |id: &str| StoredCard { id: id.into(), sides: None, parts: Vec::new(), seed: 0, condition: 1.0, dirt: 0.0, repair: 0, loaded: 0, made: None };
     match s {
-        Stored::Gun(g) => StoredCard { parts: g.parts.clone(), seed: g.seed as i64, condition: g.condition as f32, loaded: g.loaded(), made: made_card(&g.made), ..plain(&g.spec) },
+        Stored::Gun(g) => StoredCard { parts: g.parts.clone(), seed: g.seed as i64, condition: g.condition as f32, dirt: g.dirt as f32, repair: cat.gun(&g.spec).map_or(0, |s| repair_price(g.condition, s.price)), loaded: g.loaded(), made: made_card(&g.made), ..plain(&g.spec) },
         Stored::Piece(p) => StoredCard { sides: Some(p.sides.map(|s| s as f32)), condition: s.condition() as f32, made: made_card(&p.made), ..plain(&p.id()) },
         Stored::Part(p) | Stored::Blade(p) => plain(p),
     }
@@ -287,7 +288,7 @@ fn loose_cards(p: &Pouch) -> Vec<(String, RoundKind, u32)> {
 impl Pack {
     pub fn card(&self, cat: &Catalogue) -> BagCard {
         BagCard {
-            gear: self.gear.iter().map(stored_card).collect(),
+            gear: self.gear.iter().map(|s| stored_card(cat, s)).collect(),
             magazines: self.pouch.belt.iter().chain(&self.pouch.pack).map(|m| magazine_card(cat, m)).collect(),
             loose: loose_cards(&self.pouch),
             thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
@@ -394,6 +395,10 @@ pub struct Fighter {
     pub stamina: f64,
     /// The gun lies on something while they aim.
     pub rested: bool,
+    /// They want the lamp on whatever gun they hold to be lit.
+    pub lit: bool,
+    /// Metres to what a range finder reads, 0 for nothing.
+    pub range: u16,
     pub next_swing: Tick,
     pub next_throw: Tick,
     /// Who last hurt them and when, for whoever answers for a slow death.
@@ -434,13 +439,15 @@ pub struct Loan {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Told {
     pub fettle: Fettle,
-    pub holding: (Option<(String, Vec<String>)>, GunHold),
+    pub holding: (Option<(String, Vec<String>)>, GunHold, bool),
     pub hurt: Option<([bool; 6], i32, i32, i32, bool)>,
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
     pub record: RecordCard,
     pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
+    /// Dirt and condition of each carried gun, as last told.
+    pub care: Vec<(u32, u32)>,
     pub wanted: bool,
     pub prison: Option<i64>,
     /// Which edition of the wanted list.
@@ -474,6 +481,8 @@ impl Fighter {
             outside: Outside::Safe,
             stamina: 1.0,
             rested: false,
+            lit: false,
+            range: 0,
             next_swing: Tick(0),
             next_throw: Tick(0),
             hurt_by: None,
@@ -568,6 +577,11 @@ impl Fighter {
             self.pull = (Tick(around.tick.0 + 15), self.foot.frame, g);
         }
         self.pull.2
+    }
+
+    /// Dirt and condition of each carried gun, in hundredths.
+    pub fn care(&self) -> Vec<(u32, u32)> {
+        self.kit.guns.iter().map(|g| ((g.dirt * 100.0) as u32, (g.condition * 100.0) as u32)).collect()
     }
 
     /// The guns on their back or hip.

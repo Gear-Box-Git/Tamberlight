@@ -96,6 +96,14 @@ pub enum FightAction {
     Move { what: Held, from: Nook, to: Nook, count: u32, onto: Option<u8> },
     /// Fill as many magazines as possible from those that are part empty.
     Repack,
+    /// Switch the lamp on the gun in hand.
+    Light { on: bool },
+    /// Clean a gun at a counter or a locker.
+    Clean { gun: BuildFrom },
+    /// Take the wear off a gun there, for credits. Refused when it would cost more than `at_most`.
+    Repair { gun: BuildFrom, at_most: i64 },
+    /// Mend a carried gun where they stand, as far as its maker allows.
+    Mend { gun: u8 },
 }
 
 /// A gun to try at the range. It costs nothing and never leaves it.
@@ -239,6 +247,8 @@ pub struct GunCard {
     /// 0 to 1.
     pub condition: f32,
     pub dirt: f32,
+    /// Credits it costs to take the wear off. 0 when there is none.
+    pub repair: i64,
     /// Some makers' guns each differ a little, by this number.
     pub seed: i64,
     pub made: Option<MadeCard>,
@@ -335,6 +345,8 @@ pub struct Hands {
     pub winded: f32,
     /// The gun lies on something, which steadies it.
     pub rested: bool,
+    /// Metres to what the sights are on, from a range finder. 0 without one, or with nothing in reach.
+    pub range: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -360,6 +372,9 @@ pub struct StoredCard {
     pub seed: i64,
     /// Of a gun, 0 to 1, and the rounds in it.
     pub condition: f32,
+    /// As in `GunCard`.
+    pub dirt: f32,
+    pub repair: i64,
     pub loaded: u32,
     pub made: Option<MadeCard>,
 }
@@ -553,7 +568,7 @@ pub enum FightEvent {
     /// The lane of the firing range that is theirs, counted from 0. `None` on leaving.
     Range { lane: Option<u8> },
     // About someone in sight.
-    Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
+    Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold, lit: bool },
     /// Each piece with how worn it is, in tenths.
     Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.

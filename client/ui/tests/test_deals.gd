@@ -364,7 +364,7 @@ func test_buy_keep_and_sell_ships() -> void:
 	s._fill_right()
 	check(_button(s, "Buy for 46,000").disabled, "not enough money")
 	s._pick_group(UiYardScreen.YOURS)
-	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "the one that is out has no buttons")
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).map(func(b: Button) -> String: return b.text), ["Paint it", "Fit it for other work", "Insurance"], "the one that is out is painted and fitted here")
 	s._pick("302")
 	s._fill_right()
 	_button(s, "Bring it to my hangar").pressed.emit()
@@ -378,6 +378,87 @@ func test_buy_keep_and_sell_ships() -> void:
 	_walk(s, "your ships")
 	_button(s, "Press again to sell it").pressed.emit()
 	same(g.asked[-1], {"type": "SellShip", "ship": "302", "at_least": 27600}, "sell")
+	_shut(s)
+
+
+func test_a_fit_says_what_it_changes_and_is_paid_for_on_the_second_press() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s.state.money = 100000
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s.refresh()
+	check(not s._foot.get_children().any(func(c: Node) -> bool: return c is Button and "Fit" in c.text), "nobody fits out a Wren")
+	s._pick("301")
+	s.refresh()
+	s._start_fitting(s._own())
+	s._look_at("tern_escort")
+	same(s.stage.model, "tern_escort", "she stands there as she would be")
+	var said := _words(s._detail)
+	for part: String in ["How it will fly", "1536, now 960", "8, now 24", "28 blocks, now 26", "3, now 2", "turns slowly"]:
+		check(part in said, "%s is not in: %s" % [part, said])
+	var asked := g.asked.size()
+	var press := func() -> void: (s._foot.get_children().filter(func(c: Node) -> bool: return c is Button)[0] as Button).pressed.emit()
+	press.call()
+	same(g.asked.size(), asked, "the first press pays nothing")
+	press.call()
+	same(g.asked[-1], {"type": "Refit", "ship": "301", "model": "tern_escort", "at_most": 61500}, "refit")
+	s.back()
+	check(not s.fitting and s.stage == null, "and back")
+	_shut(s)
+
+
+func test_insurance_says_what_comes_back_what_it_costs_and_how_long_it_takes() -> void:
+	var s := UiYardScreen.new()
+	var deals := UiDemo.deals().merged({"ships": UiDemo.ships()})
+	var g: FakeGame = await _deal(s, deals)
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("301")
+	s._fill_right()
+	check("Insured | Hull" in _words(s._detail) and "3 min 40 s" in _words(s._detail), "on its page: %s" % _words(s._detail))
+	_button(s, "Insurance").pressed.emit()
+	check("130" in _words(s._rows) and "210" in _words(s._rows) and "Free" in _words(s._rows), "three levels: %s" % _words(s._rows))
+	check("Your crates aboard are gone" in _words(s._detail), "what does not come back")
+	_button(s, "Insure it for 130").pressed.emit()
+	same(g.asked[-1], {"type": "Insure", "ship": "301", "cover": "Parts", "at_most": 130}, "insures")
+	s.waiting = false
+	s.level = "Hull"
+	s.refresh()
+	check(not s._foot.get_children().any(func(c: Node) -> bool: return c is Button and "Insure" in c.text), "what it has is not sold again")
+	s.level = "Cargo"
+	s.state.take({"money": 100})
+	s.refresh()
+	check(_button(s, "Insure it for 210").disabled, "not enough money")
+	s.back()
+	check(not s.insuring, "and back")
+	deals["ships"]["mine"][0]["lost"] = {"cover": "Hull", "seconds": 9, "fee": 0, "whole": 400, "fit": false, "shells": false, "crates": 1}
+	s.state.take({"deals": deals.duplicate(true)})
+	s._pick("301")
+	s.refresh()
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).map(func(b: Button) -> String: return b.text), ["Open Your ships"], "a destroyed ship is only settled")
+	same(s.explain(UiWords.REFUSALS["Busy"]), UiYardScreen.LOST_FIRST, "why another cannot be brought out")
+	_shut(s)
+
+
+func test_paint_is_tried_on_before_it_is_paid_for() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s._fill_right()
+	_button(s, "Paint it").pressed.emit()
+	check(s.stage != null and s.stage.model == "wren", "the ship stands there")
+	check(_button(s, "Paint it for 600").disabled, "nothing chosen yet")
+	check("Next is Signal orange. Yours after 3 jobs." in _words(s._detail), "what can be earned: %s" % _words(s._detail))
+	var before := g.asked.size()
+	s._try_on(0, {"key": "brick", "rgb": [158, 70, 46]})
+	same(s.trying["rgb"][0], [158, 70, 46], "worn at once")
+	same(g.asked.size(), before, "and nothing asked or paid")
+	_button(s, "Paint it for 600").pressed.emit()
+	same(g.asked[-1], {"type": "PaintShip", "ship": "302", "paint": {"colours": ["brick", "", ""], "wear": 0, "number": null}, "at_most": 600}, "paint")
+	s.waiting = false
+	s.back()
+	check(not s.painting and s.stage == null, "and back")
 	_shut(s)
 
 

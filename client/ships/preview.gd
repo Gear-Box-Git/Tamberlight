@@ -4,6 +4,7 @@ extends Node3D
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
 ## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 dimmed=0.5 wick=1 crates=12 sight=1 solids=1 "aim=0.3,0.2,-1".
+## Somebody's own paint: paint=9e462e,c4a878, number=42 wear=40, with an empty place for the maker's colour.
 ## With tour=file it takes many pictures in one go: each line of the file is "picture.png|cam". See art/ships/closeup.py.
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
@@ -34,6 +35,14 @@ func _ready() -> void:
 	ship.set_wick(float(opt.get("wick", 0)))
 	for g: String in opt.get("lights", "").split(",", false):
 		ship.set_lights(g, true)
+	if opt.has("paint") or opt.has("number") or opt.has("wear"):
+		var rgb: Array = [null, null, null]
+		var named: PackedStringArray = opt.get("paint", "").split(",")
+		for i in mini(named.size(), 3):
+			if named[i] != "":
+				var c := Color(named[i])
+				rgb[i] = [c.r8, c.g8, c.b8]
+		ship.wear_paint({"rgb": rgb, "wear": int(opt.get("wear", 0)), "number": int(opt.number) if opt.has("number") else null})
 	if opt.has("screens"):
 		for s in ship.screen_names():
 			ship.set_screen_texture(s, _test_card())

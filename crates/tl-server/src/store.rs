@@ -89,7 +89,15 @@ impl<S: Storage> Game<S> {
         if self.with_people(id) || self.ships.get(&id).is_none_or(|s| s.lent || s.in_store()) {
             return false;
         }
-        let Some(s) = self.ships.get_mut(&id) else { return false };
+        self.shelve(id, station);
+        // In the books it is still at the port.
+        self.record_place(id, Some(station));
+        true
+    }
+
+    /// The same without a look at who is there, and without saving it.
+    pub(super) fn shelve(&mut self, id: EntityId, station: usize) {
+        let Some(s) = self.ships.get_mut(&id) else { return };
         let item = s.item;
         put(s, SHELF);
         (s.at, s.stowed, s.queued) = (None, Some(self.stations[station].id), None);
@@ -99,9 +107,6 @@ impl<S: Storage> Game<S> {
             st.tower.left(item);
         }
         self.store.alone.remove(&id);
-        // In the books it is still at the port.
-        self.record_place(id, Some(station));
-        true
     }
 
     /// Where a ship stands on a pad.

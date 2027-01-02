@@ -8,6 +8,7 @@ pub mod events;
 pub mod facts;
 mod fight;
 mod game;
+mod livery;
 pub mod gear;
 pub mod homes;
 pub mod jobs;

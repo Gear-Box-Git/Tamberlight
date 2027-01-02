@@ -1,0 +1,27 @@
+// Painting a ship at Corrin. The colours cost nothing and are never sold for real money: a player has them from the
+// start, or earns them. What is paid, in in-game credits, is the work: `call` and `per_metre` of the ship's length.
+// A colour changes nothing but looks, and a test keeps every one of them bright enough to be seen in space.
+(
+    call: 120,
+    per_metre: 12,
+    colours: [
+        (key: "off_white", name: "Off-white", rgb: (228, 221, 210), how: Given),
+        (key: "sand", name: "Sand", rgb: (196, 168, 120), how: Given),
+        (key: "ochre", name: "Ochre", rgb: (192, 138, 42), how: Given),
+        (key: "brick", name: "Brick", rgb: (158, 70, 46), how: Given),
+        (key: "olive", name: "Olive", rgb: (104, 112, 66), how: Given),
+        (key: "slate", name: "Slate", rgb: (92, 104, 116), how: Given),
+        (key: "charcoal", name: "Charcoal", rgb: (56, 58, 62), how: Given),
+        (key: "harbour_blue", name: "Harbour blue", rgb: (48, 92, 138), how: Given),
+        (key: "signal_orange", name: "Signal orange", rgb: (222, 98, 26), how: Jobs(3)),
+        (key: "forest_green", name: "Forest green", rgb: (34, 88, 62), how: Jobs(6)),
+        (key: "lamp_yellow", name: "Lamp yellow", rgb: (236, 190, 52), how: Jobs(10)),
+        (key: "ice_blue", name: "Ice blue", rgb: (152, 194, 212), how: Jobs(15)),
+        (key: "oxblood", name: "Oxblood", rgb: (122, 32, 34), how: Jobs(25)),
+        (key: "night_blue", name: "Night blue", rgb: (36, 54, 104), how: Jobs(40)),
+        (key: "old_rose", name: "Old rose", rgb: (190, 118, 116), how: Jobs(60)),
+        (key: "sea_glass", name: "Sea glass", rgb: (96, 164, 146), how: Jobs(90)),
+        (key: "training_orange", name: "Training orange", rgb: (236, 122, 62), how: Look("paint_training_stripes")),
+        (key: "wingman_white", name: "Wingman white", rgb: (244, 246, 248), how: Look("paint_wingman_white")),
+    ],
+)

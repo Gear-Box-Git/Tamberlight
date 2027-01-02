@@ -210,7 +210,7 @@ ships!(
     "arc_44", "commons", "conger", "drudge", "evensong", "fry",
     "gannet", "linnet", "magpie", "mastiff", "meridian", "nocturne",
     "patience", "pick", "relay", "shoal", "slow_lorry", "stoat",
-    "stoat_crew", "stray", "tern", "wren",
+    "stoat_crew", "stray", "tern", "tern_cargo", "tern_escort", "tern_medical", "wren",
 );
 
 fn read(model: &str) -> Cabin {

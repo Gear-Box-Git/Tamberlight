@@ -129,17 +129,25 @@ static func deals() -> Dictionary:
 
 static func ships() -> Dictionary:
 	var ship := func(model: String, name: String, maker: String, about: String, more: Dictionary) -> Dictionary:
-		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "pull": 2.4, "crates": 2, "seats": 2}.merged(more, true)
+		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "pull": 2.4, "crates": 2, "seats": 2, "paint": {"colours": ["", "", ""], "rgb": [null, null, null], "wear": 0, "number": null}, "paint_price": 600}.merged(more, true)
+	var flies := func(empty: float, full: float, power: int, turn: float, armour: float, drag: float, guns: int, missiles: int) -> Dictionary:
+		return {"empty": empty, "full": full, "power": power, "blocks": 24, "turn": turn, "armour": armour, "drag": drag, "guns": guns, "missiles": missiles}
 	return {"for_sale": [ship.call("stray", "Stray", "Patchwork Union", "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo.", {"price": 24000, "crates": 1}),
 			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"price": 46000})],
-		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "crates": 24, "seats": 9, "pull": 2.6, "length": 40.0}),
-			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
+		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "cover": "Hull", "wait": 220, "covers": [{"cover": "Parts", "price": 130}, {"cover": "Cargo", "price": 210}], "lost": null, "crates": 24, "seats": 9, "pull": 2.6, "length": 40.0, "fit": "As Dray & Sons build her: 24 crates, one turret and light on her feet.",
+				"flies": flies.call(62.0, 110.0, 26, 48.1, 960, 7.5, 2, 0), "fits": [
+				ship.call("tern_cargo", "Cargo Tern", "Dray & Sons", "", {"price": 39500, "crates": 40, "seats": 9, "length": 40.0, "flies": flies.call(68.3, 136.3, 26, 43.5, 960, 10.4, 2, 0), "fit": "Four side pods, a roof tank and a crane. She carries the most and needs the longest runway."}),
+				ship.call("tern_medical", "Medical Tern", "Dray & Sons", "", {"price": 43500, "crates": 18, "seats": 9, "length": 40.0, "flies": flies.call(65.9, 107.9, 24, 45.8, 960, 9.2, 0, 0), "fit": "A sick bay in a pod with a ramp for stretchers, and floodlights. She has no guns at all."}),
+				ship.call("tern_escort", "Escort Tern", "Dray & Sons", "", {"price": 61500, "crates": 8, "seats": 9, "length": 40.0, "flies": flies.call(69.4, 101.4, 28, 41.4, 1536, 11.0, 3, 4), "fit": "Two turrets, four missiles and thick plates. The turrets need a second person in the right seat. She turns slowly and carries eight crates."})]}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600, "cover": "Parts", "wait": 116, "covers": [{"cover": "Cargo", "price": 54}], "lost": null})],
+		"colours": [{"key": "sand", "name": "Sand", "rgb": [196, 168, 120], "open": true, "how": ""}, {"key": "brick", "name": "Brick", "rgb": [158, 70, 46], "open": true, "how": ""},
+			{"key": "slate", "name": "Slate", "rgb": [92, 104, 116], "open": true, "how": ""}, {"key": "signal_orange", "name": "Signal orange", "rgb": [222, 98, 26], "open": false, "how": "Yours after 3 jobs."}]}
 
 
 ## A tl_core ShipNews "Yours" at Corrin, with one ship for each thing that can be said of one.
 static func fleet() -> Dictionary:
 	var ship := func(id: String, model: String, at: Dictionary, crates: int, call: Variant) -> Dictionary:
-		return {"ship": id, "model": model, "at": at, "hull": 0.94, "fuel": 0.62, "crates": crates, "call": call}
+		return {"ship": id, "model": model, "at": at, "hull": 0.94, "fuel": 0.62, "crates": crates, "cover": "Hull", "wait": 220, "call": call}
 	return {"type": "Yours", "port": 5, "told": false, "ships": [
 		ship.call("1", "tern", {"type": "Pad", "station": 7}, 2, {"type": "Can", "fee": 720, "seconds": 40, "mend": false, "unload": false}),
 		ship.call("2", "wren", {"type": "Near", "body": 2}, 0, {"type": "Can", "fee": 600, "seconds": 60, "mend": true, "unload": false}),
@@ -148,6 +156,14 @@ static func fleet() -> Dictionary:
 		ship.call("5", "arc_44", {"type": "Pad", "station": 5}, 0, {"type": "Not", "value": "Here"}),
 		ship.call("6", "drudge", {"type": "Pad", "station": 7}, 9, {"type": "Can", "fee": 80, "seconds": 40, "mend": false, "unload": true}),
 	]}
+
+
+## The same with one that was destroyed, which the server puts first. `more` goes over its tl_core Claim.
+static func lost(more := {}) -> Dictionary:
+	var f := fleet()
+	var claim := {"type": "Lost", "cover": "Hull", "seconds": 184, "fee": 0, "whole": 400, "fit": true, "shells": true, "crates": 6}.merged(more, true)
+	f["ships"].push_front({"ship": "9", "model": "tern_escort", "at": {"type": "Store", "station": 5}, "hull": 1.0, "fuel": 1.0, "crates": 6, "cover": claim["cover"], "wait": 220, "call": claim})
+	return f
 
 
 static func works() -> Dictionary:

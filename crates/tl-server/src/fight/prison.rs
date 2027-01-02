@@ -37,6 +37,7 @@ impl Fight {
         self.fill_posts(h);
         self.stand_down(h);
         self.tend_range(h);
+        self.tend_things(h);
         self.clear_away(h.now);
         let tick = h.tick();
         self.alarm.retain(|_, until| *until > tick);

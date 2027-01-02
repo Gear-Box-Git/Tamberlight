@@ -8,17 +8,19 @@ use tl_systems::{spec::HULLS, SystemsSpec};
 
 /// What each working ship is worth in one-seat Stoats with every seat filled. Our own figures: less
 /// than an Ostrell warship of its size, and more for a bigger ship.
-const FULL_CREW: [(&str, f64); 19] = [
+const FULL_CREW: [(&str, f64); 21] = [
     ("arc_44", 0.4),
     ("linnet", 0.5),
     ("pick", 0.5),
     ("fry", 0.6),
     ("wren", 0.6),
     ("tern", 0.7),
+    ("tern_cargo", 0.7),
     ("stray", 0.75),
     ("conger", 1.1),
     ("magpie", 1.1),
     ("evensong", 1.2),
+    ("tern_escort", 1.0),
     ("relay", 1.2),
     ("drudge", 1.3),
     ("meridian", 1.6),
@@ -61,7 +63,8 @@ fn sys_019_crew_strength() {
 /// Every other ship, with all its seats filled, is within a quarter of what `FULL_CREW` says.
 #[test]
 fn working_ships_have_their_strength() {
-    assert_eq!(FULL_CREW.len() + 3, HULLS.len(), "a ship has no strength to aim for");
+    // The Ostrells are above, and the Medical Tern has nothing to fight with.
+    assert_eq!(FULL_CREW.len() + 4, HULLS.len(), "a ship has no strength to aim for");
     let flights = flights();
     let mut wrong = Vec::new();
     for (ship, target) in FULL_CREW {

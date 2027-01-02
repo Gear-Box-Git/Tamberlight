@@ -15,6 +15,9 @@
     "patience": (fit: Stock, warm: 60.0, glass: 12000.0, thrift: 1.0, rest: 84.0, temper: Kicks),
     // Can be fitted at a dock, in the long-drive bay.
     "tern": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0, temper: Steady),
+    "tern_cargo": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0, temper: Steady),
+    "tern_medical": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0, temper: Steady),
+    "tern_escort": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0, temper: Steady),
     "mastiff": (fit: Extra, warm: 60.0, glass: 145.0, thrift: 1.0, rest: 60.0, temper: Kicks),
     "magpie": (fit: Extra, warm: 60.0, glass: 125.0, thrift: 1.1, rest: 72.0, temper: TwoMinds),
     "drudge": (fit: Extra, warm: 60.0, glass: 220.0, thrift: 1.0, rest: 72.0, temper: Heavy),

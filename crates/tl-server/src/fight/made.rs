@@ -93,7 +93,7 @@ impl Fight {
             let w = h.making?.work_of(item)?;
             let (Blueprint::GunPart(id) | Blueprint::Blade(id) | Blueprint::Thrown(id)) = &w.design.makes else { return None };
             let made = Some(Made { item: item.0, quality: w.quality, by: w.by.into() });
-            Some((item, StoredCard { made: fighter::made_card(&made), ..fighter::stored_card(&Stored::Part(id.clone())) }))
+            Some((item, StoredCard { made: fighter::made_card(&made), ..fighter::stored_card(&self.cat, &Stored::Part(id.clone())) }))
         };
         h.books.held(&locker(who)).into_iter().filter_map(of).collect()
     }

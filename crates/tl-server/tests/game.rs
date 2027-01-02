@@ -52,7 +52,7 @@ fn a_new_player_wakes_at_the_controls_of_their_own_ship() {
     let told = events(&mut game, ANN);
     assert!(matches!(told[0], ToClient::Welcome { you, .. } if you == me));
     let ship = told.iter().find_map(|m| match m {
-        ToClient::Spawn { id, item: Some(i), kind: EntityKind::Ship { model }, .. } if *i == ship_of(&game, ANN) && model == "tern" => Some(*id),
+        ToClient::Spawn { id, item: Some(i), kind: EntityKind::Ship { model, .. }, .. } if *i == ship_of(&game, ANN) && model == "tern" => Some(*id),
         _ => None,
     });
     let ship = ship.expect("told about the ship");

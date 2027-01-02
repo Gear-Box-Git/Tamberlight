@@ -54,10 +54,14 @@ impl Deals {
                 self.shown["contracts"] = json!({ "open": open, "sites": sites, "wanted": wanted });
             }
             DealNews::Works(w) => self.shown["works"] = self.works(w),
-            DealNews::Ships { for_sale, mine } => {
+            DealNews::Ships { for_sale, mine, colours } => {
                 let for_sale: Vec<_> = for_sale.iter().map(|r| { let mut s = ship(&r.model); s["price"] = r.price.into(); s }).collect();
-                let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); s }).collect();
-                self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine });
+                let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); (s["paint"], s["paint_price"]) = (crate::livery::told(&o.paint), o.paint_price.into());
+                    (s["cover"], s["wait"], s["lost"]) = (json!(o.cover), o.wait.into(), json!(o.lost));
+                    s["covers"] = o.covers.iter().map(|(c, price)| json!({ "cover": c, "price": price })).collect::<Vec<_>>().into();
+                    s["fits"] = o.fits.iter().map(|f| { let mut s = ship(&f.model); s["price"] = f.price.into(); s }).collect::<Vec<_>>().into();
+                    s }).collect();
+                self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine, "colours": crate::livery::colours(colours) });
             }
             DealNews::SwapAsked { by } => return Some(json!({ "type": "SwapAsked", "by": by.0 })),
             DealNews::Swap(s) => {
@@ -186,13 +190,29 @@ impl Deals {
 
 /// What a buyer wants to know about a model.
 fn ship(model: &str) -> Value {
-    let about = tl_market::ships::ships().into_iter().find(|s| s.model == model).map_or(String::new(), |s| s.about);
+    let about = tl_market::ships::ships().into_iter().find(|s| s.model == model).map(|s| s.about);
+    let fits = tl_market::ships::Fits::standard();
+    // What the yard says of a fit says more than what the seller says of the ship, but only the yard sells those.
+    let about = about.or_else(|| fits.get(model).map(|f| f.about.clone())).unwrap_or_default();
+    let fit = fits.get(model).map_or(String::new(), |f| f.about.clone());
     let cabin = tl_sim::cabin::cabin(model);
     let pull = |s: &tl_flight::ShipSpec| s.main.thrust / (s.dry_mass + s.fuel_capacity) / 9.806_65;
     let (name, maker, length, pull) = tl_sim::cabin::ship_spec(model).map_or((model, "", 0.0, 0.0), |s| (s.name.as_str(), s.maker.as_str(), s.size.x, pull(s)));
     json!({
-        "model": model, "name": name, "maker": maker, "about": about, "length": length, "pull": pull,
+        "model": model, "name": name, "maker": maker, "about": about, "fit": fit, "length": length, "pull": pull, "flies": flies(model),
         "crates": cabin.map_or(0, |c| c.crates.len()), "seats": cabin.map_or(0, |c| c.seats.len()),
+    })
+}
+
+/// What changes when the yard fits her out: tonnes, degrees a second, blocks and hit points.
+fn flies(model: &str) -> Value {
+    let (Some(s), Some(inside)) = (tl_sim::cabin::ship_spec(model), tl_systems::SystemsSpec::named(model)) else { return Value::Null };
+    let armour: f32 = inside.plates.iter().map(|p| p.hp as f32).sum();
+    json!({
+        "empty": s.dry_mass / 1000.0, "full": (s.dry_mass + s.fuel_capacity + s.cargo_capacity) / 1000.0, "load": s.cargo_capacity / 1000.0,
+        "power": inside.power.normal.iter().map(|b| u32::from(*b)).sum::<u32>(), "blocks": inside.power.blocks,
+        "turn": s.limits.turn_rate.x.to_degrees(), "armour": armour, "drag": s.hull.drag_front,
+        "guns": inside.hardpoints.iter().filter(|h| h.fitted.is_some()).count(), "missiles": inside.racks.iter().map(|r| r.count as u32).sum::<u32>(),
     })
 }
 
@@ -205,7 +225,7 @@ fn part(condition: u16) -> f64 {
 mod tests {
     use super::*;
     use crate::wire;
-    use tl_core::{msg::Action, ItemId};
+    use tl_core::{calls::{Claim, Cover}, msg::Action, ItemId};
 
     const BIG: ItemId = ItemId(u128::MAX - 5);
 
@@ -219,12 +239,26 @@ mod tests {
     #[test]
     fn ships_for_sale_say_what_they_carry() {
         let mut d = deals();
-        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None };
-        d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own] });
+        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None, paint: Default::default(), paint_price: 600, fits: vec![ShipRow { model: "tern_escort".into(), price: 61_500 }],
+            cover: Cover::Hull, wait: 220, covers: vec![(Cover::Parts, 130)], lost: Some(Claim { cover: Cover::Hull, seconds: 9, fee: 0, whole: 400, fit: true, shells: false, crates: 2 }) };
+        d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own], colours: vec![] });
         let s = &d.shown()["ships"];
         let wren = &s["for_sale"][0];
         assert_eq!((&wren["name"], &wren["price"], &wren["crates"], &wren["seats"]), (&json!("Wren"), &json!(46_000), &json!(2), &json!(2)));
         assert_eq!((&s["mine"][0]["name"], &s["mine"][0]["back"]), (&json!("Tern"), &Value::Null));
+        let (now, escort) = (&s["mine"][0]["flies"], &s["mine"][0]["fits"][0]);
+        assert_eq!((&escort["price"], &escort["crates"], &escort["flies"]["guns"], &escort["flies"]["missiles"]), (&json!(61_500), &json!(8), &json!(3), &json!(4)));
+        let times = |k: &str| escort["flies"][k].as_f64().unwrap() / now[k].as_f64().unwrap();
+        assert!((times("armour") - 1.6).abs() < 0.01 && (times("turn") - 0.86).abs() < 0.001 && times("full") > 0.9, "{escort}");
+        assert!(escort["fit"].as_str().unwrap().contains("Two turrets"));
+        let mine = &s["mine"][0];
+        assert_eq!((&mine["cover"], &mine["wait"], &mine["covers"], &mine["lost"]["whole"]), (&json!("Hull"), &json!(220), &json!([{ "cover": "Parts", "price": 130 }]), &json!(400)));
+        let insure = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Insure", "ship": mine["ship"], "cover": "Parts", "at_most": 130 } })).unwrap();
+        assert_eq!(insure, Action::Deal(DealAsk::Insure { ship: BIG, cover: Cover::Parts, at_most: 130 }));
+        let settle = wire::from_script::<Action>(json!({ "type": "Ships", "value": { "type": "Settle", "ship": mine["ship"], "whole": true, "at_most": 400 } })).unwrap();
+        assert_eq!(settle, Action::Ships(tl_core::calls::ShipAsk::Settle { ship: BIG, whole: true, at_most: 400 }));
+        let refit = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Refit", "ship": s["mine"][0]["ship"], "model": "tern_escort", "at_most": 61_500 } })).unwrap();
+        assert_eq!(refit, Action::Deal(DealAsk::Refit { ship: BIG, model: "tern_escort".into(), at_most: 61_500 }));
         let bring = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "BringShip", "ship": s["mine"][0]["ship"] } })).unwrap();
         assert_eq!(bring, Action::Deal(DealAsk::BringShip { ship: BIG }));
         let tend = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Tend", "id": 9, "hotter": true } })).unwrap();

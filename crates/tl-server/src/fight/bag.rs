@@ -181,7 +181,7 @@ impl Fight {
             let kit = self.fighters[&who].own_kit();
             let mut inside = kit.kept.card(&self.cat);
             // What players made comes last: the others go by their place in the list.
-            inside.gear = kit.stored.iter().chain(&self.in_locker(h, who)).map(stored_card).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
+            inside.gear = kit.stored.iter().chain(&self.in_locker(h, who)).map(|s| stored_card(&self.cat, s)).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
             piles.insert(0, PileCard { who: None, name: String::new(), inside });
         }
         self.me(who, FightEvent::Near { piles });

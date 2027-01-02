@@ -9,9 +9,11 @@
 //! Units: goods in whole kilograms, money in whole credits, prices in credits per tonne, time in
 //! whole minutes.
 
+pub mod cover;
 pub mod craft;
 pub mod market;
 pub mod dig;
+pub mod paints;
 pub mod refine;
 pub mod seen;
 pub mod ships;

@@ -1,0 +1,8 @@
+// What insuring a ship costs at the yard, and how long another takes to come. All by the ship's length: base + per_metre x metres, never above `most`.
+// The hull is insured for nothing. A price is paid once and lasts until a claim. Each level has all of the one before, and the dearer one costs only the difference.
+// Keep prices below the 400 credits that it costs to have everything back at once (RESCUE in crates/tl-server/src/combat.rs).
+(
+    parts: (base: 50, per_metre: 2, most: 180), // credits
+    cargo: (base: 90, per_metre: 3, most: 300), // credits
+    wait: (base: 60, per_metre: 4, most: 480), // seconds
+)

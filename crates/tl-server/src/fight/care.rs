@@ -18,6 +18,36 @@ const THIN: f64 = 1.0;
 const ANSWERS: u64 = 300 * SECOND;
 
 impl Fight {
+    /// Once a second: a Reefwright gun mends while it rests, and energy magazines fill slowly
+    /// while their owner is aboard their own ship.
+    pub(super) fn tend_things(&mut self, h: &mut Here) {
+        let charging = (h.tick().0 / SECOND).is_multiple_of(self.data.charge_s.max(1));
+        for (who, f) in &mut self.fighters {
+            if f.mind.is_some() || f.loan.is_some() {
+                continue;
+            }
+            let held = f.in_hand;
+            let resting = f.kit.guns.iter_mut().enumerate().filter(|(i, _)| held != Some(*i)).map(|(_, g)| g);
+            let stored = f.kit.stored.iter_mut().filter_map(|s| if let Stored::Gun(g) = s { Some(g) } else { None });
+            for g in resting.chain(stored) {
+                if let Some(spec) = self.cat.gun(&g.spec) {
+                    g.rest(spec, 1.0);
+                }
+            }
+            let FrameId::Interior(ship) = f.foot.frame else { continue };
+            if !charging || !f.online || (h.hull)(ship).and_then(|i| h.books.holder(i)).is_none_or(|h| h.owner != *who) {
+                continue;
+            }
+            let loaded = f.kit.guns.iter_mut().filter_map(|g| g.mag.as_mut());
+            for m in f.kit.pouch.belt.iter_mut().chain(&mut f.kit.pouch.pack).chain(loaded) {
+                if m.ammo.energy() == Energy::Beam && m.count < m.capacity {
+                    m.count += 1;
+                    f.untold = true;
+                }
+            }
+        }
+    }
+
     pub(super) fn treat(&mut self, h: &mut Here, who: AccountId, on: EntityId) -> Result<(), Refusal> {
         let on = self.in_reach(h, who, on)?;
         let b = &self.fighters[&on].body;
@@ -263,6 +293,27 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
         _ if id == body::SILL || air < 0.8 || tl_sim::in_storm(around, foot) => Outside::Thin,
         _ => Outside::Safe,
     }
+}
+
+/// What is in the air to get into a gun: nothing indoors, in a ship or off the ground, else what blows
+/// about on that body, or more in a storm.
+pub fn dust_at(around: &Around, foot: &FootState, grit: &BTreeMap<u16, f64>) -> f64 {
+    let FrameId::Body(mut id) = foot.frame else { return 0.0 };
+    let mut at = foot.centre();
+    let indoors = scene().iter().filter(|b| b.pose.frame == foot.frame).any(|b| {
+        let local = b.pose.rot.inverse() * (at - b.pose.pos);
+        b.place.volumes("interior").any(|v| v.holds(local))
+    });
+    if indoors || around.in_collar(foot.frame, at) {
+        return 0.0;
+    }
+    // A town stands on a moon, and its weather is the moon's.
+    if let Some(seat) = around.world.anchor(id) {
+        if let FrameId::Body(under) = seat.frame {
+            (id, at) = (under, seat.pos + seat.rot * at);
+        }
+    }
+    grit.get(&id).map_or(0.0, |still| still.max(around.world.weather(id, at, around.tick).dust))
 }
 
 /// Uses or fills the suit's air. Returns harm a second from having none.

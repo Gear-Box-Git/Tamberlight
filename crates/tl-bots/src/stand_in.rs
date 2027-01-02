@@ -344,7 +344,7 @@ impl Server {
             self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}"), player: true, look: None, outfit: None }, pose });
             let s = &self.ships[i];
             let pose = Pose { frame: GRID, pos: s.pos, rot: DQuat::IDENTITY };
-            let m = ToClient::Spawn { id: s.entity, item: Some(s.item), kind: EntityKind::Ship { model: "tern".into() }, pose };
+            let m = ToClient::Spawn { id: s.entity, item: Some(s.item), kind: EntityKind::Ship { model: "tern".into(), paint: Default::default() }, pose };
             self.msg(slot, m);
         }
         self.out.push((slot, Incoming::Info(Info::YourShip(self.ships[slot].entity))));

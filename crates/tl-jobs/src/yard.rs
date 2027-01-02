@@ -1,7 +1,7 @@
 //! Ships that are bought, kept in store and brought out. The free first ship can be put away but never sold.
 
 use crate::{jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs};
-use tl_core::{msg::Refusal, AccountId, ItemId};
+use tl_core::{msg::Refusal, paint::Scheme, AccountId, ItemId};
 use tl_ledger::{derive_id, Asset, Entry, Holder, Outcome, Place, Storage, MINT, SCRAP};
 
 /// Where ships are kept that stand nowhere in the world.
@@ -52,6 +52,9 @@ impl<S: Storage> Jobs<S> {
         }
         self.ship(ship)?;
         let at = self.own(who, ship)?;
+        if self.loss_of(ship).is_some() {
+            return Err(Refusal::Busy.into());
+        }
         if !self.in_store(ship) || price <= 0 {
             return Err(Refusal::Invalid.into());
         }
@@ -67,6 +70,9 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
+        if self.loss_of(out).is_some() {
+            return Err(Refusal::Busy.into());
+        }
         let site = self.at(Some(site))?;
         let mut c = Change::with(ctx.records);
         for (ship, to) in away.map(|s| (s, Place::Store(SHIP_STORE.into()))).into_iter().chain([(out, site)]) {
@@ -78,6 +84,53 @@ impl<S: Storage> Jobs<S> {
             c.entries.extend(Entry::item(from, Holder::new(who, to), ship));
         }
         self.save(ctx.tx, c)
+    }
+
+    /// How she is painted. As the maker delivers her, if nobody has.
+    pub fn paint_of(&self, ship: ItemId) -> Scheme {
+        self.item(ship).map(|i| i.paint.clone()).unwrap_or_default()
+    }
+
+    /// Pays for paint and puts it on, both or neither. Whether the colours are theirs to use is for the seller.
+    pub fn paint_ship(&mut self, ctx: Ctx, who: AccountId, ship: ItemId, paint: Scheme, price: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.ship(ship)?;
+        // The first ship too, which cannot be sold.
+        if self.ledger().holder(ship).is_none_or(|h| h.owner != who) {
+            return Err(Refusal::Gone.into());
+        }
+        if price <= 0 || !paint.is_sound() || paint == self.paint_of(ship) {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        c.pay(who, MINT, price);
+        c.items.insert(ship, self.item(ship).map(|i| ItemInfo { paint, ..i.clone() }));
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// She becomes another model, for a price or with money back, both or neither. The same item, in the same paint.
+    /// Whether the yard makes that of her is for the seller.
+    pub fn refit_ship(&mut self, ctx: Ctx, who: AccountId, ship: ItemId, model: &str, price: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.ship(ship)?;
+        if self.ledger().holder(ship).is_none_or(|h| h.owner != who) {
+            return Err(Refusal::Gone.into());
+        }
+        if self.has_aboard(ship) || self.loss_of(ship).is_some() {
+            return Err(Refusal::Busy.into());
+        }
+        let mut c = Change::with(ctx.records);
+        match price {
+            0 => {}
+            1.. => c.pay(who, MINT, price),
+            _ => c.pay(MINT, who, -price),
+        }
+        c.items.insert(ship, self.item(ship).map(|i| ItemInfo { kind: ItemKind::Ship { model: model.to_owned() }, ..i.clone() }));
+        self.save_sale(ctx.tx, c)
     }
 
     /// Whether any crate or loose cargo is in her.

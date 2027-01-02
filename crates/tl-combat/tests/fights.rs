@@ -568,7 +568,7 @@ fn balance() {
     let ship = &*std::env::var("SHIP").unwrap_or("tern".into());
     let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
-        for crew in 1..=if ship == "tern" { 3 } else { 1 } {
+        for crew in 1..=if ship.starts_with("tern") { 3 } else { 1 } {
             let runs: Vec<_> = std::thread::scope(|scope| {
                 let jobs: Vec<_> = (0..6)
                     .map(|seed| {
@@ -631,7 +631,7 @@ fn raiders_are_weaker_only_for_beginners_in_small_ships() {
 fn every_gun_on_every_ship_hits_what_its_crew_aims_at() {
     let mut models: Vec<_> = flights().into_keys().collect();
     models.sort();
-    assert_eq!(models.len(), 22);
+    assert_eq!(models.len(), 25);
     let mut bad = Vec::new();
     for model in &models {
         let spec = tl_systems::SystemsSpec::named(model).unwrap();

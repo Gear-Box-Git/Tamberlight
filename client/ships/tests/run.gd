@@ -147,7 +147,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _nozzles, _rooms, _no_leaks, _print, _backs]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _nozzles, _rooms, _no_leaks, _print, _backs, _painted]:
 		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
 			continue
 		m = ShipModel.create(_ship)
@@ -165,6 +165,35 @@ func _ok(good: bool, what: String) -> bool:
 			if _told.size() <= 100:
 				printerr(line)
 	return good
+
+
+## Somebody's colours go on and come off again, and there is a place for a number on both sides.
+func _painted(m: ShipModel) -> void:
+	_ok(ShipPaint.MAKERS.has(_json.maker), "nobody knows the colours of %s" % _json.maker)
+	var plates := func() -> Array: return m.find_children("Number*", "Decal", false, false).filter(func(d: Node) -> bool: return not d.is_queued_for_deletion())
+	var skins := func() -> Array:
+		return m.find_children("*", "MeshInstance3D", true, false).filter(func(p: MeshInstance3D) -> bool: return p.mesh != null).map(func(p: MeshInstance3D) -> Array:
+			return range(p.mesh.get_surface_count()).map(func(i: int) -> Material: return p.get_surface_override_material(i)))
+	var before: Array = skins.call()
+	m.wear_paint({})
+	_ok(m._paint == null, "one that nobody painted costs nothing")
+	m.wear_paint({"rgb": [[158, 70, 46], null, [92, 104, 116]], "wear": 50, "number": 42})
+	_ok(m._paint.coats.size() >= 2 and skins.call() != before, "takes no paint")
+	var coats: Array = [] # of any kind, because Godot complains when a typed one is asked about another
+	coats.append_array(m._paint.coats)
+	var sides := {}
+	for d: Decal in plates.call():
+		sides[signf(d.position.x)] = true
+		_ok(d.basis.y.x * d.position.x > 0.0, "a number faces into the ship")
+		_ok(m.data.box.grow(1.0).has_point(d.position), "a number is off the ship")
+	_ok(sides.size() == 2, "no number on both sides")
+	for p: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false) if m._rooms else []:
+		for i in p.mesh.get_surface_count() if p.mesh else 0:
+			_ok(not p.get_surface_override_material(i) in coats, "paint got into the rooms")
+	m.apply_visible({skin_temp = 1500.0}, 0.0)
+	_ok(m._paint.coats[0].get_shader_parameter(&"glow_power") > 0.0, "painted tiles stay dark on a hot entry")
+	m.wear_paint({"rgb": [null, null, null], "wear": 0, "number": null})
+	_ok(skins.call() == before and plates.call().is_empty(), "the maker's own paint does not come back")
 
 
 # ---------------------------------------------------------------- the sums, done separately

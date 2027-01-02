@@ -24,6 +24,18 @@ const ALL: Array[Dictionary] = [
 		"then": "Use a ship desk and call her. When you are told her hangar number, take any lift."},
 	{"title": "Calling a ship in Vantry's hall", "about": "At the port at Vantry, with your ship left at Corrin.", "asks": [["mend"], ["ship", "pad/5/0"], ["foot", "vantry/arrive_1"]],
 		"then": "Walk to the ship hall, north of the street, and use a ship desk. When you are told her hangar number, take any lift."},
+	{"title": "Painting your ship", "about": "At the ship yard in Corrin's hall, with a Tern in Hangar 1 and 50,000 credits.", "asks": [["mend"], ["money", 50000], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
+		"then": "Use the ship yard desk and press Paint beside your ship. Choose colours, wear and a number, look at her, then pay. Take any lift to your hangar to see her."},
+	{"title": "Fitting out your Tern", "about": "At the ship yard in Corrin's hall, with a Tern in Hangar 1 and 200,000 credits.", "asks": [["mend"], ["money", 200000], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
+		"then": "Use the ship yard desk, open your ships and press Fit it for other work. Look at the Cargo, Medical and Escort Tern and at what each changes, then pay for one. Take any lift to your hangar to see her."},
+	{"title": "Insuring your ship", "about": "At the ship yard in Corrin's hall, with an Escort Tern in Hangar 1, two crates aboard and 50,000 credits.", "asks": [["mend"], ["money", 50000], ["empty"], ["model", "tern_escort"], ["crates", "tea_and_coffee", 2], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
+		"then": "Use the ship yard desk, open your ships and press Insurance. Look at the three levels and at the wait, and pay for one. Then start Losing your ship."},
+	{"title": "Losing your ship", "about": "In the hall at Corrin, just after your ship was destroyed. In test mode the wait is five seconds.", "asks": [["ship", "flight/near"], ["wreck"]],
+		"then": "Open Your ships from the menu. See what is insured and what would be gone, then pay for everything or take what is insured. Look in your hangar at what came back."},
+	{"title": "The Medical Tern", "about": "In Hangar 1 at Corrin, beside a Tern with a sick bay in her side.", "asks": [["mend"], ["empty"], ["model", "tern_medical"], ["ship", "pad/5/0"], ["foot", "corrin_hangar/hangar"]],
+		"then": "Press the button under her right wing to let down the stretcher ramp. Walk up it into the treatment bay, and through the door into the hold."},
+	{"title": "The Cargo Tern", "about": "In Hangar 1 at Corrin, beside a Tern with four pods and 20 crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern_cargo"], ["crates", "tea_and_coffee", 20], ["ship", "pad/5/0"], ["foot", "corrin_hangar/hangar"]],
+		"then": "Open the cargo door on her left side and watch the crane swing out. Look into the pods behind the crates, then fly her and feel the weight."},
 	{"title": "Corrin's hangars", "about": "In the arrivals hall, with your ship in Hangar 7.", "asks": [["mend"], ["ship", "pad/5/6"], ["foot", "corrin_hall/hall"]],
 		"then": "Take any lift to your hangar, look at the number painted there, fly out, and come back in to land."},
 	{"title": "Vantry's hangar pits", "about": "At the port at Vantry, with your ship in Hangar 5, a pit with a roof that slides open.", "asks": [["mend"], ["ship", "pad/7/4"], ["foot", "vantry/arrive_1"]],
@@ -151,6 +163,9 @@ const ALL: Array[Dictionary] = [
 	{"title": "Guns and armour", "about": "At the gunsmith in Vantry with 50,000 credits.", "needs": "fight",
 		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_gunsmith"]],
 		"then": "Every gun can be tried on the range from the counter before you buy it. Then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
+	{"title": "Looking after a gun and its parts", "about": "In your flat beside the gun locker with 50,000 credits, a rifle and the Harrow cutter.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["arm", ["ostrell_p9", "harrow_torch"]], ["foot", "corrin_hangar/term_guns"]],
+		"then": "F at the locker opens the counter, and the workbench is there. Fit a torch, a range finder or a warm sight. Take the rifle out with 1: L switches the torch, aiming shows the distance, and the warm sight shows people in the dark. The cutter burns only close up. A gun used for long in Oru's dust, Sill's ice or Hale's grit sounds rough long before it jams: clean it at the workbench, and have its wear taken off there."},
 	{"title": "The firing range", "about": "Four lanes by the gunsmith in Vantry, with every gun to try for nothing.", "needs": "fight",
 		"asks": [["mend"], ["foot", "firing_range/arrive_1"]],
 		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
@@ -198,8 +213,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model", "wreck"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin", "wreck"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -225,6 +240,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"wreck": value = "Wreck"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

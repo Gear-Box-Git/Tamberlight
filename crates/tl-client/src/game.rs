@@ -963,6 +963,9 @@ impl Game {
                 self.view.spawn(state, self.view.newest());
                 self.tales.spawned(id, &kind);
                 let mut info = json!({ "kind": wire::to_script(&kind) });
+                if let tl_core::msg::EntityKind::Ship { paint, .. } = &kind {
+                    info["kind"]["paint"] = crate::livery::told(paint);
+                }
                 if let FrameId::Body(b) = pose.frame {
                     info["body"] = b.into();
                 }

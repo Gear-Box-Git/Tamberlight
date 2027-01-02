@@ -62,7 +62,7 @@ fn borrow(game: &mut Game<MemoryStorage>, model: &str) -> Result<(EntityId, Pose
         out.extend(game.take_out());
     }
     let found = out.iter().rev().find_map(|(_, m)| match m {
-        ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, pose, .. } if m == model => Some((*id, *pose)),
+        ToClient::Spawn { id, kind: EntityKind::Ship { model: m, .. }, pose, .. } if m == model => Some((*id, *pose)),
         _ => None,
     });
     found.ok_or("the ship never came into view".into())

@@ -19,7 +19,8 @@ enum { STAND, CROUCH, FALL, CLIMB, SWIM, FLOAT, SEATED }
 ## Floors by ship and room, read off the models. "" is every other room. Ships not here are plain deck.
 const DECKS := {
 	"arc_44": {"": "grate"}, "pick": {"": "grate"}, "relay": {"": "grate"},
-	"tern": {"engineer": "grate"}, "magpie": {"engine": "grate", "lobby": "grate", "mess": "wood", "cockpit": "wood"},
+	"tern": {"engineer": "grate"}, "tern_cargo": {"engineer": "grate"}, "tern_medical": {"engineer": "grate", "treatment": "tile"}, "tern_escort": {"engineer": "grate"},
+	"magpie": {"engine": "grate", "lobby": "grate", "mess": "wood", "cockpit": "wood"},
 	"commons": {"gallery": "grate", "engine": "grate", "stores": "grate", "suits": "grate", "mess": "tile", "wash": "tile", "clinic": "tile", "shop": "wood"},
 	"drudge": {"engineers_bay": "grate", "ore_hold": "grate", "workshop": "grate", "lobby": "grate", "cab": "grate"},
 	"meridian": {"engine_room": "grate"}, "slow_lorry": {"stair": "grate", "engine_hall": "grate"}, "stray": {"cabin": "grate"},

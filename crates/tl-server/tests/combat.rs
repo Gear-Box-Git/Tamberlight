@@ -307,18 +307,31 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
             p.combat(BOB, Ask::Tow).unwrap();
         }
         p.run(60);
+        if !tow {
+            // Blown up, she waits for her owner to say how she comes back. Her crew stands in the hall.
+            assert_eq!(p.money(ANN), before);
+            let whole = tl_core::calls::ShipAsk::Settle { ship: item, whole: true, at_most: 400 };
+            p.ask(ANN, Action::Ships(whole)).unwrap();
+            p.run(300);
+        }
         let (id, s) = p.game.ship(item).map(|(id, s)| (id, s.clone())).unwrap();
         assert_eq!(id, ship);
         assert_eq!(s.pose.frame, FrameId::Body(tl_world::body::CORRIN));
         assert!(s.on_ground() && s.fuel > 0.0, "tow {tow}: {s:?}");
         assert_eq!(p.hull(), tl_systems::SystemsSpec::tern().hull);
         assert_eq!(p.game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("corrin.hangar".into()));
+        assert_eq!(p.money(ANN) + p.money(BOB), 2 * before - 400);
+        if !tow {
+            for who in [ANN, BOB] {
+                assert!(matches!(p.game.where_is(who).unwrap().frame, FrameId::Body(_)), "out of their seats, and safe");
+            }
+            continue;
+        }
         for who in [ANN, BOB] {
             let snap = p.game.snapshot(who).unwrap().0;
             let heat = snap.own_ship.expect("still in their seats").heat;
             assert!(heat > 0.0 && heat < 0.82, "a ship that is running is warm, and not at its limit: {heat}");
         }
-        assert_eq!(p.money(ANN) + p.money(BOB), 2 * before - 400);
         p.ask(ANN, Action::LeaveSeat).unwrap();
         p.ask(ANN, Action::Interact { target: ship, point: PILOT.into() }).unwrap();
     }
