@@ -9,16 +9,17 @@ cannot be read, the answer is yes.
 """
 import os, subprocess, sys
 
-BUILDS = ("crates/", "tools/build/", "Cargo", ".cargo/", ".gitattributes", ".github/")
+CHECKS = ".github/workflows/ci.yml"  # the other workflows only start this one, or other things
+BUILDS = ("crates/", "tools/build/", "Cargo", ".cargo/", ".gitattributes", CHECKS)
 # What each part of ci.yml depends on, as the first letters of paths. train.py also uses this to find out whose fault it can be.
 AREAS = {
-    "workflows": (".github/",),
+    "workflows": (CHECKS,),
     # The tests read data/ and the files of every place, ship, weapon and animal, and some of the client's own.
     # One on each line, so that two who add one do not clash.
     "rust": (
         ".cargo/",
         ".gitattributes",
-        ".github/",
+        CHECKS,
         "Cargo",
         "client/assets/",
         "client/places/rounds.json",
@@ -34,7 +35,7 @@ AREAS = {
     "client": ("client/", "data/", *BUILDS),
     # Models, sounds and scripts behave the same on both systems, so for those Windows waits for main.
     "windows": ("client/boot/", "client/project.godot", "client/export_presets.cfg", "client/tamberlight.gdextension", *BUILDS),
-    "art": ("art/", "tools/check/print/", "tools/build/art_tests.py", "client/assets/", "client/gear/", "data/", ".github/"),
+    "art": ("art/", "tools/check/print/", "tools/build/art_tests.py", "client/assets/", "client/gear/", "data/", CHECKS),
 }
 AREAS["rust"] += ("client/world/stone.gdshader",)  # a test holds the drawn stones to the solid ones
 

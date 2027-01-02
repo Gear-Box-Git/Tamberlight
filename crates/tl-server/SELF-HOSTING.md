@@ -41,7 +41,7 @@ Add these after the program's name in the start file, or after the start file's 
 | `--save FOLDER` | Where the world is kept | `tamberlight-world` |
 | `--players N` | Most players at once. Tested with 4 | 4 |
 | `--port N` | UDP port | 28250 |
-| `--preview NAME` | Switch on an unfinished feature, such as `combat` for ship weapons or `bases` for building. Use it once for each. `--help` lists the options, and a wrong name lists the features | none |
+| `--preview NAME` | Switch on an unfinished feature, such as `fight` for guns on foot or `bases` for building. Use it once for each. `--help` lists the options, and a wrong name lists the features | none |
 | `--bind ADDRESS` | Network address to listen on | all of them |
 
 ## Your world

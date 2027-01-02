@@ -14,6 +14,8 @@ const RARE := ["hale_prison", "gorge_camp", "firing_range"]
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
+## Its ship hall and hangar pits.
+var port := VantryPort.new()
 var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _traffic := Traffic.new()
@@ -30,6 +32,7 @@ func _ready() -> void:
 			_vantry_light.visible = false
 			add_child(_vantry_light))
 	add_child(vantry)
+	vantry.add_child(port)
 	vantry.add_child(_tram)
 	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
@@ -55,6 +58,8 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		_tram.run_to(seconds)
 		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
+		port.look_from(eye)
+		port.run_to(seconds, eye)
 
 
 ## Starts building an outpost. `body` is the frame it stands in; one on the ground
@@ -78,7 +83,7 @@ func shut(place: Place) -> void:
 		place.queue_free()
 
 
-## The place called `file` standing nearest to `at`. Home hangars all share one file.
+## The place called `file` standing nearest to `at`. Hangars of one kind share a file.
 func find(file: String, at: Vector3) -> Place:
 	if file in RARE and not rare.has(file):
 		rare[file] = Place.new()
@@ -92,8 +97,9 @@ func find(file: String, at: Vector3) -> Place:
 
 
 func _all() -> Array[Place]:
-	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry]
+	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry, port.hall]
 	all.append_array(ring.hangars)
+	all.append_array(port.pits)
 	all.append_array(rare.values())
 	all.append_array(_outposts.values())
 	return all

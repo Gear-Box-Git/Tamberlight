@@ -27,6 +27,7 @@ Q = lambda y, z, port=False: HULL.q_at(S(y), z, port)
 CAST = K.CAST
 LIFT = .45                                                       # how far armour stands off the frame
 DOOR_IN, DOOR_OUT = LIFT+.34, LIFT+.92                            # inner and outer face of the hangar doors, clear of the armour
+DEAD = pal("#14171A", .4)                                       # a window with nobody behind it
 GONE = []                                                        # plates the wreck has lost, as (s0, s1, q0, q1)
 HELD = [(-43.7, 21.5, -14.4), (16.4, -47.1, 14.5), (-7.4, 67.2, 11.5), (17, 28, 14)]    # fittings whose plate has held
 
@@ -45,7 +46,16 @@ def plan(wreck):
     holes = DOORS+BELLY+[LOCK]+([BREACH] if wreck else [])
     c = [HULL.cq(k) for k in range(6)]
     qs = [c[0]+(c[1])*f for f in (1/3, 2/3)]+[(c[2]+c[3])/2, c[3]+(c[4]-c[3])/3, c[3]+(c[4]-c[3])*2/3, (c[4]+c[5])/2]
-    return O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6)
+    return square_ends(O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6))
+
+
+def square_ends(pl):
+    """A saw joint only where both plates have it. Where an opening cut one of the two, the other ends square, or a notch shows the frame."""
+    key = lambda c, s: (round(s, 5), round(c[2], 5), round(c[3], 5))
+    low = {key(c, c[1]) for c in pl.cells if c[6]}               # toothed upper ends, by where they are
+    high = {key(c, c[0]) for c in pl.cells if c[5]}              # toothed lower ends
+    pl.cells = [(*c[:5], c[5] and key(c, c[0]) in low, c[6] and key(c, c[1]) in high) for c in pl.cells]
+    return pl
 
 
 def sign(ship, y, z, w, h, port, mesh, mat="armourdark"):
@@ -64,8 +74,38 @@ def bare(o):
     return any(a < s < b and c < q < d for a, b, c, d in GONE)
 
 
-def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04, hull=False):
-    """Rows of small lit windows on a flat face (corners as you see it, bottom left first)."""
+NUDGES = sorted(((x, y) for x in (0, .45, -.45, .9, -.9) for y in (0, .5, -.5, 1, -1)), key=lambda p: math.hypot(*p))
+
+
+def on_plate(wreck):
+    """Tells whether a box on the side, in s and q, lies on one plate of armour, which is still there."""
+    pl = plan(wreck)
+    plates = [(c, pl.outline(c)) for c in pl.cells if tuple(c[:4]) not in GONE]
+    def fits(s, q, ds, dq):
+        spots = [(s+a*ds, q+b*dq) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+        return any(c[2] < q < c[3] and all(inside(*p, o) for p in spots) for c, o in plates)
+    return fits
+
+
+def inside(x, y, o):
+    """Is a spot inside an outline?"""
+    hit = False
+    for (a, b), (c, d) in zip(o, o[1:]+o[:1]):
+        if (b > y) != (d > y) and x < a+(c-a)*(y-b)/(d-b):
+            hit = not hit
+    return hit
+
+
+def lamps(wreck):
+    """What is behind the windows. In the wreck nearly all are dark; a few by the hangar still have power."""
+    if not wreck:
+        return "lightwarm"
+    rng = np.random.default_rng(31)
+    return lambda o: "lightwarm" if rng.random() < .22*max(0, 1-abs(o[1]+30)/45) else DEAD
+
+
+def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04):
+    """Rows of small lit windows on a flat face (corners as you see it, bottom left first). mat: a material, or a function of the place."""
     a, b, c, d = (np.asarray(q, float) for q in quad)
     n = np.cross(b-a, d-a)
     n /= np.linalg.norm(n)
@@ -79,12 +119,34 @@ def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06
             if rng.random() < skip:
                 continue
             o = p+r*(ln*ends+every*(i+.5))+n*out
-            if hull and bare(o):                                 # no armour: it sits in the frame behind
-                o = o-n*LIFT
-            w, h = size[0]/2, size[1]/2
-            m.add([o-r*w-u*h, o+r*w-u*h, o+r*w+u*h, o-r*w+u*h], [(0, 1, 2, 3)], mat)
-            if fine():                                           # frame round each, let into the armour
-                m.join(FRAME(w, h, n, r, u, o))
+            pane(m, o, r, u, n, size, mat)
+
+
+def pane(m, o, r, u, n, size, mat):
+    w, h = size[0]/2, size[1]/2
+    m.add([o+r*a*w+u*b*h for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], mat(o) if callable(mat) else mat)
+    if fine():                                                   # frame round each, let into the armour
+        m.join(FRAME(w, h, n, r, u, o))
+
+
+def side_windows(m, y0, y1, rows, port, seed, fits, mat, every=3.1, size=(1.0, .62), skip=.18):
+    """Rows of windows on the armour of the hull's side. One without a plate all round it moves a little, or is left out."""
+    rng, lo, hi = np.random.default_rng(seed), HULL.cq(3, port), HULL.cq(4, port)
+    k = int((y1-y0)*.92/every)
+    for v in rows:
+        for i in range(k):
+            if rng.random() < skip:
+                continue
+            s, q = S(y0+(y1-y0)*.04+every*(i+.5)), lo+(hi-lo)*v
+            per = HULL.perimeter(s)
+            s, q = next(((s+x, q+y/per) for x, y in NUDGES if fits(s+x, q+y/per, size[0]/2+.3, (size[1]/2+.3)/per)), (None, None))
+            if s is None:
+                continue
+            at = lambda ds, dq: np.array(HULL.point(s+ds, q+dq/per, LIFT+.1))
+            r, u = at(.3, 0)-at(-.3, 0), at(0, .2)-at(0, -.2)
+            r, u = (-r if port else r)/np.linalg.norm(r), u/np.linalg.norm(u)*np.sign(hi-lo)
+            n = np.cross(r, u)
+            pane(m, at(0, 0), r, np.cross(n, r)/np.linalg.norm(n), n/np.linalg.norm(n), size, mat)
 
 
 def FRAME(w, h, n, r, u, o, wide=.12, proud=.05, deep=.24):
@@ -212,12 +274,12 @@ def legs_and_lift(ship):
 
 def tower(ship, wreck):
     """Two armoured steps, then the bridge with a window band all the way round."""
-    out, lit = ship.outside, ship.part("windows_tower")
+    out, lit, lamp = ship.outside, ship.part("windows_tower"), lamps(wreck)
     for k, (lo, hi, z0, z1, top, nose) in enumerate(TIERS):
         out.join(O.wedge(lo, hi, z0, z1, "armour", 3.0, top, nose, .5))
         fs, rim = faces(lo, hi, z0, z1, top, nose, .5)
         for i, (n, q) in enumerate(fs.items()):
-            windows(lit, q, (.36, .74), 2.4, seed=40+k*10+i, skip=.22)
+            windows(lit, q, (.36, .74), 2.4, seed=40+k*10+i, skip=.22, mat=lamp)
         if detail() < 2:
             for a, b in zip(rim, rim[1:]+rim[:1]):
                 out.join(O.beam(a, b, .4, O.DGREY))
@@ -255,7 +317,7 @@ def tower(ship, wreck):
             mid0, mid1 = q[0]+(q[1]-q[0])*t, q[3]+(q[2]-q[3])*t
             g, r = ([mid0, q[1], q[2], mid1], [q[0], mid0, mid1, q[3]]) if n == "right" else ([q[0], mid0, mid1, q[3]], [mid0, q[1], q[2], mid1])
             out.add(r, [(0, 1, 2, 3)], "armourdark")
-            windows(lit, r, (.5,), 2.2, seed=77)
+            windows(lit, r, (.5,), 2.2, seed=77, mat=lamp)
             q = g
         out.add(q, [(0, 1, 2, 3)], "glass")
         if detail() < 2:
@@ -332,17 +394,11 @@ def guns(ship):
 
 def details(ship, wreck):
     out, h = ship.outside, HULL
-    lit = ship.part("windows_hull")
+    lit, fits, lamp = ship.part("windows_hull"), on_plate(wreck), lamps(wreck)
     for port in (False, True):
         for y0, y1, rows, k in ((-126, -82, (.22, .62), 1), (-78, 40, (.22, .62, .84), 2), (46, 58, (.3, .66), 3)):
-            z = lambda y, c: h.point(S(y), h.cq(c, port), LIFT)
-            a, b = (y1, y0) if port else (y0, y1)
-            quad = [z(a, 3), z(b, 3), z(b, 4), z(a, 4)]
-            if wreck and port and k == 2:                        # none where the hole is
-                for ya, yb in ((-78, -65), (-29, 40)):
-                    windows(lit, [z(yb, 3), z(ya, 3), z(ya, 4), z(yb, 4)], rows, 3.1, seed=k, out=.1, hull=True)
-            else:
-                windows(lit, quad, rows, 3.1, seed=k+10*port, out=.1, hull=True)
+            for ya, yb in ((-78, -65), (-29, 40)) if wreck and port and k == 2 else ((y0, y1),):    # none where the hole is
+                side_windows(lit, ya, yb, rows, port, k+10*port, fits, lamp)
     # crew ladder up the port side by the lock, with the painted plate beside it
     if detail() < 2:
         for y in (22.3,):
@@ -503,7 +559,7 @@ def hangar_doors(ship, wreck):
             ship.moves(p, f"door_hangar_{tag}", slide=slide, axis="y")
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
-        ship.solid((s*44.4, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
+        ship.solid((s*44.0, mid, (zb+zt)/2), (1.8, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")   # over the whole depth of the wall, so that no shape made from the hull is left in the opening
         for z, kind in ((zb-.1, "floor"), (zt+.1, "wall")):      # the way through the side, round the leaves
             ship.solid((s*43, mid, z), (2.2, y1-y0+2, .2), kind=kind)
         for y in (y0-.1, y1+.1):
@@ -568,7 +624,7 @@ def hangar_doors(ship, wreck):
         ship.outside.join(P.box(.26, .24, .36, O.YELLOW, .02, (0, .04, 0)).join(K.disc(.05, .02, STEEL, 14).at(0, -.08, .05)).join(K.disc(.038, .045, "lightgreen", 14).at(0, -.08, .05)).join(P.tube([(0, -.02, .16), (0, -.02, 1.6), (0, .12, 1.6)], .025, O.BLACK, 6)).moved(b))
     ship.moves(hatch, "door_port_lock", slide=-1.3, axis="y")
     ship.door("door_port_lock", (-43, 20, -16.3), (1.2, 2.1), ("port_lock", "outside"), airtight=True, seconds=2)
-    ship.solid((-43.0, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")
+    ship.solid((-43.5, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")   # where the hull and its armour are, so that the way through both stays open
     for z, h, kind in ((-16.4, .2, "floor"), (-14.1, .2, "wall")):  # the way through the hull
         ship.solid((-42.65, 20, z), (1.0, 1.6, h), kind=kind)
     for y in (19.3, 20.7):
@@ -619,7 +675,7 @@ def damage(ship):
         v = [m[0]-n_, m[1]-n_, e+(m[1]-m[0])*.17-n_, m[2]-n_, e-(m[1]-m[0])*.17-n_]
         v += [q+2*n_ for q in v]                                 # a bent tongue of plate, as thick as armour is
         f = [(0, 1, 2, 4), (4, 2, 3), (9, 7, 6, 5), (8, 7, 9)]+[(k, 5+k, 5+(k+1) % 5, (k+1) % 5) for k in range(5)]
-        out.join(Mesh().add([tuple(map(float, q)) for q in v], [q[::-1] for q in f] if i % 2 else f, ("bare", "darkmetal", pal("#2A2826", .9))[i % 3]))
+        out.join(Mesh().add([tuple(map(float, q)) for q in v], [q[::-1] for q in f] if i % 2 else f, (pal("#5C5954", .8, .2), pal("#3A3836", .85, .1), pal("#2A2826", .9))[i % 3]))    # dull, or a flat one flashes white in the Sun
     for z, x0, k in ((-3.3, -44, 0), (.6, -43, 1), (4.2, -39, 2)):  # broken decks above the hangar
         y0, y1 = s0-ORIGIN, s1-ORIGIN
         edge = [(x0+rng.uniform(1.0, 6.5), y) for y in np.linspace(y1, y0, 9)]

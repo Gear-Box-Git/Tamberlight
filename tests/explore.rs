@@ -933,6 +933,54 @@ fn nobody_gets_stuck_in_the_terns_washroom() {
     assert!(stuck.is_empty(), "no way out of the washroom without a hop from {}", stuck.join(", "));
 }
 
+/// The same for every room of a ship: from anywhere on a floor there is a way to the middle of the ship without a hop.
+fn needs_a_hop(model: &str, from: DVec3) -> Vec<String> {
+    let c = tl_sim::cabin::cabin(model).unwrap();
+    let site = Alone::cabin(c);
+    // Rooms are boxes, wider than a round hull, so only spots close to where someone can get count.
+    let how = How { outdoors: false, size: 0.3, thorough: false, most: 100_000 };
+    let inside = explore(&site, &[(0, rest(&site, 0, standing(from)).unwrap())], &how, |_, _| false).states;
+    let mut starts: Vec<(usize, FootState)> = vec![];
+    for room in &c.rooms {
+        for x in 0..=((room.max.x - room.min.x) / 0.15) as i32 {
+            for z in 0..=((room.max.z - room.min.z) / 0.15) as i32 {
+                let s = standing(DVec3::new(room.min.x + f64::from(x) * 0.15, room.min.y + 0.05, room.min.z + f64::from(z) * 0.15));
+                let clear = site.overlap(0, &s) < 0.01;
+                starts.extend(clear.then(|| rest(&site, 0, s)).flatten().filter(|s| (s.pos.y - room.min.y).abs() < 0.1 && inside.iter().any(|t| t.pos.distance(s.pos) < 0.4)).map(|s| (0, s)));
+            }
+        }
+    }
+    let f = explore(&site, &starts, &How { size: 0.15, ..how }, |_, _| false);
+    // Whichever spot most others can walk to is the middle of a deck, and ladders may ask for a jump between decks.
+    let walk = |m: Move| !matches!(m, Move::Jump | Move::Leap);
+    let (mut free, mut middles) = (vec![false; f.cells.len()], vec![]);
+    loop {
+        let left: Vec<u32> = (0..f.cells.len() as u32).filter(|i| !free[*i as usize]).collect();
+        let tries = left.iter().step_by(left.len() / 40 + 1).map(|i| (*i, f.back(&[*i], walk)));
+        let Some((i, more)) = tries.max_by_key(|(_, b)| b.iter().filter(|b| **b).count()) else { break };
+        // A pocket is no deck.
+        if more.iter().filter(|b| **b).count() < 1000 {
+            break;
+        }
+        free.iter_mut().zip(more).for_each(|(a, b)| *a |= b);
+        middles.push(i);
+    }
+    println!("{model}: {} places to stand, {} looked at, {} free, decks from {:.1?}", starts.len(), f.cells.len(), free.iter().filter(|b| **b).count(), middles.iter().map(|i| f.states[*i as usize].pos).collect::<Vec<_>>());
+    let reached = f.flood(&middles, |i| f.ways[i as usize].iter().map(|w| w.0).collect());
+    let shut: Vec<u32> = (0..f.cells.len() as u32).filter(|i| !free[*i as usize] && reached[*i as usize]).collect();
+    let floor = |s: &FootState| c.rooms.iter().find(|r| (s.pos.y - r.min.y).abs() < 0.1 && (s.pos + DVec3::Y * 0.2).cmpge(r.min).all() && s.pos.cmple(r.max).all());
+    f.groups(&shut).iter().filter_map(|g| {
+        let on: Vec<_> = g.iter().map(|i| &f.states[*i as usize]).filter(|s| floor(s).is_some()).collect();
+        on.first().map(|s| format!("{}: {:.2} and {} more", floor(s).unwrap().name, s.pos, on.len() - 1))
+    }).collect()
+}
+
+#[test]
+fn nobody_needs_a_hop_to_leave_any_corner_of_the_tern() {
+    let bad = needs_a_hop("tern", DVec3::new(0.0, -2.0, -11.0));
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 #[test]
 #[ignore = "a survey of ships that are not in the game yet, by hand"]
 fn survey_ships() {

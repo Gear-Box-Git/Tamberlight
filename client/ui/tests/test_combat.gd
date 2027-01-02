@@ -25,6 +25,17 @@ static func fight() -> Dictionary:
 	}
 
 
+## A ship out of view has an arrow at the edge of the sights. Its words are beside it, never across it.
+func test_words_keep_off_the_arrow() -> void:
+	for turn in 16:
+		var way := Vector2.from_angle(TAU * turn / 16)
+		for words: Vector2 in [Vector2(180, 20), Vector2(560, 40)]:
+			var at := UiMarkers.to_edge(Rect2(UiStyle.REF * 0.24, UiStyle.REF * 0.52), way)
+			var box := Rect2(CombatHud.beside_pointer(at, way, words, UiStyle.REF.x) - words / 2.0, words)
+			check(not box.intersects(Rect2(at - Vector2(12, 12), Vector2(24, 24))), "clear of the arrow towards %s" % way)
+			check(box.position.x >= 0.0 and box.end.x <= UiStyle.REF.x, "on the screen towards %s" % way)
+
+
 ## In a fight with large text the trip panel goes, and what is written round the sights does not overlap.
 func test_the_sights_stay_clear() -> void:
 	for text in [1.0, 1.5, 2.0]:
@@ -86,6 +97,13 @@ func test_the_missile_button_works_the_clamps() -> void:
 		var said := UiFlightHints.of(s, c)
 		check(said.size() == 1 and said[0]["action"] == "missile" and said[0]["text"] == now[1], "the hint: %s" % [said])
 	c.free()
+
+
+func test_the_mark_says_what_keeps_the_clamps_off() -> void:
+	for now: Array in [["ready", 3.0, ""], ["held", 0.0, ""], [null, 0.0, ""], ["far", 3.0, ". Come nearer to clamp on"],
+			["far", 90.2, ". Passing at 90 m/s, come nearer and slow to 25 to clamp on"], ["fast", 40.0, ". Passing at 40 m/s, slow to 25 to clamp on"]]:
+		var said := CombatHud.clamp_words({"clamp": now[0], "clamp_drift": now[1], "clamp_slow": 25.0})
+		check(said == now[2], "%s: %s" % [now, said])
 
 
 func test_a_cut_goes_once_round_the_door() -> void:

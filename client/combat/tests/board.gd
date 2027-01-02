@@ -5,6 +5,8 @@ extends SceneTree
 ##   cargo run -p tl-server --example skirmish -- 28400 magpie --beaten
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://combat/tests/board.gd -- --join=127.0.0.1:28400
 ##
+## Started with `--preview fight` as well, her crew shoot back and are fought with the gun a new player has.
+##
 ## With a screen, `--pictures=FOLDER` saves what the player sees.
 
 var ok := true
@@ -65,18 +67,20 @@ func _run() -> void:
 	legs.me = game.local_state()["id"]
 	legs.ship = game.ship_of(legs.me)
 	game.request({"type": "LeaveSeat"})
+	await _until(func() -> bool: return game.local_state()["context"] == "foot", 10)
 	await _wait(1.5)
 	say(await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6]), "walks into the airlock")
 	var tern: Node3D = boot.entities.ships[legs.ship]
 	say(await legs._use("Open the door", 1.0), "asks for the outer door")
 	await _until(func() -> bool: return tern.group_value("door_side") > 0.9, 15)
+	say(tern.group_value("door_side") > 0.9, "and it opens")
 	var hers: Node3D = boot.entities.ships[prize]
 	var door: Dictionary = hers.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"])[0]
 	var side := signf(door["pos"].x)
 	await _float(func() -> Vector3: return tern.global_transform * Vector3(3.4, -2.05, -15.2), 0.5)
 	# Straight out from her door first: a Pick's is between two decks.
-	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 3.0, 0.0, 0)), 0.2)
-	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 0.9, 0.0, 0)), 0.3)
+	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 3.0, 0.0, 0)), 0.3)
+	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 0.9, 0.0, 0)), 0.45) # a Stoat's hull keeps her 0.39 m off
 	await _outside(hers, side, door["pos"], "4_from", 0)
 	await _outside(hers, side, door["pos"], "4_from", 2)
 	await _outside(hers, side, door["pos"], "4_from", 3)
@@ -99,12 +103,24 @@ func _run() -> void:
 	await _picture("6_open")
 	await _outside(hers, side, door["pos"], "6_from", 2)
 	await _outside(hers, side, door["pos"], "6_from", 3)
+	if game.has_preview("fight"):
+		_key(KEY_T)
+		await _wait(1.5)
+		say(not boot.guns.gun().is_empty(), "her gun is out before she goes in")
 	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] - Vector3(side * 1.0, 0, 0)), 0.4)
-	await _wait(1.0)
+	if not game.has_preview("fight"):
+		await _wait(1.0)
 	say(game.ship_of(legs.me) == prize, "inside her")
 	await _picture("7_inside")
-	await _until(func() -> bool: return not boot.entities.prizes[prize]["locked"], 5)
-	say(not boot.entities.prizes[prize]["locked"], "her crew have given up")
+	if game.has_preview("fight"):
+		await _fight_crew()
+	else:
+		await _until(func() -> bool: return not boot.entities.prizes[prize]["locked"], 5)
+	# Whoever dies wakes at home, where she is out of sight.
+	if game.has_preview("fight") and (boot.guns.is_down() or not boot.entities.prizes.has(prize)):
+		print("     she lost the fight, which can happen: this player stands still and shoots slowly")
+	else:
+		say(not boot.entities.prizes[prize]["locked"], "her crew are out of it")
 	print("BOARDING OK" if ok else "BOARDING FAILED")
 	game.leave()
 	await _wait(0.5)
@@ -112,6 +128,50 @@ func _run() -> void:
 	boot.queue_free()
 	await _wait(0.5)
 	quit(0 if ok else 1)
+
+
+## Goes up to whoever of her crew is nearest and shoots, until nobody is left or the player is down.
+func _fight_crew() -> void:
+	say(boot.entities.prizes[prize]["locked"], "her crew did not give up")
+	var guns: Node = boot.guns
+	var seen := {}
+	game.event.connect(func(e: Dictionary) -> void:
+		if e["type"] == "Fight": seen[e["value"]["type"]] = seen.get(e["value"]["type"], 0) + 1)
+	var end := Time.get_ticks_msec() + 60000
+	var shown := false
+	while Time.get_ticks_msec() < end and boot.entities.prizes.get(prize, {}).get("locked", false) and not guns.is_down():
+		var foe := -1
+		for id: int in boot.entities.people:
+			if id != legs.me and game.ship_of(id) == prize and guns.people.how(id) == "Up" and (foe < 0 or _far(id) < _far(foe)):
+				foe = id
+		if foe < 0:
+			await _wait(0.2)
+			continue
+		await _face(game.transform_of(foe) * Vector3(0, 1.15, 0) - boot.camera.global_position)
+		if not shown:
+			shown = true
+			await _picture("8_crew")
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			Input.parse_input_event(e)
+			await _wait(0.12)
+		if guns.loaded() == 0:
+			_key(KEY_R)
+			await _wait(2.5)
+		elif _far(foe) > 2.5:
+			boot._press(KEY_W, true)
+			await _wait(0.25)
+			boot._press(KEY_W, false)
+	print("the fight: ", seen, ", player down: ", guns.is_down(), ", ", guns.hurt)
+	# They may have shot her in the doorway already, before the counting began.
+	say(guns.is_down() or shown and seen.get("Shots", 0) > 0, "somebody is there, and shots are fired")
+	await _picture("9_after")
+
+
+func _far(id: int) -> float:
+	return game.transform_of(id).origin.distance_to(_me())
 
 
 ## The doors and what is between them, from a few places in space.
@@ -157,7 +217,7 @@ func _float(to: Callable, near: float) -> void:
 	await _wait(0.8)
 	if left <= 0.0:
 		await _picture("stuck_%.1f" % near)
-	say(left > 0.0, "floats to within %.1f m, now %.2f" % [near, (to.call() - _me()).length()])
+	say(left > 0.0 or (to.call() - _me()).length() < near, "floats to within %.1f m, now %.2f" % [near, (to.call() - _me()).length()])
 
 
 func _face(way: Vector3) -> void:

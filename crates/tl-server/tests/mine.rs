@@ -101,8 +101,18 @@ fn warders_walk_rounds_that_change() {
 #[test]
 fn a_warder_sees_runs_and_brings_back() {
     let (mut g, _) = locked_up(1_000_000, "cell_1");
-    let (p, way, _) = warders(&g)[0];
-    put(&mut g, (p + way.with_y(0.0).normalize() * 4.0).with_y(-14.95));
+    // Once the warder looks along a tunnel, and not at the rock beside it, where she would fall through the world.
+    let front = (0..600).find_map(|_| {
+        rest(&mut g, 1);
+        let (p, way, _) = warders(&g)[0];
+        let floor = |far: f64| {
+            let at = (p + way.with_y(0.0).normalize() * far).with_y(-14.95);
+            let under = tl_sim::ground_under(&g.world, &built().out(at, DQuat::IDENTITY), g.tick());
+            under.is_some_and(|f| (-0.3..0.6).contains(&f.height)).then_some(at)
+        };
+        floor(1.5).and(floor(3.0)).and(floor(5.0)).and(floor(4.0))
+    });
+    put(&mut g, front.expect("a warder looks along a tunnel"));
     let mut told = Vec::new();
     for _ in 0..30 {
         rest(&mut g, 15);
@@ -390,4 +400,28 @@ fn the_way_out_is_a_risk_and_not_a_wall() {
         all.into_iter().map(|t| t.join().unwrap()).sum::<usize>()
     });
     assert!((2..=10).contains(&out), "{out} of {RUNS} got through");
+}
+
+/// Nobody creeps past a warder who is caught on something, so none may be for long, wherever somebody hides.
+#[test]
+fn no_warder_stands_about_for_minutes() {
+    let trial = |now: u64, hides: DVec3| {
+        let (mut g, _) = locked_up(now, "cell_1");
+        put(&mut g, hides);
+        let low = FootInput { crouch: true, ..Default::default() };
+        let (mut spot, mut since) = ([DVec3::splat(f64::MAX); 3], [0; 3]);
+        for t in 0..330 {
+            (0..15).for_each(|_| g.step(|_, _| Control::Foot(low)));
+            for (i, (p, _, _)) in warders(&g).into_iter().enumerate() {
+                if p.distance(spot[i]) > 2.0 {
+                    (spot[i], since[i]) = (p, t);
+                }
+                assert!(t - since[i] < 90, "warder {i} has stood at {:.1} for {} s", spot[i], (t - since[i]) / 2);
+            }
+        }
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| trial(1_001_500, DVec3::new(-60.0, -15.0, 45.0)));
+        s.spawn(|| trial(1_002_900, DVec3::new(-34.0, -15.0, 44.0)));
+    });
 }

@@ -551,7 +551,9 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         }
     }
     let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
-    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && !content.fights.contains_key(*k)).count());
+    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && d.to != "ostrell_picket.dock").count());
+    // Work with guns among it: ship combat is on in every game.
+    assert!(g.jobs().offers(ANN).iter().any(|o| content.fights.contains_key(&o.def)));
     let mut off = shut(&MemoryStorage::new());
     join(&mut off, ANN, "Ann", hangar(0));
     assert_eq!(offered(&off), 0);
@@ -952,9 +954,6 @@ fn a_gunner_is_paid_for_minutes_at_a_turret_in_flight() {
         let form = ContractForm { kind: "contract_gunner".into(), about: nothing(), count: 3, from: nothing(), to: nothing(), crates: vec![], flat: 300, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
         ask(g, ANN, n, DealAsk::Post(form))
     };
-    assert_eq!(post(&mut g, "no guns yet"), Err(Refusal::NotAllowed));
-    g.turn_on(Preview::Combat).unwrap();
-    wait(&mut g, 1);
     let (ann, bob) = (money(&g, ANN), money(&g, BOB));
     post(&mut g, "guns").unwrap();
     let id = g.jobs().postings().next().unwrap().0;

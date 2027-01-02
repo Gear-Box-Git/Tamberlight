@@ -50,9 +50,9 @@ fn at_the_gorge() -> G {
 
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
-    // One fight alone goes by luck: in a short one they have hardly reached their cover. So several are judged together.
+    // One fight alone goes by luck: in a short one they have hardly reached their cover. So many are judged together.
     let fights: Vec<_> = std::thread::scope(|s| {
-        let all: Vec<_> = (0..8).map(|n| s.spawn(move || walk_into_the_camp(n * 7))).collect();
+        let all: Vec<_> = (0..32).map(|n| s.spawn(move || walk_into_the_camp(n * 7))).collect();
         all.into_iter().map(|t| t.join().unwrap()).collect()
     });
     let (hidden, seen) = fights.iter().fold((0, 0), |a, f| (a.0 + f.0, a.1 + f.1));

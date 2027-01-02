@@ -214,8 +214,13 @@ jobs:
   art:
     needs: changes
     if: needs.changes.outputs.art && !inputs.landed
+    name: art (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: ${{ inputs.base != '' }}
+      matrix:
+        part: [1/2, 2/2]
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
@@ -227,7 +232,7 @@ jobs:
           cache-dependency-path: art/*/requirements.txt
       - run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
       - id: tests
-        run: python tools/build/art_tests.py
+        run: python tools/build/art_tests.py --part ${{ matrix.part }}
   # A group with a fault in it does not wait for the other checks: the next one starts at once. None of these
   # takes a machine unless something has failed.
   stop-rust:

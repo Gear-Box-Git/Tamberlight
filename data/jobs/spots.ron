@@ -2,6 +2,7 @@
 // in the place's own axes and metres.
 //   area:   being anywhere in here counts as being at the site.
 //   drop:   crates put down in here are at the site. Without one, anywhere in the area will do.
+//   also:   the same site in other places, such as hangars of other sizes.
 //   crates: the middle of the floor spot where new crates appear, in rows around it.
 // A box is the name of a volume in the place's file, or its middle and half its size.
 {
@@ -9,6 +10,10 @@
         place: "corrin_hangar",
         area: [Volume("interior_hangar")],
         crates: (18.4, 0.0, 3.2),
+        also: [
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
     ),
     "corrin.freight": (
         place: "corrin_hangar",
@@ -16,16 +21,30 @@
         area: [Box((23.6, 1.7, 3.25), (5.7, 1.8, 3.2))],
         drop: Some(Box((25.7, 1.7, 3.25), (3.6, 1.8, 2.8))),
         crates: (20.0, 0.0, 3.25),
+        // The others have no lift for freight: what stands on the marked floor beside the door is taken.
+        also: [
+            (place: "bay_small", area: [Box((-9.0, 1.7, 13.8), (3.5, 1.8, 1.6))], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Box((-20.0, 1.7, 108.5), (10.0, 1.8, 2.2))], crates: (-20.0, 0.0, 108.5)),
+        ],
     ),
     "vantry.pad": (
         place: "vantry",
         area: [Volume("pad_1"), Volume("pad_2"), Volume("pad_3")],
         crates: (18.0, 0.0, 8.0),
+        also: [
+            (place: "pit_small", area: [Volume("interior_bay")], crates: (-8.0, 0.0, 14.0)),
+            (place: "pit_medium", area: [Volume("interior_bay")], crates: (-12.0, 0.0, 30.0)),
+        ],
     ),
     "vantry.clinic": (
         place: "vantry",
         area: [Box((69.0, 1.9, 6.0), (4.6, 1.6, 2.9))],
         drop: Some(Volume("drop_clinic")),
         crates: (69.0, 0.3, 5.6),
+    ),
+    "ostrell_picket.dock": (
+        place: "ostrell_picket",
+        area: [Volume("hall")],
+        crates: (0.0, 0.0, -4.0),
     ),
 }

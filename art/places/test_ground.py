@@ -122,6 +122,16 @@ class Ground(unittest.TestCase):
             with open(path) as f:
                 self.assertNotRegex(f.read(), r"color=(ld\.SNOW|(drift\.)?(ICE|SAND|DUST|SALT)\[)", path)
 
+    def test_what_blows_over_a_yard_stays_on_it(self):
+        """Cold Battery's deck was one empty black sheet. Sand and snow lie on such decks now, low enough to walk and land on."""
+        m = drift.tongues(Mesh(), (-20, 20, -50, -10), 8, 3, clear=[(0, -30, 5)], **drift.ICE)
+        parts = [q[0] for q in m.parts["blown_snow"]]
+        self.assertEqual(len(parts), 8)
+        p = np.vstack(parts)
+        self.assertTrue((np.abs(p[:, 0]) < 20).all() and (p[:, 2] > -50).all() and (p[:, 2] < -10).all())
+        self.assertLess(p[:, 1].max(), 0.06)
+        self.assertGreater(np.hypot(p[:, 0], p[:, 2] + 30).min(), 4.5)
+
     def test_a_hill_of_oru_has_beds_and_sand_at_its_foot(self):
         """The back of The Ledges was one blurred brown, like cloth."""
         paint = beds(SimpleNamespace(name="burrow_ledges"))

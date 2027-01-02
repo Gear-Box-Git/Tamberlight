@@ -61,6 +61,21 @@ impl Crew {
 
     /// What they do about the state of the ship. Call after [`step`], with the same `dt`.
     pub fn step(&mut self, sys: &mut Systems, spec: &SystemsSpec, dt: f64) {
+        self.work(sys, spec, dt, false);
+    }
+
+    /// The same for people who have had enough: they see to fire and to a reactor about to go, and leave
+    /// everything else as it is.
+    pub fn lie_low(&mut self, sys: &mut Systems, spec: &SystemsSpec, dt: f64) {
+        let drop: Vec<_> = sys.people.iter().filter(|p| p.task().is_some_and(|(j, _)| !urgent(j))).map(|p| p.id).collect();
+        for id in drop.into_iter().filter(|id| self.0.iter().any(|b| b.id == *id)) {
+            let _ = order(sys, spec, id, Order::Stop);
+        }
+        self.0.iter_mut().filter(|b| b.walking.is_some_and(|w| !urgent(w.2))).for_each(|b| b.walking = None);
+        self.work(sys, spec, dt, true);
+    }
+
+    fn work(&mut self, sys: &mut Systems, spec: &SystemsSpec, dt: f64, low: bool) {
         let dead = sys.status(spec) != Status::Working;
         for b in 0..self.0.len() {
             let Bot { id, seat, .. } = self.0[b];
@@ -69,6 +84,8 @@ impl Crew {
             // Everybody fights in a sealed helmet, so only the fire itself hurts.
             self.0[b].hp -= sys.hazard(room).fire * 5.0 * dt;
             if self.0[b].hp <= 0.0 {
+                // The job they were on their way to is free for somebody else.
+                self.0[b].walking = None;
                 if let Some(p) = sys.person_mut(id) {
                     p.able = false;
                 }
@@ -79,11 +96,11 @@ impl Crew {
                 balance_power(sys, spec, id, dt);
             }
             // The engineer goes to trouble. Others leave their seats only when the ship is dead.
-            self.mend(sys, spec, b, engineer || dead, dt);
+            self.mend(sys, spec, b, engineer || dead, low, dt);
         }
     }
 
-    fn mend(&mut self, sys: &mut Systems, spec: &SystemsSpec, b: usize, may_leave: bool, dt: f64) {
+    fn mend(&mut self, sys: &mut Systems, spec: &SystemsSpec, b: usize, may_leave: bool, low: bool, dt: f64) {
         let id = self.0[b].id;
         if let Some((left, room, job)) = self.0[b].walking {
             let left = left - dt;
@@ -107,7 +124,7 @@ impl Crew {
                 || self.0.iter().any(|o| o.id != id && o.walking.is_some_and(|w| w.2 == f.job && w.1 == f.room))
         };
         let fix = if may_leave && self.0[b].notice <= 0.0 {
-            fix_first(sys, spec, room).into_iter().find(|f| f.urgency >= 28.0 && !taken(f))
+            fix_first(sys, spec, room).into_iter().find(|f| f.urgency >= 28.0 && (!low || urgent(f.job)) && !taken(f))
         } else {
             None
         };
@@ -138,6 +155,10 @@ impl Crew {
             None => {}
         }
     }
+}
+
+fn urgent(job: Job) -> bool {
+    matches!(job, Job::Extinguish | Job::StopReactor)
 }
 
 fn balance_power(sys: &mut Systems, spec: &SystemsSpec, id: EntityId, dt: f64) {

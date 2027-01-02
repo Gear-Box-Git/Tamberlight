@@ -7,7 +7,7 @@ use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::Ground;
 use tl_world::{body, Env, Environment, World};
 
-/// One place where it stands. Four hangars share one file.
+/// One place where it stands. Hangars of one kind share a file.
 #[derive(Debug)]
 pub struct Built {
     /// File name in `client/assets/places`, for `EntityKind::Place`.
@@ -15,6 +15,10 @@ pub struct Built {
     /// Its origin, in the frame of the station or town it belongs to.
     pub pose: Pose,
     pub place: Place,
+    /// The number painted in it, if it is one bay of a port's hangars.
+    pub bay: Option<u16>,
+    /// Height of its highest solid box over its origin.
+    pub(crate) top: f64,
     /// Middle and reach of each solid box, where the file has it, to skip most of them quickly.
     pub(crate) round: Vec<(DVec3, f64)>,
     /// The same in groups, to skip whole streets at once.
@@ -36,23 +40,44 @@ const HIGH: f64 = 1_000.0;
 /// Weight less than this counts as none, so powered floors take over.
 const WEIGHTLESS: f64 = 0.5;
 
+macro_rules! file {
+    ($name:literal) => {
+        ($name, include_str!(concat!("../../../client/assets/places/", $name, ".ron")))
+    };
+}
+
+/// The kinds of hangar bay: what the marks for them in a port's file begin with, and their files.
+/// docs/HANGARS.md has their sizes.
+const BAYS: [(&str, (&str, &str)); 5] = [
+    ("hangar_origin_", file!("corrin_hangar")),
+    ("small_origin_", file!("bay_small")),
+    ("large_origin_", file!("bay_large")),
+    ("pitsmall_origin_", file!("pit_small")),
+    ("pitmedium_origin_", file!("pit_medium")),
+];
+
+/// The hangars a port's file has marks for, by their numbers.
+fn bays(port: &Built) -> Vec<Built> {
+    let mut all: Vec<(u16, Built)> = port.place.spawns.iter().filter_map(|s| {
+        let (n, (name, text)) = BAYS.iter().find_map(|(mark, file)| Some((s.name.strip_prefix(mark)?.parse().ok()?, *file)))?;
+        let place = Place::from_ron(text).unwrap_or_else(|e| panic!("{e}"));
+        Some((n, Built { bay: Some(n), ..Built::new(name, port.out(s.at, s.rot()), place) }))
+    }).collect();
+    all.sort_by_key(|b| b.0);
+    all.into_iter().map(|b| b.1).collect()
+}
+
 /// Every building, built into the program so that server and client can never disagree.
 pub fn scene() -> &'static [Built] {
     static SCENES: [OnceLock<Vec<Built>>; 2] = [const { OnceLock::new() }; 2];
     let outposts = tl_world::outposts_open();
     SCENES[usize::from(outposts)].get_or_init(|| {
-        macro_rules! file {
-            ($name:literal) => {
-                ($name, include_str!(concat!("../../../client/assets/places/", $name, ".ron")))
-            };
-        }
         let at = |(name, text): (&'static str, &str), station, pos, rot| {
             let place = Place::from_ron(text).unwrap_or_else(|e| panic!("{e}"));
             Built::new(name, Pose { frame: FrameId::Body(station), pos, rot }, place)
         };
         let hub = at(file!("corrin_hub"), body::CORRIN, DVec3::ZERO, DQuat::IDENTITY);
-        let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
-        let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
+        let mut all = bays(&hub);
         all.push(hub);
         // On the wheel, where its floor is 224 m out, a twelfth of a turn on from a spoke. Its +Y
         // points in, and its +X along the axle.
@@ -68,12 +93,17 @@ pub fn scene() -> &'static [Built] {
         all.push(at(file!("hale_prison"), moon, pos, rot));
         // On the floor of the gorge behind the street, clear of the stones there.
         all.push(at(file!("firing_range"), body::VANTRY, DVec3::new(85.0, 0.25, -72.0), DQuat::IDENTITY));
-        all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
+        let town = at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY);
+        all.extend(bays(&town));
+        all.push(at(file!("vantry_hall"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
+        all.push(town);
         if outposts {
             let world = World::with_sites();
-            all.extend(crate::outposts::FILES.iter().map(|&(name, text)| {
+            all.extend(crate::outposts::FILES.iter().flat_map(|&(name, text)| {
                 let site = world.site(name).unwrap_or_else(|| panic!("{name} is not in sites.ron")).id;
-                Built { anchor: world.anchor(site), ..at((name, text), site, DVec3::ZERO, DQuat::IDENTITY) }
+                let port = at((name, text), site, DVec3::ZERO, DQuat::IDENTITY);
+                let here = bays(&port).into_iter().chain([port]);
+                here.map(|b| Built { anchor: world.anchor(site), ..b }).collect::<Vec<_>>()
             }));
         }
         all
@@ -90,8 +120,15 @@ impl Built {
             parts.map(|(i, _)| (i, k)).collect::<Vec<_>>()
         };
         let moving = place.points.iter().enumerate().filter(|(_, p)| p.moves()).flat_map(own).collect();
+        let top = place.colliders.iter().map(|c| {
+            let side = |way: DVec3, half: f64| (c.rot * way).y.abs() * half;
+            c.at.y + side(DVec3::X, c.half.x) + side(DVec3::Y, c.half.y) + side(DVec3::Z, c.half.z)
+        }).fold(0.0, f64::max);
         let groups = Groups::new(&round);
-        Self { name, pose, place, round, groups, moving, reach, anchor: None }
+        Self { name, pose, place, bay: None, top, round, groups, moving, reach, anchor: None }
+    }
+    pub fn is_outpost(&self) -> bool {
+        self.anchor.is_some()
     }
     /// How far from its middle the ground was cleared of boulders to build it.
     pub fn clear_of(&self) -> f64 {

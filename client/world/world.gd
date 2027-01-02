@@ -229,7 +229,10 @@ func _stone(fine: int) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Tells these from the big boulders, which are solid and must keep their shape.
-	st.set_color(Color.BLACK)
+	# Green are those whose edges the shader wears down, for which it needs to know their faces.
+	st.set_color(Color.GREEN if fine == 2 else Color.BLACK)
+	if fine == 2:
+		_stone_skin.set_shader_parameter("cuts", PackedVector4Array(cuts.map(func(c: Plane) -> Vector4: return Vector4(c.normal.x, c.normal.y, c.normal.z, c.d))))
 	for cut in cuts:
 		var face := Array(corners).filter(func(p: Vector3) -> bool: return absf(cut.distance_to(p)) < 0.001)
 		if face.size() < 3:

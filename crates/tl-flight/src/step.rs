@@ -8,6 +8,10 @@ use crate::{
 use glam::{DQuat, DVec3};
 use tl_core::ship::{FlightMode, PilotInput};
 
+/// A light ship on her legs rocks this much from one step to the next, rad/s, without turning at all. Were
+/// that not rest, she would creep along the floor for ever.
+const ROCKING: f64 = 0.12;
+
 /// Legs are stiff springs, so physics runs in slices no longer than this.
 const SLICE: f64 = 1.0 / 120.0;
 /// Air thicker than this shuts the heat panels and rules out travel mode, kg/m³.
@@ -309,7 +313,7 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         && lift < 0.01
         && throttle < 0.01
         && (state.vel.linear - env.rest).length() < slow
-        && state.vel.angular.length() < 0.02;
+        && state.vel.angular.length() < if hit.scraping { 0.02 } else { ROCKING };
     if parked {
         state.vel.linear = env.rest;
         state.vel.angular = DVec3::ZERO;
