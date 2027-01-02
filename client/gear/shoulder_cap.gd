@@ -16,8 +16,12 @@ const RAISED := Vector2(0.8, 1.6)
 const MOST_ROCK := 0.9
 const MOST_SLIDE := 0.09
 const TRIES := 7
+## Metres deeper at which a place counts for a third as much.
+const CHOOSY := 0.015
 ## Seconds in which it does most of that, so that it never jumps.
-const EASE := 0.035
+const EASE := 0.045
+## The same for riding higher or lower.
+const RISE := 0.09
 ## Seconds in which it would fall back to its own place, if nothing kept it out.
 const BACK := 0.12
 ## Metres from the camera within which anyone could see it.
@@ -76,8 +80,9 @@ func step(dt: float) -> void:
 	var again := _new or dt > 0.25
 	_new = false
 	var share := 1.0 if again else 1.0 - exp(-dt / EASE)
-	_ride_goal = lerpf(_ride_goal, _room_to_ride(), share)
-	_ride = lerpf(_ride, _ride_goal, share)
+	var rising := 1.0 if again else 1.0 - exp(-dt / RISE)
+	_ride_goal = lerpf(_ride_goal, _room_to_ride(), rising)
+	_ride = lerpf(_ride, _ride_goal, rising)
 	at = where(_skeleton, _bone, _hang, _ride)
 	# It starts from where it was, because from its own place the way out can be to another side a frame later.
 	var kept := 0.0 if again else exp(-dt / BACK)
@@ -122,9 +127,12 @@ func _room_to_ride() -> float:
 func _make_way(at: Transform3D, turned: Vector3, slid: Vector3) -> Transform3D:
 	var parent := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_bone))
 	var now := parent * Transform3D(_turned(turned) * at.basis, at.origin + slid)
-	# What frees it from a collar may push it into the helmet, so it keeps the best place it came by.
-	var best := now
-	var least := INF
+	# What frees it from a collar may push it into the helmet, so the better of the places it came by count for more.
+	# To take the best alone would make it jump from one to another.
+	var turn_sum := Quaternion(0, 0, 0, 0)
+	var place_sum := Vector3.ZERO
+	var weights := 0.0
+	var first := now.basis.orthonormalized().get_rotation_quaternion()
 	for i_try in TRIES + 1:
 		var push := Vector3.ZERO
 		var lever := Vector3.ZERO
@@ -142,9 +150,11 @@ func _make_way(at: Transform3D, turned: Vector3, slid: Vector3) -> Transform3D:
 					lever += (p - now.origin) * deep
 					deepest = maxf(deepest, deep)
 					sum += deep
-		if deepest < least:
-			least = deepest
-			best = now
+		var weight := exp(-deepest / CHOOSY)
+		var q := now.basis.orthonormalized().get_rotation_quaternion()
+		turn_sum += (q if q.dot(first) >= 0.0 else -q) * weight
+		place_sum += now.origin * weight
+		weights += weight
 		if sum <= 0.0 or i_try == TRIES:
 			break
 		push = push.normalized() * deepest
@@ -154,7 +164,7 @@ func _make_way(at: Transform3D, turned: Vector3, slid: Vector3) -> Transform3D:
 			var turn := minf(0.7 * push.length() / lever.length(), MOST_ROCK / TRIES)
 			now.basis = Basis(axis.normalized(), turn) * now.basis
 		now.origin += (push * 0.3).limit_length(MOST_SLIDE / TRIES)
-	return parent.affine_inverse() * best
+	return parent.affine_inverse() * Transform3D(Basis(turn_sum.normalized()), place_sum / weights)
 
 
 ## Points of the plate to keep out of the helmet.
