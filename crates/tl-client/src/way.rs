@@ -165,12 +165,16 @@ pub fn in_town(view: &View, me: Pose) -> Option<Pose> {
     towns.filter_map(|f| view.seen_from(star, f)).find(|p| built_round(p).is_some())
 }
 
-/// The building someone is in or nearest to, by its place in `scene()`.
+/// Someone aboard a ship, or on a lift, is no higher than this over the floor of the building they are in, metres.
+const OVER: f64 = 15.0;
+
+/// The building someone is in or nearest to, by its place in `scene()`. Halls and hangars stand under, over and
+/// inside the same port, some with one middle, so it is the one whose floor is next beneath their feet.
 fn built_round(at: &Pose) -> Option<(usize, &'static Built)> {
     let away = |b: &Built| b.pose.pos.distance(at.pos);
-    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame);
-    let close = near.min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
-    (away(close.1) < 400.0).then_some(close)
+    let over = |b: &Built| b.above_floor(at.pos).filter(|h| *h < OVER).unwrap_or(OVER);
+    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame && away(b) < 400.0);
+    near.map(|(n, b)| (over(b), away(b), n, b)).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))).map(|(_, _, n, b)| (n, b))
 }
 
 /// The player's own ship that is nearest, as the server last told of it.
@@ -226,5 +230,34 @@ mod tests {
         assert_eq!(ahead(DVec3::new(12.0, 3.9, 0.0), &way).len(), 1);
         let t = trail(DVec3::ZERO, ahead(DVec3::ZERO, &way));
         assert!((t[0].x - APART).abs() < 1e-9 && t.iter().all(|p| p.y == 0.0 && p.x < 12.1) && t.len() == 9, "{t:?}");
+    }
+
+    /// Every spot in every building that somebody starts or works at is in that building, and not in the
+    /// one on top of it or the hall with the same middle.
+    #[test]
+    fn whoever_stands_in_a_building_is_in_it() {
+        let mut bad = vec![];
+        for (n, b) in scene().iter().enumerate() {
+            // A port marks where each of its hangars stands.
+            for s in b.place.spawns.iter().filter(|s| !s.name.contains("_origin_")) {
+                let at = b.out(s.at + DVec3::Y * 0.05, glam::DQuat::IDENTITY);
+                if b.above_floor(at.pos).is_none_or(|h| h > 1.0) {
+                    continue; // no floor of its own there, such as where a lift stops
+                }
+                let got = built_round(&at);
+                if got.is_none_or(|g| g.0 != n) {
+                    bad.push(format!("{} {:?} {}: in {:?} {:?}", b.name, b.bay, s.name, got.map(|g| g.1.name), got.and_then(|g| g.1.bay)));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), &bad[..bad.len().min(20)]);
+    }
+
+    /// From her hold on the open pad at Vantry to the clinic, by the building the game would pick.
+    #[test]
+    fn the_way_from_the_pad_at_vantry_goes_through_the_town() {
+        let pad = tl_sim::pads(tl_world::body::VANTRY)[0];
+        let (n, town) = built_round(&Pose { pos: pad.pos + pad.up() * 2.0, ..pad }).unwrap();
+        assert_eq!((town.name, scene()[n].name), ("vantry", "vantry"));
     }
 }

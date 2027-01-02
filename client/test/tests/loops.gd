@@ -1526,7 +1526,9 @@ func ship() -> Node3D:
 
 func place(name: String) -> Node3D:
 	var all: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.data.get("name", "") == name)
-	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if at(a).length() < at(b).length() else b)
+	# Hangars stand on top of each other, and the next one up can be nearer than the far end of ours.
+	var off := func(p: Node3D) -> float: return (at(p) * Vector3(1, 5, 1)).length()
+	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if off.call(a) < off.call(b) else b)
 
 
 func me() -> int:
