@@ -64,17 +64,21 @@ fn hanging(b: &Built, land: &Land) -> Option<String> {
     None
 }
 
-/// A hangar at Vantry with a part of its floor that has no ledge under it.
-fn off_its_ledge(b: &Built) -> Option<String> {
-    let town = scene().iter().find(|o| o.name == "vantry").unwrap();
+/// A hangar of a town with a part of its floor that has neither ground nor a ledge of the town under it.
+fn off_its_ledge(b: &Built, land: &Land) -> Option<String> {
+    let town: Vec<&Built> = scene().iter().filter(|o| o.pose.frame == b.pose.frame && o.bay.is_none()).collect();
     let floor = b.place.colliders.iter().filter(|c| c.at.y < 0.0 && c.half.y < 0.5).max_by(|a, b| a.half.length().total_cmp(&b.half.length())).unwrap();
     for (x, z) in [(0.0, 0.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-        let p = b.out(floor.at + DVec3::new(floor.half.x * x, 0.0, floor.half.z * z), glam::DQuat::IDENTITY).pos;
-        let at = town.pose.rot.inverse() * (p - town.pose.pos);
-        // `at` is in the middle of the slab.
-        let top = town.place.colliders.iter().filter(|c| c.point.is_none()).filter_map(|c| c.top(at.x, at.z)).filter(|t| *t < at.y + 1.0).fold(f64::NEG_INFINITY, f64::max);
-        if top < at.y - floor.half.y - 0.12 {
-            return Some(format!("its floor is {:.2} m over its ledge at {at:.1}", at.y - floor.half.y - top));
+        let under = floor.at + DVec3::new(floor.half.x * x, 0.0, floor.half.z * z);
+        let p = b.out(under, glam::DQuat::IDENTITY).pos;
+        // How far over the middle of the slab the nearest thing under it ends.
+        let ledges = town.iter().flat_map(|o| {
+            let at = o.pose.rot.inverse() * (p - o.pose.pos);
+            o.place.colliders.iter().filter(|c| c.point.is_none()).filter_map(move |c| c.top(at.x, at.z)).map(move |t| t - at.y)
+        });
+        let top = ledges.filter(|t| *t < 1.0).fold(land.height(under) - under.y, f64::max);
+        if top < -floor.half.y - 0.12 {
+            return Some(format!("its floor is {:.2} m over its ledge at {under:.1}", -floor.half.y - top));
         }
     }
     None
@@ -96,7 +100,7 @@ fn nothing_hangs_over_the_ground_and_no_stones_come_through_floors() {
             // Its hangars stand on ledges that are part of it.
             let hangs = match b.name {
                 "vantry" => None,
-                n if n.starts_with("pit_") => off_its_ledge(b),
+                n if n.starts_with("pit_") => off_its_ledge(b, &land),
                 _ => hanging(b, &land),
             };
             stones(b, &land, site.radius.min(250.0)).or(hangs).map(|e| format!("{}: {e}", b.name))

@@ -200,7 +200,7 @@ def bend(c, r, a0, a1, n=8):
 
 
 def floodlight(p, x, z, look, energy=24.0, shadow=False):
-    p.put("hx_mast", (x, 0, z), math.degrees(math.atan2(look[0] - x, look[1] - z)))
+    p.put("hx_mast", (x, -0.2, z), math.degrees(math.atan2(look[0] - x, look[1] - z)))
     p.light((x, 13, z), COOL, energy, 50, spot=50, aim=(look[0] - x, -13, look[1] - z), shadow=shadow, far=500)
 
 

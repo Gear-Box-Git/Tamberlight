@@ -1434,10 +1434,10 @@ def ground(p, moon, w, d, at=(0, 0), hole=None, seed=2, rough=1.0):
     p.own_mesh("ground", s, group="standin_terrain", solid=False)
 
 
-def landing(p, cx, cz, w=44.0, d=40.0, n=1, y=0.25, spawns=True):
+def landing(p, cx, cz, w=44.0, d=40.0, n=1, y=0.25, spawns=True, slab="pad_slab"):
     """Landing pad with edge lamps and a number. People arrive on the north edge."""
     m = Mesh()
-    m.slab("pad_slab", cx - w / 2, cx + w / 2, y - 0.6, y, cz - d / 2, cz + d / 2, bevel=0, solid=True)
+    m.slab(slab, cx - w / 2, cx + w / 2, y - 0.6, y, cz - d / 2, cz + d / 2, bevel=0, solid=True)
     for s in (-1, 1):
         m.box("yellow", (w - 1.4, 0.006, 0.3), (cx, y + 0.006, cz + s * (d / 2 - 0.7)), bevel=0, color=YEL)
         m.box("yellow", (0.3, 0.006, d - 1.4), (cx + s * (w / 2 - 0.7), y + 0.006, cz), bevel=0, color=YEL)

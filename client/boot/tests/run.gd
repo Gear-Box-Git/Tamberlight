@@ -808,7 +808,7 @@ func _outpost_words() -> void:
 	shop.free()
 	# A shop desk sells wherever the server has a shop.
 	var shops := RegEx.create_from_string("outpost: \"([^\"]+)\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/market/outposts.ron")))
-	expect(hands.TRADES.slice(2), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
+	expect(hands.TRADES.slice(3), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))

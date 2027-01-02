@@ -17,7 +17,20 @@ PARTS = ("hall", "port", "slips", "gate", "works", "homes", "committee", "office
 
 # Materials that look alike from a step away: a model with one of them costs a draw call less.
 LIKE = {"steel_satin": "steel", "steel_clean": "steel", "steel_bright": "steel", "timber_pale": "timber", "timber_dark": "timber", "gold_foil": "steel", "linen": "cloth",
-        "satin": "skin_fruit", "plastic": "skin_fruit", "leather": "skin_fruit"}
+        "satin": "skin_fruit", "plastic": "skin_fruit", "leather": "skin_fruit", "screen_page": "screen_lit", "glow_dull": "lamp_warm"}
+
+
+# A door's handles and trim are too small to show that they are metal.
+HANDLE = dict.fromkeys(("steel_satin", "steel_bright", "gold_foil", "satin", "plastic", "leather"), "white")
+
+
+def alike(m, like=LIKE):
+    """Draws what looks nearly the same with one material, tinted to keep its colour."""
+    for a, b in like.items():
+        if a in m.parts:
+            c = _rgb(MATERIALS[a]["color"]) / _rgb(MATERIALS[b]["color"])
+            m.parts.setdefault(b, []).extend((x, n, uv, col * c, i) for x, n, uv, col, i in m.parts.pop(a))
+    return fold(m)
 
 
 def lighten(p):
@@ -26,22 +39,22 @@ def lighten(p):
     groups = {}
     for name in [n for n in p.own if n not in moving]:
         how = p.how.pop(name, {})
-        far = how.get("far", 0.0)
-        near = 90 if 0 < far <= 90 else 0
-        part = name.split("_")[0]
-        groups.setdefault((part, near, how.get("shadow", True), how.get("indoors", False), p.parent.pop(name)), []).append(p.own.pop(name))
-    for k, (key, meshes) in enumerate(groups.items()):
-        m = Mesh()
+        near = 90 if 0 < how.get("far", 0.0) <= 90 else 0
+        groups.setdefault((name.split("_")[0], near, how.get("shadow", True), how.get("indoors", False), p.parent.pop(name)), []).append(p.own.pop(name))
+    made = {}
+    for key, meshes in groups.items():
+        m = made[key] = Mesh()
         for q in meshes:
             m.merge(q)
-        for a, b in LIKE.items():
-            if a in m.parts:
-                c = _rgb(MATERIALS[a]["color"]) / _rgb(MATERIALS[b]["color"])
-                m.parts.setdefault(b, []).extend((x, n, uv, col * c, i) for x, n, uv, col, i in m.parts.pop(a))
-        part, far, shadow, indoors, group = key
-        p.own_mesh(f"{part}_all_{k}", fold(m), group, solid=False, far=far, shadow=shadow, indoors=indoors)
+    # A handful of triangles is not worth a group of its own.
+    for key in [k for k, m in made.items() if k[1] == 0 and k[2:4] != (True, False) and m.tris() < 6000]:
+        plain = (key[0], 0, True, False, key[4])
+        if plain in made:
+            made[plain].merge(made.pop(key))
+    for k, ((part, far, shadow, indoors, group), m) in enumerate(made.items()):
+        p.own_mesh(f"{part}_all_{k}", alike(m), group, solid=False, far=far, shadow=shadow, indoors=indoors)
     for name in moving & set(p.own):
-        fold(p.own[name])
+        alike(p.own[name], LIKE | HANDLE)
 
 
 def build():

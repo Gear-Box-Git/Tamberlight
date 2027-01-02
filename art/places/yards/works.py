@@ -71,7 +71,7 @@ def hall(p):
     # ramp up from the street, and a step for the small door
     m.prism("concrete", [(0.0, 0.0), (1.7, 0.0), (0.0, -F + 0.005)], b - a + 1.0, (a - 0.5, 0, Z1), np.array([[0, 1, 0], [0, 0, -1], [1, 0, 0]], float), color=0.7)
     p.collide((b - a + 1.0, 0.1, math.hypot(1.7, F)), ((a + b) / 2, F / 2 - 0.05, Z1 + 0.85), rx(math.degrees(math.atan2(F, 1.7))))
-    step(m, 2.0, 0.7, 0.15, (104.6, 0, Z1 + 0.5))
+    step(m, 2.0, 0.7, 0.35, (104.6, -0.2, Z1 + 0.5))
     # the name, high over the doors where the street can read it
     m.box("black", (17, 2.3, 0.3), ((a + b) / 2, F + h + 1.9, Z1 + 0.62))
     for s in (-1, 1):

@@ -118,6 +118,49 @@
             (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
         ],
     ),
+    "corrin_yards.hall": (
+        place: "corrin_yards",
+        area: [Volume("ship_hall")],
+        crates: (-1.0, 0.3, 35.8),
+        also: [
+            (place: "pit_small", area: [Volume("interior_bay")], crates: (-8.0, 0.0, 14.0)),
+            (place: "pit_medium", area: [Volume("interior_bay")], crates: (-12.0, 0.0, 30.0)),
+        ],
+    ),
+    "corrin_yards.freight": (
+        place: "corrin_yards",
+        area: [Volume("freight"), Volume("pad_1"), Volume("pad_2"), Volume("pad_3"), Volume("pad_4")],
+        crates: (0.0, 0.0, 46.0),
+        also: [
+            (place: "pit_small", area: [Volume("interior_bay")], crates: (-8.0, 0.0, 14.0)),
+            (place: "pit_medium", area: [Volume("interior_bay")], crates: (-12.0, 0.0, 30.0)),
+        ],
+    ),
+    "corrin_yards.harrow_yard": (
+        place: "corrin_yards",
+        area: [Volume("harrow_yard")],
+        crates: (0.0, 0.0, -52.0),
+    ),
+    "corrin_yards.harrow_office": (
+        place: "corrin_yards",
+        area: [Volume("harrow_office")],
+        crates: (31.9, 0.3, -19.7),
+    ),
+    "corrin_yards.committee_room": (
+        place: "corrin_yards",
+        area: [Volume("committee_room")],
+        crates: (-35.6, 0.3, -21.7),
+    ),
+    "corrin_yards.bunkhouses": (
+        place: "corrin_yards",
+        area: [Volume("bunkhouses")],
+        crates: (-84.9, 0.3, -19.6),
+    ),
+    "corrin_yards.slow_lorry": (
+        place: "corrin_yards",
+        area: [Volume("slow_lorry")],
+        crates: (-126.9, 0.0, 0.0),
+    ),
     // Beside the pads of the outposts, where there is room. Worked out with
     // `cargo run -p tl-sim --example pad_spots`; tests/outpost_shops.rs in tl-server tries them all.
     "ostrell_canyon_fort.pad": (

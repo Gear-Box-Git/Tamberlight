@@ -38,7 +38,7 @@ def streets(p):
 
 def pads(p):
     for n, (x, z, w, d) in PADS.items():
-        landing(p, x, z, w, d, n)
+        landing(p, x, z, w, d, n, slab="pad_dry")
     m = Mesh()
     for n in (1, 2, 3):   # a walk from the road to each
         x = PADS[n][0]
@@ -58,13 +58,13 @@ def pads(p):
     m.slab("concrete", -137, -134, -0.4, 0.12, -14, 14, bevel=0, color=0.8, solid=True)
     for s in (-1, 1):
         for y in (0, 1):
-            m.beam("yellow", (-132, 0, s * 12 + y * 0.9), (-132, 7.5, s * 12 + y * 0.9), 0.2, color=YEL)
-        m.collide((0.4, 7.5, 1.3), (-132, 3.75, s * 12 + 0.45))
+            m.beam("yellow", (-132, -0.25, s * 12 + y * 0.9), (-132, 7.5, s * 12 + y * 0.9), 0.2, color=YEL)
+        m.collide((0.4, 7.75, 1.3), (-132, 3.625, s * 12 + 0.45))
     p.own_mesh("port_pad_marks", m)
     b = Mesh()
     for s in (-1, 1):
         b.beam("yellow", (-120, -0.2, s * 15), (-120, 6.4, s * 15), 0.24, color=YEL)
-        b.collide((0.3, 6.4, 0.3), (-120, 3.2, s * 15))
+        b.collide((0.3, 6.65, 0.3), (-120, 3.075, s * 15))
         board(b, [("LONG BERTH", 0.8), ("Slow Lorry and the big freighters", 0.26)], 0.4, (-119.9, 5.2, s * 15), ry(90), w=7.5)
         board(b, [("LONG BERTH", 0.8)], 0.4, (-120.1, 5.2, s * 15), ry(-90), w=7.5)
     p.own_mesh("port_berth_name", b)

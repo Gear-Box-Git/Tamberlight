@@ -76,6 +76,14 @@
         (place: "corrin_hall", point: "bed_8", name: "your bunk at Corrin", grade: Cot),
         (place: "vantry", point: "bed_clinic_1", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
         (place: "vantry", point: "bed_clinic_2", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
+        (place: "corrin_yards", point: "bed_clinic_1", name: "the clinic at Corrin Yards", grade: SickBay, stock: Some((6, 120.0))),
+        (place: "corrin_yards", point: "bed_clinic_2", name: "the clinic at Corrin Yards", grade: SickBay, stock: Some((6, 120.0))),
+        (place: "corrin_yards", point: "bed_1", name: "your bunk at Corrin Yards", grade: Cot),
+        (place: "corrin_yards", point: "bed_2", name: "your bunk at Corrin Yards", grade: Cot),
+        (place: "corrin_yards", point: "bed_3", name: "your bunk at Corrin Yards", grade: Cot),
+        (place: "corrin_yards", point: "bed_4", name: "your bunk at Corrin Yards", grade: Cot),
+        (place: "corrin_yards", point: "bed_5", name: "your bunk at Corrin Yards", grade: Cot),
+        (place: "corrin_yards", point: "bed_6", name: "your bunk at Corrin Yards", grade: Cot),
     ],
     // Police cameras. Each hangs on the first wall met going `way` (x, z) from `high` metres above
     // the spot, and looks back at it.

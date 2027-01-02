@@ -23,7 +23,7 @@ pub struct Station {
 
 /// The other ports by the file of their building: what jobs call them, and the site in `data/jobs/sites.ron` and
 /// `spots.ron` where their dock hands put things down. A place with a ship desk needs a line here.
-pub const PORTS: [(&str, &str, &str); 8] = [
+pub const PORTS: [(&str, &str, &str); 9] = [
     ("ostrell_picket", "ostrell_picket", "ostrell_picket.dock"),
     ("harrow_refinery", "harrow_refinery", "harrow_refinery.hall"),
     ("ostrell_bastion", "ostrell_bastion", "ostrell_bastion.hall"),
@@ -32,6 +32,7 @@ pub const PORTS: [(&str, &str, &str); 8] = [
     ("reefwright_shell", "reefwright_shell", "reefwright_shell.hall"),
     ("odd_lot", "odd_lot", "odd_lot.hall"),
     ("burrow", "burrow", "burrow.hall"),
+    ("corrin_yards", "corrin_yards", "corrin_yards.hall"),
 ];
 
 /// A ship this close to a pad is on it.

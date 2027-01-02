@@ -12,8 +12,9 @@ from ..kits import array, concourse as cc
 from ..kits.harrow import OLD, YEL
 from .layout import F, SODIUM
 from .slips import board, dial, room_light, slab, wall
-from .south import bench, notice
-from .street_walls import gable, plant_pot, roof
+from .market import mug, sack, stool
+from .south import bench, counter, notice, till
+from .street_walls import banner, gable, plant_pot, roof
 
 X0, X1, Z0, Z1 = -22.0, 22.0, 11.0, 39.0       # the middles of the outer walls
 ZC, EAVES, RIDGE = (Z0 + Z1) / 2, F + 7.0, F + 11.5
@@ -147,9 +148,68 @@ def fill(p):
     p.volume("ship_hall", "job", (1.5, F + 1.5, ZC), (33, 3, 26))
 
 
+BUILT = (("HULL 187", "Steady Anna", "#7A2E26"), ("HULL 192", "Plain Speaking", "#2F5A4A"), ("HULL 196", "Second Helping", "#8C6A2C"),
+         ("HULL 201", "Mrs Till", "#39516B"), ("HULL 206", "Not My Fault", "#7A2E26"), ("HULL 211", "Early Shift", "#2F5A4A"))
+
+
+def life(p):
+    """What makes it the yard's own hall: a flag for every ship it finished, the first engine bell it cast, a tea stall, and freight that waits."""
+    m = Mesh()
+    for i, (hull, name, color) in enumerate(BUILT):
+        x, z = (-12.22, 0.0, 12.22)[i % 3], (19.0, 31.0)[i // 3]
+        for s in (-1, 1):   # one to each side, so it reads from both ends of the hall
+            banner(m, (x + 0.05 * s, EAVES - 0.42, z), 1.9, 2.3, color, [(hull, 0.36, 0.75), (name, 0.24, 1.35)], yaw=90 * s, seed=i)
+        for k in (-0.7, 0.7):
+            m.rod("steel_dark", (x, EAVES - 0.44, z + k), (x, EAVES - 0.2, z + k), 0.012, seg=5, caps=False)
+    # the bell, on its rim on a block of slag
+    bx, bz = -12.2, 25.0
+    m.lathe("concrete", [(1.55, 0), (1.55, 0.42), (1.48, 0.5), (0, 0.5)], (bx, F, bz), seg=28, crease=30, color=0.8)
+    bell = [(1.28, 0.0), (1.24, 0.3), (1.1, 0.8), (0.9, 1.3), (0.64, 1.75), (0.4, 2.02), (0.3, 2.14), (0.36, 2.28), (0.5, 2.5), (0.52, 2.62), (0, 2.64)]
+    m.lathe("rust", bell, (bx, F + 0.5, bz), seg=32, crease=40, color=0.95)
+    for h, r in ((0.06, 1.31), (0.55, 1.2), (1.05, 1.03), (1.5, 0.83)):
+        m.lathe("steel_dark", [(r - 0.05, -0.04), (r, -0.03), (r, 0.03), (r - 0.05, 0.04)], (bx, F + 0.5 + h, bz), seg=32, crease=30)
+    for k in range(8):
+        a = math.radians(45 * k + 22.5)
+        m.tube("steel_dark", [(bx + r * math.cos(a), F + 0.5 + h, bz + r * math.sin(a)) for r, h in ((1.27, 0.1), (1.15, 0.8), (0.95, 1.32), (0.68, 1.78), (0.44, 2.08))], 0.022, 5)
+    m.collide((2.6, 2.9, 2.6), (bx, F + 1.45, bz))
+    board(m, [("THE FIRST BELL THIS YARD CAST", 0.11), ("It never burned straight. We kept it.", 0.075)], 0.07, (bx + 1.58, F + 0.27, bz), ry(90), w=2.3)
+    p.light((bx + 3.0, EAVES - 1.0, bz + 1.0), SODIUM, 6.0, 9, spot=32, aim=(-3.0, -4.8, -1.0), far=90)
+    # the tea stall, beside the big door
+    x0, x1, z = 13.0, 16.6, 13.5
+    counter(m, x0, x1, z, 1.05, 0.66, ("green", 1.1), ("timber", 0.95), n=5)
+    m.slab("timber", x0, x1 + 0.4, F + 0.86, F + 0.9, Z0 + 0.14, Z0 + 0.64, bevel=0, color=0.8, solid=True)
+    for x in (x0 + 0.05, (x0 + x1) / 2, x1 + 0.35):
+        m.slab("timber", x - 0.03, x + 0.03, F, F + 0.86, Z0 + 0.16, Z0 + 0.6, bevel=0, color=0.7)
+    for i, x in enumerate((13.45, 14.05)):   # the urns
+        m.cyl("steel", 0.2, 0.62, (x, F + 0.9, Z0 + 0.4), seg=18, bevel=0.02)
+        m.lathe("steel", [(0.2, 0), (0.12, 0.08), (0.03, 0.1), (0.03, 0.15), (0, 0.15)], (x, F + 1.52, Z0 + 0.4), seg=18, crease=40)
+        m.box("black", (0.03, 0.06, 0.1), (x, F + 1.02, Z0 + 0.64), bevel=0.005)
+    for i, c in enumerate(("#B5602F", "#39516B", "#C9C2B4", "#2F5A4A", "#C9C2B4", "#8E2F22", "#C9A23E")):
+        mug(m, (14.6 + 0.16 * i, F + 0.9, Z0 + 0.36 + 0.07 * (i % 2)), c)
+    for i, c in enumerate(("#C9C2B4", "#B5602F", "#39516B")):
+        mug(m, (13.5 + 0.95 * i, F + 1.05, z + 0.12), c)
+    sack(m, (16.4, F, Z0 + 1.1), 20, "#9A855F")
+    till(m, (16.2, F + 1.05, z - 0.05))
+    for s in (x0 + 0.08, x1 - 0.08):
+        m.box("timber", (0.1, 1.5, 0.1), (s, F + 1.8, z), bevel=0.008, color=0.75)
+    board(m, [("SHIFT TEA", 0.3), ("black, sweet, or both", 0.12)], 0.2, ((x0 + x1) / 2, F + 2.75, z + 0.1), ink="yellow", w=3.6)
+    m.box("lamp_warm", (2.6, 0.04, 0.1), ((x0 + x1) / 2, F + 2.36, z - 0.05), bevel=0)
+    p.light(((x0 + x1) / 2, F + 2.2, z - 0.3), "#FFC98A", 2.6, 5, far=60)
+    for x in (13.7, 14.8, 15.9):
+        stool(m, x, z + 0.85)
+    p.own_mesh("hall_life", m, far=160)
+    # freight that came down and has not gone out, against the south wall
+    p.put("hx_rack", (-14.6, F, 37.9))
+    for i, (x, z, y, yaw) in enumerate(((-9.6, 37.9, 0, 3), (-8.2, 37.95, 0, -4), (-9.0, 37.9, 1.25, 8), (-9.3, 36.4, 0, 14))):
+        p.put(f"pr_crate_{('orange', 'green', 'white', 'teal')[i]}", (x, F + y, z), yaw, tint=0.75)
+    for x in (19.0, 20.2):
+        p.put("sk_vending", (x, F, Z1 - 0.16), 180)
+
+
 def add(p):
     shell(p)
     front(p)
     fill(p)
+    life(p)
     p.view("hall", (16, F + 1.7, 13.5), (-10, F + 2.2, 32), 78)
     p.view("square", (-16, 1.7, -6), (4, 4.5, 12), 75)

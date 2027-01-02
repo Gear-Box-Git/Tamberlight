@@ -356,8 +356,8 @@ def ward(b):
     b.mesh("ward", m, far=45, shadow=False)
     b.light(9.6, C - 0.55, -5.0, COLD, 2.8, 7.5, far=55)
     b.light(9.6, C - 0.55, -11.0, COLD, 2.8, 7.5, far=55)
-    b.point("term_med_1", 11.0, zs[0] - 0.95, "Medical bed", -90, 1.5)
-    b.point("term_med_2", 11.0, zs[1] - 0.95, "Medical bed", -90, 1.5)
+    b.point("bed_clinic_1", 11.0, zs[0] - 0.95, "Medical bed", -90, 1.5, kind="bed")
+    b.point("bed_clinic_2", 11.0, zs[1] - 0.95, "Medical bed", -90, 1.5, kind="bed")
 
 
 def treatment(b):

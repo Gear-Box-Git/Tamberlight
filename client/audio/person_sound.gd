@@ -46,6 +46,11 @@ const FLOORS := {
 		[AABB(Vector3(20.9, -0.3, -66), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 24), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 92), Vector3(3.8, 0.6, 38)), "grate"]],
+	"corrin_yards": [
+		[AABB(Vector3(-22, -0.5, 11), Vector3(44, 12.0, 28)), "stone"],
+		[AABB(Vector3(-108, 0, 10), Vector3(18, 4, 9)), "tile"],
+		[AABB(Vector3(-52, 0, -33), Vector3(28, 6, 24)), "wood"],
+		[AABB(Vector3(-52, 1, -170), Vector3(162, 39, 125)), "grate"]],
 }
 
 

@@ -38,9 +38,9 @@ class Lot:
         """A leaf that slides `slide` metres to the right. `use` is how far before the wall it is worked from."""
         self.p.moving(f"door_{self.part}_{name}", "door", leaf, self.at(x, y, z), (-slide, 0, 0), seconds, yaw=180, radius=2.2, use_at=self.at(x, y, z + use))
 
-    def point(self, name, x, z, label, yaw=0.0, radius=1.8, y=F):
+    def point(self, name, x, z, label, yaw=0.0, radius=1.8, y=F, kind="terminal"):
         """Where somebody stands to use a thing. yaw 0 looks away from the street."""
-        self.p.point(name, "terminal", self.at(x, y, z), radius, yaw=yaw + 180, label=label)
+        self.p.point(name, kind, self.at(x, y, z), radius, yaw=yaw + 180, label=label)
 
     def light(self, x, y, z, color, energy, reach, far=60, aim=None, **k):
         if aim is not None:
@@ -161,7 +161,7 @@ def step(m, x0, x1, z0, z1, h=0.15, mat="concrete"):
     """One step up from the street, with a worn yellow edge."""
     m.slab(mat, x0, x1, -0.05, h, z0, z1, color=0.7, bevel=0.01)
     m.slab("yellow", x0 + 0.01, x1 - 0.01, h, h + 0.005, z1 - 0.1, z1 - 0.015, skip="-y", color=OLD)
-    m.collide((x1 - x0, h + 0.05, z1 - z0), ((x0 + x1) / 2, h / 2 - 0.025, (z0 + z1) / 2))
+    m.collide((x1 - x0, h + 0.25, z1 - z0), ((x0 + x1) / 2, h / 2 - 0.125, (z0 + z1) / 2))
 
 
 def coping(m, x0, x1, z0, z1, y, mat="steel_dark", color=0.9, w=0.42, h=0.1):
