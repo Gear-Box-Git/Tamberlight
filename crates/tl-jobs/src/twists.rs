@@ -107,6 +107,9 @@ impl Choice {
                 return Err(format!("step {} needs one point for each clue and has to come first", self.clue_step));
             }
             let priced = self.wrong.as_ref().is_some_and(|(v, t)| def.mishaps.iter().any(|m| m.when == *v && m.what == *t));
+            if self.wrong.as_ref().is_some_and(|(v, t)| matches!(v, Verb::Lose | Verb::Shatter) && matches!(step, Some(Goal::Do(_, of, _)) if of == t)) {
+                return Err("a wrong pick loses nothing for good, or the right one could not be picked".into());
+            }
             if !priced {
                 return Err("picking a wrong one has no price".into());
             }

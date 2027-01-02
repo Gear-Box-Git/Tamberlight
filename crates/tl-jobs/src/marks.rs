@@ -198,6 +198,10 @@ impl Near {
             Near::Aboard(_) => "",
         }
     }
+    /// How high a spot in its frame is: over the middle of the place, or over the datum of a world.
+    pub fn height(self, at: DVec3) -> f64 {
+        if let Near::Sky(s) = self { at.length() - s.over.body().1 } else { at.y }
+    }
     pub fn aboard(self) -> Option<Spot> {
         if let Near::Aboard(spot) = self { Some(spot) } else { None }
     }
@@ -263,6 +267,16 @@ impl Default for Mark {
 }
 
 impl Mark {
+    /// The speed that it asks for, in words for its marker. Empty if any will do.
+    pub fn pace(&self) -> String {
+        match (self.least, self.most) {
+            _ if self.by != By::Ship => String::new(),
+            (Some(l), Some(m)) => format!(", {l:.0} to {m:.0} m/s"),
+            (Some(l), None) => format!(", over {l:.0} m/s"),
+            (None, Some(m)) => format!(", under {m:.0} m/s"),
+            _ => String::new(),
+        }
+    }
     /// Whether somewhere, from this point and in its own axes, is inside it.
     pub fn holds(&self, from: DVec3) -> bool {
         match self.tall {
@@ -289,6 +303,13 @@ fn one() -> u32 {
 }
 
 pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
+    for s in &def.steps {
+        if let Goal::Do(verb, target, _) = &s.goal {
+            if def.mishaps.iter().any(|m| m.when == *verb && m.what == *target) {
+                return Err(format!("doing {:?} would be a mishap too", s.title));
+            }
+        }
+    }
     for m in marks {
         let Some(step) = def.steps.get(usize::from(m.step)) else { return Err(format!("no step {}", m.step)) };
         let have: u32 = marks.iter().filter(|o| o.step == m.step).map(|o| o.counts).sum();

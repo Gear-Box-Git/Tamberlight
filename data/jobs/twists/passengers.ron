@@ -1,0 +1,165 @@
+// Passengers: fetch people on foot, seat them, feed and comfort them, and fly them gently.
+{
+    "passengers_late_shift": (
+        marks: [
+            (step: 0, by: Boarding, near: At("harrow_refinery"), at: (-27.0, 1.2, 0.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("harrow_refinery"), at: (-24.0, 1.2, -3.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("harrow_refinery"), at: (-22.0, 1.2, 4.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: At("harrow_refinery"), at: (-6.0, 1.2, 0.0), radius: 3.0, seconds: 1.0, look: Person, hides: 10.0, tells: "The fourth worker was fast asleep by the furnace door."),
+            (step: 2, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 3, by: Boarding, near: At("stackhouse"), at: (2.0, 0.0, 1.0), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "Rest", first: 1, last: 3, most_g: 2.5, jolt: 0.5, knock: 1.0, riders: 3),
+    ),
+    "passengers_first_flight": (
+        marks: [
+            (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, -6.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 2, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 5, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 2.0),
+        ],
+        care: (what: "Calm", first: 1, last: 5, most_g: 1.8, jolt: 0.8, knock: 2.0, gains: [(2, 10.0)], riders: 1),
+    ),
+    "passengers_last_look": (
+        marks: [
+            (step: 0, by: Boarding, near: At("harrow_refinery"), at: (-27.0, 1.2, 0.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 2, by: Ship, near: At("harrow_refinery"), at: (0.0, 60.0, -450.0), radius: 70.0, seconds: 0.0, most: 60.0),
+            (step: 2, by: Ship, near: At("harrow_refinery"), at: (450.0, 90.0, -50.0), radius: 70.0, seconds: 0.0, most: 60.0),
+            (step: 2, by: Ship, near: At("harrow_refinery"), at: (50.0, 140.0, 450.0), radius: 70.0, seconds: 0.0, most: 60.0),
+            (step: 3, by: Ship, near: At("harrow_refinery"), at: (-400.0, 220.0, 0.0), radius: 90.0, seconds: 15.0, quiet: true, most: 8.0),
+            (step: 4, by: Boarding, near: At("harrow_refinery"), at: (-27.0, 1.2, 0.0), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "Comfort", first: 1, last: 4, most_g: 1.6, jolt: 1.5, knock: 2.0, riders: 1),
+    ),
+    "passengers_geyser_class": (
+        marks: [
+            (step: 0, by: Boarding, near: At("lantern_warm_pools"), at: (-4.0, 1.6, 2.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("lantern_warm_pools"), at: (4.0, 1.6, 0.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("lantern_warm_pools"), at: (-2.0, 1.6, -2.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 2, by: Ship, near: At("lantern_warm_pools"), at: (0.0, 140.0, -450.0), radius: 80.0, seconds: 0.0, most: 70.0),
+            (step: 2, by: Ship, near: At("lantern_warm_pools"), at: (450.0, 170.0, 0.0), radius: 80.0, seconds: 0.0, most: 70.0, under: 320.0),
+            (step: 2, by: Ship, near: At("lantern_warm_pools"), at: (0.0, 170.0, 450.0), radius: 80.0, seconds: 0.0, most: 70.0, under: 320.0),
+            (step: 3, by: Boarding, near: At("lantern_warm_pools"), at: (0.0, 1.6, 9.0), radius: 3.0, seconds: 1.5, look: Person, hides: 6.0, tells: "The missing child was hiding in the porch."),
+            (step: 4, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 5, by: Boarding, near: At("lantern_warm_pools"), at: (8.0, 1.6, 0.0), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "Good mood", first: 1, last: 4, most_g: 2.0, jolt: 1.0, knock: 2.0, riders: 3),
+    ),
+    "passengers_wedding_guests": (
+        marks: [
+            (step: 2, by: Boarding, near: At("lantern_drum_two"), at: (1.0, 0.0, -18.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 2, by: Boarding, near: At("lantern_drum_two"), at: (-2.0, 0.0, -8.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 2, by: Boarding, near: At("lantern_drum_two"), at: (2.0, 0.0, 2.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 3, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 4, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 5, by: Boarding, near: At("lantern_warm_pools"), at: (8.0, 1.6, 0.0), radius: 2.5, seconds: 1.0),
+        ],
+        choices: [
+            (step: 1, near: At("lantern_drum_two"), by: Foot, radius: 3.0, seconds: 2.0, options: [
+                (name: "Tell him to come and see", at: (3.0, 0.0, -30.0), look: Person, tells: "He took a breath and said he would come. The growers are delighted.", score: 100, thanks: [("lantern_gardens", 2)]),
+                (name: "Promise to turn back if asked", at: (-4.0, 0.0, -30.0), look: Person, tells: "He came, but kept watching the way home.", score: 60, thanks: [("the_thaw", 2)]),
+            ]),
+        ],
+    ),
+    "passengers_race_fans": (
+        marks: [
+            (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, -6.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Boarding, near: Vantry, at: (28.0, 0.0, 6.2), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 3, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 4, by: Boarding, near: Vantry, at: (81.0, 0.3, -0.8), radius: 2.5, seconds: 1.0),
+            (step: 5, by: Boarding, near: Vantry, at: (12.0, 0.0, 24.5), radius: 2.5, seconds: 1.0),
+        ],
+        choices: [
+            (step: 2, near: Vantry, by: Ship, radius: 70.0, seconds: 20.0, options: [
+                (name: "Red view at the first bend", at: (-180.0, 60.0, -900.0), tells: "The red fan sang for the whole hold. The blue one read the small print.", thanks: [("race_office", 2), ("ice_bar", -1)]),
+                (name: "Blue view at the far bend", at: (-150.0, 60.0, -2800.0), tells: "The blue fan was overjoyed. The red one will write to the race office.", thanks: [("ice_bar", 2), ("race_office", -1)]),
+            ]),
+        ],
+    ),
+    "passengers_four_bowls": (
+        marks: [
+            (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, -6.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, 6.2), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Boarding, near: At("second_crop"), at: (13.0, 0.0, 0.0), radius: 2.5, seconds: 2.0, look: Crate),
+            (step: 2, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 3, by: Boarding, near: At("lantern_long_acre"), at: (-4.0, 0.0, 0.0), radius: 2.5, seconds: 2.0, look: Crate),
+            (step: 4, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 5, by: Boarding, near: Vantry, at: (50.0, 0.3, -1.2), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "Good cheer", first: 1, last: 5, most_g: 2.5, jolt: 0.5, knock: 2.0, per_minute: 3.0, gains: [(2, 25.0), (4, 25.0)], riders: 2),
+    ),
+    "passengers_must_not_meet": (
+        marks: [
+            (step: 0, by: Boarding, near: At("ostrell_dust_clinic"), at: (2.0, 0.0, 4.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 2, by: Boarding, near: At("stack_halfway"), at: (-2.0, 0.0, 30.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 3, by: Foot, near: Aboard(Reactor), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 3.0),
+            (step: 4, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 6, by: Boarding, near: Vantry, at: (81.0, 0.3, -0.8), radius: 2.5, seconds: 1.0),
+            (step: 7, by: Boarding, near: Vantry, at: (8.0, 0.0, 98.2), radius: 2.5, seconds: 1.0),
+        ],
+        choices: [
+            (step: 5, near: Vantry, by: Foot, radius: 3.0, seconds: 2.0, options: [
+                (name: "Pass the words to the Board", at: (28.0, 0.0, -6.0), look: Person, tells: "The Board heard the miners out. Harrow will remember who carried it.", thanks: [("union", 3), ("harrow", -2)]),
+                (name: "Stick to your orders", at: (28.0, 0.0, 6.2), look: Person, tells: "You kept to your orders. The Board likes a discreet pilot.", thanks: [("harbour_board", 2)]),
+            ]),
+        ],
+        watch: (first: 6, last: 7, what: "reporter", eyes: [(name: "Reporter", near: Vantry, path: [(36.0, 0.3, 0.0), (58.0, 0.3, 0.0)], speed: 1.2, sees: People, reach: 9.0, quiet: 3.0)]),
+    ),
+    "passengers_before_the_storm": (
+        marks: [
+            (step: 0, by: Foot, near: At("windfall"), at: (6.0, 0.0, -9.0), radius: 2.5, seconds: 2.0, look: Beacon),
+            (step: 0, by: Foot, near: At("windfall"), at: (6.0, 0.0, 9.0), radius: 2.5, seconds: 2.0, look: Beacon),
+            (step: 1, by: Boarding, near: At("windfall"), at: (5.0, 0.0, -4.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Boarding, near: At("windfall"), at: (5.0, 0.0, 4.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Boarding, near: At("windfall"), at: (-6.0, 0.0, -3.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 2, by: Boarding, near: At("windfall"), at: (-6.0, 0.0, 10.0), radius: 3.0, seconds: 1.5, look: Person, hides: 8.0, tells: "The cook came, grumbling, with a bag of onions."),
+            (step: 3, by: Tool(Med), near: Aboard(Bed), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 6.0),
+            (step: 3, by: Tool(Med), near: Aboard(Bed), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 6.0),
+            (step: 4, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 5, by: Boarding, near: At("reefwright_limpet"), at: (0.0, 0.0, 6.0), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "Warmth", first: 1, last: 5, most_g: 2.5, jolt: 0.6, knock: 2.0, per_minute: 6.0, then: [(4, 1.0)], gains: [(3, 15.0)], zero: (Lose, "cutter"), riders: 3),
+    ),
+    "passengers_dinner_is_late": (
+        marks: [
+            (step: 0, by: Boarding, near: At("lantern_high_table"), at: (3.0, 0.0, 6.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("lantern_high_table"), at: (-3.0, 0.0, 6.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 3, by: Tool(Patch), near: Aboard(Cooler), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 5.0),
+            (step: 4, by: Tool(Cutter), near: Aboard(Cooler), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 8.0),
+            (step: 5, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 5, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 6, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 8.0),
+            (step: 7, by: Boarding, near: At("reefwright_shell"), at: (0.0, 0.0, -27.0), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "The evening", first: 3, last: 7, most_g: 1.6, jolt: 1.5, knock: 3.0, then: [(4, 8.0), (5, 0.5)], gains: [(6, 10.0)], riders: 2),
+    ),
+    "passengers_cabin_nineteen": (
+        marks: [
+            (step: 0, by: Boarding, near: At("lantern_drum_two"), at: (1.0, 0.0, -18.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("lantern_drum_two"), at: (-2.0, 0.0, -8.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 0, by: Boarding, near: At("lantern_drum_two"), at: (2.0, 0.0, 2.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 1, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 2, by: Tool(Scan), near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 3.0),
+            (step: 2, by: Tool(Scan), near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 3.0),
+            (step: 2, by: Tool(Scan), near: Aboard(Bed), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 3.0),
+            (step: 3, by: Foot, near: Aboard(Galley), at: (0.0, 0.0, 0.0), radius: 1.8, seconds: 2.0),
+            (step: 6, by: Ship, near: At("reefwright_shell"), at: (450.0, 90.0, 50.0), radius: 70.0, seconds: 0.0, most: 60.0),
+            (step: 6, by: Ship, near: At("reefwright_shell"), at: (200.0, 60.0, 420.0), radius: 70.0, seconds: 0.0, most: 60.0),
+            (step: 7, by: Boarding, near: At("reefwright_shell"), at: (2.0, 0.0, -27.0), radius: 2.5, seconds: 1.0),
+            (step: 8, by: Boarding, near: At("reefwright_shell"), at: (-30.0, 0.0, -9.0), radius: 2.5, seconds: 1.0),
+        ],
+        choices: [
+            (step: 4, near: At("reefwright_shell"), by: Tool(Scan), radius: 3.0, seconds: 4.0, clue_step: 2, clues: ["The label on the bag in the hold shows", "The cup left in your galley smells of", "The book under the pillow is about"], wrong: (Lose, "secret_guest"), options: [
+                (name: "Passenger in the grey coat", at: (8.0, 0.0, -30.0), look: Person, signs: ["a port on Hale", "cloves", "old maps"]),
+                (name: "Passenger with the green bag", at: (0.0, 0.0, -27.0), look: Person, signs: ["a port on Hale", "mint", "bees"]),
+                (name: "Passenger in the fur hat", at: (-7.0, 0.0, -30.0), look: Person, signs: ["a yard on Sill", "cloves", "bees"]),
+            ]),
+        ],
+        care: (what: "Calm", first: 1, last: 8, most_g: 2.0, jolt: 1.0, knock: 3.0, riders: 3),
+        watch: (first: 6, last: 8, what: "false_marshal", eyes: [(name: "Watching skiff", near: At("reefwright_shell"), path: [(-500.0, 60.0, 0.0), (-100.0, 60.0, -520.0)], speed: 14.0, sees: Ships, reach: 190.0, quiet: 60.0), (name: "Man with a warrant", near: At("reefwright_shell"), path: [(-12.0, 0.0, -30.0), (-12.0, 0.0, -20.0)], speed: 0.8, sees: People, reach: 7.0, quiet: 2.5)]),
+    ),
+}

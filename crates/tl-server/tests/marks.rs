@@ -138,11 +138,11 @@ fn a_ship_has_to_stay_for_a_survey() {
 }
 
 /// Every job done with the hand tool, from the board to the pay, each point from a spot where a person
-/// can stand, and never with the wrong tool.
+/// can stand, and never with the wrong tool. Those with choices, guards or care are played in peaceful.rs.
 #[test]
 fn work_with_the_hand_tool_is_done_point_by_point() {
     let all = content();
-    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k) && all.jobs[*k].crates == 0);
+    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k) && !all.twists.contains_key(*k) && all.jobs[*k].crates == 0);
     let mut played = 0;
     for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);

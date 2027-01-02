@@ -92,6 +92,7 @@ fn deed(verb: Verb, target: &str, n: u32) -> f64 {
         Verb::Talk | Verb::Report => 0.8 * each,
         Verb::Place | Verb::Fit | Verb::Warm => 1.0 * each,
         Verb::Secure | Verb::Hide | Verb::Feed => 0.6 * each,
+        Verb::Heat | Verb::Breach => 1.0 * each,
         Verb::Seat => 0.3 * each,
         // Seconds held steady, and getting there.
         Verb::Hold => 0.5 + each / 60.0,
@@ -151,6 +152,7 @@ fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     let by_hand = d.crates > 0 && c.goods[&d.good].by_hand;
     let cargo = if by_hand { CARRY * f64::from(d.crates) } else { COUNTER };
     let (mut sells, mut melts, mut seams, mut flies, mut scoops) = (false, false, 0, false, false);
+    let mut ore = "lampstone";
     for step in &d.steps {
         match &step.goal {
             Goal::Load => s.minutes += cargo,
@@ -173,7 +175,10 @@ fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
                         // 12 kg of glass in a tonne of stone, less the method's losses.
                         s.income += sale(port(&d.from), "lampglass", i64::from(*n) * 12 * melt.recovery / 1_000_000);
                     }
-                    Verb::Crack => seams += i64::from(*n),
+                    Verb::Crack => {
+                        seams += i64::from(*n);
+                        ore = target;
+                    }
                     Verb::Scoop => scoops = true,
                     _ => {}
                 }
@@ -183,7 +188,8 @@ fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     }
     // What was dug and not asked for is the player's to sell.
     if seams > 0 && !sells && !melts {
-        s.income += sale(port(&d.from), "lampstone", seams * SEAM_KG);
+        let quote = |site: &str| market.quote_sell(port(site), ore, seams * SEAM_KG, Condition::Clean, TAX).ok();
+        s.income += quote(&d.from).or_else(|| quote(&d.to)).map_or(0, |q| q.net);
     }
     if across {
         s.minutes += BOARDING;

@@ -1,7 +1,7 @@
 # Jobs as data
 
 - `board/<key>.ron`: one job in each file. These three are open.
-- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need. Those with `trial: true`, in `two_ports.ron`, are offered in every world, and the fighting ones among them where ship combat is on. A job whose `from` and `to` are at the same port is not offered again to whoever led it until half an hour after they took it (`RESTS` in `crates/tl-jobs/src/jobs.rs`). One thing done, such as a seam cracked, counts for one job only. Nobody leads more than three jobs off the boards at once (`MOST_IN_HAND`).
+- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. Closed (`open` and `trial` left out) until the server can report the facts they need. Those with `trial: true` are offered in every world, and the fighting ones among them where ship combat is on. A job whose `from` and `to` are at the same port is not offered again to whoever led it until half an hour after they took it (`RESTS` in `crates/tl-jobs/src/jobs.rs`). One thing done, such as a seam cracked, counts for one job only. Nobody leads more than three jobs off the boards at once (`MOST_IN_HAND`).
 - `contracts.ron`: what players can ask each other for.
 - `clients.ron`: who gives out work, who speaks for them, and who their rival is.
 - `marks.ron`: where the gates, scan points and other places of a step are, by the job's key. A step that has them is counted by the server, in order. `crates/tl-jobs/src/marks.rs` explains the fields.
@@ -21,7 +21,7 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 - `Do(Verb, "target", count)`: the target is a tag from `setup`, a site, a good or a person (a file name in `data/characters`). Mishap targets follow the same rule.
 - `Do` steps count in any order, but the job ends only when all that are not optional are done. `Enter`, `Sit`, `Clearance`, `Leave`, `Burn`, `Air`, `Land` only guide: doing a later step skips them.
 - `Clearance`, `Leave` and `Land` take a port: `corrin`, `vantry` or a place id such as `sill_camp`. `Air` takes `oru`, `sill`, `hale` or `ondra`.
-- `optional: true, worth: 15` means skipping the step costs 15 percent. All optional steps together: at most 90.
+- `optional: true, worth: 15` means skipping the step costs 15 percent. The crew skips it by starting on the next one, whose point is marked too. All optional steps together: at most 90.
 - `score` tiers run from best to worst and the best is 100. `otherwise` applies when no tier is met.
 - `mishaps`: `loses` percent of the pay each time, or `ends: true` when the job is lost. The `warning` is shown before the player accepts.
 - `late_loses` needs `due_minutes`; `expires_minutes` must be longer than `due_minutes`.
@@ -35,7 +35,7 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 
 ## Twists
 
-`twists/<kind>.ron` maps a job's key to `(marks: [], choices: [], care: (..), watch: (..))`, each of them optional. A job's points are here or in `marks.ron`, never in both. Every field has a comment in `crates/tl-jobs/src/marks.rs` and `twists.rs`, and `crates/tl-server/tests/peaceful_example*.ron` is a job with one of everything.
+`twists/<kind>.ron` maps a job's key to `(marks: [], choices: [], care: (..), watch: (..))`, each of them optional. A job's points are here or in `marks.ron`, never in both. Every field has a comment in `crates/tl-jobs/src/marks.rs` and `twists.rs`, and `crates/tl-server/tests/peaceful_example*.ron` is a job with one of everything. Nothing to do on foot may lie where the ship parks: 9 m to each side and 20 m to front and back of the middle of the first pad. `peaceful.rs` checks that, plays every job alone and as a careless crew of two, and `--play-jobs=WORDS` plays them in the real game with key presses.
 
 **Points** (`marks`). Each belongs to a `Do` step, and the `counts` of a step's points add up to what it asks for.
 

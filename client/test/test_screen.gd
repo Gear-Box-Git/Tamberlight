@@ -120,6 +120,8 @@ func _jobs() -> void:
 		return
 	_list.add_child(UiKit.wrapped("Starting a job gives up the one you have. Skipping leaves out the step you are on, such as a long flight, and moves your ship if the step does. Crates still have to be loaded and handed over.", "Quiet"))
 	_row("Skip this step", state.jobs[0]["now"] if not state.jobs.is_empty() else "You have no job.", [["Skip it", _do.bind([["skip"]])]] if not state.jobs.is_empty() else [])
+	if not state.jobs.is_empty():
+		_row("Go to the next point", "You and your ship, to where this step is done. The work is left to you.", [["Go there", _do.bind([["foot", "job"]])]])
 	for j: Dictionary in link.game.call("test_jobs"):
 		if j["fights"] and not _has("combat"):
 			_row(j["title"], REFUSED, [])

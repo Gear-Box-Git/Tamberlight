@@ -149,6 +149,52 @@ fn every_job_can_be_started_and_its_steps_skipped() {
     assert_eq!(ask(&mut game, TestAsk::Job { key: "no_such_job".into() }), Err(Refusal::Invalid));
 }
 
+/// "Skip this step" left the player at the port when the next step was at an outpost.
+#[test]
+fn the_next_point_of_every_peaceful_job_can_be_gone_to() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.market = Some(tl_market::MarketSpec::standard());
+    for p in [Preview::Trade, Preview::Outposts] {
+        game.turn_on(p).unwrap();
+    }
+    let content = game.jobs().content().clone();
+    let (mut bad, mut gone) = (Vec::new(), 0);
+    let mut keys: Vec<_> = content.jobs.iter().filter(|(k, j)| j.trial && content.twists.contains_key(*k)).map(|(k, _)| k.clone()).collect();
+    keys.sort();
+    for key in &keys {
+        ask(&mut game, TestAsk::Mend).unwrap();
+        if let Err(e) = ask(&mut game, TestAsk::Job { key: key.clone() }) {
+            bad.push(format!("{key} did not start: {e:?}"));
+            continue;
+        }
+        loop {
+            let stage = game.jobs().jobs_of(ANN).next().map(|j| j.stage);
+            let Some(stage) = stage else { break };
+            if let tl_jobs::Goal::Do(..) = content.jobs[key].steps[usize::from(stage)].goal {
+                let marks = content.marks.get(key).into_iter().flatten();
+                let first = marks.clone().find(|m| m.step == stage);
+                match ask(&mut game, TestAsk::Go { to: "job".into(), ship: false }) {
+                    Ok(()) => gone += 1,
+                    Err(e) => bad.push(format!("{key}, step {stage}, {:?}: {e:?}", first.map(|m| (m.by, m.near.station(), m.at)))),
+                }
+                if let Some(m) = first.filter(|m| m.near.aboard().is_none()) {
+                    let at = m.pose();
+                    let pose = game.ship(item(&game)).unwrap().1.pose;
+                    let far = |p: &tl_core::Pose| game.world.change_frame(p, &Velocity::default(), at.frame, game.tick()).map_or(f64::INFINITY, |p| p.0.pos.distance(at.pos));
+                    if far(&pose) > 2_500.0 {
+                        bad.push(format!("{key}, step {stage}: the ship is {:.0} m off", far(&pose)));
+                    }
+                }
+            }
+            // Crates have to be carried, whatever else is left out.
+            if ask(&mut game, TestAsk::Skip).is_err() {
+                break;
+            }
+        }
+    }
+    assert!(bad.is_empty() && gone > 300, "{gone} went well, {} not:\n{}", bad.len(), bad.join("\n"));
+}
+
 #[test]
 fn the_list_has_every_place_once() {
     let _on = open(&MemoryStorage::new(), true); // A test world is what puts the outposts there.

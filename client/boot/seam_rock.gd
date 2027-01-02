@@ -1,18 +1,24 @@
 class_name SeamRock
 extends Node3D
 ## A seam of ore in a rock face: a lump with crystals in it that glows as it heats. -Z points out of
-## the rock. Shows `SeamState` of tl-core; it decides nothing.
+## the rock. Shows `SeamState` of tl-core; it decides nothing. What its ore looks like and asks for is `lode`.
 
 const STONE := Color(1.0, 0.62, 0.42)
 const CRYSTAL := Color(0.86, 0.71, 0.45)
 const SPENT := Color(0.24, 0.2, 0.18)
 const SIZE := Vector3(0.75, 0.6, 0.24)
+## The rock that a seam in the open is in, half buried, and how far its middle is behind the face.
+const MOUND := Vector3(1.15, 0.9, 1.0)
+const MOUND_BACK := 0.78
+## The usual ore, as `Game.seam` gives it: see crates/tl-client/src/seam.rs.
+const USUAL := {"name": "rock", "asks": "warm it with the cutter first", "low": 0.65, "high": 0.9, "enough": 0.72, "bursts": 1.0}
 ## Word of a seam comes five times a second, so work on it is taken to go on this long after the last, seconds.
 const STILL := 0.45
 ## Between two puffs of drill dust. Ships and crates want theirs from the same few.
 const PUFF_MS := 600
 
 var state := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false, "back_s": 0}
+var lode := USUAL
 var _told := 0 # when, in ms
 var _stone := VfxKit.material("seam_rock", {"stone": preload("res://assets/places/tex/rock_a.jpg"), "noise": VfxKit.noise2()})
 var _crystal := StandardMaterial3D.new()
@@ -24,8 +30,9 @@ var _warming := 0.0
 var _next_puff := 0
 
 
-static func create(number: int) -> SeamRock:
+static func create(number: int, ore := {}) -> SeamRock:
 	var it := SeamRock.new()
+	it.lode = USUAL.merged(ore, true)
 	it._build(number)
 	return it
 
@@ -46,7 +53,7 @@ func show_state(to: Dictionary) -> void:
 	# Worked out: only a dark hollow is left where the lump was.
 	_lump.scale = Vector3(1.0, 1.0, 0.25) if gone else Vector3.ONE
 	var glow := smoothstep(0.1, 1.0, heat)
-	_stone.set_shader_parameter("tint", SPENT if gone else STONE)
+	_stone.set_shader_parameter("tint", SPENT if gone else _colour("stone", STONE))
 	_stone.set_shader_parameter("glow", heat_colour(heat))
 	_stone.set_shader_parameter("heat", heat)
 	_crystal.emission = heat_colour(heat)
@@ -67,7 +74,9 @@ func _show_work(to: Dictionary) -> void:
 	var face := to_global(Vector3(0, 0, -SIZE.z))
 	var bursts := VfxRoot.current.bursts if VfxRoot.current else null
 	var dust := VfxRoot.current.ground_colour() if VfxRoot.current else CRYSTAL
-	if to["gone"] and not state["gone"]:
+	# A rich seam goes on after a crate has come out of it. Its heat goes with the crate.
+	var gave: bool = to["tested"] != null and state["drilled"] > 0.0 and to["drilled"] == 0.0 and to["heat"] == 0.0 and state["heat"] > 0.05
+	if to["gone"] and not state["gone"] or gave:
 		_warming = 0.0
 		if bursts:
 			bursts.dust(face, up, 1.6, 1.0, dust)
@@ -98,6 +107,11 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+func _colour(part: String, usual: Color) -> Color:
+	var c: Array = lode.get(part, [])
+	return usual if c.is_empty() else Color(c[0], c[1], c[2])
+
+
 func _light(on: bool) -> void:
 	PlaceVfx.run(_sparks, on)
 	for part: Node3D in _sparks.get_children().slice(1): # the arc and its bright tip
@@ -107,10 +121,16 @@ func _light(on: bool) -> void:
 func _build(number: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = number
-	_crystal.albedo_color = CRYSTAL
+	_crystal.albedo_color = _colour("crystal", CRYSTAL)
 	_crystal.roughness = 0.25
 	_crystal.emission_enabled = true
-	_lump = _part(_lump_mesh(number), _stone)
+	_lump = _part(_lump_mesh(number, SIZE), _stone)
+	if lode.get("rock", false):
+		# Plain stone of its own, which does not glow with the seam.
+		var bare: ShaderMaterial = _stone.duplicate()
+		bare.set_shader_parameter("tint", _colour("stone", STONE).lerp(Color(0.8, 0.8, 0.8), 0.25))
+		var mound := _part(_lump_mesh(number + 1, MOUND), bare)
+		mound.position = Vector3(0, 0, MOUND_BACK)
 	var spikes := SurfaceTool.new()
 	spikes.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 14:
@@ -137,7 +157,7 @@ func _part(mesh: Mesh, paint: Material) -> MeshInstance3D:
 
 
 ## A ball squashed against the wall and knocked about.
-func _lump_mesh(number: int) -> ArrayMesh:
+func _lump_mesh(number: int, size: Vector3) -> ArrayMesh:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -149,7 +169,7 @@ func _lump_mesh(number: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for v: Vector3 in ball.get_faces():
-		st.add_vertex(v * SIZE * (1.0 + 0.5 * bumps.get_noise_3dv(v)))
+		st.add_vertex(v * size * (1.0 + 0.5 * bumps.get_noise_3dv(v)))
 	st.index()
 	st.generate_normals()
 	return st.commit()

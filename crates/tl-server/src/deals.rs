@@ -472,7 +472,7 @@ impl Deals {
             ctx.records.push(market_record(&next));
             let counted = self.events.as_ref().map(|e| e.traded(port.market, good, who, -kg * i64::from(crates)));
             ctx.records.extend(counted.iter().map(|t| t.record.clone()));
-            if jobs.buy_from_market(ctx, who, &sold_as, crates, place, r.entries, r.quote.gross)? == Outcome::Applied {
+            if jobs.buy_from_market(ctx, who, &sold_as, crates, place, Some(port.station), r.entries, r.quote.gross)? == Outcome::Applied {
                 self.market = next;
                 self.events.iter_mut().zip(counted).for_each(|(e, t)| e.keep(jobs, t, who));
             }
@@ -508,6 +508,7 @@ impl Deals {
         }
         for item in left {
             let c = self.sellable(jobs, town, port, who, item).ok_or(Refusal::Gone)?;
+            let back = jobs.item(item).is_some_and(|i| i.bought.as_deref() == Some(port.station));
             let mut next = self.market.clone();
             let (net, entries) = sell_one(&mut next, port, tax, who, &c).map_err(why)?;
             let mut one = Ctx::new(sale_of(item), ctx.now);
@@ -517,7 +518,12 @@ impl Deals {
             if jobs.sell_to_market(one, who, item, entries, net)? == Outcome::Applied {
                 self.market = next;
                 self.events.iter_mut().zip(counted).for_each(|(e, t)| e.keep(jobs, t, who));
-                self.traded(jobs, port, Ctx::new(part("deal.did", sale_of(item), 1), ctx.now), who, Verb::Sell, &c.traded, c.kg)?;
+                let ctx = Ctx::new(part("deal.did", sale_of(item), 1), ctx.now);
+                if back {
+                    self.sold_back(jobs, port, ctx, who, &c.traded, c.kg)?;
+                } else {
+                    self.traded(jobs, port, ctx, who, Verb::Sell, &c.traded, c.kg)?;
+                }
             }
         }
         Ok(())
@@ -571,6 +577,25 @@ impl Deals {
             .collect();
         for job in on {
             jobs.did(Ctx::new(part("deal.job", ctx.tx, job.into()), ctx.now), who, Some(job), verb, good, kg.clamp(0, 1_000_000) as u32)?;
+        }
+        Ok(())
+    }
+
+    /// What a shop takes back was not bought for any job that starts there.
+    fn sold_back<S: Storage>(&self, jobs: &mut Jobs<S>, port: &Port, ctx: Ctx, who: AccountId, good: &str, kg: i64) -> Result<(), JobError> {
+        let of = |d: &tl_jobs::JobDef| matches!(d.work, Work::Trading | Work::Mining);
+        let on: Vec<u64> = jobs.jobs_of(who).filter(|j| jobs.content().def(&j.def).is_some_and(of) && station_of(jobs, &j.from) == Some(port.station)).map(|j| j.id).collect();
+        // Whoever bought more than the job asks for can sell the rest back.
+        let here = |i: &ItemId| jobs.item(*i).is_some_and(|i| i.bought.as_deref() == Some(port.station) && matches!(&i.kind, ItemKind::Crate { good: g, .. } if jobs.content().traded(g) == good));
+        let left: i64 = jobs.ledger().items().filter(|(i, h)| h.owner == who && here(i)).map(|(i, _)| i).filter_map(|i| if let ItemKind::Crate { good, .. } = &jobs.item(i)?.kind { crate_kg(jobs, good).ok() } else { None }).sum();
+        for job in on {
+            let Some(j) = jobs.job(job) else { continue };
+            let steps = &jobs.content().jobs[&j.def].steps;
+            let Some(step) = steps.iter().position(|s| matches!(&s.goal, tl_jobs::Goal::Do(Verb::Buy, g, _) if g == good)) else { continue };
+            let gone = (i64::from(j.count_at(step as u8)) - left).clamp(0, kg.max(0));
+            if gone > 0 {
+                jobs.undid(Ctx::new(part("deal.undo", ctx.tx, job.into()), ctx.now), job, Verb::Buy, good, gone as u32)?;
+            }
         }
         Ok(())
     }

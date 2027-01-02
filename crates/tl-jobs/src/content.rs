@@ -322,6 +322,10 @@ pub struct Score {
     pub tiers: Vec<(u32, u8)>,
     /// Percent of pay when no tier is met or no score was ever reported.
     pub otherwise: u8,
+    /// A race over several steps: its clock starts at the first point of the first of these and stops at the last
+    /// point of the second. Without it, each step with points is timed by itself.
+    #[serde(default)]
+    pub clock: Option<(u8, u8)>,
 }
 
 impl Score {
@@ -787,6 +791,9 @@ impl Content {
             // The best result earns exactly the pay on the board.
             if s.tiers.first().is_none_or(|t| t.1 != 100) || !ordered || s.tiers.last().is_some_and(|t| t.1 <= s.otherwise) {
                 return bad("score tiers must go from best to worst, starting at 100 percent");
+            }
+            if s.clock.is_some_and(|(first, last)| first >= last || usize::from(last) >= j.steps.len() || !s.lower_is_better) {
+                return bad("a clock runs from one step to a later one of the same job, and less time is better");
             }
         }
         if j.steps.iter().map(|s| u32::from(s.worth)).sum::<u32>() > 90 {

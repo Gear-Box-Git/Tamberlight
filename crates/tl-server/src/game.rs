@@ -3229,17 +3229,21 @@ impl<S: Storage> Game<S> {
             let Some(p) = self.people.get(&who).filter(|p| p.gone.is_none()) else { continue };
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
-            let theirs = self.ships.values().filter(|s| s.owner == who && s.state.on_ground());
+            let theirs = self.ships.values().filter(|s| s.state.on_ground() && ours(s.owner, who));
+            // By its building, as points name a place: a port at an outpost may go by another name.
             let at = |s: &Ship| match s.at {
-                Some(i) => Some(self.stations[i].key),
+                Some(i) => Some(tl_jobs::outposts::all().iter().find(|o| o.id == self.stations[i].id).map_or(self.stations[i].key, |o| o.scene)),
                 None => outpost_under(&self.world, &s.state.pose, self.tick),
             };
             let inside = if let FrameId::Interior(id) = p.foot.frame { self.ships.get(&id) } else { None };
+            let flown = |s: &Ship| {
+                let (v, t) = (&s.state.visible, &s.state.telemetry);
+                Flown { item: s.item, pose: s.state.pose, vel: s.state.vel, quiet: v.throttle < 0.02 && v.lift < 0.02, skin: v.skin_temp.into(), felt: if s.state.burn.is_some() { 1.0 } else { t.felt_g.length() }, hull: s.state.hull }
+            };
+            let rides = p.seat.as_ref().and_then(|s| self.ships.get(&s.ship)).or(inside);
             visitors.insert(who, Visitor {
-                ship: ship.map(|s| {
-                    let (v, t) = (&s.state.visible, &s.state.telemetry);
-                    Flown { pose: s.state.pose, vel: s.state.vel, quiet: v.throttle < 0.02 && v.lift < 0.02, skin: v.skin_temp.into(), felt: if s.state.burn.is_some() { 1.0 } else { t.felt_g.length() }, hull: s.state.hull }
-                }),
+                ship: ship.map(flown),
+                rides: rides.map(flown),
                 inside: inside.filter(|s| ours(s.owner, who)).map(|s| s.model.clone()),
                 crouched: p.foot.stance == Stance::Crouch,
                 works: workers.iter().find(|w| w.who == who).map(|w| (w.tool, w.eyes)),

@@ -15069,6 +15069,11 @@
       "crate_kg": 25.0,
       "name": "Warm blankets",
       "value": 12
+    },
+    "wheel_piece_tonne": {
+      "crate_kg": 3000.0,
+      "name": "Piece of a cable wheel",
+      "value": 900
     }
   },
   "grades": [

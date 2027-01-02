@@ -76,7 +76,10 @@ struct Game {
 
 /// Starts a server. `first` is the number of the first ship, which differs from run to run.
 fn open(disk: &MemoryStorage, first: u64) -> Result<Game, JobError> {
-    let mut jobs = Jobs::open(Ledger::open(disk.clone())?, content())?;
+    open_with(disk, first, content())
+}
+fn open_with(disk: &MemoryStorage, first: u64, content: Content) -> Result<Game, JobError> {
+    let mut jobs = Jobs::open(Ledger::open(disk.clone())?, content)?;
     let hold = Hold::from_json(&std::fs::read_to_string(root().join("client/assets/ships/tern/tern.json")).unwrap()).unwrap();
     let mut rest = Rest { ships: BTreeMap::new(), people: BTreeMap::new(), hold, seated: false, doors: Some(1.0) };
     let mut next = first;
@@ -652,9 +655,12 @@ fn waiting_crates_never_share_a_spot() {
 #[test]
 fn a_hard_landing_is_saved_once() {
     let disk = MemoryStorage::default();
-    let mut g = open(&disk, 1).unwrap();
+    // Most jobs with many crates come after an easier one. Nothing has been done here yet.
+    let mut content = content();
+    content.jobs.values_mut().for_each(|d| d.after = None);
+    let many = content.jobs.iter().filter(|(_, d)| d.crates_at_step == 0 && (d.from == "corrin.hangar" || d.from == "corrin.freight")).max_by_key(|(_, d)| d.crates).unwrap().0.clone();
+    let mut g = open_with(&disk, 1, content).unwrap();
     g.jobs.offer_all(true);
-    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.after.is_none() && (d.from == "corrin.hangar" || d.from == "corrin.freight")).max_by_key(|(_, d)| d.crates).unwrap().0.clone();
     g.accept("sign", ANN, &many).unwrap();
     let hits: Vec<_> = g.work.crates().map(|(_, c)| (c.item, 25.0)).collect();
     assert!(hits.len() > 1);

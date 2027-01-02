@@ -47,7 +47,7 @@ fn settled_ann(disk: &MemoryStorage) -> Play {
     let kind = tl_jobs::KIND_PLAYER;
     let (key, was) = l.records(kind).unwrap().into_iter().next().unwrap();
     let mut player: serde_json::Value = serde_json::from_slice(&was).unwrap();
-    player["done"] = serde_json::json!({ "courier_cake_for_pim": tl_jobs::SETTLED_AFTER_JOBS });
+    player["done"] = serde_json::json!({ "bounty_berth_dodger": tl_jobs::SETTLED_AFTER_JOBS });
     l.commit(Batch { tx: TxId(78), entries: vec![], records: vec![RecordChange::put(kind, key, serde_json::to_vec(&player).unwrap())] }).unwrap();
     drop(l);
     three(disk)
@@ -431,7 +431,7 @@ fn a_member_who_left_is_not_blamed_for_the_leaders_jobs() {
     p.party(ANN, BOB, "Bob");
     p.game.offer_all_work(true);
     p.game.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 5_000));
-    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_cake_for_pim").unwrap().id;
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "bounty_berth_dodger").unwrap().id;
     p.game.request(ANN, TxId(1), Action::AcceptJob { offer }).unwrap();
     p.ask(BOB, SocialAsk::LeaveParty).unwrap();
     p.game.request(ANN, TxId(2), Action::AbandonJob { job: offer }).unwrap();
@@ -625,7 +625,7 @@ fn a_job_pays_everyone_in_the_party_who_is_here() {
         p.game.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
         p.game.jobs().job(offer).unwrap().crew.iter().map(|m| (m.who, m.weight)).collect::<Vec<_>>()
     };
-    assert_eq!(sign(&mut p, "courier_cake_for_pim"), [(ANN, 2), (BOB, 1)]);
+    assert_eq!(sign(&mut p, "bounty_berth_dodger"), [(ANN, 2), (BOB, 1)]);
     let gift = &p.game.jobs().content().jobs["first_delivery"];
     assert!(gift.paid_by_mint);
     assert_eq!(sign(&mut p, "first_delivery"), [(ANN, 1)], "one-off pay is not shared");
@@ -800,7 +800,7 @@ fn no_lesson_while_one_still_owes_the_other_for_work() {
     let mut p = settled_ann(&disk);
     p.party(ANN, BOB, "Bob");
     p.game.offer_all_work(true);
-    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_cake_for_pim").unwrap().id;
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "bounty_berth_dodger").unwrap().id;
     p.game.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
     let job = p.game.jobs().jobs_of(BOB).next().expect("Bob shares it").id;
     p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
