@@ -44,6 +44,17 @@ const ROOMS := {
 		{"bed": "flat", "box": AABB(Vector3(68.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_6_a"},
 		{"bed": "ring_hall", "box": AABB(Vector3(36.0, -1.0, -68.0), Vector3(42.0, 12.0, 26.0)), "crowd": true},
 	],
+	# No air outside, so its rooms are all there is to hear.
+	"sill_camp": [
+		{"bed": "clinic", "box": AABB(Vector3(-32.0, -0.2, -22.0), Vector3(22.0, 3.8, 12.0)), "walls": true, "door": "door_clinic"},
+		{"bed": "ring_hall", "box": AABB(Vector3(-12.0, -0.2, -38.0), Vector3(24.0, 4.6, 16.0)), "walls": true, "door": "door_thaw", "crowd": true},
+		{"bed": "flat", "box": AABB(Vector3(-34.0, -0.2, -36.0), Vector3(22.0, 3.8, 12.0)), "walls": true, "door": "door_bunks"},
+		{"bed": "flat", "box": AABB(Vector3(12.0, -0.2, -38.0), Vector3(12.0, 3.8, 10.0)), "walls": true, "door": "door_kitchen"},
+		{"bed": "hangar", "box": AABB(Vector3(24.0, -0.2, -38.0), Vector3(10.0, 3.8, 10.0)), "walls": true, "door": "door_plant"},
+		{"bed": "flat", "box": AABB(Vector3(26.0, -0.2, -20.0), Vector3(10.0, 3.8, 8.0)), "walls": true, "door": "door_weather"},
+		{"bed": "hangar", "box": AABB(Vector3(10.0, -0.2, -22.0), Vector3(16.0, 3.8, 12.0)), "walls": true, "door": "door_workshop"},
+		{"bed": "flat", "box": AABB(Vector3(-10.0, -0.2, -22.0), Vector3(20.0, 3.8, 12.0)), "crowd": true},
+	],
 	"vantry": [
 		{"bed": "clinic", "box": AABB(Vector3(64.6, 0.0, 2.95), Vector3(8.4, 3.4, 6.0)), "walls": true, "door": "door_clinic"},
 		{"bed": "vantry_street", "box": AABB(Vector3(36.0, -1.0, -3.3), Vector3(60.0, 14.0, 6.6)), "crowd": true},
@@ -83,6 +94,11 @@ const SPOTS := {
 		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, -24.0)},
 		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, 23.0)},
 		{"sound": "place/vent", "at": Vector3(14.0, 2.8, 24.0), "db": -4.0},
+	],
+	"sill_camp": [
+		{"sound": "place/terminal", "at": Vector3(30.1, 1.1, -12.6)},
+		{"sound": "place/vent", "at": Vector3(28.5, 1.4, -36.9), "db": -2.0},
+		{"sound": "hangar/tool", "at": Vector3(12.1, 1.0, -21.3), "wait": Vector2(4, 12), "worker": Vector3(12.1, 0, -20.2)},
 	],
 	"vantry_hall": [
 		{"sound": "hangar/pa_chime", "at": Vector3(57.0, 7.0, -55.0), "wait": Vector2(100, 240), "db": -5.0, "near": 60.0},

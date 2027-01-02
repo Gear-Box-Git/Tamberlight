@@ -192,10 +192,10 @@ def side(m, w, h, holes, color, lining, at, rot, t=0.2, bare=False, dado=None):
     slab(x, w / 2, 0, h)
 
 
-def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="white_panel", roof="solid", h=3.2, lamp="warm", lights=None, air=True):
+def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="white_panel", roof="solid", h=3.2, lamp="warm", lights=None, air=True, panels=None):
     """Boxes joined into one room, w by d metres, floor at `y`. Its middle is at (x, z).
     holes: (side, u0, u1, y0, y1, kind) with u along +x or +z from the middle. A side listed in `holes` as
-    (side,) alone is left out, where two rooms join. roof: solid or glass."""
+    (side,) alone is left out, where two rooms join. roof: solid or glass. `panels` is how many lamps hang across and along."""
     m = Mesh()
     c = PAINT.get(color, color)
     H = h + 0.4
@@ -220,7 +220,7 @@ def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="wh
     m.box(floor, (w - 0.1, 0.05, d - 0.1), o + [0, -0.015, 0], bevel=0, skip="-y")
     m.box("steel_dark", (w, 0.2, d), o + [0, -0.14, 0], bevel=0)
     m.collide((w, 0.25, d), o + [0, -0.115, 0])
-    nx, nz = max(1, round(w / 4)), max(1, round(d / 4))
+    nx, nz = panels or (max(1, round(w / 4)), max(1, round(d / 4)))
     if roof == "solid":
         m.box("white_panel", (w - 0.1, 0.06, d - 0.1), o + [0, h + 0.03, 0], bevel=0, color=0.9)
         m.box("white", (w - 0.04, 0.12, d - 0.04), o + [0, H - 0.05, 0], bevel=0, color=np.asarray(S._rgb(c)) * 0.85)

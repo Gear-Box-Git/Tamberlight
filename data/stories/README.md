@@ -79,7 +79,7 @@ Check a story with `STAGE=marrow cargo test -p tl-residents --test stages` (ever
 
 Play one in the running game with `loops.gd -- marrow` (`client/test/tests/loops.gd`): it goes to each step as "Next step" in the test menu does, and does it with the player's keys.
 
-Until the inside of Corrin Ring, the Corrin Yards, Sill Camp, the Patchwork Wheel and the *Marrow* are built, other places stand in for them. Each stage file says which.
+Until the inside of Corrin Ring, the Corrin Yards, the Patchwork Wheel and the *Marrow* are built, other places stand in for them. Each stage file says which.
 
 ## Names other tracks can rely on
 

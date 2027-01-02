@@ -12,7 +12,7 @@ var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280
 
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)],
 	"corrin_hall": [6, CorrinRing.HALL.origin, CorrinRing.HALL.basis],
-	"corrin_yards": [66, Vector3.ZERO]}
+	"corrin_yards": [67, Vector3.ZERO]}
 
 
 func _initialize() -> void:

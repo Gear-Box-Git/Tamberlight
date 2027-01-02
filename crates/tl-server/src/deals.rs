@@ -46,9 +46,10 @@ pub(crate) struct Port {
     pub freight: &'static str,
 }
 /// The towns. The outposts with a shop desk come after them in [`ports`].
-const TOWNS: [Port; 3] = [
+const TOWNS: [Port; 4] = [
     Port { station: "corrin", market: "corrin_ring", freight: "corrin.freight" },
     Port { station: "vantry", market: "vantry", freight: "vantry.pad" },
+    Port { station: "sill_camp", market: "sill_camp", freight: "sill_camp.strip" },
     Port { station: "corrin_yards", market: "corrin_yards", freight: "corrin_yards.freight" },
 ];
 

@@ -75,7 +75,7 @@ A mouth has to open in a slope, make one clean hole, and fit inside one finest g
 - Ground inside `level` is flat, 0.2 m below the origin, and eases out into the land over 60 m. Loose stones and scrub are cleared. The origin's height follows from the land, so a site has no elevation of its own.
 - `cuts` are pits with upright walls. Leave 4 m of solid floor round each, because the wall stands up to that far outside the rectangle.
 - Stations inside the belt keep rocks 3 km away.
-- Corrin Yards stands at Hale 36.22, 17.0, the nearest ground to 36.7, 16.7 that is level enough for a whole town. Sill Camp is meant for Sill 23.5, 13.9, and is not built here yet.
+- Corrin Yards stands at Hale 36.22, 17.0, the nearest ground to 36.7, 16.7 that is level enough for a whole town. Sill Camp stands at Sill 23.5, 13.9.
 - Leave out groups named `standin_*` when loading a scene here.
 
 When a scene's floor plan grows, widen its `level` to match. `tests/sites.rs` checks that ground stays under every floor and out of every pit.

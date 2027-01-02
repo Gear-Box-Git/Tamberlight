@@ -297,7 +297,7 @@ def lift_porch(p):
     m.box("timber", (0.14, 0.22, 11.95), (10.15, 3.27, LIFT_Z), bevel=0.015)
     for i in range(13):              # rafters from the beam to the roof of the lifts
         z = -43.85 + 11.7 * i / 12
-        m.box("timber_pale", (2.4, 0.12, 0.09), (11.15, 3.44, z), bevel=0.012)
+        m.box("timber_pale", (2.25, 0.12, 0.09), (11.225, 3.44, z), bevel=0.012)  # short of the board
     for z in (-43.85, -40.95, -38.0, -35.05, -32.15):
         m.box("timber", (0.1, 0.34, 0.1), (12.15, 3.22, z), bevel=0.008)
     q = ry(-90)

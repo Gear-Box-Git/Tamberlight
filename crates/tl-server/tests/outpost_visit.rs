@@ -3,7 +3,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{msg::*, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
+use tl_core::{deal::DealAsk, msg::*, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
@@ -167,17 +167,21 @@ fn a_ship_stuck_at_any_outpost_is_towed_with_what_is_in_it() {
     let mut g = open(&MemoryStorage::new());
     let item = g.jobs().player(ANN).unwrap().first_ship;
     run(&mut g, 2);
-    for b in scene().iter().filter(|b| b.is_outpost()) {
+    for (i, b) in scene().iter().filter(|b| b.is_outpost()).enumerate() {
         if !land(&mut g, b) {
             continue;
         }
-        run(&mut g, 61); // so many tows a minute
+        run(&mut g, if i % 10 == 9 { 61 } else { 1 }); // no more than twelve tows a minute
         g.ship_mut(item).unwrap().fuel = 100.0;
         let had = g.jobs().ledger().credits(ANN);
         ask(&mut g, say("/tow")).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));
         run(&mut g, 1);
         let s = g.ship(item).unwrap().1;
-        let port = tl_sim::towers().iter().any(|t| s.pose.frame == FrameId::Body(*t)) || s.pose.frame == FrameId::Body(body::ORU);
+        // On a moon a ship is in the moon's own frame, also at a port.
+        let port = tl_sim::towers().iter().any(|t| {
+            let there = g.world.change_frame(&s.pose, &s.vel, FrameId::Body(*t), g.tick());
+            there.is_some_and(|(p, v)| p.pos.length() < 2_000.0 && v.linear.length() < 1.0)
+        });
         assert!(port, "{}: {:?}", b.name, s.pose.frame);
         assert!(s.fuel > ShipSpec::tern().fuel_capacity * 0.8, "{}: {}", b.name, s.fuel);
         assert!(g.jobs().ledger().credits(ANN) < had, "{}: for nothing", b.name);
@@ -230,5 +234,75 @@ fn a_full_tank_is_enough_to_come_home_from_any_outpost() {
     for b in scene().iter().filter(|b| b.is_outpost()) {
         let way = tl_flight::burn::duration(at(b.pose.frame).distance(home), drive.speed);
         assert!(2.0 * way * drive.fuel_rate < spec.fuel_capacity * 0.5, "{}: {way:.0} s each way", b.name);
+    }
+}
+
+/// Sill Camp has a doctor and eight beds: whoever is shot there wakes there.
+#[test]
+fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
+    let mut g = open(&MemoryStorage::new());
+    if g.fighting().is_none() {
+        g.turn_on(Preview::Fight).unwrap();
+    }
+    let hurt = AccountId(7_050);
+    g.join(hurt, "Bo").unwrap();
+    run(&mut g, 2);
+    let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
+    g.move_person(hurt, camp.out(camp.place.point("term_jobs").unwrap().at, DQuat::IDENTITY));
+    run(&mut g, 2);
+    g.take_out();
+    g.with_fight(|f, h| f.harm_for_test(h, hurt, None, tl_core::person::Limb::Head, 400.0));
+    let woke = (0..20).find_map(|_| {
+        run(&mut g, 1);
+        g.take_out().into_iter().find_map(|(_, m)| match m {
+            ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) => Some(place),
+            _ => None,
+        })
+    });
+    assert_eq!(woke.as_deref(), Some("Noor's clinic at Sill Camp"));
+}
+
+/// The bunks at Sill Camp were once given out as homes too, and a third of the players woke on the ice.
+#[test]
+fn everybodys_own_bunk_is_at_corrin_however_many_bunks_there_are_elsewhere() {
+    let mut g = open(&MemoryStorage::new());
+    if g.fighting().is_none() {
+        g.turn_on(Preview::Fight).unwrap();
+    }
+    let all: Vec<_> = (0..12).map(|n| AccountId(7_100 + n)).collect();
+    for (n, who) in all.iter().enumerate() {
+        g.join(*who, &format!("Guest {n}")).unwrap();
+    }
+    run(&mut g, 2);
+    g.take_out();
+    for who in &all {
+        g.with_fight(|f, h| f.harm_for_test(h, *who, None, tl_core::person::Limb::Head, 400.0));
+    }
+    let mut woke = HashMap::new();
+    for _ in 0..40 {
+        run(&mut g, 1);
+        for (who, m) in g.take_out() {
+            if let ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) = m {
+                woke.insert(who, place);
+            }
+        }
+    }
+    assert_eq!(woke.len(), all.len());
+    assert!(woke.values().all(|p| p == "your bunk at Corrin"), "{woke:?}");
+}
+
+/// The client offers "Buy and sell" at the camp, so the server must sell there.
+#[test]
+fn things_can_be_bought_at_sill_camp() {
+    let mut g = open(&MemoryStorage::new());
+    let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
+    for desk in ["term_port_1", "term_shop_1"] {
+        g.move_person(ANN, camp.out(camp.place.point(desk).unwrap().at, DQuat::IDENTITY));
+        run(&mut g, 1);
+        let had = g.jobs().ledger().credits(ANN);
+        ask(&mut g, Action::Deal(DealAsk::Shop)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
+        let buy = DealAsk::Buy { good: "cold_medicine".into(), crates: 1, at_most: 1_000_000, aboard: false };
+        ask(&mut g, Action::Deal(buy)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
+        assert!(g.jobs().ledger().credits(ANN) < had, "{desk}: for nothing");
     }
 }
