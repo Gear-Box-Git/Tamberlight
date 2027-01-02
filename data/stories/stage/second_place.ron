@@ -1,5 +1,5 @@
 // Where `second_place` happens. data/stories/README.md explains the fields.
-// The race office is the corner of Vantry's port by pad 1. Corrin's hangar stands in for its hiring
+// The race office is the corner of Vantry's port by pad 1. Corrin's arrivals hall has its hiring
 // hall and the Long Table, and False Bottom for Grindstone Station.
 #![enable(implicit_some)]
 {
@@ -41,44 +41,45 @@
         people: [(who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0))],
     ),
     "parcel": (
-        way: "Rosa's dock at Corrin Ring charges for tuning. Ruben has paying work first, beside the hangar door.",
-        spot: (near: Place("corrin_hangar"), at: (18.0, 0.0, -11.0), yaw: -40.0),
+        way: "Rosa's dock at Corrin Ring charges for tuning. Ruben has paying work first, by the job boards in the arrivals hall.",
+        spot: (near: Place("corrin_hall"), at: (8.2, 0.16, 8.4), yaw: -90.0),
         people: [
-            (who: "ruben", spot: (near: Place("corrin_hangar"), at: (20.6, 0.0, -14.0), yaw: 90.0)),
-            (who: "vex", spot: (near: Place("corrin_hangar"), at: (19.0, 0.0, -15.6), yaw: 150.0)),
-            (who: "benno", spot: (near: Place("corrin_hangar"), at: (-8.0, 0.0, 30.0), yaw: 0.0)),
+            (who: "ruben", spot: (near: Place("corrin_hall"), at: (10.0, 0.18, 9.0), yaw: 90.0)),
+            (who: "vex", spot: (near: Place("corrin_hall"), at: (8.2, 0.24, 10.3), yaw: -110.0)),
+            (who: "benno", spot: (near: Place("corrin_hall"), at: (11.6, 1.28, 23.9), yaw: 90.0)),
         ],
         tasks: [
-            (text: "Carry the parcel to Benno at the Long Table", act: Bring(good: "story_race_parts", crates: 1, from: (near: Place("corrin_hangar"), at: (17.6, 0.0, -13.4))),
-                spot: (near: Place("corrin_hangar"), at: (-5.0, 0.0, 26.5)), radius: 2.5),
+            (text: "Carry the parcel to Benno at the Long Table", act: Bring(good: "story_race_parts", crates: 1, from: (near: Place("corrin_hall"), at: (6.2, 0.21, 9.6))),
+                spot: (near: Place("corrin_hall"), at: (8.8, 1.44, 25.4)), radius: 2.5),
         ],
     ),
     "tune": (
-        way: "Rosa works by the ship's panel on the west wall of the hangar at Corrin Ring.",
-        spot: (near: Place("corrin_hangar"), at: (-16.8, 0.0, -8.6), yaw: 60.0),
-        people: [(who: "rosa", spot: (near: Place("corrin_hangar"), at: (-17.0, 0.0, -6.5), yaw: -120.0))],
+        way: "Rosa works in the arrivals hall at Corrin Ring, in front of the freight counter.",
+        spot: (near: Place("corrin_hall"), at: (4.9, 0.52, -15.2), yaw: 150.0),
+        people: [(who: "rosa", spot: (near: Place("corrin_hall"), at: (5.3, 0.41, -13.5), yaw: 90.0))],
         props: [
-            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.0, -10.0), yaw: 90.0)),
-            (model: "nozzle", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.9, -10.0))),
+            (model: "papers", spot: (near: Place("corrin_hall"), at: (3.4, 1.27, -12.8), yaw: 90.0)),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (3.4, 0.41, -13.6), yaw: 90.0)),
+            (model: "nozzle", spot: (near: Place("corrin_hall"), at: (3.4, 1.31, -13.6))),
         ],
         tasks: [
-            (text: "Seal the nozzle on Rosa's bench", act: Tool(Patch), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 4.0),
-            (text: "Scan it for cracks", act: Tool(Scan), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 3.0),
-            (text: "Set the balance at the ship's panel", act: Look, spot: (near: Place("corrin_hangar"), at: (-14.3, 1.1, -4.8)), radius: 2.2,
-                found: "A docket is pinned over the bench: TOLLIVER, bell nozzle, cracked halfway round. Across it, in big letters, somebody has written IT IS FINE."),
+            (text: "Seal the nozzle on Rosa's bench", act: Tool(Patch), spot: (near: Place("corrin_hall"), at: (3.4, 1.51, -13.6)), radius: 3.0, seconds: 4.0),
+            (text: "Scan it for cracks", act: Tool(Scan), spot: (near: Place("corrin_hall"), at: (3.4, 1.51, -13.6)), radius: 3.0, seconds: 3.0),
+            (text: "Read the docket at the end of the bench", act: Look, spot: (near: Place("corrin_hall"), at: (3.4, 1.47, -12.8)), radius: 2.2,
+                found: "A docket is pinned to the bench: TOLLIVER, bell nozzle, cracked halfway round. Across it, in big letters, somebody has written IT IS FINE."),
         ],
     ),
     "warn": (
-        way: "Vex is eating at Benno's table, at the back of the hangar at Corrin Ring.",
-        spot: (near: Place("corrin_hangar"), at: (-4.0, 0.0, 26.5), yaw: 150.0),
+        way: "Vex is eating at Benno's long table, in the arrivals hall at Corrin Ring.",
+        spot: (near: Place("corrin_hall"), at: (7.4, 1.58, 26.6), yaw: -40.0),
         people: [
-            (who: "vex", spot: (near: Place("corrin_hangar"), at: (-5.0, 0.0, 29.6), yaw: 0.0)),
-            (who: "benno", spot: (near: Place("corrin_hangar"), at: (-8.0, 0.0, 30.0), yaw: 0.0)),
+            (who: "vex", spot: (near: Place("corrin_hall"), at: (8.7, 1.40, 25.0), yaw: -90.0)),
+            (who: "benno", spot: (near: Place("corrin_hall"), at: (11.6, 1.28, 23.9), yaw: 90.0)),
         ],
     ),
     "heat": (
         way: "Take off from Corrin Ring. The heat runs round the outside of the station.",
-        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        spot: (near: Place("corrin_hall"), at: (7.4, 0.02, 3.0), yaw: -90.0),
         radio: true,
         tasks: [
             (text: "Start at gate 1", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, -1100.0)), radius: 70.0),
@@ -95,7 +96,7 @@
     ),
     "which": (
         way: "Two gates to go. Vex is falling away below you.",
-        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        spot: (near: Place("corrin_hall"), at: (7.4, 0.02, 3.0), yaw: -90.0),
         radio: true,
         props: [(model: "ship:stray", spot: (near: Body("Corrin Ring"), at: (-1250.0, -260.0, 250.0), yaw: 70.0), tilt: (35.0, 60.0))],
         tasks: [
@@ -104,7 +105,7 @@
     ),
     "finish": (
         way: "Two gates are left, round the outside of Corrin Ring. Then go straight to Hale.",
-        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        spot: (near: Place("corrin_hall"), at: (7.4, 0.02, 3.0), yaw: -90.0),
         radio: true,
         tasks: [
             (text: "Gate 11", act: Fly, spot: (near: Body("Corrin Ring"), at: (-950.0, 20.0, -550.0)), radius: 70.0),
@@ -153,24 +154,24 @@
         clock: 300,
     ),
     "spanner": (
-        way: "Rosa has Vex's nozzle on her bench in the hangar at Corrin Ring, and Vex is there too.",
-        spot: (near: Place("corrin_hangar"), at: (-16.8, 0.0, -8.6), yaw: 60.0),
+        way: "Rosa has Vex's nozzle on her bench in the arrivals hall at Corrin Ring, and Vex is there too.",
+        spot: (near: Place("corrin_hall"), at: (4.9, 0.52, -15.2), yaw: 150.0),
         people: [
-            (who: "rosa", spot: (near: Place("corrin_hangar"), at: (-17.0, 0.0, -6.5), yaw: -120.0)),
-            (who: "vex", spot: (near: Place("corrin_hangar"), at: (-19.8, 0.0, -13.0), yaw: 180.0)),
+            (who: "rosa", spot: (near: Place("corrin_hall"), at: (5.3, 0.41, -13.5), yaw: 90.0)),
+            (who: "vex", spot: (near: Place("corrin_hall"), at: (3.7, 0.59, -16.3), yaw: -20.0)),
         ],
         props: [
-            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.0, -10.0), yaw: 90.0)),
-            (model: "nozzle", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.9, -10.0))),
+            (model: "bench", spot: (near: Place("corrin_hall"), at: (3.4, 0.41, -13.6), yaw: 90.0)),
+            (model: "nozzle", spot: (near: Place("corrin_hall"), at: (3.4, 1.31, -13.6))),
         ],
         tasks: [
-            (text: "Cut the cracked bell off its collar", act: Tool(Cutter), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 4.0),
-            (text: "Seal the used nozzle in its place", act: Tool(Patch), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 5.0),
+            (text: "Cut the cracked bell off its collar", act: Tool(Cutter), spot: (near: Place("corrin_hall"), at: (3.4, 1.51, -13.6)), radius: 3.0, seconds: 4.0),
+            (text: "Seal the used nozzle in its place", act: Tool(Patch), spot: (near: Place("corrin_hall"), at: (3.4, 1.51, -13.6)), radius: 3.0, seconds: 5.0),
         ],
     ),
     "final": (
         way: "The final runs the same way round Corrin Ring. Take off and find gate 1.",
-        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        spot: (near: Place("corrin_hall"), at: (7.4, 0.02, 3.0), yaw: -90.0),
         radio: true,
         tasks: [
             (text: "Start at gate 1", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, -1100.0)), radius: 60.0),
@@ -189,7 +190,7 @@
     ),
     "line": (
         way: "The finish line is just ahead, and so is Vex.",
-        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        spot: (near: Place("corrin_hall"), at: (7.4, 0.02, 3.0), yaw: -90.0),
         radio: true,
         props: [(model: "ship:stray", spot: (near: Body("Corrin Ring"), at: (-590.0, 95.0, -905.0), yaw: -60.0), tilt: (0.0, 18.0))],
         tasks: [

@@ -196,6 +196,10 @@ impl Built {
         let turns = [0.0, 1.0, 3.0, 2.0].map(|q| rot * DQuat::from_rotation_y(q * FRAC_PI_2));
         self.out(at, turns.into_iter().find(clear).unwrap_or(rot))
     }
+    /// How high a spot in the station's or town's frame is over the floor of this building beneath it.
+    pub fn above_floor(&self, at: DVec3) -> Option<f64> {
+        self.floor(self.pose.rot.inverse() * (at - self.pose.pos))
+    }
     /// Height of `pos` above the highest solid top under it. Doors and lifts do not count.
     fn floor(&self, pos: DVec3) -> Option<f64> {
         let top = pos.y + THICK;

@@ -182,17 +182,29 @@ impl Tales {
         let Some((library, stages)) = self.words.as_ref().filter(|_| self.open) else { return Vec::new() };
         let mut cast = stages.cast(self.now().map(|(_, card, stage)| (stage, card.step)));
         for (who, spot, _) in &mut cast {
-            if self.is_usual(who, spot) {
+            if !self.has_part(who) && self.is_usual(who, spot) {
                 *spot = stages.usual(library, who, self.hour).unwrap_or(spot);
             }
         }
         cast
     }
 
+    /// Whoever has one in this chapter stays for it, even where they work and past the end of the shift.
+    fn has_part(&self, who: &str) -> bool {
+        self.now().is_some_and(|(_, _, stage)| stage.people.iter().any(|p| p.who == who))
+    }
+
     /// Whether that is where they are when no story needs them.
     fn is_usual(&self, who: &str, spot: &Spot) -> bool {
         let looks = self.words.as_ref().and_then(|(_, stages)| stages.looks.get(who));
         looks.is_some_and(|l| l.home.as_ref() == Some(spot) || l.evening.as_ref() == Some(spot))
+    }
+
+    /// Who the story waits for a word with, now that everything else in the chapter is done.
+    fn awaited(&self) -> Option<String> {
+        let (story, card, stage) = self.now()?;
+        let goal = &story.beat(&card.beat)?.goal;
+        (goal.0 == Verb::Talk && card.step as usize >= stage.tasks.len()).then(|| goal.1.clone())
     }
 
     fn standing(&self, whom: &str) -> Option<&Spot> {
@@ -363,11 +375,12 @@ impl Tales {
             (away < seen).then_some((away, p))
         };
         let (mut people, mut walkers, mut placed) = (Vec::new(), Vec::new(), Vec::new());
+        let awaited = self.awaited();
         for (who, spot, how) in self.cast() {
             let looks = &self.words.as_ref().expect("has a cast").1.looks;
             let (Some((away, p)), Some(look)) = (near(spot, PEOPLE_SEEN), looks.get(who)) else { continue };
-            let v = json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) });
-            if how == How::Stand && self.is_usual(who, spot) {
+            let v = json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "awaited": awaited.as_deref() == Some(who), "place": place(spot) });
+            if how == How::Stand && !self.has_part(who) && self.is_usual(who, spot) {
                 walkers.push((Due { key: who.into(), spot: spot.clone(), at: p, passing: false }, v));
             } else {
                 placed.push(who.to_string());
@@ -513,6 +526,28 @@ mod tests {
         let shown = t.shown();
         let mine = shown["stories"].as_array().unwrap().iter().find(|s| s["id"] == json!(story)).unwrap();
         assert!(mine["ask"]["options"].as_array().unwrap().iter().any(|o| o["cost"].as_i64().unwrap_or(0) > 0), "{mine}");
+    }
+
+    #[test]
+    fn a_scene_at_somebodys_desk_keeps_them_there_in_the_evening() {
+        let mut t = tales();
+        let (library, stages) = t.words.as_ref().unwrap();
+        let mut scenes = Vec::new();
+        for (story, beats) in &stages.beats {
+            for (beat, stage) in beats {
+                let parts = stage.present(0).filter(|p| stages.looks.get(&p.who).is_some_and(|l| l.evening.is_some() && l.home.as_ref() == Some(&p.spot)));
+                scenes.extend(parts.map(|p| (story.clone(), beat.clone(), p.who.clone(), p.spot.clone())));
+            }
+        }
+        let late: Vec<_> = scenes.iter().map(|(.., who, spot)| (0..24).find(|h| stages.usual(library, who, *h) != Some(spot)).expect("an evening")).collect();
+        assert!(!scenes.is_empty());
+        for ((story, beat, who, spot), hour) in scenes.into_iter().zip(late) {
+            t.hour = hour;
+            t.hear(&journal(&beat, 0, false));
+            t.cards[0].story = story.clone();
+            t.following = Some(story.clone());
+            assert_eq!(t.cast().into_iter().find(|(w, ..)| *w == who).map(|(_, s, _)| s), Some(&spot), "{who} left {story}/{beat}");
+        }
     }
 
     #[test]

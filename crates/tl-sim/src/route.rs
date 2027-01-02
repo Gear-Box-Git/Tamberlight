@@ -456,8 +456,8 @@ mod tests {
         // The crate strapped down in the hold, a deck below.
         let r = w.route(up, aboard(town, &ship, DVec3::new(-2.3, -2.1, -4.1))).expect("a way to the crate");
         assert!(r.iter().any(|s| s.by == Some(By::Door)) && !r.iter().any(|s| s.by == Some(By::Ship)), "{r:?}");
-        // A power cart and both fuel wagons, which are solid where a job marks them.
-        for at in [DVec3::new(0.5, 0.7, -18.8), DVec3::new(13.5, 0.7, -22.3), DVec3::new(8.0, 1.2, -100.4), DVec3::new(10.5, 1.2, 100.4)] {
+        // A power cart and both fuel wagons, which are solid where a job marks them. And the tram, up its stair.
+        for at in [DVec3::new(0.5, 0.7, -18.8), DVec3::new(13.5, 0.7, -22.3), DVec3::new(8.0, 1.2, -100.4), DVec3::new(10.5, 1.2, 100.4), DVec3::new(31.66, 7.2, 79.34)] {
             let r = w.route(DVec3::new(30.0, 0.0, 2.0), at);
             println!("to {at} {}", short(r.as_deref()));
             assert!(r.is_some_and(|r| r[r.len() - 1].at.distance(at) < 4.0), "no way to {at}");
