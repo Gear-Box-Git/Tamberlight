@@ -66,6 +66,7 @@ class Place:
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
         self.lights, self.probes, self.views, self.residents = [], [], [], []
         self.hung = []  # the tops of cords, rods and pipes in a place dug into rock, which a test finds to end in it
+        self.signs = []  # the faces of hanging signs: middle, turn, width and height of the words. faults.unread checks that nothing stands before them
         self.round = 0.0  # on a turning wheel: how far under its axle the floor is. The axle runs along X
         self.ship = None  # {"model", "open"}: drawn by a ship's own model, with these door groups open
 
