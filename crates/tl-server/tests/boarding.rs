@@ -174,9 +174,26 @@ impl Play {
             }
             c.harm(mine, id, 60.0);
         }
-        // Until she counts as beaten.
+        // Until she counts as beaten. A ship left burning can blow up, some minutes later and with all that is in her.
+        self.douse(id);
         self.run(30 * 13);
+        self.douse(id);
         id
+    }
+    fn douse(&mut self, id: EntityId) {
+        if let Some(s) = self.game.combat_mut().unwrap().systems_mut(id) {
+            s.rooms.iter_mut().for_each(|r| r.fire = 0.0);
+        }
+    }
+    /// A beaten raider with somebody left alive in her, and how many they are. Now and then the shots that
+    /// beat a small ship also kill everybody aboard, and then it takes another game.
+    fn beaten_alive(previews: &[Preview], kind: &str) -> (Self, EntityId, usize) {
+        (0..20).find_map(|_| {
+            let mut p = Self::with(previews);
+            let id = p.beaten(kind, off());
+            let fit = p.game.combat_mut().unwrap().systems(id)?.0.people.iter().filter(|x| x.able).count();
+            (fit > 0).then_some((p, id, fit))
+        }).expect("a crew that lived")
     }
     fn pose(&mut self, id: EntityId) -> Pose {
         self.game.ships_mut().find(|s| s.0 == id).unwrap().1.pose
@@ -205,8 +222,7 @@ fn off() -> DVec3 {
 #[test]
 fn a_raider_is_clamped_cut_open_taken_and_sold() {
     for kind in ["scrap", "digger", "wren", "magpie", "drudge"] {
-        let mut p = Play::new();
-        let id = p.beaten(kind, off());
+        let (mut p, id, _) = Play::beaten_alive(&[Preview::Combat], kind);
         p.clamp(id);
         assert!(p.tells(BOB).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: false, locked: true }), "{kind}");
         assert!(p.tells(ANN).iter().any(|t| matches!(t, Tell::Contact(c) if c.ship == id && c.side == Side::Prize)));
@@ -437,13 +453,7 @@ fn a_prize_can_be_mended_and_flown_away() {
 #[test]
 fn her_crew_fight_for_her_until_the_last_is_down() {
     for (kind, crew) in [("scrap", 1), ("digger", 1), ("wren", 2), ("magpie", 3), ("drudge", 4)] {
-        // Now and then the shots or the fire that beat her also kill all of a small crew. Then it takes another ship.
-        let (mut p, id, fit) = (0..20).find_map(|_| {
-            let mut p = Play::with(&[Preview::Combat, Preview::Fight]);
-            let id = p.beaten(kind, off());
-            let fit = p.game.combat_mut().unwrap().systems(id)?.0.people.iter().filter(|x| x.able).count();
-            (fit > 0).then_some((p, id, fit))
-        }).expect("a crew that lived");
+        let (mut p, id, fit) = Play::beaten_alive(&[Preview::Combat, Preview::Fight], kind);
         assert!(fit <= crew, "{kind}: {fit} of {crew}");
         p.clamp(id);
         let model = p.game.combat_mut().unwrap().introduce(id).map(|t| match t { Tell::Contact(c) => c.model, _ => panic!() }).unwrap();
