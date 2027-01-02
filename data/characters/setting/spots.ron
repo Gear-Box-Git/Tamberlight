@@ -248,8 +248,8 @@
         (near: Place("harrow_storm_shelter"), at: (10.60, 0.00, 2.80), yaw: -56.0, busy: Wait),
     ],
     "keel_up/loft": [
-        (near: Place("keel_up"), at: (3.90, 0.00, -2.00), yaw: 82.0, busy: Read),
-        (near: Place("keel_up"), at: (2.50, 0.00, -2.20), yaw: -98.0, busy: Wait),
+        (near: Place("keel_up"), at: (1.10, 0.00, -2.40), yaw: -98.0, busy: Read),
+        (near: Place("keel_up"), at: (2.50, 0.00, -2.20), yaw: 82.0, busy: Wait),
     ],
     "keel_up/rescue": [
         (near: Place("keel_up"), at: (1.70, 0.00, -6.00), yaw: -68.0, busy: Read),

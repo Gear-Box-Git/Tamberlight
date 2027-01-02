@@ -35,9 +35,9 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
-## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
 const OUTFITTERS := ["corrin_hall", "vantry"]
