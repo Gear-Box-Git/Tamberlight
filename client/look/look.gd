@@ -20,9 +20,9 @@ const ALWAYS := {
 	"glow_enabled": true,
 	"glow_normalized": false,
 	"glow_blend_mode": Environment.GLOW_BLEND_MODE_SCREEN,
-	"glow_intensity": 1.5,  # judge it at 1920x1080: small pictures show less glow
+	"glow_intensity": 1.5,  # times the setting "bloom", which is a half unless someone moves it. Judge it at 1920x1080: small pictures show less glow
 	"glow_strength": 1.0,
-	"glow_hdr_threshold": 1.5,
+	"glow_hdr_threshold": 2.2,  # over what white paint throws back in good light, so only lamps, flames and glints glow
 	"glow_hdr_scale": 1.0,
 	# How bright a spot may count as when it glows. The Sun in a puddle is hundreds of times brighter than a lamp and
 	# once hid the end of a landing pad; engine flames hid the engine bells.
@@ -37,7 +37,8 @@ const ALWAYS := {
 	"ssil_intensity": 1.1,
 	"ssr_fade_in": 0.1,
 	"ssr_fade_out": 2.0,
-	"ssr_depth_tolerance": 0.4,
+	# Metres a thing is taken to be thick. At 0.4 the thin rim of a plate was smeared down a shiny worktop in streaks that flickered.
+	"ssr_depth_tolerance": 0.01,
 	"sdfgi_use_occlusion": true,
 	"sdfgi_read_sky_light": false,
 	"sdfgi_cascades": 4,
@@ -189,7 +190,7 @@ func apply() -> void:
 func _comfort() -> void:
 	var opts := UiSettings.shared()
 	_lens.grain = opts.get_value("grain")
-	_env.glow_intensity = ALWAYS.glow_intensity * (0.4 if opts.get_value("flashes") else 1.0)
+	_env.glow_intensity = ALWAYS.glow_intensity * opts.get_value("bloom") * (0.4 if opts.get_value("flashes") else 1.0)
 
 
 func _search(node: Node) -> void:
