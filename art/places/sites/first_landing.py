@@ -1,6 +1,10 @@
 """First Landing, Oru: the town of the first winter, year 1. Five vaulted wings round a hall, half under the sand for two
 hundred years. Four stand open. The fifth was sealed by order, from the hall, and nobody has been in since: it is whole,
-its far end is under a dune, and there is nothing to look in by. A story turns on that (data/stories/marrow.ron)."""
+its far end is under a dune, and there is nothing to look in by. A story turns on that (data/stories/marrow.ron).
+
+The power can be brought back: three switches on the old cable in the works, then the generator. Then the lamps burn, and two
+doors that have been shut since year 9 can be opened. They stay open after the power has failed again. The rules are in
+crates/tl-server/src/old_power.rs; the group `on_term_start` is what shows only while the generator runs."""
 import math
 
 import numpy as np
@@ -21,6 +25,8 @@ FOOT = 14.0                     # where the sand against a wing runs out, from i
 WALL = (0.74, 0.64, 0.54)
 WARM = "#FFC98A"
 ENTRY, BEDS, GARDEN, WORKS, SEALED = range(5)
+SCHOOL, STORE = A + 19.4, A + 21.75      # the walls that close off a room at the end of the sleeping wing and the garden
+POWERED = "on_term_start"
 TO_X = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)   # outline (z, height) pushed along +X
 
 
@@ -293,16 +299,17 @@ def wing(p, k, left, right):
                 m.box("steel", (0.08, 1.95, 0.45), (x + dx, F + 0.97, z + 0.25), bevel=0.01, color=(0.6, 0.48, 0.4), solid=True)
             m.box("timber_dark", (2.5, 0.08, 0.5), (x, F + 0.46, z + 0.25), bevel=0.01, color=0.7, solid=True)
     if k == BEDS:
-        for i in range(6):
+        for i in range(5):
             for s in (-1, 1):
                 if (i, s) in ((3, 1), (4, -1)):
                     continue
                 bunk(m, A + 3.2 + 3.5 * i, s * 3.1, (i * 7 + s) % 3)
         drift(m, heap, A + 15, 3.0, 2.6, 1.6, 0.6, 3)
-        drift(m, heap, END - 2.4, -1.5, 1.5, 2.2, 0.5, 4)
+        shut_room(p, m, k, SCHOOL, "door_old_school", "SCHOOLROOM")
+        school(m)
     if k == GARDEN:
         for s in (-1, 1):
-            for i in range(4):
+            for i in range(3):
                 x = A + 4.2 + 5.4 * i
                 m.box("ceramic_bone", (4.4, 0.62, 1.1), (x, F + 0.31, s * 2.9), bevel=0.04, color=(0.66, 0.58, 0.48), solid=True)
                 m.box("clay", (4.16, 0.02, 0.86), (x, F + 0.625, s * 2.9), bevel=0, color=(0.62, 0.48, 0.36))
@@ -317,6 +324,8 @@ def wing(p, k, left, right):
             x, z = A + 9.5 + 10 * g.random(), -1.9 + 3.6 * g.random()
             r = ry(360 * g.random()) @ rz(-25 + 50 * g.random())
             m.box("concrete", (1.5 * s, 0.34, 1.1 * s), (x, F + 0.2, z), r, bevel=0.05, color=WALL, solid=True)
+        shut_room(p, m, k, STORE, "door_old_store", "SEED STORE")
+        seeds(m)
     if k == WORKS:
         works(p, m, heap)
     if k == SEALED:
@@ -346,6 +355,160 @@ def bunk(m, x, z, how):
         m.collide((2.1, 1.85, 0.92), (x, F + 0.925, z))
 
 
+def shut_room(p, m, k, x, name, words):
+    """A wall across a wing with a sliding door in it, which needs the old power to move."""
+    w, h = 1.5, 2.3
+    half_disc(m, x, [(-w / 2, 0), (-w / 2, h), (w / 2, h), (w / 2, 0)], "plaster", 0.60, R + 0.05)
+    for s in (-1, 1):
+        m.box("steel", (0.5, h, 0.1), (x, F + h / 2, s * (w / 2 + 0.03)), bevel=0.015, color=(0.62, 0.52, 0.45))
+    m.box("steel", (0.5, 0.12, w + 0.16), (x, F + h + 0.05, 0), bevel=0.015, color=(0.62, 0.52, 0.45))
+    m.box("steel_dark", (0.1, 0.14, 2 * w + 0.5), (x - 0.3, F + h + 0.14, -w / 2), bevel=0.02)          # the rail it hangs on
+    m.text("paint_white", words, 0.2, (x - 0.203, F + 1.85, w / 2 + 1.05), ry(-90), depth=0.005, track=0.06)
+    m.box("steel_dark", (0.08, 0.34, 0.24), (x - 0.24, F + 1.3, w / 2 + 0.34), bevel=0.015)               # its switch
+    m.box("black", (0.02, 0.12, 0.12), (x - 0.285, F + 1.36, w / 2 + 0.34), bevel=0)
+    leaf = Mesh().box("plate_rust", (0.07, h + 0.02, w + 0.14), (0, h / 2 + 0.02, 0), bevel=0.015, color=(0.80, 0.72, 0.62), solid=True)
+    for y in (0.5, 1.75):
+        leaf.box("steel", (0.03, 0.12, w), (-0.045, y, 0), bevel=0.01, color=(0.62, 0.50, 0.42))
+    leaf.box("steel", (0.05, 0.4, 0.05), (-0.075, 1.12, w / 2 - 0.14), bevel=0.012)
+    for z in (-0.5, 0.5):
+        leaf.box("steel_dark", (0.05, 0.24, 0.1), (0, h + 0.1, z), bevel=0.01)
+    r = turn(k)
+    p.moving(name, "door", leaf, r @ np.array([x - 0.285, F, 0]), r @ np.array([0, 0, -w - 0.06]), 4.0, yaw=-90 - 72 * k, radius=2.0, use_at=r @ np.array([x, F, 0]))
+    lit = Mesh().box("lamp_green", (0.02, 0.05, 0.05), (x - 0.295, F + 1.36, w / 2 + 0.34), bevel=0.005)
+    p.own_mesh(f"{name}_ready", Mesh().merge(lit, rot=r), group=POWERED, shadow=False, far=60)
+
+
+def school(m):
+    """Nobody has been in since year 9, so no sand has either. The board still has the last lesson on it."""
+    x = END - 0.42
+    m.box("timber_dark", (0.06, 1.5, 3.3), (x, F + 1.7, 0), bevel=0.01, color=0.7)
+    m.box("black", (0.02, 1.34, 3.14), (x - 0.035, F + 1.7, 0), bevel=0, color=(0.9, 1.0, 0.94))
+    m.box("timber_dark", (0.14, 0.03, 3.3), (x - 0.08, F + 0.94, 0), bevel=0.005, color=0.8)
+    for z in (-0.9, -0.3, 0.7):
+        m.box("paper", (0.02, 0.02, 0.09), (x - 0.09, F + 0.965, z), ry(20 * z), bevel=0.004)
+    for y, size, words in ((2.17, 0.15, "YEAR 9   DAY 40"), (1.93, 0.12, "THE SAND CAME OVER THE SEA"), (1.75, 0.12, "BUT THERE IS NO SEA"),
+                           (1.57, 0.12, "SO WHERE DID IT COME FROM?"), (1.28, 0.13, "7 x 8 = 56     9 x 6 = 54")):
+        m.text("paint_white", words, size, (x - 0.047, F + y, 0), ry(-90), depth=0.002)
+    g = np.random.default_rng(31)
+    for i in range(2):
+        for z in (-2.3, 0.0, 2.3):
+            at, a = SCHOOL + 2.1 + 1.75 * i, 8 * (g.random() - 0.5)
+            r = ry(a)
+            m.box("timber", (0.5, 0.04, 1.1), (at, F + 0.62, z), r @ rz(4), bevel=0.008, color=0.72, solid=True)
+            m.box("timber_dark", (0.4, 0.05, 1.0), (at - 0.62, F + 0.36, z), r, bevel=0.008, color=0.8, solid=True)
+            for s in (-1, 1):
+                m.box("steel", (0.46, 0.6, 0.04), np.array([at, F + 0.3, z]) + r @ np.array([0, 0, s * 0.48]), r, bevel=0.005, color=(0.55, 0.47, 0.40), solid=True)
+                m.box("steel", (0.3, 0.34, 0.04), np.array([at - 0.62, F + 0.17, z]) + r @ np.array([0, 0, s * 0.42]), r, bevel=0.005, color=(0.55, 0.47, 0.40))
+            m.box("black", (0.2, 0.012, 0.28), np.array([at, F + 0.655, z + 0.5 * (g.random() - 0.5)]), ry(40 * g.random()) @ rz(4), bevel=0.003, color=0.8)
+    # how tall each of them was
+    zz = 2.6
+    m.box("timber", (0.02, 1.3, 0.14), (SCHOOL + 0.215, F + 1.05, -zz), bevel=0.003, color=0.85)
+    for h, name in ((0.84, "ODD"), (0.98, "MIRA"), (1.06, "MIRA"), (1.13, "ODD"), (1.31, "SUNNI")):
+        m.box("steel_dark", (0.025, 0.008, 0.14), (SCHOOL + 0.216, F + h, -zz), bevel=0)
+        m.text("paint_white", name, 0.06, (SCHOOL + 0.205, F + h + 0.012, -zz + 0.24), ry(90), depth=0.003)
+    for i, (y, n) in enumerate(((0.5, 9), (1.0, 7), (1.5, 8))):            # a shelf of books
+        m.box("timber_dark", (0.3, 0.03, 1.7), (SCHOOL + 0.36, F + y, 2.2), bevel=0.006, color=0.75)
+        z = 1.42
+        for j in range(n):
+            t, h = 0.03 + 0.04 * g.random(), 0.2 + 0.09 * g.random()
+            m.box("leather" if g.random() < 0.6 else "cloth", (0.19, h, t), (SCHOOL + 0.36, F + y + 0.015 + h / 2, z + t / 2), bevel=0.004, color=tuple(0.35 + 0.4 * g.random(3)))
+            z += t + 0.004
+    for s in (-1, 1):
+        m.box("timber_dark", (0.3, 1.75, 0.04), (SCHOOL + 0.36, F + 0.875, 2.2 + s * 0.86), bevel=0.006, color=0.75)
+    m.collide((0.32, 1.75, 1.76), (SCHOOL + 0.36, F + 0.875, 2.2))
+
+
+def seeds(m):
+    """Jars of the seed they came with. Half was always kept back."""
+    g = np.random.default_rng(8)
+    x0, x = STORE + 0.2, END - 0.72
+    for s, names in ((-1, ("BARLEY", "FLAX")), (1, ("BEANS", "KALE"))):
+        z0 = s * 2.05
+        for y in (0.35, 0.95, 1.55):
+            m.box("timber_dark", (0.55, 0.04, 2.6), (x, F + y, z0), bevel=0.008, color=0.75)
+            for j in range(8):
+                if g.random() < 0.16:
+                    continue
+                r, h = 0.085 + 0.03 * g.random(), 0.24 + 0.14 * g.random()
+                at = (x + 0.06 * (g.random() - 0.5), F + y + 0.02, z0 - 1.12 + 0.32 * j)
+                m.cyl("ceramic_bone", r, h, at, seg=14, r2=r * 0.86, bevel=0.012, color=tuple(np.array((0.70, 0.60, 0.48)) * (0.8 + 0.35 * g.random())))
+                m.cyl("timber_dark", r * 0.8, 0.035, (at[0], at[1] + h, at[2]), seg=14, bevel=0.006, color=0.9)
+        for e in (-1, 1):
+            m.box("timber_dark", (0.55, 1.95, 0.05), (x, F + 0.975, z0 + e * 1.3), bevel=0.008, color=0.7)
+        m.collide((0.57, 1.95, 2.66), (x, F + 0.975, z0))
+        for i, n in enumerate(names):
+            m.text("paint_white", n, 0.075, (x - 0.279, F + 0.935 + 0.6 * i, z0), ry(-90), depth=0.003)
+    m.text("paint_white", "KEEP HALF BACK", 0.26, (END - 0.405, F + 2.75, 0), ry(-90), depth=0.005, track=0.05)
+    # the bench where they were started, under its lamp
+    for z in (3.25,):
+        m.box("timber", (1.7, 0.05, 0.62), (x0 + 1.05, F + 0.86, z), bevel=0.01, color=0.7)
+        for dx in (-0.78, 0.78):
+            m.box("timber_dark", (0.07, 0.84, 0.56), (x0 + 1.05 + dx, F + 0.42, z), bevel=0.01, color=0.75)
+        m.collide((1.7, 0.9, 0.62), (x0 + 1.05, F + 0.45, z))
+        for j in range(6):
+            at = np.array([x0 + 0.42 + 0.25 * j, F + 0.885, z + 0.1 * (-1) ** j])
+            m.cyl("clay", 0.07, 0.11, at, seg=12, r2=0.088, bevel=0.006, color=(0.66, 0.44, 0.32))
+            for _ in range(3):
+                m.tube("timber", [at + [0, 0.1, 0], at + [0.02 * g.normal(), 0.2, 0.02 * g.normal()], at + [0.07 * g.normal(), 0.2 + 0.12 * g.random(), 0.07 * g.normal()]], 0.005, 4, color=0.85)
+        m.box("steel_dark", (1.5, 0.06, 0.2), (x0 + 1.05, F + 1.62, z), bevel=0.01)
+        for dx in (-0.6, 0.6):
+            m.rod("steel_dark", (x0 + 1.05 + dx, F + 1.65, z), (x0 + 1.05 + dx, F + 2.9, z), 0.012, 6)
+
+
+def lamps(p):
+    """Lamps along the crown of each open wing and round the hall: dead, until the generator runs."""
+    m, lit = Mesh(), Mesh()
+
+    def hang(at, reach=9, energy=1.7, k=None):
+        at = np.asarray(at, float)
+        m.rod("steel_dark", at + [0, 0.1, 0], at + [0, 0.55, 0], 0.014, 6)
+        m.cyl("steel_dark", 0.2, 0.1, at, seg=16, r2=0.07, bevel=0.01)
+        lit.cyl("lamp_warm", 0.11, 0.05, at - [0, 0.04, 0], seg=14, bevel=0.012)
+        m.cyl("black", 0.112, 0.012, at - [0, 0.002, 0], seg=14)
+        p.light(at - [0, 0.25, 0], WARM, energy, reach, far=70, group=POWERED)
+    for k, xs in ((ENTRY, (5, 13, 20.5)), (BEDS, (4.5, 11.5)), (GARDEN, (4,)), (WORKS, (4, 12, 20))):
+        for x in xs:
+            hang(turn(k) @ np.array([A + x, F + R - 0.62, 0]))
+    hang(turn(BEDS) @ np.array([SCHOOL + 3.0, F + R - 0.62, 0]), 7, 1.9)
+    hang(turn(GARDEN) @ np.array([STORE + 1.5, F + R - 0.62, -0.6]), 6, 1.2)
+    for k in range(5):                                      # one over each door of the hall, on an arm
+        r = turn(k)
+        a, b = r @ np.array([A - 0.02, F + 3.35, 0]), r @ np.array([A - 0.5, F + 3.45, 0])
+        m.rod("steel_dark", a, b, 0.022, 6)
+        m.cyl("steel_dark", 0.13, 0.09, b - [0, 0.09, 0], seg=14, r2=0.05, bevel=0.01)
+        if k != SEALED:                                     # nobody ever mended that one
+            lit.cyl("lamp_warm", 0.075, 0.045, b - [0, 0.125, 0], seg=12, bevel=0.01)
+            p.light(b - [0, 0.3, 0], WARM, 1.1, 6, far=70, group=POWERED)
+    for k, x in ((BEDS, SCHOOL), (GARDEN, STORE)):          # and one over each door that the power opens
+        r = turn(k)
+        a, b = r @ np.array([x - 0.2, F + 3.0, 0]), r @ np.array([x - 0.95, F + 3.15, 0])
+        m.rod("steel_dark", a, b, 0.022, 6)
+        m.cyl("steel_dark", 0.13, 0.09, b - [0, 0.09, 0], seg=14, r2=0.05, bevel=0.01)
+        lit.cyl("lamp_warm", 0.075, 0.045, b - [0, 0.125, 0], seg=12, bevel=0.01)
+        p.light(b - [0, 0.3, 0], WARM, 1.5, 6, far=70, group=POWERED)
+    for i, lean in enumerate((25, -10, 40)):                # the generator's three dials: the needle rests, or glows upright on fresh glass
+        at = np.array([A + 11 - 4.172, F + 1.35, 2.65 + 0.45 * i])
+        r = turn(WORKS)
+        for mesh, paint, tilt, out in ((m, "paint_white", 115, 0), (lit, "lamp_warm", lean, 0.014)):
+            way = np.array([0, math.cos(math.radians(tilt)), math.sin(math.radians(tilt))])
+            hub = at - [out, 0.06, 0]
+            mesh.rod(paint, r @ hub, r @ (hub + 0.16 * way), 0.005, 5)
+        lit.box("black", (0.008, 0.28, 0.28), r @ (at - [0.005, 0, 0]), r, bevel=0.002)
+        lit.box("lamp_warm", (0.004, 0.012, 0.2), r @ (at - [0.012, 0.11, 0]), r, bevel=0)
+    grow = turn(GARDEN) @ np.array([STORE + 1.25, F + 1.58, 3.25])
+    lit.box("lamp_cool", (1.4, 0.02, 0.12), grow, turn(GARDEN), bevel=0.004)
+    p.light(grow - [0, 0.15, 0], "#FFB8D8", 0.9, 2.6, far=40, group=POWERED)
+    p.own_mesh("old_lamps", m)
+    p.own_mesh("old_lamps_lit", lit, group=POWERED, shadow=False)
+
+
+def switch(p, name, at, k, travel, label, use_at):
+    """A red handle that is pulled down."""
+    h = Mesh().box("red", (0.07, 0.2, 0.06), (0, 0, 0), bevel=0.01).box("steel_dark", (0.03, 0.05, 0.09), (0, 0.04, -0.03 if k is None else 0), bevel=0.006)
+    p.moving(name, "terminal", h, turn(WORKS) @ np.asarray(at, float), (0, -travel, 0), 0.5, yaw=-90 - 72 * WORKS, radius=1.6, use_at=turn(WORKS) @ np.asarray(use_at, float))
+    p.points[-1]["label"] = label
+
+
 def works(p, m, heap):
     """The old generator, its switch, and the two intakes that stand out of the sand and choke."""
     x = A + 11
@@ -358,7 +521,8 @@ def works(p, m, heap):
     m.box("hull_grey", (0.5, 1.9, 1.5), (x - 3.9, F + 0.95, 3.1), bevel=0.03, color=(0.66, 0.6, 0.52), solid=True)
     for i in range(3):
         m.box("black", (0.02, 0.3, 0.3), (x - 4.16, F + 1.35, 2.65 + 0.45 * i), bevel=0)
-    m.box("red", (0.1, 0.3, 0.06), (x - 4.2, F + 0.85, 3.1), rz(25), bevel=0.01)
+    m.box("steel_dark", (0.03, 0.5, 0.12), (x - 4.16, F + 0.82, 3.1), bevel=0.005)        # the slot of its handle
+    switch(p, "term_start", (x - 4.2, F + 0.98, 3.1), 0, 0.3, "Old generator", (x - 4.9, F, 2.9))
     m.tube("rubber", [(x - 3.9, F + 1.9, 3.1), (x - 3.9, F + 2.9, 2.9), (x - 2, F + 3.05, 2.6), (x, F + 2.6, 1.2), (x, F + 1.9, 0)], 0.07, 8)
     for i, s in enumerate((-1, 1)):
         ex = A + 17 + 2 * i
@@ -378,9 +542,9 @@ def works(p, m, heap):
     for n, (nx, letter) in enumerate(nodes):
         m.box("hull_grey", (0.7, 0.9, 0.3), (nx, F + 1.35, -4.1), bevel=0.025, color=(0.66, 0.6, 0.52), solid=True)
         m.box("steel_dark", (0.56, 0.5, 0.02), (nx, F + 1.5, -3.945), bevel=0.005)
-        m.box("red", (0.07, 0.2, 0.05), (nx + 0.18, F + 1.08, -3.93), rz(20), bevel=0.008)
+        m.box("steel_dark", (0.1, 0.34, 0.02), (nx + 0.18, F + 1.1, -3.945), bevel=0.004)
+        switch(p, f"term_power_{n + 1}", (nx + 0.18, F + 1.18, -3.92), None, 0.16, f"Old power box {letter}", (nx, F, -3.0))
         m.text("paint_white", letter, 0.16, (nx - 0.16, F + 1.02, -3.948), depth=0.003)
-        p.point(f"term_power_{n + 1}", "terminal", turn(WORKS) @ np.array([nx, F, -3.0]), 1.6, label=f"Old power box {letter}")
     fan = Mesh()                # the air fan in the end wall, stopped since year 9
     fan.lathe("steel", [(1.0, 0), (1.15, 0), (1.15, 0.3), (1.0, 0.3), (1.0, 0)], seg=28, color=(0.62, 0.5, 0.42))
     fan.cyl("steel_dark", 0.2, 0.26, (0, 0.02, 0), seg=14)
@@ -453,6 +617,7 @@ def build():
     for k, (a, b) in enumerate(((3.2, 3.6), (2.6, 3.3), (3.5, 2.5), (2.4, 2.7), (3.9, 3.7))):
         wing(p, k, a, b)
     outside(p)
+    lamps(p)
     w = lambda k, x, y, z: turn(k) @ np.array([x, y, z], float)
     lamp = Mesh().box("steel_dark", (0.22, 0.05, 0.22), (0, 0.03, 0), bevel=0.01).cyl("lamp_warm", 0.07, 0.2, (0, 0.05, 0), seg=10).box("steel_dark", (0.18, 0.03, 0.18), (0, 0.26, 0), bevel=0.01)
     for name, at in (("1", w(ENTRY, A + 8, F, 2.3)), ("2", w(BEDS, A + 7, F, 2.3)), ("4", w(WORKS, A + 6, F, 2.3)), ("hall", ry(-54) @ np.array([6.5, F, 1.0]))):
@@ -471,7 +636,9 @@ def build():
     p.view("hall", (0.5, F + 1.65, 5.6), (-0.5, F + 2.0, -3), 88)
     p.view("sealed", (-0.5, F + 1.65, -2.2), w(SEALED, A, 1.6, 0), 80)
     for k, n in enumerate(("entry", "beds", "garden", "works")):
-        p.view(n, w(k, END - 2.5 if k != WORKS else A + 3, F + 1.65, 0.6), w(k, A + 6, F + 1.3, 0) if k != WORKS else w(k, A + 14, F + 1.3, 0), 84)
+        p.view(n, w(k, {BEDS: SCHOOL - 1, GARDEN: STORE - 1, WORKS: A + 3}.get(k, END - 2.5), F + 1.65, 0.6), w(k, A + 6, F + 1.3, 0) if k != WORKS else w(k, A + 14, F + 1.3, 0), 84)
+    p.view("school", w(BEDS, SCHOOL + 0.6, F + 1.65, -1.4), w(BEDS, END, F + 1.3, 0.8), 84)
+    p.view("store", w(GARDEN, STORE + 0.5, F + 1.65, -1.2), w(GARDEN, END, F + 1.2, 1.2), 88)
     p.view("ledger", (1.2, F + 1.65, 1.4), (3.7, F + 1.0, 5.0), 74)
     p.view("buried", w(SEALED, END + 17, 2.2, -9), w(SEALED, END - 4, 2.5, 0), 66)
     p.view("back", (-34, 5, -30), (0, 2, 0), 66)

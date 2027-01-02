@@ -36,7 +36,9 @@ fn coming_indoors_puts_it_right_before_it_is_felt_again() {
         n.step(&spec, at(-83.0), (-5.0, 40.0), 1.0);
     }
     assert!(n.feels(&spec) > 0.7);
-    (0..100).for_each(|_| drop(n.step(&spec, at(21.0), (-5.0, 40.0), 1.0)));
+    for _ in 0..100 {
+        n.step(&spec, at(21.0), (-5.0, 40.0), 1.0);
+    }
     assert_eq!((n.core, n.feels(&spec)), (0.0, 0.0));
 }
 

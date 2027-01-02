@@ -4,9 +4,12 @@ use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
 use tl_core::msg::EntityState;
 use tl_core::person::Stance;
-use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
+use std::f32::consts::{PI, TAU};
+use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_net::ViewClock;
+use tl_sim::tram::line;
 use tl_world::{
+    body::VANTRY,
     data::{Body, Kind},
     Environment, World,
 };
@@ -47,6 +50,7 @@ pub struct View {
     clock: ViewClock,
     /// The moment being drawn, in server seconds.
     now: f64,
+    trams: Option<f64>,
     newest: Tick,
     origin: (FrameId, DVec3),
     /// How far off a long guess turned out to be, and when that was found.
@@ -55,7 +59,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -158,9 +162,33 @@ impl View {
         if let Some((_, own)) = self.own_steps.filter(|(who, _)| *who == id) {
             return Some(own);
         }
-        let s = self.latest(id)?;
-        let p = s.person.unwrap_or_default();
-        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch, holding: p.holding })
+        // At the moment that is drawn. The newest is a tenth of a second ahead of it, and legs would land from a jump,
+        // or sit down, while the body is still in the air or on its way.
+        let buf = self.entities.get(&id)?;
+        let next = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len());
+        let (t0, a) = &buf[next.saturating_sub(1)];
+        let p = a.person.unwrap_or_default();
+        let now = Stepping { vel: a.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch, holding: p.holding };
+        let Some((t1, b)) = buf.get(next).filter(|(_, b)| next > 0 && b.pose.frame == a.pose.frame) else { return Some(now) };
+        let k = (self.now - t0) / (t1 - t0);
+        let to = b.person.unwrap_or_default();
+        let round = (to.look_yaw - p.look_yaw + PI).rem_euclid(TAU) - PI;
+        Some(Stepping {
+            vel: a.vel.linear.lerp(b.vel.linear, k),
+            look_yaw: p.look_yaw + round * k as f32,
+            look_pitch: p.look_pitch + (to.look_pitch - p.look_pitch) * k as f32,
+            ..now
+        })
+    }
+
+    /// How fast something goes and turns at the moment that is drawn.
+    pub fn motion(&self, id: EntityId) -> Option<Velocity> {
+        let buf = self.entities.get(&id)?;
+        let next = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len());
+        let (t0, a) = &buf[next.saturating_sub(1)];
+        let Some((t1, b)) = buf.get(next).filter(|(_, b)| next > 0 && b.pose.frame == a.pose.frame) else { return Some(a.vel) };
+        let k = (self.now - t0) / (t1 - t0);
+        Some(Velocity { linear: a.vel.linear.lerp(b.vel.linear, k), angular: a.vel.angular.lerp(b.vel.angular, k) })
     }
 
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {
@@ -197,7 +225,40 @@ impl View {
         ((buf[n - 1].0 - buf[n - 2].0) * WAITS).clamp(MAX_GUESS, LONGEST)
     }
 
+    /// When the trams are drawn: as far on as the player's own steps, so that they stand still in a car.
+    pub fn tram_time(&self) -> f64 {
+        self.trams.unwrap_or(self.now)
+    }
+    pub fn set_tram_time(&mut self, seconds: f64) {
+        self.trams = Some(seconds);
+    }
+
     fn smoothed(&self, id: EntityId) -> Option<Pose> {
+        self.in_a_tram(id).or_else(|| self.slid(id))
+    }
+
+    /// Someone in a tram goes with it as it is drawn, and is eased only in how they walk about in it.
+    fn in_a_tram(&self, id: EntityId) -> Option<Pose> {
+        let buf = self.entities.get(&id)?;
+        if buf.back()?.1.person.is_none() || buf.back()?.1.pose.frame != FrameId::Body(VANTRY) {
+            return None;
+        }
+        let i = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len() - 1);
+        let (t1, b) = &buf[i];
+        let (t0, a) = &buf[i.saturating_sub(1)];
+        let (n, now) = line().riding(b.pose.pos, *t1)?;
+        let (m, then) = line().riding(a.pose.pos, *t0)?;
+        if n != m || a.pose.frame != b.pose.frame {
+            return None;
+        }
+        let k = if t1 > t0 { ((self.now - t0) / (t1 - t0)).clamp(0.0, 1.0) } else { 1.0 };
+        let pos = then.local(a.pose.pos).lerp(now.local(b.pose.pos), k);
+        let rot = (then.rot.inverse() * a.pose.rot).slerp(now.rot.inverse() * b.pose.rot, k);
+        let car = line().car_at(n, self.tram_time());
+        Some(Pose { pos: car.pos + car.rot * pos, rot: (car.rot * rot).normalize(), ..b.pose })
+    }
+
+    fn slid(&self, id: EntityId) -> Option<Pose> {
         let buf = self.entities.get(&id)?;
         let now = self.now;
         let after = buf.iter().position(|(t, _)| *t > now);
@@ -365,6 +426,32 @@ fn secs(t: Tick) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// Someone walks up and down a moving car and hears of someone else in it, a little late.
+    #[test]
+    fn whoever_rides_along_is_drawn_in_the_car_as_it_is_drawn() {
+        let mut v = View::default();
+        let id = EntityId(9);
+        let walk = |t: f64| (-1.0 + (t - 50.0) * 0.5, 0.3);
+        let at = |tick: u64| {
+            let (x, z) = walk(tick as f64 * TICK_DT);
+            let car = line().car(0, Tick(tick));
+            let pose = Pose { frame: FrameId::Body(VANTRY), pos: car.floor(x, z), rot: car.rot };
+            EntityState { id, pose, vel: Default::default(), ship: None, person: Some(Default::default()) }
+        };
+        v.spawn(at(1500), Tick(1500));
+        for tick in (1502..1560).step_by(2) {
+            v.update(&at(tick), Tick(tick));
+        }
+        for step in 0..100 {
+            v.now = (1502.0 + step as f64 * 0.5) * TICK_DT;
+            v.set_tram_time(v.now + 0.2);
+            let (car, (x, z)) = (line().car_at(0, v.now + 0.2), walk(v.now));
+            let drawn = v.pose(id).unwrap();
+            assert!(drawn.pos.distance(car.floor(x, z)) < 0.01, "{:?} in the car at step {step}", car.local(drawn.pos));
+            assert!(drawn.rot.angle_between(car.rot) < 0.001);
+        }
+    }
+
     #[test]
     fn a_ship_that_crosses_is_at_one_end_or_the_other() {
         let mut v = View::default();
@@ -479,6 +566,25 @@ mod tests {
         assert!(ship.length() < 10.0);
         assert!((you - ship - DVec3::new(0.25, 1.0, -3.0)).length() < 1e-4);
         assert!(!v.centre_on(EntityId(2)));
+    }
+
+    #[test]
+    fn legs_land_when_the_body_that_is_drawn_does_and_not_before() {
+        let mut v = View::default();
+        let at = |stance: Stance, y: f64, fall: f64| {
+            let mut s = state(1, FrameId::System, DVec3::Y * y, DVec3::NEG_Y * fall);
+            s.person = Some(tl_core::person::PersonVisible { stance, ..Default::default() });
+            s
+        };
+        v.spawn(at(Stance::Fall, 1.0, 4.0), Tick(0));
+        v.update(&at(Stance::Fall, 0.5, 6.0), Tick(3));
+        v.update(&at(Stance::Stand, 0.0, 0.0), Tick(6));
+        v.now = 1.5 * TICK_DT;
+        let now = v.stepping(EntityId(1)).unwrap();
+        assert_eq!(now.stance, Stance::Fall);
+        assert!((now.vel.y + 5.0).abs() < 1e-9 && (v.motion(EntityId(1)).unwrap().linear.y + 5.0).abs() < 1e-9);
+        v.now = 6.5 * TICK_DT;
+        assert_eq!(v.stepping(EntityId(1)).unwrap().stance, Stance::Stand);
     }
 
     #[test]

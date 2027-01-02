@@ -140,6 +140,19 @@ def tern(at, yaw, shipfile=os.path.join(OUT, "../ships/tern/tern.json")):
     return [(r @ b["pos"] + up, np.array(b["half"]), r @ rot(b["quat"])) for b in d["solids"] if b["when"] != "shut"]
 
 
+def tram_stops(out=OUT):
+    """Where people wait on each platform of the tram, and its two gates, shut: crates/tl-sim/src/tram.rs makes those solid."""
+    with open(f"{out}/vantry_tram.json") as f:
+        d = json.load(f)
+    found = []
+    for s in d["stops"]:
+        c, n = np.cos(np.radians(s["yaw"])), np.sin(np.radians(s["yaw"]))
+        r = np.array([[c, 0, n], [0, 1, 0], [-n, 0, c]])
+        gates = [(np.array(s["at"]) + r @ [0, 1.2, z], np.array([d["car"]["gate"], 1.2, 0.04]), r) for z in (-2.1, 2.1)]
+        found.append((np.array(s["at"]) + r @ [0, 0, 1.35], gates))
+    return found
+
+
 def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None):
     """`extra` adds solid boxes, `goals` adds (name, position, reach) that must be reachable, and
     `body` is the walker's half width in cells: 1 for a person, 2 for someone carrying a crate.
@@ -161,6 +174,8 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
         boxes.append((at, half, r))
         if p and p["kind"] == "lift" and half[1] < 0.3:  # platform at the far end too
             boxes.append((at + p["travel"], half, r))
+    trams = tram_stops(out) if "vantry" in [name, *JOINED.get(name, [])] else []
+    boxes += [g for _, gates in trams for g in gates]
     col = Columns(boxes)
 
     def clear(c, y):
@@ -212,6 +227,10 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
             if s and e:
                 links[s].append(e)
                 links[e].append(s)
+    ends = [n for n in (nearest(at, 0.6) for at, _ in trams) if n]  # from one platform to the next by car
+    for s, e in zip(ends, ends[1:]):
+        links[s].append(e)
+        links[e].append(s)
     start = [n for n in (nearest(s["at"], 0.6) for s in d["spawns"][:1]) if n]
     seen, q, drops = set(start), collections.deque(start), []
     while q:

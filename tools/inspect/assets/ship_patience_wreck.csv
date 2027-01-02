@@ -3,12 +3,12 @@ outside,ships/patience_wreck/patience_wreck_out_lod0.glb,120563,43,38,0,0,yes,/m
 outside from afar 1,ships/patience_wreck/patience_wreck_out_lod1.glb,32776,,,,,no,,,,
 outside from afar 2,ships/patience_wreck/patience_wreck_out_lod2.glb,9288,,,,,no,,,,
 "inside, whole",ships/patience_wreck/patience_wreck_in.glb,243070,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_wreck.jpg,"every room, four ways, floor and ceiling (PR 383) | doors and moving parts shut and open (PR 383) | no power, alarm (PR 383)",,
-hangar,ships/patience_wreck/patience_wreck_in.glb,,10,2,0,13,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg,,barred strip in the floor breaks into black blotches from a distance,
+hangar,ships/patience_wreck/patience_wreck_in.glb,,10,2,0,13,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,,barred strip in the floor breaks into black blotches from a distance
 port_passage,ships/patience_wreck/patience_wreck_in.glb,,0,0,0,0,no,,,,
 port_lock,ships/patience_wreck/patience_wreck_in.glb,,1,0,0,0,no,,,,
 stair,ships/patience_wreck/patience_wreck_in.glb,,2,1,0,3,no,,,,
 tower_landing,ships/patience_wreck/patience_wreck_in.glb,,0,1,0,0,no,,,,
-fuel_dock,ships/patience_wreck/patience_wreck_in.glb,,2,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg,,sunlight on the floor with no window or tear in the room,
+fuel_dock,ships/patience_wreck/patience_wreck_in.glb,,2,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,three small spots of light left on the floor,sunlight on the floor with no window or tear in the room
 magazine,ships/patience_wreck/patience_wreck_in.glb,,2,1,0,0,no,,,,
 engine_control,ships/patience_wreck/patience_wreck_in.glb,,1,0,0,0,no,,,,
 engine_deck,ships/patience_wreck/patience_wreck_in.glb,,4,7,0,0,no,,,,
@@ -16,9 +16,9 @@ ready_room,ships/patience_wreck/patience_wreck_in.glb,,4,0,0,0,no,,,,
 flight_control,ships/patience_wreck/patience_wreck_in.glb,,2,0,0,0,no,,,,
 bunks,ships/patience_wreck/patience_wreck_in.glb,,1,0,0,0,no,,,,
 sick_bay,ships/patience_wreck/patience_wreck_in.glb,,0,1,0,0,no,,,,
-washroom,ships/patience_wreck/patience_wreck_in.glb,,4,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg,,cubicle walls hang clear of the floor with no legs or top rail,
+washroom,ships/patience_wreck/patience_wreck_in.glb,,4,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,,cubicle walls hang clear of the floor with no legs or top rail
 galley,ships/patience_wreck/patience_wreck_in.glb,,3,1,0,0,no,,,,
-stores,ships/patience_wreck/patience_wreck_in.glb,,2,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg,,ring binders are see-through from behind,
+stores,ships/patience_wreck/patience_wreck_in.glb,,2,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/patience_doubts_2.jpg | /mnt/project-files/checks/ships_rebuilt/patience_mended.jpg,,,ring binders are see-through from behind
 captains_cabin,ships/patience_wreck/patience_wreck_in.glb,,2,0,0,0,no,,,,
 bridge,ships/patience_wreck/patience_wreck_in.glb,,6,2,0,0,no,,,,
 moves: door_bunks,ships/patience_wreck/patience_wreck.json,,,,,,no,,,,

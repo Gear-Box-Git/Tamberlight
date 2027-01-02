@@ -1,20 +1,21 @@
-// Raiders, only with `--preview combat`. Metres, seconds, credits.
+// Raiders. Metres, seconds, credits.
 // `hand` is how far a gunner's aim wanders, radians: a good one is 0.007. `bounty` is paid once she is
 // out of the fight, shared by the ships that did it. `style` is Circle, Passes, Stand or Close.
 // `nerve` is the hull left at which she runs, `rest` the seconds between bursts, `dodge` the seconds
-// between changes of direction.
+// between changes of direction. `hold` is which crates she may have aboard, and how likely each is.
 (
     kinds: {
-        "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.03, bounty: 900, style: Circle, nerve: 0.30, rest: 1.3, dodge: 5.0),
-        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.036, bounty: 900, style: Close, nerve: 0.30, rest: 1.9, dodge: 5.0),
-        "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400, style: Circle, nerve: 0.35, rest: 1.1, dodge: 3.5),
-        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600, style: Passes, nerve: 0.30, rest: 1.1, dodge: 4.0),
-        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400, style: Stand, nerve: 0.35, rest: 1.1, dodge: 3.5),
-        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.042, bounty: 4200, style: Close, nerve: 0.20, rest: 1.1, dodge: 4.0),
+        "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.03, bounty: 900, style: Circle, nerve: 0.30, rest: 1.3, dodge: 5.0, hold: [("spirits", 0.7), ("salvaged_circuits", 0.5), ("lampglass", 0.15)]),
+        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.036, bounty: 900, style: Close, nerve: 0.30, rest: 1.9, dodge: 5.0, hold: [("salvaged_circuits", 0.7), ("food", 0.5), ("lampglass", 0.15)]),
+        "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400, style: Circle, nerve: 0.35, rest: 1.1, dodge: 3.5, hold: [("spirits", 0.8), ("suit_cloth", 0.5), ("lampglass", 0.25)]),
+        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600, style: Passes, nerve: 0.30, rest: 1.1, dodge: 4.0, hold: [("food", 0.8), ("lampglass", 0.45)]),
+        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400, style: Stand, nerve: 0.35, rest: 1.1, dodge: 3.5, hold: [("salvaged_circuits", 0.9), ("copper_wire", 0.7), ("spirits", 0.7), ("lampglass", 0.6), ("lampglass", 0.3)]),
+        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.042, bounty: 4200, style: Close, nerve: 0.20, rest: 1.1, dodge: 4.0, hold: [("copper_wire", 0.9), ("salvaged_circuits", 0.8), ("food", 0.8), ("spirits", 0.6), ("lampglass", 0.7), ("lampglass", 0.5)]),
     },
     // The police's ships. Which of them come for somebody is in crates/tl-server/src/patrols.rs.
     patrols: {
         "picket": (model: "stoat", names: ["Fair Warning", "Due Notice", "Plain Sight", "Good Order", "Second Reading", "Steady Hand"], crew: 1, hand: 0.022, bounty: 0, style: Circle, nerve: 0.0, rest: 1.1, dodge: 4.0),
+        "warship": (model: "patience", names: ["Rule of Law", "Last Resort", "Full Weight"], crew: 8, hand: 0.03, bounty: 0, style: Stand, nerve: 0.0, rest: 1.4, dodge: 8.0),
         "gunship": (model: "mastiff", names: ["Without Prejudice", "Final Demand", "Long Arm", "Called to Order"], crew: 4, hand: 0.026, bounty: 0, style: Stand, nerve: 0.0, rest: 1.0, dodge: 5.0),
     },
     // By how much of a match for them the players are: people crewing ships nearby.

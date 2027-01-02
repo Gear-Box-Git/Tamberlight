@@ -687,7 +687,15 @@ impl Work {
                 let frame = FrameId::Interior(ship);
                 let free = || {
                     let hold = around.hold(ship)?;
-                    let first = Pose { frame, pos: hold.bays.first()?.pos, rot: DQuat::IDENTITY };
+                    let Some(first) = hold.bays.first() else {
+                        // No place meant for it: on the floor of the largest room that has space.
+                        let mut rooms: Vec<_> = hold.rooms.iter().collect();
+                        let wide = |r: &Room| (r.max.x - r.min.x) * (r.max.z - r.min.z);
+                        rooms.sort_by(|a, b| wide(b).total_cmp(&wide(a)));
+                        let floor = |r: &&Room| Pose { frame, pos: ((r.min + r.max) / 2.0).with_y(r.min.y + 0.05), rot: DQuat::IDENTITY };
+                        return rooms.iter().find_map(|r| self.free_spot(around, &floor(r), edge, |_| true)).map(|p| (p, false));
+                    };
+                    let first = Pose { frame, pos: first.pos, rot: DQuat::IDENTITY };
                     Some((hold.bays.iter().find_map(|b| self.bay(ship, hold, &Pose { pos: b.pos, ..first }, edge)).unwrap_or(first), true))
                 };
                 known.filter(|k| k.0.frame == frame).or_else(free).map(|(p, s)| (p, s, None))
@@ -729,7 +737,8 @@ impl Work {
         let site = site.filter(|s| built(s));
         let spot = match site {
             Some(s) => content.spots.get(s)?,
-            None => content.spots.values().find(|s| self.built.iter().any(|b| b.place.name == s.place))?,
+            // The towns first, whatever the outposts are called.
+            None => content.spots.iter().filter(|(_, s)| self.built.iter().any(|b| b.place.name == s.place)).min_by_key(|(k, _)| k.ends_with(".pad") && tl_jobs::outposts::named(k.trim_end_matches(".pad")).is_some())?.1,
         };
         let far = |b: &&Built| near.map_or(0.0, |n| around.apart(&n, &b.origin));
         let all = self.built.iter().filter_map(|b| Some((b, spot.all().find(|s| s.place == b.place.name)?)));

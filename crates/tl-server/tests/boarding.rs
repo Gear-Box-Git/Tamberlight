@@ -25,6 +25,7 @@ fn specs() -> HashMap<String, ShipSpec> {
 
 struct Play {
     game: Game<MemoryStorage>,
+    disk: MemoryStorage,
     /// Ann's hands, while she flies.
     hands: PilotInput,
     /// Where Bob floats to, in a ship's axes.
@@ -38,18 +39,56 @@ impl Play {
         Self::with(&[Preview::Combat])
     }
     fn with(previews: &[Preview]) -> Self {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), specs(), 1_000).unwrap();
-        game.start = Start::Seat;
-        previews.iter().for_each(|p| game.turn_on(*p).unwrap());
-        game.join(ANN, "Ann").unwrap();
-        game.join(BOB, "Bob").unwrap();
-        let mut p = Self { game, hands: PilotInput::default(), goal: None, told: Vec::new() };
+        let disk = MemoryStorage::new();
+        let game = Self::open(&disk, previews);
+        let mut p = Self { game, disk, hands: PilotInput::default(), goal: None, told: Vec::new() };
         let ship = p.ship();
         p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
         p.fly_to(Pose { frame: FrameId::System, pos: EMPTY, rot: DQuat::from_rotation_y(0.7) });
         p.run(5);
         p
+    }
+    fn open(disk: &MemoryStorage, previews: &[Preview]) -> Game<MemoryStorage> {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), specs(), 1_000).unwrap();
+        game.start = Start::Seat;
+        previews.iter().for_each(|p| game.turn_on(*p).unwrap());
+        game.join(ANN, "Ann").unwrap();
+        game.join(BOB, "Bob").unwrap();
+        game
+    }
+    /// The server dies and starts again with what was saved.
+    fn restart(&mut self, previews: &[Preview]) {
+        self.disk.restart();
+        self.game = Self::open(&self.disk, previews);
+        (self.goal, self.hands) = (None, PilotInput::default());
+        self.told.clear();
+    }
+    /// The prize there is, if any.
+    fn prize(&mut self) -> Option<EntityId> {
+        let all: Vec<_> = self.game.ships_mut().map(|s| s.0).collect();
+        let c = self.game.combat_mut().unwrap();
+        all.into_iter().find(|id| matches!(c.introduce(*id), Some(Tell::Contact(c)) if c.side == Side::Prize))
+    }
+    /// The crates aboard her: each one's number, item and place.
+    fn crates(&self, id: EntityId) -> Vec<(EntityId, ItemId, Pose)> {
+        self.game.crates().crates().filter(|(_, c)| c.held.is_none() && c.pose.frame == FrameId::Interior(id)).map(|(n, c)| (n, c.item, c.pose)).collect()
+    }
+    /// Bob stands by a crate and takes it: from any side there is room on.
+    fn take(&mut self, id: EntityId, n: EntityId, at: Pose) -> Result<(), Refusal> {
+        let mut last = Err(Refusal::TooFar);
+        for side in 0..12 {
+            let way = DQuat::from_rotation_y(f64::from(side) * std::f64::consts::FRAC_PI_6) * DVec3::X;
+            self.put(BOB, FrameId::Interior(id), at.pos + way);
+            last = self.ask(BOB, Action::PickUp { item: n });
+            if last.is_ok() {
+                break;
+            }
+        }
+        last
+    }
+    fn owner(&self, item: ItemId) -> Option<AccountId> {
+        self.game.jobs().ledger().holder(item).map(|h| h.owner)
     }
     fn item(&self) -> ItemId {
         self.game.jobs().player(ANN).unwrap().first_ship
@@ -490,4 +529,187 @@ fn sys_001_flaps_and_tiles_are_mended_from_outside() {
     p.put(BOB, FrameId::Beside(ship), by(1.0) + DVec3::Y * 6.0);
     p.run(30 * 9);
     assert!(jam(&mut p).is_some());
+}
+
+/// Every kind of raider has something in her hold, and whoever carries it off has it.
+#[test]
+fn crates_are_carried_off_a_prize_and_the_rest_goes_with_her() {
+    for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge"] {
+        let mut p = Play::new();
+        let id = p.beaten(kind, off());
+        p.clamp(id);
+        let there = p.crates(id);
+        assert!(!there.is_empty(), "{kind}");
+        for (_, item, _) in &there {
+            assert_eq!(p.owner(*item), Some(tl_jobs::finders_keepers()), "{kind}");
+        }
+        // Each can be reached, and is carried over to the Tern.
+        let ship = p.ship();
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/assets/ships/tern/tern.json")).unwrap();
+        let bays = tl_server::work::Hold::from_json(&text).unwrap().bays;
+        let most = there.len().min(2);
+        for ((n, item, at), bay) in there.iter().zip(&bays).take(most) {
+            p.take(id, *n, *at).unwrap_or_else(|e| panic!("{kind}: {e:?} at {at:?}"));
+            assert_eq!(p.owner(*item), Some(BOB), "{kind}");
+            let to = Pose { frame: FrameId::Interior(ship), pos: bay.pos, rot: DQuat::IDENTITY };
+            let done = (0..12).any(|side| {
+                let way = DQuat::from_rotation_y(f64::from(side) * std::f64::consts::FRAC_PI_6) * DVec3::X;
+                p.put(BOB, to.frame, to.pos + way);
+                p.ask(BOB, Action::Place { pose: to, strap: true }).is_ok()
+            });
+            assert!(done, "{kind}: {to:?}");
+        }
+        p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+        // She is let go and forgotten.
+        p.combat(ANN, Ask::LetGo).unwrap();
+        p.fly_to(Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY });
+        p.run(30 * 602);
+        assert_eq!(p.prize(), None, "{kind}");
+        for (i, (_, item, _)) in there.iter().enumerate() {
+            assert_eq!(p.owner(*item).filter(|o| *o != tl_ledger::SCRAP), (i < most).then_some(BOB), "{kind}: {i}");
+        }
+        assert!(!p.disk.all_records().keys().any(|(kind, _)| kind == "prize"), "{kind}");
+        tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
+    }
+}
+
+/// What a player leaves aboard is brought in, and is still theirs.
+#[test]
+fn a_crate_of_yours_left_in_a_prize_comes_back_to_you() {
+    let mut p = Play::new();
+    let id = p.beaten("magpie", off());
+    p.clamp(id);
+    let (n, item, at) = p.crates(id)[0];
+    let aboard = p.game.jobs().ledger().holder(item).unwrap().place.clone();
+    p.take(id, n, at).unwrap();
+    p.ask(BOB, Action::Place { pose: at, strap: true }).unwrap();
+    assert_eq!(p.game.jobs().ledger().holder(item).unwrap(), &tl_ledger::Holder::new(BOB, aboard), "his, and back in her hold");
+    let ship = p.ship();
+    p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+    p.combat(ANN, Ask::LetGo).unwrap();
+    // Or she may burn until she blows up, and the crate with her.
+    p.game.combat_mut().unwrap().systems_mut(id).unwrap().rooms.iter_mut().for_each(|r| r.fire = 0.0);
+    p.fly_to(Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY });
+    p.run(30 * 602);
+    let held = p.game.jobs().ledger().holder(item).unwrap().clone();
+    assert_eq!((held.owner, held.place), (BOB, tl_ledger::Place::Site("corrin.freight".into())));
+}
+
+/// A server that stops in the middle of it all goes on where it was.
+#[test]
+fn a_prize_outlasts_a_restart() {
+    let on = [Preview::Combat, Preview::Fight];
+    let mut p = Play::with(&on);
+    let id = p.beaten("wren", off());
+    p.clamp(id);
+    let crew = p.game.fighting().unwrap().crew(id).count();
+    assert!(crew > 0);
+    let (at, door) = p.porch(id, "wren");
+    p.put(BOB, FrameId::Beside(id), at);
+    p.press(BOB, id, &door).unwrap();
+    p.run(30 * 20);
+    let goods = |p: &Play, id| p.crates(id).iter().map(|c| c.1).collect::<std::collections::BTreeSet<_>>();
+    let (had, hull) = (goods(&p, id), p.game.combat_mut().unwrap().hull_left(id));
+    let (me, her) = (p.pose(p.ship()), p.pose(id));
+    let gap = me.pos.distance(her.pos);
+    p.game.save();
+
+    p.restart(&on);
+    let id = p.prize().expect("still there");
+    assert_eq!(goods(&p, id), had);
+    assert!((p.game.combat_mut().unwrap().hull_left(id) - hull).abs() < 1e-6);
+    // Out of sight of her crew, who would shoot him through the hole.
+    p.put(BOB, FrameId::Interior(p.ship()), DVec3::new(0.0, -2.05, -9.0));
+    p.run(30 * 5);
+    let (me, her) = (p.pose(p.ship()), p.pose(id));
+    assert!((me.pos.distance(her.pos) - gap).abs() < 0.5, "still on the clamps");
+    assert_eq!(p.game.fighting().unwrap().crew(id).count(), crew, "and so are her crew");
+    p.put(BOB, FrameId::Beside(id), at);
+    assert_eq!(p.press(BOB, id, &door), Err(Refusal::NotAllowed), "the hole is still there");
+
+    // Taken, and the server dies again: she is still theirs.
+    let crew: Vec<_> = p.game.fighting().unwrap().crew(id).map(|(_, f)| f.id).collect();
+    for body in crew {
+        for _ in 0..40 {
+            p.game.with_fight(|f, h| f.hurt_aboard(h, body, 200.0, false));
+        }
+    }
+    p.run(2);
+    let seat = cabin("wren").unwrap().seat(PILOT).unwrap().pos;
+    p.put(BOB, FrameId::Interior(id), seat);
+    p.press(BOB, id, PILOT).unwrap();
+    p.run(5);
+    p.game.save();
+    p.restart(&on);
+    let id = p.prize().expect("still there");
+    assert_eq!(p.game.where_is(BOB).unwrap().frame, FrameId::Interior(id), "he is where he was");
+    p.run(31);
+    assert_eq!(p.game.fighting().unwrap().crew(id).count(), 0, "nobody comes back to life");
+
+    // Sold, and the server dies at once, with nothing saved since: not sold twice.
+    p.fly_to(Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 900.0, 5_000.0), rot: DQuat::IDENTITY });
+    let mine = p.pose(p.ship());
+    p.game.ships_mut().find(|s| s.0 == id).unwrap().1.pose = mine;
+    p.game.save();
+    let before = p.money(BOB);
+    for _ in 0..90 {
+        p.run(1);
+        if p.money(BOB) > before {
+            break;
+        }
+    }
+    let after = p.money(BOB);
+    assert!(after > before);
+    p.restart(&on);
+    p.run(90);
+    assert_eq!(p.money(BOB), after);
+    tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
+}
+
+/// What raiders carry has to be something a person can lift and a game knows.
+#[test]
+fn raiders_carry_goods_that_exist() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let content = Content::load(&data).unwrap();
+    for good in tl_combat::goods_carried() {
+        assert!(content.goods.get(&good).is_some_and(|g| g.by_hand), "{good}");
+    }
+}
+
+/// Somebody who goes to another copy of the world takes their crates along, and nothing of the prize is left
+/// behind to come back after a restart.
+#[test]
+fn a_prize_does_not_follow_anybody_to_another_server() {
+    let mut p = Play::new();
+    let id = p.beaten("magpie", off());
+    p.clamp(id);
+    let (n, item, at) = p.crates(id)[0];
+    p.take(id, n, at).unwrap();
+    p.ask(BOB, Action::Place { pose: at, strap: true }).unwrap();
+    let seat = cabin("magpie").unwrap().seat(PILOT).unwrap().pos;
+    p.run(31);
+    p.put(BOB, FrameId::Interior(id), seat);
+    p.press(BOB, id, PILOT).unwrap();
+    p.combat(ANN, Ask::LetGo).unwrap();
+    p.ask(BOB, Action::LeaveSeat).unwrap();
+    // She stands on the ground, and he is back in the hall.
+    let pad = tl_sim::pads(body::VANTRY)[0];
+    let stands = specs()["magpie"].standing_height();
+    let her = p.game.ships_mut().find(|s| s.0 == id).unwrap().1;
+    (her.pose, her.vel, her.visible.gear) = (Pose { pos: pad.pos + pad.up() * (stands + 0.1), ..pad }, Velocity::default(), 1.0);
+    let home = p.game.jobs().player(BOB).unwrap().first_ship;
+    let (ship, _) = p.game.ship(home).unwrap();
+    p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+    p.run(30 * 10);
+    assert!(p.game.ships_mut().any(|s| s.0 == id && s.1.is_down()), "she stands there");
+    // Nobody may go within five minutes of a fight.
+    let parcel = (0..13).find_map(|_| {
+        p.run(30 * 30);
+        p.game.pack(&[BOB], TxId(77), "elsewhere").ok()
+    });
+    let parcel = parcel.unwrap_or_else(|| panic!("{:?}, {:?}", p.game.may_leave(&[BOB]), p.game.held(BOB)));
+    let there = parcel.holdings.iter().find(|h| h.1 == tl_ledger::Asset::Item(item)).map(|h| h.0.place.clone());
+    assert_eq!(there, Some(tl_ledger::Place::Site("vantry.pad".into())));
+    assert!(!p.disk.all_records().keys().any(|(kind, _)| kind == "prize"));
+    assert!(!p.game.ships_mut().any(|s| s.0 == id));
 }

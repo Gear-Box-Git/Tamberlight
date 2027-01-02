@@ -7,6 +7,8 @@ extends Node3D
 const STREAK := 0.022
 ## The same words are not said again within this time, milliseconds.
 const REPEAT := 15000
+## Of soot that still glows.
+const EMBER := Color(3.2, 0.9, 0.14)
 
 var ui: UiRoot
 var entities: Node3D
@@ -309,6 +311,10 @@ func _wrecks(dt: float) -> void:
 				entities.ships[id].set_lights(g, dead[id] if g == ShipModel.ALARM else not dead[id])
 
 
+static func _any_way() -> Vector3:
+	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
+
+
 ## Fire and smoke in the rooms of the ship we are in, where we can see them.
 func _rooms(dt: float) -> void:
 	var model: ShipModel = entities.ships.get(state["ship"])
@@ -326,12 +332,26 @@ func _rooms(dt: float) -> void:
 		var some := func(low: float, high: float) -> Vector3: return model.global_transform * (r["at"] + half * Vector3(randf_range(-0.8, 0.8), randf_range(low, high), randf_range(-0.8, 0.8)))
 		var fire: float = r["fire"]
 		if fire > 0.02:
-			for n in _count(fire * 8.0 * dt):
-				sparks.burst(some.call(-0.9, -0.3), drift + up * 1.2, 1, 1.6, 1.0, CombatSparks.YELLOW, up)
+			# Embers drift up on the hot air and go out. Smoke climbs from the flames and spreads under the ceiling.
+			for n in _count(fire * 9.0 * dt):
+				var from: Variant = fires.flame_of(i)
+				if from != null:
+					sparks.dash(model.global_transform * from, drift + up * randf_range(0.5, 1.3) + _any_way() * 0.35, randf_range(0.5, 1.2), 0.022, 0.006, EMBER)
+			for n in _count(fire * 16.0 * dt):
+				var from: Variant = fires.flame_of(i)
+				if from != null:
+					var room_up: float = r["at"].y + half.y - from.y - 0.25
+					var life := randf_range(1.3, 2.0)
+					sparks.smoke(model.global_transform * from, drift + up * maxf(room_up, 0.1) / life + _any_way() * 0.12, life, 0.2, Color(0.07, 0.06, 0.055, 0.5))
+			for n in _count(fire * 7.0 * dt):
+				var from: Variant = fires.flame_of(i)
+				if from != null:
+					var flat := _any_way().slide(up) * 0.5
+					sparks.smoke(model.global_transform * Vector3(from.x, r["at"].y + half.y - 0.25, from.z), drift + flat, randf_range(2.0, 3.5), 0.4, Color(0.09, 0.08, 0.075, 0.45))
 		var smoke: float = r["smoke"]
 		if smoke > 0.03:
 			for n in _count(smoke * 20.0 * dt):
-				sparks.smoke(some.call(-0.1, 0.6), drift + up * 0.05, randf_range(2.5, 4.5), 0.45, Color(0.2, 0.19, 0.18, 0.35 + 0.5 * smoke))
+				sparks.smoke(some.call(0.0, 0.8), drift + up * 0.05, randf_range(2.5, 4.5), 0.45, Color(0.2, 0.19, 0.18, 0.35 + 0.5 * smoke))
 		if r["breach"] and r["air"] > 0.05:
 			# Whatever air is left goes out through the hole, and takes the smoke with it.
 			var hole: Vector3 = model.global_transform * wounds.hole_of(i, r)["at"]
@@ -361,7 +381,9 @@ static func _count(n: float) -> int:
 func _buttons() -> void:
 	if ui.controls.blocked:
 		return
-	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
+	# A patrol waits for an answer, which these same keys give.
+	var law: bool = ui.state.fight.get("stopped", false) and state["role"] == "Pilot"
+	if not law and Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
 		_mark(_next(true))
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
@@ -369,7 +391,9 @@ func _buttons() -> void:
 			_mark(near)
 	# The missile button works the clamps when there is nothing to fire at.
 	var clamp: Variant = state.get("clamp")
-	if state["role"] == "Pilot" and Input.is_action_just_pressed("missile") and (clamp == "ready" or clamp == "held" and not _fighting()):
+	if law:
+		pass
+	elif state["role"] == "Pilot" and Input.is_action_just_pressed("missile") and (clamp == "ready" or clamp == "held" and not _fighting()):
 		Game.ship_order({"type": "Clamp" if clamp == "ready" else "LetGo"})
 	# One button for both: whichever is locked, the quick ones first.
 	elif Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
@@ -380,9 +404,9 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
 	elif Input.is_action_just_pressed("seat_load") and state["role"] == "Engineer" and state.get("fix") != null and state["doing"] == null:
 		Game.ship_order({"type": "FixHere"})
-	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
+	if not law and Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
-	if Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
+	if not law and Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})

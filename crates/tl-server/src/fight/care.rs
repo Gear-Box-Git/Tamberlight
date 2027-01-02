@@ -258,7 +258,7 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
     match air {
         a if a <= 0.0 => Outside::None,
         _ if id == body::HALE || air < 0.2 => Outside::Bad,
-        _ if id == body::SILL || air < 0.8 => Outside::Thin,
+        _ if id == body::SILL || air < 0.8 || tl_sim::in_storm(around, foot) => Outside::Thin,
         _ => Outside::Safe,
     }
 }

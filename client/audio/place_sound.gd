@@ -179,6 +179,8 @@ func _wake_near(ear: Vector3) -> void:
 		var near: bool = s.global_position.distance_to(ear) < spec.get("near", NEAR)
 		if near and spec.has("worker"):
 			near = _at_work(spec.worker)
+		if near and spec.has("on"):
+			near = place.point_open(spec.on) > 0.5
 		if near:
 			s.loss = loss_to(s.global_position) if open_ship else SILENT * 2.0
 		s.wake(near)

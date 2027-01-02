@@ -35,6 +35,8 @@ pub struct Swing {
     pub t: f32,
     /// Seconds it takes when no stride sets the time.
     last: f32,
+    /// How far it turns on the way, radians to the left. Kept, so that half a turn never changes its mind.
+    twist: f64,
     /// Extra height in the middle, to clear the edges of steps on the way.
     hump: f32,
     /// How steep it was at the start: how long it goes straight up first.
@@ -100,7 +102,8 @@ const HEEL: f64 = 0.075;
 /// Where a foot stands if its ankle is to be over `at`: on the highest of the floors under its
 /// heel, ankle and ball, so that it stands on a step and never in it.
 fn tread(at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> Option<(DVec3, DVec3)> {
-    let look = |p: DVec3| ground(p + up * 0.6, up * -1.5);
+    // A point inside something solid is a wall there, and no floor.
+    let look = |p: DVec3| ground(p + up * 0.6, up * -1.5).filter(|(q, _)| (*q - p).dot(up) < 0.6 - 1e-4);
     let (mut p, mut n) = look(at)?;
     // How far the floor under some part of the foot is above the floor under the ankle.
     let above = |p: DVec3, n: DVec3, ahead: f64| {
@@ -142,6 +145,36 @@ fn tread(at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> Option<
         (p, n) = out.unwrap_or((p + up * high, level));
     }
     Some((p, n))
+}
+
+/// How far the toes reach ahead of the ankle, and the rest of the foot to any side, for legs of 0.92 m.
+const TOE_ROOM: f64 = 0.16;
+const SIDE_ROOM: f64 = 0.075;
+
+/// How far a foot moves aside to keep this much from the other: nothing once it is clear, and never at once.
+fn apart(far: f64, room: f64) -> f64 {
+    let short = (room - far).max(0.0);
+    short * short / (short + 0.02)
+}
+
+/// Where a foot goes if walls are in the way: short of them, never into them or through to the other side.
+/// `from` is between the feet, and nobody's middle is ever in a wall.
+fn short_of_walls(from: DVec3, mut at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> DVec3 {
+    for _ in 0..2 {
+        // Above the edge of anything a person steps up to.
+        let way = (at - from).reject_from(up);
+        let Some(ahead) = way.try_normalize() else { break };
+        let start = from + up * 0.6;
+        let Some((p, n)) = ground(start, way + ahead * (TOE_ROOM + SIDE_ROOM) * size) else { break };
+        let Some(out) = n.reject_from(up).try_normalize().filter(|_| n.dot(up).abs() < 0.6 && p.distance(start) > 1e-4) else { break };
+        let room = (SIDE_ROOM + TOE_ROOM * (-dir.dot(out)).max(0.0)) * size;
+        let short = room - (at - p).dot(out);
+        if short <= 0.0 {
+            break;
+        }
+        at += out * short;
+    }
+    at
 }
 
 /// Strides per second, and the share of a stride each foot spends on the ground.
@@ -238,6 +271,7 @@ impl Gait {
             let flat = Vec3::new(a.x, 0.0, a.z).clamp_length_max(0.5 * leg);
             let at = input.pos + input.rot * flat.as_dvec3();
             let dir = input.rot * DVec3::NEG_Z;
+            let at = short_of_walls(input.pos, at, dir, up, leg as f64 / 0.92, ground);
             *foot = Foot {
                 at,
                 yaw_dir: dir,
@@ -338,18 +372,21 @@ impl Gait {
         let mut falls = vec![];
         for i in 0..2 {
             let p = (self.phase + 0.5 * i as f32).fract();
-            let home = self.home(input, build, crouch, i);
+            let middle = self.home(input, build, crouch, i);
             let out = if self.moving { 0.0 } else { self.rest[i].z };
             let dir = turn(input.rot * DVec3::NEG_Z, up, self.hips - SIDE[i] * out);
             // Which way the drawn foot points, with its toes a little out.
             let toes = turn(dir, up, -SIDE[i] * TOES_OUT);
+            // People who stand at a wall keep their feet out of it.
+            let home = if self.moving { middle } else { short_of_walls(input.pos, middle, toes, up, stature, ground) };
             // Middle of the coming stance, as seen from the body, is home; so land ahead of it.
             // Runners land closer under themselves and push off further behind.
             let ahead = (input.vel - input.floor_vel).reject_from(up) + up * self.climb as f64;
             let mut foot = self.feet[i];
             if self.moving {
                 // Left far behind, by a sudden start or a turn: go early.
-                let stretched = (foot.at - home).reject_from(up).length() > 0.66 * build.leg as f64;
+                let twisted = foot.yaw_dir.angle_between(dir) > 1.0;
+                let stretched = twisted || (foot.at - home).reject_from(up).length() > 0.66 * build.leg as f64;
                 if p < duty && !(stretched && p > 0.4 * duty) {
                     foot.stance = p / duty;
                 } else if foot.swing.is_none() && p < duty + (1.0 - duty) * 0.6 {
@@ -394,6 +431,14 @@ impl Gait {
                     0.0
                 };
                 let mut goal = home + ahead * lead as f64;
+                if self.moving {
+                    goal = short_of_walls(input.pos, goal, toes, up, stature, ground);
+                }
+                // Not on top of the foot that stands.
+                let aside = input.rot * DQuat::from_rotation_y(self.hips as f64) * DVec3::X * SIDE[i] as f64;
+                let stood = self.feet[1 - i].swing.is_none().then_some(self.feet[1 - i].at);
+                let clear_of = |p: DVec3, room: f64| stood.map_or(DVec3::ZERO, |o| aside * apart((p - o).reject_from(up).length(), room * stature));
+                goal += clear_of(goal, 0.13);
                 let mut normal = up;
                 // On steps it makes up its mind early, as the next step is another height.
                 if s.goal.is_none() {
@@ -477,7 +522,11 @@ impl Gait {
                 s.hump += (hump.min(0.22 * build.leg) - s.hump) * ease(0.057, dt);
                 let e = along(s.t).0;
                 foot.at = path(s.t) + up * (s.hump * arc(s.t)) as f64;
-                foot.yaw_dir = s.from_dir.lerp(dir, e).reject_from(up).normalize_or(dir);
+                foot.at += clear_of(foot.at, 0.12) * f64::from(arc(s.t));
+                let flat = s.from_dir.reject_from(up).normalize_or(dir);
+                let twist = flat.cross(dir).dot(up).atan2(flat.dot(dir));
+                s.twist = twist + TAU as f64 * ((s.twist - twist) / TAU as f64).round();
+                foot.yaw_dir = turn(flat, up, (s.twist * e) as f32);
                 foot.normal = s.from_normal.lerp(normal, e).normalize_or(up);
                 foot.swing = Some(s);
                 if s.t >= 1.0 {
@@ -549,6 +598,7 @@ impl Swing {
             over: 0.0,
             t: 0.0,
             last: 0.34,
+            twist: 0.0,
             hump: 0.0,
             steep: 0.0,
             arriving: false,

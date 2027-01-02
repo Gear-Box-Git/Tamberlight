@@ -54,20 +54,20 @@ class Inside(unittest.TestCase):
         v, t = np.array(v, float), np.array(t)
         a, e1, e2 = v[t[:, 0]], v[t[:, 1]]-v[t[:, 0]], v[t[:, 2]]-v[t[:, 0]]
         n = np.cross(e1, e2)
-        for x in (-28, -18, -7):                                # of the fuel dock's floor
-            for y in (-71, -64, -57):
-                for hole in ((-44, -35, 0), (-44, -60, -8), (-44, -45, 6), (-44, -58, 4)):
-                    p = np.array((x, y, -16.45))
-                    d = np.array(hole)-p
-                    h = np.cross(d, e2)
-                    det = (e1*h).sum(1)
-                    det[abs(det) < 1e-9] = np.inf
-                    s = p-a
-                    u = (s*h).sum(1)/det
-                    q = np.cross(s, e1)
-                    w, far = q@d/det, (e2*q).sum(1)/det
-                    hit = (u >= 0) & (w >= 0) & (u+w <= 1) & (far > 0) & (far < 1)
-                    self.assertTrue((n[hit]@d > 0).any(), (x, y, hole))
+        ways = [((x, y, -16.45), hole) for x in (-28, -18, -7) for y in (-71, -64, -57)    # of the fuel dock's floor
+                for hole in ((-44, -35, 0), (-44, -60, -8), (-44, -45, 6), (-44, -58, 4))]
+        ways += [((-28, y, -13.21), (-44, y, -12.99)) for y in (-69, -64, -59)]    # between the top of the wall and the ceiling
+        for p, hole in ways:
+            d = np.subtract(hole, p)
+            h = np.cross(d, e2)
+            det = (e1*h).sum(1)
+            det[abs(det) < 1e-9] = np.inf
+            a_ = np.array(p)-a
+            u = (a_*h).sum(1)/det
+            q = np.cross(a_, e1)
+            w, far = q@d/det, (e2*q).sum(1)/det
+            hit = (u >= 0) & (w >= 0) & (u+w <= 1) & (far > 0) & (far < 1)
+            self.assertTrue((n[hit]@d > 0).any(), (p, hole))
 
     def test_an_extinguishers_board_stands_in_front_of_the_wall_rail(self):
         edge = [p[1] for p in kit.fire_point().v if p[2] > .40]     # only the board reaches as high
@@ -77,6 +77,48 @@ class Inside(unittest.TestCase):
         m = kit.shelf(3.6, 2.2, .55, 4, 3, "sheets")
         back = [f for f in m.f if len({round(m.v[i][1], 4) for i in f[0]}) == 1 and abs(m.v[f[0][0]][1]-.02) < .001]
         self.assertGreater(len(back), 20)
+
+
+class Outside(unittest.TestCase):
+    def setUp(self):
+        self.ships = {wreck: ship.build(wreck) for wreck in (False, True)}
+
+    def hull(self, made):
+        """What does not fold or swing, to be measured."""
+        from mathutils.bvhtree import BVHTree
+        v, f, mats = [], [], []
+        for p in made.parts:
+            if p.where == "outside" and not p.name.startswith("panel_"):
+                f += [[len(v)+i for i in g[0]] for g in p.f]
+                mats += [g[1] for g in p.f]
+                v += [tuple(np.add(q, p.pivot)) for q in p.v]
+        return BVHTree.FromPolygons(v, f), mats
+
+    def test_a_look_up_a_lift_engine_ends_in_her_throat(self):
+        for wreck, made in self.ships.items():
+            tree, mats = self.hull(made)
+            lifts = [e for e in made.data["engines"] if "lift" in e["name"]]
+            self.assertEqual(len(lifts), 8)
+            for e in lifts:
+                x, y, z = e["pos"][0], -e["pos"][2], e["pos"][1]
+                for a, b in ((0, 0), (.9, 0), (-.9, 0), (0, .9), (0, -.9), (2, 0), (0, -2)):
+                    i = tree.ray_cast((x+a, y+b, z), (0, 0, 1))[2]
+                    self.assertFalse(i is None or mats[i].startswith("armour"), (wreck, e["name"], a, b))
+
+    def test_every_panel_hangs_on_a_hinge(self):
+        for wreck, made in self.ships.items():
+            tree, _ = self.hull(made)
+            panels = [p for p in made.parts if p.name.startswith("panel_")]
+            self.assertEqual(len(panels), 20)
+            for p in panels:
+                self.assertLess(tree.find_nearest(p.pivot)[3], .1, (wreck, p.name))
+
+    def test_every_gun_has_a_deck_under_it(self):
+        for x, y in [t[1:] for t in ship.TURRETS]+ship.GUARDS:
+            z = ship.HULL.point(ship.S(y), .5)[2]
+            for c in ship.GONE:
+                box = np.array([ship.HULL.point(a, b) for a in c[:2] for b in c[2:4]])
+                self.assertFalse(np.all(box.min(0) < (x, y, z+.1)) and np.all(box.max(0) > (x, y, z-.1)), (x, y))
 
 
 if __name__ == "__main__":

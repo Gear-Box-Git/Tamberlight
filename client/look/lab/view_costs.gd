@@ -10,11 +10,11 @@ extends "res://look/lab/look_shots.gd"
 const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps": 8, "video MB": 3000}
 ## Views allowed to go over for now, with the reason in docs/PERFORMANCE.md. Lower these, never raise them.
 const FOR_NOW := {
-	"hangar": {"lamps": 48},
-	"ships_22": {"draws": 2800, "triangles": 4_350_000, "lamps": 62},
-	"pad": {"draws": 2260, "triangles": 3_150_000, "lamps": 46},
-	"street": {"lamps": 52},
-	"street_full": {"triangles": 4_360_000, "lamps": 52},
+	"hangar": {"lamps": 46},
+	"ships_22": {"draws": 2650, "triangles": 4_250_000, "lamps": 60},
+	"pad": {"draws": 2260, "triangles": 3_150_000, "lamps": 43},
+	"street": {"lamps": 44},
+	"street_full": {"triangles": 3_750_000, "lamps": 44},
 }
 
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.

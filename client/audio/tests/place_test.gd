@@ -76,6 +76,8 @@ func run_for(seconds: float) -> void:
 	for i in int(seconds * 30.0):
 		for t in get_processed_tweens():
 			t.custom_step(1.0 / 30.0)
+		for p: Place in stage.places.values():
+			p._process(1.0 / 30.0)
 		for s: ShipModel in stage.ships.values():
 			s._process(1.0 / 30.0)
 		d._process(1.0 / 30.0)
@@ -87,6 +89,8 @@ func add_place(id: int, file: String, at: Vector3) -> Place:
 	stage.add_child(p)
 	p.position = at
 	stage.places[id] = p
+	if file == "vantry":
+		p.add_child(Tram.new())
 	return p
 
 
@@ -314,20 +318,20 @@ func _spots() -> void:
 	ok(rooms._crowd_level == 0.0, "and none on the empty far pad")
 	stand(TOWN, 5, 0, 78)
 	var car: PlacedSound = rooms._spots.filter(func(s: PlacedSound) -> bool: return s.get_parent().name == "tram_car_1")[0]
-	var tram := Tram.new()
-	town.add_child(tram)
-	tram.set_process(false)
+	var tram: Tram = town.get_node("tram")
 	var at_stop := 0
 	var moving := 0
 	for i in 60 * 30:
 		var t := 5.0 + i / 30.0
 		tram.run_to(t)
+		var already := car.at_second() >= 0.0 # what began under way plays out
 		car._process(1.0 / 30.0)
-		if car.at_second() >= 0.0:
-			at_stop += int(t < 20.0)
-			moving += int(t > 20.0)
-	ok(moving > 0 and (at_stop == 0), "a car is heard under way, not at its stop: %d %d" % [at_stop, moving])
-	var drawn: Vector3 = town.to_global(tram.car_at(5.0 + (60 * 30 - 1) / 30.0).origin)
+		if car.at_second() >= 0.0 and not already:
+			var stands: bool = TramLine.doors(t)[0] == 1.0
+			at_stop += int(stands)
+			moving += int(not stands)
+	ok(moving > 0 and (at_stop == 0), "a car begins to be heard under way, not at its stop: %d %d" % [at_stop, moving])
+	var drawn: Vector3 = town.to_global(TramLine.cars(5.0 + (60 * 30 - 1) / 30.0)[0].origin)
 	ok(car.global_position.distance_to(drawn) < 6.0, "and from the car: %.1f m" % car.global_position.distance_to(drawn))
 
 

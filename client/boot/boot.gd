@@ -98,6 +98,7 @@ func _ready() -> void:
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
 	hands = Hands.new(entities)
+	Game.combat.connect(hands.on_combat)
 	guns = Fight.new(ui, entities, camera)
 	add_child(guns)
 	guns.lane.land = world.get_node("Ground")
@@ -238,7 +239,7 @@ func _process(dt: float) -> void:
 		return
 	_look_from(me, dt)
 	_use_hands(me)
-	scenery.run_to(me["time"], camera.global_position)
+	scenery.run_to(me["time"], me["tram_time"], camera.global_position)
 	story.run_to(me["time"], camera, dt)
 	_crowd.run(entities.people.values(), camera.global_position, Quality.level("shadows"))
 	scenery.light_way(me.get("lamps", 0), me["time"])

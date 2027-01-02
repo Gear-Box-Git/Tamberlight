@@ -36,13 +36,17 @@ ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and sh
 back to a port for a price. After the first delivery the job board at Corrin has a letter
 run to one of them, Picket 9. People live and work at every outpost, in shifts, so somebody
 is up at any hour. At weather posts a screen tells when the next storm comes, and at relays
-one tells what is running short and what pays.
+one tells what is running short and what pays. Many have a desk that buys and sells, and
+many can repair your ship. Crates you buy wait beside the pad.
 
 You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
 a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:
 small ones cost a fine, and for the worst you are wanted. Then guards come on foot and patrol ships
 in space. Hold still and you are taken to the mine on Hale to work off your sentence, or pay the
-fines on the Law page. Nobody can fire a ship's guns close to Corrin or Vantry.
+fines on the Law page. Now and then a patrol ship scans you as you fly, and stops you if your hold
+looks wrong: hold still and answer with 1 to 4. Fly on, and it fires. To work for the law yourself,
+join the marshals beside a guard and start a shift on the Law page, which also lends you a ship.
+Nobody can fire a ship's guns close to Corrin or Vantry.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,

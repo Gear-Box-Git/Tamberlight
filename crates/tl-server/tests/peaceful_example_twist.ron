@@ -1,0 +1,20 @@
+(
+    marks: [
+        (step: 0, by: Tool(Scan), near: Vantry, at: (27.5, 1.0, -8.0), radius: 3.0, seconds: 1.0),
+        (step: 0, by: Foot, near: Vantry, at: (12.0, 0.0, 24.5), radius: 3.0, seconds: 1.0, hides: 12.0, tells: "The second gauge is cracked."),
+        (step: 2, by: Ship, near: Sky((over: Ondra, lat: 10.0, lon: 20.0)), at: (0.0, 30000.0, 0.0), radius: 4000.0, tall: 300.0, seconds: 10.0, counts: 100, flows: true, least: 150.0, most: 600.0, hot: 900.0),
+        (step: 3, by: Boarding, near: At("harrow_garage"), at: (0.0, 0.0, 0.0), radius: 200.0, seconds: 1.0, look: Person),
+        (step: 4, by: Foot, near: Aboard(Seat(1)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+    ],
+    choices: [(
+        step: 1, near: Vantry, by: Tool(Patch), radius: 2.5, seconds: 1.0, clue_step: 0,
+        clues: ["The first gauge points to", "The second gauge is"], wrong: (Break, "valve"),
+        options: [
+            (name: "North valve", at: (12.0, 1.0, 24.5), signs: ["red", "high"]),
+            (name: "South valve", at: (-3.0, 1.0, -25.0), signs: ["red", "low"]),
+            (name: "East valve", at: (27.5, 1.0, -8.0), signs: ["blue", "low"], tells: "It was the east one."),
+        ],
+    )],
+    care: (what: "Comfort", first: 2, last: 4, most_g: 2.0, jolt: 5.0, knock: 2.0, zero: (Hurt, "guest"), gains: [(3, 20.0)], riders: 1),
+    watch: (first: 0, last: 1, what: "guard", eyes: [(name: "Guard", near: Vantry, path: [(40.0, 0.0, 40.0)], sees: People, reach: 8.0, quiet: 2.0)]),
+)

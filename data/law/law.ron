@@ -3,10 +3,10 @@
 (
     // Threat points that open each level. A crime by one small group cannot reach Watch.
     levels: [
-        (level: Calm,      from: 0,   tax_bp: 200,  sentence_percent: 100, patrols: 2,  patrol: OneSeat,      reach: NearStations, arrive: 240, shift_percent: 100),
-        (level: Watch,     from: 50,  tax_bp: 400,  sentence_percent: 125, patrols: 5,  patrol: Pairs,        reach: MainRoutes,   arrive: 150, shift_percent: 120),
-        (level: Crackdown, from: 100, tax_bp: 700,  sentence_percent: 150, patrols: 9,  patrol: Gunships,     reach: AllRoutes,    arrive: 90,  shift_percent: 150),
-        (level: Lockdown,  from: 170, tax_bp: 1000, sentence_percent: 200, patrols: 14, patrol: WarshipBoarding, reach: Everywhere, arrive: 45, shift_percent: 200),
+        (level: Calm,      from: 0,   tax_bp: 200,  sentence_percent: 100, patrols: 2,  patrol: OneSeat,      reach: NearStations, arrive: 240, rounds: 1200, shift_percent: 100),
+        (level: Watch,     from: 50,  tax_bp: 400,  sentence_percent: 125, patrols: 5,  patrol: Pairs,        reach: MainRoutes,   arrive: 150, rounds: 720,  shift_percent: 120),
+        (level: Crackdown, from: 100, tax_bp: 700,  sentence_percent: 150, patrols: 9,  patrol: Gunships,     reach: AllRoutes,    arrive: 90,  rounds: 420,  shift_percent: 150),
+        (level: Lockdown,  from: 170, tax_bp: 1000, sentence_percent: 200, patrols: 14, patrol: WarshipBoarding, reach: Everywhere, arrive: 45, rounds: 240,  shift_percent: 200),
     ],
     // Points stop here, so a Lockdown always ends within a few quiet hours.
     most_points: 220,

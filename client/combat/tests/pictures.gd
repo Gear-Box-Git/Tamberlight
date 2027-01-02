@@ -1,7 +1,7 @@
 extends SceneTree
 ## Pictures of battle damage on real ship models, outside and in, without a server.
 ##
-##   xvfb-run -a godot --path client --resolution 1280x720 -s res://combat/tests/pictures.gd -- --to=/tmp/damage [--ships=tern,stray]
+##   xvfb-run -a godot --path client --resolution 1280x720 -s res://combat/tests/pictures.gd -- --to=/tmp/damage [--ships=tern,stray] [--only=hold_fire]
 ##
 ## For each ship: fresh hits and old ones from two sides, then a wreck. For the Tern, a room on fire.
 
@@ -11,6 +11,7 @@ class Stage:
 
 var to := "/tmp/damage"
 var names: PackedStringArray = ["tern", "stray", "magpie"]
+var only := "" ## Takes just the pictures with this in their name.
 var stage := Stage.new()
 var cam := Camera3D.new()
 var fight: Node3D # CombatRoot, which names Game and so can only be loaded once that is there
@@ -19,6 +20,7 @@ var fight: Node3D # CombatRoot, which names Game and so can only be loaded once 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--to="): to = a.trim_prefix("--to=")
+		if a.begins_with("--only="): only = a.trim_prefix("--only=")
 		if a.begins_with("--ships="): names = a.trim_prefix("--ships=").split(",")
 	DirAccess.make_dir_recursive_absolute(to)
 	RenderingServer.render_loop_enabled = false # drawing is slow where there is no graphics card
@@ -110,6 +112,10 @@ func _ship(called: String) -> void:
 		await _shoot(called + "_sealed", eye, hole["at"], 20)
 		fight.state = _state(0.0)
 		await _shoot(called + "_hold_fire", Vector3(1.4, -0.5, -9.6), Vector3(-0.4, -1.3, -2.0), 90)
+		await _shoot(called + "_hold_fire_near", Vector3(0.9, -0.5, -6.2), Vector3(-0.3, -1.3, -3.0), 90)
+		for r: Dictionary in fight.state["rooms"]: r["fire"] = minf(r["fire"], 0.15)
+		fight.sparks.clear()
+		await _shoot(called + "_small_fire", Vector3(1.4, -0.5, -9.6), Vector3(-0.4, -1.3, -2.0), 60)
 		await _shoot(called + "_galley", Vector3(1.8, 2.0, -3.8), Vector3(-2.0, 1.0, -1.0), 90)
 	model.queue_free()
 	fight.sparks.clear()
@@ -133,6 +139,8 @@ func _state(hull: float) -> Dictionary:
 
 
 func _shoot(called: String, from: Vector3, at: Vector3, frames: int) -> void:
+	if only and not called.contains(only):
+		return
 	cam.look_at_from_position(from, at)
 	for i in frames:
 		fight._wrecks(1.0 / 30.0)

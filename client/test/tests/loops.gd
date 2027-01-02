@@ -288,7 +288,7 @@ func _lift() -> void:
 func _talk_to(people: Array) -> bool:
 	# Others stand about too. The marker has the name of the one to talk to, and goes out within arm's reach.
 	var led: Array = game.local_state().get("markers", []).filter(func(m: Dictionary) -> bool: return m.get("goal", false)).map(func(m: Dictionary) -> String: return m["name"])
-	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led else 100.0)
+	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led or p.get("awaited", false) else 100.0)
 	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
@@ -297,6 +297,8 @@ func _talk_to(people: Array) -> bool:
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
+	if far.call(people[0]) < 100.0 and boot.hands.use["text"] != "Talk to " + str(people[0]["name"]):
+		return false  # somebody else is in reach, and the one to talk to is further on
 	note(boot.hands.use["text"])
 	await press("use")
 	await until(func() -> bool: return ui.screen != null, 4)
@@ -636,6 +638,30 @@ func play_storm() -> void:
 	await land_here()
 
 
+func play_dust_on_foot() -> void:
+	await start("Standing out in a dust storm")
+	await until(func() -> bool: return ui.state.person.get("air", 1.0) < 0.98, 30)
+	say(ui.state.person.get("air", 1.0) < 0.98, "the suit's air runs down: %s" % ui.state.person.get("air"))
+
+
+func play_ice_storm() -> void:
+	await start("The ice storm on Sill")
+	await fly_in_storm(1)
+
+
+func play_metal_storm() -> void:
+	await start("The metal storm on Hale")
+	await fly_in_storm(2)
+
+
+## No tower answers so far from any town, so she only has to fly on in it.
+func fly_in_storm(kind: int) -> void:
+	await wait(15.0)
+	var around: Dictionary = boot.world.surroundings
+	say(around.get("storm_kind", -1) == kind and around.get("dust", 0.0) > 0.5, "in the thick of it: kind %s, dust %s" % [around.get("storm_kind"), around.get("dust")])
+	say(ui.state.ship.get("hull", 0.0) > 0.99, "flying on, whole: %s m up, %s m/s" % [ui.state.ship.get("height"), ui.state.ship.get("speed")])
+
+
 func play_burn() -> void:
 	await start("A long burn")
 	await burn_to("oru")
@@ -685,6 +711,32 @@ func play_trading() -> void:
 		await answer()
 		say(ui.state.deals["works"].get("batches", []).is_empty(), "and out again. %s" % ui.screen.answer)
 	ui.close_all()
+
+
+func play_outpost_desks() -> void:
+	await start("An outpost's shop and repairs")
+	await until(func() -> bool: return place("harrow_garage") != null, 30)
+	await wait(6.0)
+	await picture("shop_desk")
+	if not await use("Buy and sell"):
+		return
+	await until(func() -> bool: return ui.state.deals.has("shop") and not ui.screen.waiting, 8)
+	var shop := func() -> Dictionary: return ui.state.deals["shop"]
+	say(shop.call().get("outpost") != null and shop.call()["crates"].size() == 6, "%s sees the six crates" % shop.call().get("outpost"))
+	var money: int = ui.state.money
+	ui.screen._pick_group(UiTradeScreen.MINE)
+	await amount(6)
+	await foot("Sell ")
+	await answer()
+	say(ui.state.money > money, "sold for %d. %s" % [ui.state.money - money, ui.screen.answer])
+	await picture("shop_screen")
+	ui.close_all()
+	await wait(1.0)
+	game.request(TryList.ask(["foot", "harrow_garage/term_repair"]))
+	await wait(4.0)
+	if await use("Repair your ship"):
+		note("the desk answers: %s" % [refused])
+	await picture("repair_desk")
 
 
 func play_contracts() -> void:
@@ -1610,7 +1662,9 @@ func ship() -> Node3D:
 
 func place(name: String) -> Node3D:
 	var all: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.data.get("name", "") == name)
-	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if at(a).length() < at(b).length() else b)
+	# Hangars stand on top of each other, and the next one up can be nearer than the far end of ours.
+	var off := func(p: Node3D) -> float: return (at(p) * Vector3(1, 5, 1)).length()
+	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if off.call(a) < off.call(b) else b)
 
 
 func me() -> int:

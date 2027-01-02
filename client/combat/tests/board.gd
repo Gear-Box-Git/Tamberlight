@@ -121,6 +121,7 @@ func _run() -> void:
 		print("     she lost the fight, which can happen: this player stands still and shoots slowly")
 	else:
 		say(not boot.entities.prizes[prize]["locked"], "her crew are out of it")
+		await _take_a_crate(hers)
 	print("BOARDING OK" if ok else "BOARDING FAILED")
 	game.leave()
 	await _wait(0.5)
@@ -128,6 +129,27 @@ func _run() -> void:
 	boot.queue_free()
 	await _wait(0.5)
 	quit(0 if ok else 1)
+
+
+## Floats to the nearest crate in her hold and picks it up.
+func _take_a_crate(hers: Node3D) -> void:
+	var best := -1
+	var at := func(id: int) -> Vector3: return boot.entities.nodes[id].global_position
+	for id: int in boot.entities.crates:
+		if game.ship_of(id) == prize and (best < 0 or _me().distance_to(at.call(id)) < _me().distance_to(at.call(best))):
+			best = id
+	say(best >= 0, "there is something in her hold")
+	if best < 0:
+		return
+	# As far as the walls let her, and no higher: there is little room over a crate.
+	await _float(func() -> Vector3: return at.call(best) + (_me() - at.call(best)).slide(hers.global_basis.y).limit_length(1.1), 0.5)
+	await _look_at(func() -> Vector3: return at.call(best) + hers.global_basis.y * 0.3)
+	await _picture("10_crate")
+	say(boot.hands.use.get("text", "") == "Pick up the crate", "offered: %s" % boot.hands.use.get("text", "nothing"))
+	_key(KEY_F)
+	await _wait(1.5)
+	say(game.local_state()["person"]["carrying"] == best, "and it is in her hands")
+	await _picture("11_carried")
 
 
 ## Goes up to whoever of her crew is nearest and shoots, until nobody is left or the player is down.

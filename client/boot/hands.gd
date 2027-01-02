@@ -8,6 +8,8 @@ const FACING := 0.35
 ## What a story asks to be looked at comes before a board, a person or a door right beside it, which are
 ## there again once it is done, metres.
 const STORY_FIRST := 3.0
+## Whoever the story waits for comes before somebody else who stands with them, metres.
+const AWAITED_FIRST := 1.5
 const EYES := 1.6
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
@@ -37,8 +39,14 @@ const LONGEST := 44
 const PUT_DOWN := 0.9
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
-## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
-const TRADES: Array[String] = ["corrin_hall", "vantry"]
+## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
+const TRADES: Array[String] = ["corrin_hall", "vantry",
+	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
+	"harrow_garage", "stack_halfway", "stack_pound", "stack_pithead", "stack_breakers", "stack_clinic",
+	"stack_greens", "stack_needle", "burrow_cellars", "picked_clean", "slow_puncture", "harrow_refinery",
+	"ostrell_bastion", "lantern_drum_two", "lantern_high_table", "reefwright_shell", "stackhouse", "odd_lot",
+	"false_bottom", "burrow", "burrow_hollow",
+]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
 const OUTFITTERS := ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
@@ -59,12 +67,19 @@ var beaming := false
 var _me := -1
 var _marks: Array = []
 var _trade := false # shops and trade are switched on here
+## What the repair desk beside you asks, as `Workshop` in crates/tl-client/src/combat.rs. Empty until it has said.
+var workshop := {}
 ## The ship's combat state, empty while there is none.
 var fight := {}
 
 
 func _init(all: Node3D) -> void:
 	entities = all
+
+
+func on_combat(e: Dictionary) -> void:
+	if e["type"] == "Workshop":
+		workshop = e
 
 
 ## The prompts to show. `me` is `Game.local_state()`, `ship` the ship around you or -1.
@@ -239,14 +254,23 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_ship":
 				t["screen"] = "ships"
 				t["pump"] = _interact(id, p["name"])
+			elif p["kind"] == "terminal" and p.get("moves", false): # a switch or a lever, not a desk
+				t["action"] = _interact(id, p["name"])
+				if p["name"] == "term_start":
+					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
+			elif p["name"] == "term_repair":
+				t["action"] = _interact(id, p["name"])
+				t["why"] = {"TooFar": "Your ship has to stand on the pad here.", "Gone": "Your ship needs no repairs.", "Busy": "They are working on your ship already.", "NotAllowed": "You cannot pay for this repair."}
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
+				elif p["name"].begins_with("door_old_"):
+					t["why"] = {"NotAllowed": "There is no power to this door. The old generator stands in the wing marked WORKS."}
 				elif _is_pump(p["name"]):
 					t["why"] = {"TooFar": "Your ship has to stand near the pump."}
 			out.append(t)
@@ -311,7 +335,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else -AWAITED_FIRST if p.get("awaited", false) else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
@@ -321,6 +345,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 
 ## Empty for things that do nothing yet, such as benches: offering them would only be refused.
 func _point_words(p: Dictionary, place: Node3D) -> String:
+	# What an old power box or generator drives stays on, and the doors it opens stay open: crates/tl-server/src/old_power.rs.
+	if p.get("moves", false) and _is_old(p["name"]) and place.point_open(p["name"]) > 0.5:
+		return ""
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
@@ -331,6 +358,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			if p["name"] == "ride_ring":
 				return "Go up to the hall"
 			return "Go to your hangar" if p["name"].begins_with("ride_") else "Use the lift"
+		"terminal" when p.get("moves", false) and p["name"] == "term_start":
+			return "Start the old generator"
+		"terminal" when p.get("moves", false) and p["name"].begins_with("term_power_"):
+			return "Throw the old switch"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when p["name"] == "term_ship":
@@ -345,6 +376,9 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
+		"terminal" when p["name"] == "term_repair":
+			var price: Variant = workshop.get("price")
+			return "Repair your ship for " + UiWords.credits(int(price)) if price != null and price > 0 and workshop["left"] == null else "Repair your ship"
 		"terminal" when p["name"] == "term_outfitter" and place.get("place") in OUTFITTERS:
 			return "Look at the clothes"
 		"terminal" when p["name"] == "term_wardrobe":
@@ -356,6 +390,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"terminal" when _trade and place.get("place") in TRADES and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
+
+
+static func _is_old(point: String) -> bool:
+	return point == "term_start" or point.begins_with("term_power_") or point.begins_with("door_old_")
 
 
 static func _story(ask: Variant) -> Dictionary:
