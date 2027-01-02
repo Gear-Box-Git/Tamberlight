@@ -138,8 +138,8 @@ fn answer(mut stream: &TcpStream, shelf: &Shelf, port: u16) -> Option<()> {
     let Some(data) = shelf.files.lock().unwrap().get(path.strip_prefix("/store/")?).cloned() else { return say("404 Not Found", "", b"", 0) };
     let (from, to) = range.unwrap_or((0, data.len() - 1));
     let mut part = data[from..=to].to_vec();
-    // Each stretch by itself: many are fetched at once, and one count for all could spoil every try at the same one. The list of files counts too.
-    let odd = {
+    // Each stretch by itself: many are fetched at once, and one count for all could spoil every try at the same one.
+    let odd = range.is_some() && {
         let mut asked = shelf.asked.lock().unwrap();
         let times = asked.entry((path.to_string(), to)).or_default();
         *times += 1;
