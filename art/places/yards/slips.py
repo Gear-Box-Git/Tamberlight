@@ -975,10 +975,10 @@ def tower_crane(p):
 
 def breakers(p):
     m = Flat()
-    for i, (x, z, r, n, name) in enumerate(((102, -88, 4.6, 34, "STEEL"), (101, -128, 4.4, 30, "COPPER"), (59, -111, 4.2, 28, "ODDS"))):
+    for x, z, r, n, seed, name in ((102, -88, 4.6, 19, 61, "STEEL"), (101, -128, 4.4, 17, 65, "COPPER"), (59, -111, 4.2, 17, 63, "ODDS")):
         heap = Mesh()
-        scrap_heap(heap, r / 2.0, n // 2, 61 + i)   # big pieces: few parts make a high heap
-        m.merge(heap, (x, 0, z), scale=1.75, tint=(1.25, 0.8, 0.6) if name == "COPPER" else 1.0)
+        scrap_heap(heap, 2.9, n, seed)   # big pieces: few parts make a high heap
+        m.merge(heap, (x, 0, z), scale=1.5, tint=(1.25, 0.8, 0.6) if name == "COPPER" else 1.0)
         bx, bz = x - 2, z + r + 1.5
         for s in (-1, 1):
             m.box("yellow", (0.1, 2.1, 0.1), (bx + s * 0.7, 1.05, bz - 0.06), bevel=0, color=OLD)
