@@ -67,6 +67,27 @@ fn bays(port: &Built) -> Vec<Built> {
     all.into_iter().map(|b| b.1).collect()
 }
 
+/// How far the hose of a pump reaches, metres.
+pub const HOSE: f64 = 150.0;
+/// What a whole tank costs, in credits.
+pub const TANK: f64 = 200.0;
+/// A tank with less room in it than this share is full.
+pub const FULL: f64 = 0.005;
+
+/// Whether a terminal is a fuel pump. The hangar's own desk for the ship is one too.
+pub fn is_pump(name: &str) -> bool {
+    name.starts_with("term_fuel") || name == "term_ship"
+}
+
+/// Whether the hose of some pump reaches a ship that stands here.
+pub fn pump_near(world: &World, ship: &Pose, tick: Tick) -> bool {
+    scene().iter().any(|b| {
+        let Some((at, _)) = world.change_frame(ship, &Velocity::default(), b.pose.frame, tick) else { return false };
+        let at = b.pose.rot.inverse() * (at.pos - b.pose.pos);
+        at.length() < b.reach + HOSE && b.place.points.iter().any(|p| is_pump(&p.name) && p.at.distance(at) < HOSE)
+    })
+}
+
 /// Every building, built into the program so that server and client can never disagree.
 pub fn scene() -> &'static [Built] {
     static SCENES: [OnceLock<Vec<Built>>; 2] = [const { OnceLock::new() }; 2];

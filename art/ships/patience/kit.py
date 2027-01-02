@@ -54,11 +54,11 @@ def tube(points, r, mat, n=8, corner=0.0):
 
 
 def soft(w, ln, h, mat, r=.04, crown=.0):
-    """Cushion standing on z = 0, open underneath: round shoulders and corners, two dozen faces where F.pad has a hundred."""
+    """Cushion standing on z = 0, flat underneath, since a headrest is seen from behind: round shoulders and corners, two dozen faces where F.pad has a hundred."""
     r = min(r, h*.9, w*.4, ln*.4)
     ring = lambda e, z, c: [(sx*(w/2-e-(c if k == q else 0)), sy*(ln/2-e-(0 if k == q else c)), z) for sx, sy, q in ((1, 1, 0), (-1, 1, 1), (-1, -1, 0), (1, -1, 1)) for k in (0, 1)]
     v = ring(0, 0, r)+ring(0, h-r, r)+ring(r*.8, h-r*.1, r*.5)+[(0, 0, h+crown)]
-    f = [(i*8+k, i*8+(k+1) % 8, i*8+8+(k+1) % 8, i*8+8+k) for i in range(2) for k in range(8)]+[(16+k, 16+(k+1) % 8, 24) for k in range(8)]
+    f = [(i*8+k, i*8+(k+1) % 8, i*8+8+(k+1) % 8, i*8+8+k) for i in range(2) for k in range(8)]+[(16+k, 16+(k+1) % 8, 24) for k in range(8)]+[tuple(range(8))[::-1]]
     return Mesh().add(v, f, mat, smooth=True)
 
 
@@ -157,8 +157,11 @@ def pull(w=.14, mat=O.BLACK, stand=.035):
     return m
 
 
-def hatch(w=.7, h=.5, mat=O.GREY, handle=True, slots=0):
-    """Access panel: seal, plate, quarter-turn screws, handle, and louvres if asked."""
+BEHIND = ("POWER", "WATER", "AIR TRIM", "DATA", "COOLANT", "LIGHTING", "FIRE MAIN", "HEATING")
+
+
+def hatch(w=.7, h=.5, mat=O.GREY, handle=True, slots=0, label=None):
+    """Access panel: seal, plate, quarter-turn screws, handle, louvres if asked. label: what is behind it, a number into BEHIND."""
     m = box(0, -.006, 0, w+.03, .012, h+.03, O.BLACK).join(box(0, -.018, 0, w, .024, h, mat))
     m.join(screws(corners(w, h, -.030, .035, w > .8), .013))
     if handle:
@@ -167,6 +170,11 @@ def hatch(w=.7, h=.5, mat=O.GREY, handle=True, slots=0):
         z, x = h*.34-i*.052, w*.33
         m.add([(-x, -.047, z-.016), (x, -.047, z-.016), (x, -.031, z+.016), (-x, -.031, z+.016)], [(0, 1, 2, 3)], O.DGREY)
         m.add([(-x, -.031, z-.028), (x, -.031, z-.028), (x, -.047, z-.016), (-x, -.047, z-.016)], [(0, 1, 2, 3)], O.BLACK)
+    if label is not None:
+        from .outfit import words
+        for e in (-1, 1):                                        # hinges, and what you will find
+            m.join(quad(-w/2+.014, -.0325, e*h*.30, .022, .09, STEEL))
+        m.join(words(f"{BEHIND[label % len(BEHIND)]} {label*7 % 40+1}", min(.055, h*.1), O.BLACK).turned("x", 90).at(0, -.0325, -h*.06 if slots else h*.20))
     return m
 
 
@@ -260,9 +268,9 @@ def intercom():
     return m.join(P.tube([(-.05, -.09, -.11), (-.06, -.09, -.22), (-.03, -.08, -.29), (.01, -.06, -.27), (.03, -.04, -.15)], .006, HOSE, 4)).join(quad(.045, -.073, .095, .05, .02, "lightgreen"))
 
 
-def grab(ln=.6, mat=O.ORANGE):
-    """Grab rail on two bolted feet."""
-    m = tube([(-ln/2, .001, 0), (-ln/2, -.06, 0), (ln/2, -.06, 0), (ln/2, .001, 0)], .016, mat, 8, .03)
+def grab(ln=.6, mat=O.ORANGE, stand=.06):
+    """Grab rail on two bolted feet, `stand` off the wall."""
+    m = tube([(-ln/2, .001, 0), (-ln/2, -stand, 0), (ln/2, -stand, 0), (ln/2, .001, 0)], .016, mat, 8, .03)
     for x in (-ln/2, ln/2):
         m.join(disc(.034, .008, mat, 10).at(x, 0, 0))
     return m
@@ -272,6 +280,8 @@ def fire_point(hose=False):
     """Extinguisher hung in a bracket on a red board; its foot is 0.35 below the middle. The board is thick enough to
     stand in front of the orange rail that runs along every wall."""
     m = box(0, -.017, 0, .30, .034, .86, O.RED, .004).join(screws(corners(.30, .86, -.034, .025)))
+    from .outfit import words
+    m.join(words("FIRE", .075, O.TAG).turned("x", 90).at(0, -.0365, .30))
     return m.join(extinguisher().at(0, -.114, -.33))
 
 
@@ -547,7 +557,7 @@ def counter(w=2.0, d=.6, h=.92, sink=.26, hob=-.28):
     return m
 
 
-def mug(color="#C9C4B4", n=14):
+def mug(color="#C9C4B4", n=8):
     c = pal(color, .45)
     m = P.lathe([(0, .012), (.035, .012), (.036, .09), (.040, .09), (.039, 0)][::-1], c, n)
     return m.join(P.tube([(.037, 0, .076), (.064, 0, .070), (.064, 0, .030), (.037, 0, .022)], .006, c, 4))
@@ -600,14 +610,14 @@ def carton(w, d, h, mat, k=0, label=None):
             m.join(box(x, 0, h*.495, .03, d+.022, h*1.01, O.BLACK))
     elif kind == 1:                                              # a slatted crate: dark gaps and corner battens
         for z in (.18, .36, .68):
-            m.join(box(w*.16, -d/2-.006, h*z, w*.56, .012, h*.035, O.BLACK))
+            m.join(box(w*.16, -d/2-.003, h*z, w*.56, .006, h*.035, O.BLACK))
         for x in (-w/2+.022, w/2-.022):
-            m.join(box(x, -d/2-.006, h*.42, .044, .016, h*.84, O.DGREY))
+            m.join(quad(x, -d/2-.008, h*.42, .044, h*.84, O.DGREY))
     else:                                                        # a case with a hand hold and steel corners
         m.join(box(w*.22, -d/2-.008, h*.40, .17, .016, .055, O.BLACK)).join(box(w*.22, -d/2-.020, h*.41, .13, .012, .018, STEEL))
         for x in (-w/2+.03, w/2-.03):
             for z in (h*.045, h*.795):
-                m.join(box(x, -d/2-.004, z, .064, .012, min(.064, h*.22), STEEL))
+                m.join(quad(x, -d/2-.008, z, .064, min(.064, h*.22), STEEL))
     if label is None:
         return m.join(quad(0, -d/2-.004, h*.62, .12, .035, O.BLACK))
     return m.join(tag(label, .15).at(-w/2+.12, -d/2, h*.52))

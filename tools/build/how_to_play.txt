@@ -31,7 +31,9 @@ menu tells you how to claim ground on a moon and build there. Older saved games 
 of this too.
 
 There are 58 outposts beyond the two ports, on three moons and in space. Pick one as your
-course and land on its pad. Most have a job board and a fuel pump. If your
+course and land on its pad. Most have a job board and a fuel pump. Down by a
+pump you can fill the tank from inside: press N in the pilot's seat, or use the ship's own
+tanks or engines on foot. If your
 ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and she is brought
 back to a port for a price. After the first delivery the job board at Corrin has a letter
 run to one of them, Picket 9. People live and work at every outpost, in shifts, so somebody

@@ -277,9 +277,9 @@
   "unseen": 40.5
  },
  "patience_wreck": {
-  "ghost": 10.2,
-  "hole": 4.8,
-  "unseen": 51.9
+  "ghost": 1.2,
+  "hole": 1.6,
+  "unseen": 52.8
  },
  "pick": {
   "bare_share": 0.41,

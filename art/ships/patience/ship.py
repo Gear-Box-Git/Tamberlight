@@ -233,9 +233,9 @@ def stern(ship, wreck):
     a, b, c = h.outline(0, LIFT), h.outline(0, -1.0), h.outline(9, -1.0)
     n = len(a)
     f = [(k, (k+1) % n, n+(k+1) % n, n+k) for k in range(n)]
-    out.add(a+b, f, O.DGREY).add(b+c, f, "darkmetal").join(h.cap(9, "throat", out=-1.0))
+    out.add(a+b, f, O.DGREY).add(b+c, f, "armourdark").join(h.cap(9, "armourdark", out=-1.0))    # not a throat: that glows when the engines burn
     for i, x in enumerate((-25.5, -15.3, -5.1, 5.1, 15.3, 25.5)):
-        out.join(P.bell(4.4, 7.4, outer="darkmetal", n=48).moved(chain(T(x, -149.2, -.6), rot("x", -90))))
+        out.join(P.bell(4.4, 7.4, outer=CAST, n=48).moved(chain(T(x, -149.2, -.6), rot("x", -90))))
         ship.engine(f"engine_main_{i+1}", (x, -149.2, -.6), (0, -1, 0), 4.4)
         if detail() < 2:
             for a in range(0, 360, 60):                          # thrust struts from the bulkhead to the bell's waist
@@ -708,7 +708,7 @@ def damage(ship):
     for i in range(26 if fine() else 12):                        # plates adrift
         w, l = rng.uniform(1.5, 6), rng.uniform(1.5, 7)
         p = np.array([-52-rng.exponential(13), rng.uniform(-85, 20), rng.uniform(-24, 22)])
-        m = P.box(w, l, .42, ("armour", "armourdark", "bare")[i % 3], 0).moved(chain(T(*p), rot(rng.normal(size=3), rng.uniform(0, 360))))
+        m = torn_plate(w, l, ("armour", "armourdark", "bare")[i % 3], i).moved(chain(T(*p), rot(rng.normal(size=3), rng.uniform(0, 360))))
         (ship.part(f"plate_adrift_{i+1}") if i < 6 else drift).join(m)
         if i < 6:
             ship.mark(f"loose_plate_{i+1}", tuple(p))
@@ -716,6 +716,34 @@ def damage(ship):
         a = np.array([-47-rng.exponential(7), rng.uniform(-70, 0), rng.uniform(-20, 12)])
         drift.join(O.beam(a, a+rng.normal(size=3)*rng.uniform(.5, 2), .12, ("bare", "darkmetal", O.RIB)[i % 3]))
     ship.mark("breach", (-42, -44, -14))
+
+
+def torn_plate(w, l, mat, seed):
+    """Armour plate blown off the hull: bolted edges on two sides, ripped and burnt ones on the others, its loose end bent, ribs behind."""
+    rng = np.random.default_rng(900+seed)                        # its own dice: where the plates drift stays as it was
+    n, rim = (4 if fine() else 2), []
+    for (ax, ay), (bx, by), rip in (((-1, -1), (1, -1), 0), ((1, -1), (1, 1), 1), ((1, 1), (-1, 1), 1), ((-1, 1), (-1, -1), seed % 2)):
+        for k in range(n):
+            t = k/n
+            q = 1-(rng.uniform(.0, .22) if rip else 0)
+            rim.append(((ax+(bx-ax)*t)*q*w/2, (ay+(by-ay)*t)*q*l/2, rip))
+    bend = lambda x, y: rng_bend*max(0.0, (x/w+y/l))**2
+    rng_bend = float(rng.uniform(-.9, 1.3))*min(w, l)*.5
+    m, k, burnt = Mesh(), len(rim), pal("#3A3836", .85, .1)
+    for z, way in ((.12, 1), (-.12, -1)):
+        edge = [(x, y, z+bend(x, y)) for x, y, _ in rim]
+        inner = [(x*.80, y*.80, z+bend(x*.80, y*.80)) for x, y, _ in rim]
+        v = edge+inner+[(0, 0, z)]
+        for i in range(k):
+            j = (i+1) % k
+            m.add(v, [(i, j, k+j, k+i)[::way]], burnt if rim[i][2] or rim[j][2] else mat if way > 0 else "darkmetal")
+            m.add(v, [(k+i, k+j, 2*k)[::way]], mat if way > 0 else "darkmetal")
+    top, low = ([(x, y, z+bend(x, y)) for x, y, _ in rim] for z in (.12, -.12))
+    m.add(low+top, [(i, (i+1) % k, k+(i+1) % k, k+i) for i in range(k)], burnt)
+    if fine():
+        for e in (-.24, .18):                                    # what it was bolted to
+            m.join(P.box(w*.62, .14, .26, O.DGREY, 0, (-w*.10, e*l, -.24)))
+    return m
 
 
 def far(ship):

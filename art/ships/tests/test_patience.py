@@ -47,6 +47,31 @@ class Armour(unittest.TestCase):
                     self.assertLess(near, .2, "it lies on the armour")
 
 
+class Stern(unittest.TestCase):
+    def test_only_the_bells_glow_when_the_engines_burn(self):
+        """"throat" is the inside of a nozzle: the game lights it. The bulkhead behind the bells was made of it too."""
+        m = ship.build(False).outside
+        for f in m.f:
+            if f[1] == "throat":
+                p = np.array([m.v[i] for i in f[0]])
+                self.assertLess(np.ptp(p[:, 0]), 9, p.mean(0))
+
+
+class Adrift(unittest.TestCase):
+    def test_a_torn_plate_has_no_holes_and_keeps_its_size(self):
+        for seed in range(8):
+            m = ship.torn_plate(4.0, 5.0, "armour", seed)
+            v = np.array(m.v)
+            self.assertLessEqual(np.ptp(v[:, 0]), 4.01)
+            self.assertLessEqual(np.ptp(v[:, 1]), 5.01)
+            edges = {}
+            for f in m.f:
+                q = [tuple(np.round(v[i], 4)) for i in f[0]]
+                for a, b in zip(q, q[1:]+q[:1]):
+                    edges[a, b] = edges.get((a, b), 0)+1
+            self.assertFalse([e for e in edges if e[::-1] not in edges], seed)
+
+
 class Inside(unittest.TestCase):
     def test_no_sun_through_the_hole_reaches_a_closed_room(self):
         """A face seen from behind casts no shadow in the game."""
@@ -72,6 +97,30 @@ class Inside(unittest.TestCase):
             w, far = q@d/det, (e2*q).sum(1)/det
             hit = (u >= 0) & (w >= 0) & (u+w <= 1) & (far > 0) & (far < 1)
             self.assertTrue((n[hit]@d > 0).any(), (p, hole))
+
+    def test_no_wall_frame_cuts_through_a_sign_or_a_picture(self):
+        """A frame stands .07 off the wall, so it goes through anything flatter that hangs across it."""
+        made = ship.build(False)
+        self.assertGreater(len(made.hung), 100)
+        bad = []
+        for (x, y, z), axis, lo, hi, low, high, out in made.hung:
+            if hi-lo < .6 or out < -.10:
+                continue
+            for a, b, w in made.frames:
+                line, along = (0, 1) if axis == "x" else (1, 0)
+                if abs(a[line]-(x, y)[line]) > .15 or not a[2] < z < b[2]:
+                    continue
+                e = abs(a[along]-(x, y)[along])
+                if e < min(-lo, hi)+w/2-.02:
+                    bad.append((round(x, 2), round(y, 2), round(z, 2), round(hi-lo, 2)))
+        self.assertEqual(bad, [])
+
+    def test_a_cushion_can_be_seen_from_behind(self):
+        m = kit.soft(.3, .2, .1, "leather")
+        v, edges = np.array(m.v), set()
+        for f in m.f:
+            edges ^= {tuple(sorted((f[0][k], f[0][k-1]))) for k in range(len(f[0]))}
+        self.assertEqual(edges, set())
 
     def test_an_extinguishers_board_stands_in_front_of_the_wall_rail(self):
         edge = [p[1] for p in kit.fire_point().v if p[2] > .40]     # only the board reaches as high

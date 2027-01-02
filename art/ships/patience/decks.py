@@ -3,6 +3,7 @@
 Rooms are boxes that share walls. List every door first, then the rooms: a room cuts its own walls for
 any door on its edge. Coordinates are build axes in metres.
 """
+import itertools
 import math
 import numpy as np
 from shipkit import Mesh, T, chain, fine, fittings as F, prims as P, rot
@@ -61,7 +62,8 @@ def flat(pt, a, z0, z1, w, d):
 
 class Decks:
     def __init__(self, ship):
-        self.ship, self.ins, self.doors, self.bays, self.kept, self.fires = ship, ship.inside, [], [], [], set()
+        self.ship, self.ins, self.doors, self.bays, self.kept, self.fires, self.clear = ship, ship.inside, [], [], [], set(), {}
+        ship.frames, ship.hung = self.frames, self.hung = [], []    # where wall frames stand and where things hang, for the tests
         self.behind = ship.part("walls_behind", where="inside") if ship.name == "patience_wreck" else None   # a wall is one face, and sunlight through the torn hull does not see it from behind
 
     def door(self, name, x, y, z, normal, w, h, joins, airtight=False, leaf=True, slide=1, thick=0.0):
@@ -101,6 +103,8 @@ class Decks:
         """Hang something on the inside of a wall, its middle a metres along and z up."""
         s = 1 if side[1] == "+" else -1
         f = line-s*(WALL+d)
+        x, h = [v[0] for v in mesh.v], [v[2] for v in mesh.v]
+        self.hung.append(((f, a, z) if side[0] == "x" else (a, f, z), side[0], min(x, default=0), max(x, default=0), min(h, default=0), max(h, default=0), min((v[1] for v in mesh.v), default=0)))
         self.ins.join(mesh.moved(chain(T(*((f, a, z) if side[0] == "x" else (a, f, z))), rot("z", TURN[side]))))
 
     def room(self, name, label, x0, x1, y0, y1, z0, z1, deck, wall="panelgrey", floor="deckdark", ceil="armourdark",
@@ -108,7 +112,7 @@ class Decks:
              posts=2.0, frame=None, pipes=True, lamp=True, reach=7.0, floors=True, record=True, dado="sage", dado_h=1.12, bare=(), dress=True, beams=2.6):
         """windows, openings: (side, a0, a1, z0, z1); side is x-, x+, y- or y+. holes: (x0, y0, x1, y1).
         bare: (side, a0, a1) stretches of wall kept free of posts. lean: sides whose upper half slopes in, the Ostrell way. walk: (x0, x1, y0, y1) slatted strips."""
-        ins, ship = self.ins, self.ship
+        ins, ship, bare = self.ins, self.ship, [*bare, *self.clear.get(name, ())]
         if record:
             ship.room(name, label, (x0, y0, z0), (x1, y1, z1), deck)
         k, dep = z0+1.5, min(.6, (z1-z0-1.5)*.42)                # where a sloped wall starts to lean, and how far
@@ -163,6 +167,8 @@ class Decks:
                         continue
                     self.post(pt, a, z0, k if slope else None, z1, dep, *(frame or ((.12, .11) if slope else (.10, .07))))
                 for u, v in zip([p0]+at, at+[p1]):               # the stretches between posts, for things on walls
+                    lo, hi = (o+"-", o+"+")                      # clear of a next wall that leans in over the corner
+                    u, v = max(u, a0+dep+.1) if lo in lean else u, min(v, a1-dep-.1) if hi in lean else v
                     if dress and v-u > .7 and not any(w[0]-.3 < (u+v)/2 < w[2]+.3 for w in wins) and not any(b[0] == side and b[1] < (u+v)/2 < b[2] for b in bare):
                         self.bays.append((name, side, line, (u+v)/2, v-u, z0, z1, slope))
                 cuts = sorted([p0, p1]+[a for w in wins for a in (w[0], w[2]) if p0 < a < p1])
@@ -212,6 +218,7 @@ class Decks:
 
     def post(self, pt, a, z0, knee, z1, dep, w, d):
         """Wall frame. knee: where a sloped wall starts to lean, or None for a straight one."""
+        self.frames.append((pt(a, z0), pt(a, z1), w))
         if knee is None:
             if w > .2:                                           # a big one is an I-beam on a foot plate
                 self.ins.join(bar(pt(a, z0, d*.5), pt(a, z1, d*.5), w*.25 if abs(pt(1, 0)[0]-pt(0, 0)[0]) > .5 else d, O.RIB, d if abs(pt(1, 0)[0]-pt(0, 0)[0]) > .5 else w*.25))
@@ -242,7 +249,8 @@ class Decks:
                 if np.all(np.abs(v+q[3]*t+np.cross(-q[:3], t)) < h+(r, .25, r)):
                     return False
             return all(np.linalg.norm(g-np.array(t)) > r+.35 for t in points) and all(math.dist(p, k[:3]) > k[3]+r for k in self.kept)
-        put, last = {}, {}
+        put, last, count = {}, {}, itertools.count(1)
+        label = lambda: next(count)                              # no two hatches say the same
         for name, side, line, a, w, z0, z1, slope in self.bays:
             s = 1 if side[1] == "+" else -1
             c = lambda z, d=.25: (line-s*d, a, z) if side[0] == "x" else (a, line-s*d, z)
@@ -254,6 +262,8 @@ class Decks:
             if not up and not low:
                 continue
             put[name], last[name, side] = i+1, a
+            if up:
+                self.kept.append((*c(z0+1.75, .3 if not slope else .45), .45))    # or the next wall's fitting cuts into it in the corner
             pick = i % 5
             if up and not slope:
                 z = z0+min(2.05, tall-.55)
@@ -262,7 +272,7 @@ class Decks:
                 elif pick == 1:
                     self.on_wall(side, line, a, z0+1.62, K.jbox(min(tall-1.62, 2.4), 1.25 if low else 0, ("lightgreen", "lightamber")[:1+i % 2], tall > 4.5))
                 elif pick == 2 or name in self.fires and pick == 3:
-                    self.on_wall(side, line, a, z-.15, K.hatch(min(.9, w-.3), .62, O.GREY, True, 4 if i % 2 else 0))
+                    self.on_wall(side, line, a, z-.15, K.hatch(min(.9, w-.3), .62, O.GREY, True, 4 if i % 2 else 0, label()))
                 elif pick == 3 and low:
                     self.fires.add(name)
                     self.on_wall(side, line, a, z0+1.05, K.fire_point())
@@ -270,10 +280,10 @@ class Decks:
                     self.on_wall(side, line, a, z0+1.55, K.intercom())
             elif up:                                             # on the sloped upper half
                 t = math.degrees(math.atan2(min(.6, (tall-1.5)*.42), tall-1.5))
-                m = K.vent(min(.62, w-.3), .36) if i % 2 else K.hatch(min(.9, w-.3), .55, O.GREY, True, 4)
+                m = K.vent(min(.62, w-.3), .36) if i % 2 else K.hatch(min(.9, w-.3), .55, O.GREY, True, 4, label())
                 self.on_wall(side, line, a, z0+1.5+(tall-1.5)*.5, m.moved(rot("x", t)), min(.6, (tall-1.5)*.42)*.5+.01)
             elif low:
-                self.on_wall(side, line, a, z0+.62, K.hatch(min(.8, w-.35), .5, "sage") if i % 2 else K.vent(.5, .24), .012)
+                self.on_wall(side, line, a, z0+.62, K.hatch(min(.8, w-.35), .5, "sage", label=label()) if i % 2 else K.vent(.5, .24), .012)
         for d in self.doors:                                     # switches by every door, on both sides
             e = -d["slide"] if d["leaf"] else 1
             for s in (-1, 1):

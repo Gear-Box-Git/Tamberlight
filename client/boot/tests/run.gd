@@ -343,6 +343,33 @@ func _run() -> void:
 	expect(hands.press(me, 2, func(id: String) -> bool: return id == "tower"), {"type": "HailTower", "station": 7})
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
+	# Down by a pump, the key that lands the ship fills her up.
+	var fill := {"type": "Interact", "target": 2, "point": "fill_tank"}
+	me.merge({"landing": {"state": "landed"}, "pump": {"ship": 2, "price": 96}}, true)
+	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Fill the tank for 96 credits", "Call the tower", "Leave the seat"])
+	expect(hands.press(me, 2, func(id: String) -> bool: return id == "autoland"), fill)
+	expect(hands.use["why"]["NoSpace"], "The tank is full.")
+	me.erase("pump")
+	expect(hands.press(me, 2, func(id: String) -> bool: return id == "autoland"), {})
+	# On foot, at the hatch of her own tanks, and only while a pump reaches her.
+	tern.data.raw["terms"] = [{"name": "term_tanks", "pos": tern.data.seat("pilot")["pos"] + Vector3(0, 0, 3), "use": "tanks", "reach": 1.3}]
+	var hatch: Vector3 = tern.global_transform * tern.data.raw["terms"][0]["pos"]
+	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pump": {"ship": 2, "price": null}}
+	expect(offer(hands, me, 2, hatch + Vector3(0, 0, 1), hatch), ["Fill the tank, up to 200 credits"])
+	expect(hands.press(me, 2, use), fill)
+	me.erase("pump")
+	expect("Fill the tank, up to 200 credits" in offer(hands, me, 2, hatch + Vector3(0, 0, 1), hatch), false)
+	me["pump"] = {"ship": 2, "price": null}
+	tern.data.raw["terms"] = desks
+	hatch = tern.global_transform * desks.filter(func(t: Dictionary) -> bool: return t.get("use") == "engines")[0]["pos"]
+	offer(hands, me, 2, hatch, hatch + Vector3.FORWARD)
+	expect("Fill the tank, up to 200 credits" in hands._things(2, hatch, true).map(func(t: Dictionary) -> String: return t["text"]), true)
+	# Every ship has somewhere to do it on foot.
+	for model: String in DirAccess.get_directories_at("res://assets/ships"):
+		var file := "res://assets/ships/%s/%s.json" % [model, model]
+		if FileAccess.file_exists(file):
+			var uses: Array = JSON.parse_string(FileAccess.get_file_as_string(file)).get("terms", []).map(func(t: Dictionary) -> String: return str(t.get("use")))
+			expect([model, uses.any(func(u: String) -> bool: return u in ["tanks", "fuel", "engines"])], [model, true])
 
 	# A tent of someone's: its door outside, and the panel beside it inside.
 	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)

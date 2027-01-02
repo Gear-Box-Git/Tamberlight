@@ -1808,6 +1808,7 @@ impl<S: Storage> Game<S> {
             Action::Begin { start } => self.begin(who, ctx, &start),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
+            Action::Interact { target, point } if point == rescue::FILL => self.fill_aboard(who, target),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if point.starts_with("ladder_") => self.take_ladder(who, target, &point),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
@@ -2247,7 +2248,7 @@ impl<S: Storage> Game<S> {
         state.hull = s.state.hull.max(PATCHED);
         state.fuel = s.state.fuel.max(spec.fuel_capacity * TRIP_FUEL);
         // The fuel costs what it does at a pump, or running dry would be the cheapest way to fill up.
-        let fee = TOW_FEE + ((state.fuel - s.state.fuel) / spec.fuel_capacity * rescue::TANK).ceil() as i64;
+        let fee = TOW_FEE + ((state.fuel - s.state.fuel) / spec.fuel_capacity * tl_sim::TANK).ceil() as i64;
         state.cargo = s.state.cargo;
         let pad = self.stations[station].pad_under(&self.world, &pose, self.tick);
 
@@ -2544,7 +2545,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn use_point(&mut self, who: AccountId, target: EntityId, name: &str) -> Result<(), Refusal> {
-        if rescue::is_pump(name) {
+        if tl_sim::is_pump(name) {
             return self.fill_up(who, target, name);
         }
         if name == workshop::DESK {

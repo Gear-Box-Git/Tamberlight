@@ -32,7 +32,7 @@ def words(text, high, mat, gap=.22, font="Barlow-SemiBold.ttf"):
         if c == " ":
             x += high*.45
             continue
-        g = parts.letters(c, high, mat, font)
+        g = parts.letters(c, high, mat, font, 3 if high > .15 else 1)   # small ones have far fewer cuts: she is full of signs
         lo, hi = min(v[0] for v in g.v), max(v[0] for v in g.v)
         m.join(g.at(x-lo, 0, 0))
         x += hi-lo+high*gap

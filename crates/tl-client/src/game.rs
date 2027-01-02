@@ -897,6 +897,9 @@ impl Game {
             if let Some(words) = self.view.pose(ship).and_then(|at| facts::standing(&self.view, at)) {
                 v["ship"]["docked"] = words.into();
             }
+            if let Some(pump) = self.pump(ship) {
+                v["pump"] = pump;
+            }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         if let Some(p) = self.flying.as_ref().filter(|_| v["landing"].get("state").is_none()) {
@@ -1370,6 +1373,25 @@ impl Game {
             self.view.predict(old.id, None);
             self.view.predict_person(you, None);
         }
+    }
+
+    /// What filling up the ship around you costs here, or null if only her pilot could say. None where no pump
+    /// reaches her, in flight, or with a full tank.
+    fn pump(&self, ship: EntityId) -> Option<Value> {
+        let at = self.view.latest(ship)?;
+        let price = match self.flying.as_ref().filter(|p| p.ship() == ship) {
+            Some(p) => {
+                let empty = 1.0 - p.state().fuel / p.spec().fuel_capacity;
+                if !p.state().on_ground() || empty < tl_sim::FULL {
+                    return None;
+                }
+                Value::from((empty * tl_sim::TANK).ceil() as i64)
+            }
+            None if at.vel.linear.length() > 0.1 => return None,
+            None => Value::Null,
+        };
+        let tick = Tick((self.view.now() / TICK_DT) as u64);
+        tl_sim::pump_near(self.view.world(), &at.pose, tick).then(|| json!({ "ship": ship.0, "price": price }))
     }
 
     /// The ship this player flies. Its passengers have seats too, but the server treats them as on foot.
