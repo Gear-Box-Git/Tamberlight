@@ -740,32 +740,36 @@ func _middle(n: Node, material: String, home: Transform3D) -> Vector3:
 ## Suits on display are the ones that people wear, dressed piece by piece while somebody is near, and never baked into
 ## the building as shapes of their own.
 func _suits() -> void:
-	var shops := 0
+	# One of each kind, whatever the shops hold today.
+	var kinds: Array = []
+	for maker: String in ["dray_light", "harrow_medium", "ostrell_medium", "reefwright_medium"]:
+		kinds.append({"kind": maker, "at": [kinds.size(), 0.0, 0.0], "yaw": 0.0, "near": kinds.size() == 0, "body": "m"})
+	_display("a shop of our own", Place._read("corrin_hall").merged({"suits": kinds}, true))
 	for file in DirAccess.get_files_at(Place.DIR):
 		if not file.ends_with(".json"):
 			continue
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(Place.DIR + file))
-		if not data is Dictionary or not data.has("suits"):
-			continue
-		shops += 1
-		var of := file.get_basename()
-		var p := Place.new()
-		p.data = data
-		var stands := SuitStands.new(p)
-		root.add_child(stands)
-		stands.look_from(Vector3(0, 5000, 0))
-		check(stands.get_child_count() == 0, "nobody near %s, and its suits are dressed" % of)
-		for s: Dictionary in data.suits:
-			var at := Vector3(s.at[0], s.at[1], s.at[2])
-			for i in 120:
-				stands.look_from(at + Vector3.UP)
-		check(stands.count() == data.suits.size(), "%d of %d suits at %s are dressed" % [stands.count(), data.suits.size(), of])
-		for suit in stands.get_children():
-			for slot in ArmourModel.SLOTS:
-				check(suit.find_children(slot + "_*", "BoneAttachment3D", true, false).size() > 0, "a suit at %s has no %s" % [of, slot])
-			check(suit.process_mode == Node.PROCESS_MODE_DISABLED, "a suit at %s never comes to rest" % of)
-		stands.look_from(Vector3(0, 5000, 0))
-		check(stands.count() == 0, "the suits at %s stay when everybody has gone" % of)
-		stands.free()
-		p.free()
-	check(shops >= 1, "no shop has suits")
+		if data is Dictionary and data.has("suits"):
+			_display(file.get_basename(), data)
+
+
+func _display(of: String, data: Dictionary) -> void:
+	var p := Place.new()
+	p.data = data
+	var stands := SuitStands.new(p)
+	root.add_child(stands)
+	stands.look_from(Vector3(0, 5000, 0))
+	check(stands.get_child_count() == 0, "nobody near %s, and its suits are dressed" % of)
+	for s: Dictionary in data.suits:
+		var at := Vector3(s.at[0], s.at[1], s.at[2])
+		for i in 120:
+			stands.look_from(at + Vector3.UP)
+	check(stands.count() == data.suits.size(), "%d of %d suits at %s are dressed" % [stands.count(), data.suits.size(), of])
+	for suit in stands.get_children():
+		for slot in ArmourModel.SLOTS:
+			check(suit.find_children(slot + "_*", "BoneAttachment3D", true, false).size() > 0, "a suit at %s has no %s" % [of, slot])
+		check(suit.process_mode == Node.PROCESS_MODE_DISABLED, "a suit at %s never comes to rest" % of)
+	stands.look_from(Vector3(0, 5000, 0))
+	check(stands.count() == 0, "the suits at %s stay when everybody has gone" % of)
+	stands.free()
+	p.free()
