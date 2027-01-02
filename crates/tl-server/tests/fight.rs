@@ -329,7 +329,7 @@ fn armour_goes_on_and_comes_off_and_nothing_is_lost_on_the_way() {
     ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_wardrobe".into(), id: "ostrell_light_chest".into(), count: 1 }).unwrap();
     assert!(worn(&g).contains(&"ostrell_light_chest".to_string()));
     assert_eq!(count(&g), had + 1);
-    let paint = Paint { colours: [Some([200, 40, 10]), None, Some([1, 2, 3])], number: Some(47) };
+    let paint = Paint { colours: [Some([200, 40, 10]), None, Some([1, 2, 3])], number: Some(47), wear: 30 };
     ask(&mut g, ANN, FightAction::Paint { paint }).unwrap();
     assert_eq!(ask(&mut g, ANN, FightAction::Paint { paint: Paint { number: Some(1000), ..paint } }), Err(Refusal::Invalid), "only three figures fit");
     // Away from the locker there is nothing to change into.

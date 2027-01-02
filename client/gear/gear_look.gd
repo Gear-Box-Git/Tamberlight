@@ -252,10 +252,13 @@ static func _flattest(part: Node3D, meshes: Array, out: Vector3) -> Array:
 
 
 ## The three colours as the server sends them: `[r, g, b]` from 0 to 255, or null for the maker's own.
+## A fourth carries how worn the paint is, from 0 to 1, in its red.
 static func paint_from(sent: Dictionary) -> Array[Color]:
 	var out: Array[Color] = []
 	for c: Variant in sent.get("colours", []):
 		out.append(Color8(c[0], c[1], c[2]) if c != null else Color.TRANSPARENT)
+	if sent.get("wear", 0) > 0 and out.size() == 3:
+		out.append(Color(float(sent["wear"]) / 100.0, 0.0, 0.0, 0.0))
 	return out
 
 
@@ -272,6 +275,9 @@ static func surface(look: String, paint: Array[Color], wear: float, dirt: float)
 	var colour := Color(l[1] as String)
 	if l[9] > 0 and l[9] <= paint.size() and paint[l[9] - 1].a > 0:
 		colour = paint[l[9] - 1]
+	# Worn paint shows on what is painted, over whatever the piece has been through.
+	if l[9] > 0 and paint.size() > 3:
+		wear = minf(wear + paint[3].r, 1.0)
 	# Share materials between identical pieces so a crowd costs few draw changes.
 	var key := [look, colour, snappedf(wear, 0.05), snappedf(dirt, 0.05)]
 	if _cache.has(key):
