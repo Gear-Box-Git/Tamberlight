@@ -29,6 +29,13 @@ pub struct Trip {
     told: bool,
 }
 
+impl Trip {
+    /// Stopped by players, who may now come aboard. Nobody robs a friend.
+    pub(crate) fn may_be_robbed(&self) -> bool {
+        self.yielded && !self.friendly
+    }
+}
+
 impl Hull {
     /// A computer-run ship that is after players.
     pub(crate) fn raider(&self) -> bool {
@@ -95,16 +102,17 @@ impl Combat {
 
     /// Whether anything with this tag is still about, wrecks aside.
     pub fn running(&self, tag: u64) -> bool {
-        self.ships.values().any(|h| h.npc.as_ref().is_some_and(|n| n.tag == Some(tag) && !n.beaten))
+        self.ships.values().any(|h| h.robbed == Some(tag) || h.npc.as_ref().is_some_and(|n| n.tag == Some(tag) && !n.beaten))
     }
 
-    /// Takes everything with this tag away, without a word to anybody.
+    /// Takes everything with this tag away, without a word to anybody. One that players hold is theirs to let go.
     pub fn stop(&mut self, tag: u64) {
+        self.ships.values_mut().filter(|h| h.robbed == Some(tag)).for_each(|h| h.robbed = None);
         self.ships.retain(|_, h| h.npc.as_ref().is_none_or(|n| n.tag != Some(tag)));
     }
 
     fn tagged(&self, tag: u64, raiders: bool) -> Vec<(EntityId, String)> {
-        let ours = |(_, h): &(&EntityId, &Hull)| h.raider() == raiders && h.npc.as_ref().is_some_and(|n| n.tag == Some(tag) && !n.beaten);
+        let ours = |(_, h): &(&EntityId, &Hull)| !raiders && h.robbed == Some(tag) || h.raider() == raiders && h.npc.as_ref().is_some_and(|n| n.tag == Some(tag) && !n.beaten);
         self.ships.iter().filter(ours).map(|(id, h)| (*id, h.name.clone())).collect()
     }
 

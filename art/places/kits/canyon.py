@@ -15,7 +15,7 @@ from ..kit.place import Kit
 from ..vantry import goods as VG
 from ..vantry.bays import HULL, MEDIUM, SMALL
 from ..vantry.goods import CREAM, G, INK
-from .station import truss
+from .station import stairs, truss
 
 KIT = Kit("canyon")
 piece = KIT.piece
@@ -232,7 +232,8 @@ for _f in (False, True):
         block(KIT.add(f"cy_block_low_{'ab'[_i]}{'_far' * _f}", Mesh()), 200 + _i, rows=((-6, 2, 4), (-18, 3, 6)), far=_f)
 SHORT = dict(length=36, rows=((-7, 3, 5), (-19, 4, 8), (-32, 6, 10)))
 block(KIT.add("cy_block_short", Mesh()), 301, **SHORT)
-for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT)):  # the ones beside the side pads
+UNDER = dict(length=36, rows=((-7, 2, 3), (-19, 3, 4), (-32, 3, 5)))  # low enough for the tram to pass over
+for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT), ("under", 301, UNDER)):  # the ones beside the side pads
     block(KIT.add(f"cy_block_{_n}_near", Mesh()), _s, near=True, **_k)
     block(KIT.add(f"cy_block_{_n}_near_far", Mesh()), _s, far=True, **_k)
     block(KIT.add(f"cy_block_{_n}_near_shade", Mesh()), _s, far=True, near=True, **_k)
@@ -522,23 +523,138 @@ def cy_bridge_houses(m):
 
 
 # ---------------------------------------------------------------- tram
-def tram_car(m, number):
-    """Hanging car. The origin is on the cable; the floor is 5.2 m below. Travels along +-X."""
-    m.box("red", (5.6, 1.0, 2.5), (0, -4.7, 0), bevel=0.12)
-    m.box("white", (5.6, 0.35, 2.5), (0, -2.75, 0), bevel=0.12)
-    m.box("glass_dark", (5.4, 1.35, 2.36), (0, -3.6, 0), bevel=0.05)
-    for x in (-2.7, -0.95, 0.95, 2.7):
-        for z in (-1.2, 1.2):
-            m.box("white", (0.12, 1.4, 0.08), (x, -3.6, z), bevel=0)
-    m.box("lamp_warm", (4.6, 0.04, 0.3), (0, -2.94, 0), bevel=0)
+CABLE = 7.2  # height of the cable over a platform
+TRACK = 3.6  # each way runs this far to its own side: a hand's width from the platform's edge to the car
+CAR = {"floor": -CABLE, "room": [2.7, 2.2, 1.15], "doorway": 0.75, "wall": 0.06, "bench": [1.75, 0.45, 0.2], "gate": 0.9}
+RAIL = 1.15
+
+
+@piece()
+def cy_tram_car(m):
+    """Hanging car with room inside. The origin is on the cable. It goes along +X with the platform on its -Z side,
+    where the doorway is. client/places/tram.gd draws the cars and adds the door and the number."""
+    f, (rx_, h, rz), door, w = CAR["floor"], CAR["room"], CAR["doorway"], CAR["wall"]
+    top, ox, oz = f + h, rx_ + 2 * w, rz + 2 * w
+    m.box("steel_dark", (2 * ox, 0.12, 2 * oz), (0, f - 0.06, 0), bevel=0.02)
+    m.box("steel_dark", (2 * rx_, 0.012, 2 * rz), (0, f + 0.006, 0), bevel=0)
+    m.box("red", (2 * ox, 0.2, 2 * oz), (0, f - 0.2, 0), bevel=0.06)
+    m.box("white", (2 * ox + 0.1, 0.16, 2 * oz + 0.1), (0, top + 0.1, 0), bevel=0.06)
+    m.box("white", (2 * rx_, 0.02, 2 * rz), (0, top + 0.01, 0), bevel=0)
+    low, sill = 0.95, 0.06
     for s in (-1, 1):
-        m.box("lamp_warm", (0.04, 0.16, 0.3), (2.81 * s, -4.6, 0.7), bevel=0)
-        m.text("paint_white", str(number), 0.45, (0, -4.88, 1.26 * s), ry(0 if s > 0 else 180))
-    m.beam("steel_dark", (0, -2.6, 0), (0, -0.2, 0), 0.22)
+        x = s * (rx_ + w)
+        m.box("red", (2 * w, low, 2 * oz), (x, f + low / 2, 0), bevel=0.02)
+        m.box("white", (2 * w, 0.25, 2 * oz), (x, top - 0.125, 0), bevel=0.02)
+        m.box("glass", (0.02, h - low - 0.25, 2 * rz), (x, f + (h + low - 0.25) / 2, 0), bevel=0)
+        for z in (-oz + w, oz - w):
+            m.box("white", (2 * w, h, 2 * w), (x, f + h / 2, z), bevel=0.01)
+        m.box("lamp_warm", (0.04, 0.16, 0.3), (s * (ox + 0.01), f + 0.55, 0.7), bevel=0)
+    for z, parts in ((rz + w, ((-rx_, rx_),)), (-rz - w, ((-rx_, -door), (door, rx_)))):
+        for a, b in parts:
+            mid, ln = (a + b) / 2, b - a
+            m.box("red", (ln, low, 2 * w), (mid, f + low / 2, z), bevel=0.02)
+            m.box("timber", (ln, 0.03, 2 * w + 0.03), (mid, f + low + 0.01, z), bevel=0.005)
+            m.box("glass", (ln, h - low - 0.25, 0.02), (mid, f + (h + low - 0.25) / 2, z), bevel=0)
+            for x in (a + 0.04, b - 0.04) if ln < 4 else (a + 0.04, -0.95, 0.95, b - 0.04):
+                m.box("white", (0.08, h, 2 * w), (x, f + h / 2, z), bevel=0.01)
+        m.box("white", (2 * rx_, 0.25, 2 * w), (0, top - 0.125, z), bevel=0.02)
+    m.box("white", (2 * door, 0.014, 0.14), (0, f + 0.007, -rz + 0.02), bevel=0)
+    bx, bh, bz = CAR["bench"]
+    m.box("timber", (2 * bx, 0.05, 2 * bz), (0, f + bh - 0.025, rz - bz), bevel=0.01)
+    for x in (-bx + 0.15, 0, bx - 0.15):
+        m.box("steel_dark", (0.06, bh - 0.05, 2 * bz - 0.06), (x, f + (bh - 0.05) / 2, rz - bz), bevel=0)
+    for s in (-1, 1):  # rails to hold on to
+        m.rod("white", (s * 2.5, top - 0.22, -0.45), (s * 0.2, top - 0.22, -0.45), 0.018)
+        for x in (2.5, 0.2):
+            m.rod("white", (s * x, top - 0.22, -0.45), (s * x, top, -0.45), 0.018)
+    m.box("lamp_warm", (4.2, 0.03, 0.22), (0, top - 0.005, 0.1), bevel=0)
+    m.beam("steel_dark", (0, top + 0.15, 0), (0, -0.2, 0), 0.22)
+    for s in (-1, 1):
+        m.beam("steel_dark", (s * 1.9, top + 0.15, 0), (0, top + 1.5, 0), 0.1)
     m.box("steel_dark", (2.2, 0.35, 0.4), (0, -0.05, 0), bevel=0.05)
     for x in (-0.85, 0.85):
-        m.rod("steel", (x, 0.1, -0.12), (x, 0.1, 0.12), 0.24, seg=12, caps=True)
-    return m
+        m.rod("white", (x, 0.1, -0.12), (x, 0.1, 0.12), 0.24, seg=12, caps=True)
+
+
+@piece()
+def cy_tram_door(m):
+    """A car's door, shut, in the axes of the car. It slides ahead along the outside by its own width."""
+    f, (_, h, rz), wide, w = CAR["floor"], CAR["room"], 2 * CAR["doorway"] + 0.04, CAR["wall"]
+    z = -rz - 2 * w - 0.03
+    m.box("red", (wide, 0.95, 0.04), (0, f + 0.5, z), bevel=0.008)
+    m.box("red", (wide, 0.18, 0.04), (0, f + h - 0.13, z), bevel=0.008)
+    m.box("glass", (wide - 0.12, h - 1.2, 0.015), (0, f + (h + 0.76) / 2, z), bevel=0)
+    for x in (-wide / 2 + 0.03, 0, wide / 2 - 0.03):
+        m.box("red", (0.06, h - 0.1, 0.04), (x, f + h / 2, z), bevel=0.005)
+
+
+for _n in range(1, 7):  # on both sides of each car
+    _m = KIT.add(f"cy_tram_number_{_n}", Mesh())
+    for _s in (-1, 1):
+        _m.text("white", str(_n), 0.45, (1.9 * _s, CAR["floor"] + 0.25, _s * (CAR["room"][2] + 2 * CAR["wall"] + 0.005)), ry(0 if _s > 0 else 180))
+
+
+def tram_rail(m, a, b, up=0.0):
+    a, b = np.array([a[0], up, a[1]], float), np.array([b[0], up, b[1]], float)
+    for y in (0.4, 0.78, RAIL):
+        m.beam("yellow" if y == RAIL else "steel_dark", a + (0, y, 0), b + (0, y, 0), 0.05)
+    ln = np.linalg.norm(b - a)
+    for t in np.linspace(0, 1, max(2, round(ln / 1.8) + 1)):
+        m.beam("steel_dark", a + (b - a) * t, a + (b - a) * t + (0, RAIL, 0), 0.06)
+    size = np.abs(b - a) + (0.08, 0, 0.08)
+    # taller than it looks, so that nobody climbs over it by leaning on the jump key
+    m.collide((size[0], 2.4, size[2]), (a + b) / 2 + (0, 1.2, 0))
+
+
+@piece()
+def cy_tram_gate(m):
+    """One gate, shut, its feet at the origin. It slides along the rail."""
+    g = CAR["gate"]
+    for y in (0.4, 0.78, RAIL - 0.02):
+        m.beam("red", (-g, y, 0), (g, y, 0), 0.045)
+    for x in (-g, 0, g):
+        m.beam("red", (x, 0.08, 0), (x, RAIL, 0), 0.045)
+
+
+@piece()
+def cy_tram_rails(m):
+    """Round a platform but for the gates and the end at -X, which is shut by cy_tram_end or has the stair."""
+    for s in (-1, 1):
+        tram_rail(m, (-8.8, s * 2.1), (-CAR["gate"], s * 2.1))
+        tram_rail(m, (CAR["gate"], s * 2.1), (8.8, s * 2.1))
+    tram_rail(m, (8.8, -2.1), (8.8, 2.1))
+
+
+@piece()
+def cy_tram_end(m):
+    tram_rail(m, (-8.8, -2.1), (-8.8, 2.1))
+
+
+@piece()
+def cy_tram_stair(m):
+    """From a platform 6 m down to the port's deck. It turns back on itself: pad 3's walkway comes out just beyond
+    it, and people must get past. A light for the pad hangs on the roof."""
+    m.box("steel_dark", (2.2, 0.3, 0.3), (0, 9.15, 4.85), bevel=0.02)  # a floodlight for the pad, on the roof's edge
+    m.box("lamp_warm", (1.9, 0.02, 0.24), (0, 8.995, 4.85), bevel=0)
+    half, far, turn, beside = 3.0, -14.0, -15.8, 3.05
+    tram_rail(m, (-8.8, -2.1), (-8.8, -0.85))
+    tram_rail(m, (-8.8, 0.85), (-8.8, 2.1))
+    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.009), (far, -half, 0), ry(-90))
+    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.009), (far + 5.0, -2 * half, beside), ry(90))
+    m.box("grating", (far - turn, 0.04, beside + 1.72), ((far + turn) / 2, -half - 0.02, beside / 2), bevel=0)
+    m.collide((far - turn, 0.2, beside + 1.72), ((far + turn) / 2, -half - 0.1, beside / 2))
+    for z in (-0.8, beside / 2, beside + 0.8):
+        m.beam("yellow", (turn, -half - 0.12, z), (far, -half - 0.12, z), 0.1, 0.16)
+    for x in (turn + 0.06, far - 0.06):
+        m.beam("yellow", (x, -half - 0.12, -0.84), (x, -half - 0.12, beside + 0.84), 0.1, 0.16)
+        for z in (-0.78, beside + 0.78):
+            m.beam("steel_dark", (x, -2 * half, z), (x, -half - 0.1, z), 0.14)
+            m.box("steel_dark", (0.34, 0.03, 0.34), (x, -2 * half + 0.015, z), bevel=0.005)
+            m.collide((0.14, half, 0.14), (x, -half * 1.5 - 0.05, z))
+    tram_rail(m, (far, -0.83), (turn, -0.83), -half)
+    tram_rail(m, (turn, -0.83), (turn, beside + 0.83), -half)
+    tram_rail(m, (turn, beside + 0.83), (far, beside + 0.83), -half)
+    tram_rail(m, (far - 0.03, 0.86), (far - 0.03, beside - 0.86), -half)
 
 
 @piece()
@@ -554,21 +670,20 @@ def cy_tram_stop(m):
         for z in (-1, 1):
             m.box("brick", (1.1, 37, 0.5), (x * 4.55, -20.7, z * 1.95), bevel=0, skip="+y-y", color=0.8)
         m.beam("concrete", (x * 5, -3.6, 0), (x * 8.2, -1.0, 0), 0.7, 1.0, color=0.8)  # braces under the long ends
-        for z in (-1.7, 1.7):  # low rails at the two ends, and benches back to back
-            m.beam("steel_dark", (x * 8.8, 0, z), (x * 8.8, 1.1, z), 0.08)
-        for y in (0.55, 1.1):
-            m.beam("steel_dark", (x * 8.8, y, -1.7), (x * 8.8, y, 1.7), 0.06)
+        # benches back to back
         m.box("timber", (2.4, 0.08, 1.0), (x * 3, 0.46, 0), bevel=0.01)
         m.box("timber", (2.4, 0.5, 0.06), (x * 3, 0.78, 0), bevel=0.01)
+        m.collide((2.4, 1.0, 1.0), (x * 3, 0.5, 0))
         for q in (-0.9, 0.9):
             m.box("steel_dark", (0.08, 0.44, 0.8), (x * 3 + q, 0.22, 0), bevel=0)
     for x in (-6, 6):
         m.beam("rust", (x, 0, 0), (x, 9.2, 0), 0.6)
+        m.collide((0.6, 9.2, 0.6), (x, 4.6, 0))
         m.beam("rust", (x, 8.6, -4.2), (x, 8.6, 4.2), 0.45)
         for s in (-1, 1):
-            m.beam("rust", (x, 6.5, 0), (x, 8.6, 3 * s), 0.25)
-            m.rod("rust", (x - 0.2, 7.2, 3 * s), (x + 0.2, 7.2, 3 * s), 0.5, seg=12, caps=True)
-            m.beam("rust", (x, 8.4, 3 * s), (x, 7.2, 3 * s), 0.18)
+            m.beam("rust", (x, 6.5, 0), (x, 8.6, 3.6 * s), 0.25)
+            m.rod("rust", (x - 0.2, 7.2, 3.6 * s), (x + 0.2, 7.2, 3.6 * s), 0.5, seg=12, caps=True)
+            m.beam("rust", (x, 8.4, 3.6 * s), (x, 7.2, 3.6 * s), 0.18)
     m.box("sign_green", (19, 0.25, 9.4), (0, 9.2, 0), bevel=0.05)
     for x in (-4, 0, 4):
         m.box("lamp_warm", (1.4, 0.06, 0.2), (x, 8.3, 0), bevel=0)

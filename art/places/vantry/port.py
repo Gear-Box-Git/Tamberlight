@@ -250,6 +250,8 @@ def side_pads(p):
             t = math.radians(18 * i + 9)
             p.put("pt_deck_lamp", c + (22.8 * math.cos(t), 0, 22.8 * math.sin(t)), solid=False)
         for q in (-1, 1):  # two masts on the wall's side, out of the way of ships
+            if q < 0 and abs(c[2] - 78) < 1:  # the tram turns back there
+                continue
             x, z = 24.3 * math.cos(math.radians(24)), 24.3 * math.sin(math.radians(24)) * q
             p.put("pt_mast", c + (x, 0, z), yaw=-90)
             flood(p, c + (x - 0.9, 7.7, z), c)

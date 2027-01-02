@@ -233,7 +233,7 @@ func _process(dt: float) -> void:
 		return
 	_look_from(me, dt)
 	_use_hands(me)
-	scenery.run_to(me["time"], camera.global_position)
+	scenery.run_to(me["time"], me["tram_time"], camera.global_position)
 	story.run_to(me["time"], camera, dt)
 	_crowd.run(entities.people.values(), camera.global_position, Quality.level("shadows"))
 	scenery.light_way(me.get("lamps", 0), me["time"])
