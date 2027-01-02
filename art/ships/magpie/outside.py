@@ -479,7 +479,7 @@ def engines(ship, sh):
     b = parts.bell(1.35, 2.1, .4, 72) if detail() < 2 else P.bell(1.35, 2.1, .4, "darkmetal", 3)
     out.join(b, chain(T(0, y(0), z0), BACK))
     ship.engine("engine_main_1", (0, y(0), z0), (0, -1, 0), 1.35, thrust=.8)
-    out.join(P.lathe([(.60, -.32), (.98, -.10), (1.02, .02), (1.02, .30), (1.30, .55)], COPPER, 48), chain(T(0, y(1.9), z0), BACK))
+    out.join(P.lathe([(.835, -.22), (.98, -.10), (1.02, .02), (1.02, .30), (1.30, .55)], COPPER, 48), chain(T(0, y(1.9), z0), BACK))
     for k, x, c in ((2, 1.45, COPPER), (3, -1.45, STEEL)):
         out.join(W.nozzle(.46, 1.0, .38, c), chain(T(x, y(.85), -1.25), BACK))
         out.join(P.lathe([(.18, -.02), (.30, .02), (.30, .60), (.36, .62), (.36, .70)], YELLOW, 32), chain(T(x, y(1.52), -1.25), BACK))
@@ -493,10 +493,10 @@ def engines(ship, sh):
             out.join(W.bolts(parts.round_about(.33, 10), .016, .014), chain(T(x, y(2.14), -1.25), rot("x", 90)))
     if fine():
         out.join(P.lathe([(1.27, 0), (1.40, .0), (1.40, .05), (1.27, .06)][::-1], STEEL, 48), chain(T(0, y(2.2), z0), rot("x", 90))).join(W.bolts(parts.round_about(1.34, 24), .022, .018), chain(T(0, y(2.15), z0), rot("x", 90)))
-        for a in range(0, 360, 45):                          # feed pipes from flanges in the bulkhead to the chamber
-            c, s = np.cos(np.radians(a+20)), np.sin(np.radians(a+20))
+        for a in range(0, 360, 45):                          # feed pipes from flanges in the bulkhead to the outside of the bell
+            c, s = np.cos(np.radians(a+22.5)), np.sin(np.radians(a+22.5))
             q = lambda r, t: (r*c, y(t), z0+r*s)
-            out.join(P.tube([q(1.18, 2.20), q(1.22, 1.75), q(.86, 1.42), q(.58, 1.50)], .05, (STEEL, COPPER, pal(W.ORANGE))[a//45 % 3], 14, .22)).join(W.collar(.05).moved(P.between(q(.60, 1.495), q(.86, 1.42))))
+            out.join(P.tube([q(1.18, 2.20), q(1.22, 1.75), q(1.12, 1.42), q(.93, 1.42)], .05, (STEEL, COPPER, pal(W.ORANGE))[a//45 % 3], 14, .10)).join(W.collar(.05).moved(P.between(q(.945, 1.42), q(1.12, 1.42))))
         for x, z, w, h, c in ((-1.45, .55, .5, .7, W.OCHRE), (1.50, .50, .46, .6, W.GREEN), (0, -1.72, .9, .34, W.CREAM)):
             out.join(W._face(W.hatch(w, h, c)).at(x, y(2.2), z))
         for x in (-.62, .62):
@@ -512,8 +512,7 @@ def engines(ship, sh):
         if fine():
             out.join(P.lathe([(.44, -.016), (.44, 0), (.28, 0)], STEEL, 40).at(x, y(s), WZ-.395)).join(W.bolts(parts.round_about(.40, 14), .014, .012).turned("x", 180).at(x, y(s), WZ-.3945))
             out.join(P.box(.40, 1.1, .03, STEEL, .006, (sg*2.97, y(s), -1.300)))
-            for k in range(6):                               # louvres
-                out.join(P.box(.34, .10, .010, DARK, 0).turned("x", 32).at(sg*2.97, y(s-.42+k*.17), -1.262))
+            out.join(P.box(.34, 1.02, .016, DARK, .003, (sg*2.97, y(s), -1.262)))           # a closed lid: slats over a rocket look like an intake
             for x_ in (-.18, .18):
                 out.join(P.box(.02, 1.06, .07, STEEL, .003, (sg*2.97+x_, y(s), -1.262)))
             out.join(W.hatch(.5, .7, (W.CREAM, W.ORANGE, W.GREEN, W.SLATE)[i]).turned("z", -90*sg).turned("y", 90*sg).at(x*1.09+sg*.475, y(s), -2.02))

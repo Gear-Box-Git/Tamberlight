@@ -633,6 +633,7 @@ def upper(ship):
     if fine():
         # stairwell between the decks, and the rail round its top
         x0, y0, x1, y1 = -XL, 2.1, -2.2, 5.4
+        ship.shaft(("ramp_bay", "lobby"), (x0, x1), (y0, y1), (LOW_TOP+UP)/2)   # all of it: the top steps hide the far end from the kit
         q = [(x, y, z) for z in (LOW_TOP, UP) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
         ins.join(Mesh().add(q, [(k, (k+1) % 4, 4+(k+1) % 4, 4+k)[::-1] for k in range(4)], "harrow_grey"))
         ins.add([(-X, y0-.15, UP-.003), (x0, y0-.15, UP-.003), (x0, y1+.15, UP-.003), (-X, y1+.15, UP-.003)], [(0, 1, 2, 3)], "grate")

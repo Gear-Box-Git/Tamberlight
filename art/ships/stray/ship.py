@@ -60,7 +60,15 @@ def outside(ship, hull, sh, skin):
     if detail() < 2:
         n = 81 if fine() else 21
         for s, mat, r in ((1.95, STEEL, .035), (3.1, YELLOW, .05), (4.6, YELLOW, .05), (7.6, YELLOW, .05)):
-            out.join(P.tube([HULL.point(s, q, .01) for q in np.linspace(0, 1, n)], r, mat, 10))
+            run = []
+            for p in [HULL.point(s, q, .01) for q in np.linspace(0, 1, n)]+[None]:
+                # the hoop at the rear lift rockets stops short of their bells: it ends up in the box, and under the belly
+                if p is not None and not (s == 3.1 and -1.28 < p[2] < -.93 and abs(p[0]) > 1.29):
+                    run.append(p)
+                else:
+                    if len(run) > 1:
+                        out.join(P.tube(run, r, mat, 10))
+                    run = []
         for q in np.linspace(GLASS[2], GLASS[3], 6)[1:-1]:
             out.join(P.tube([HULL.point(s, q, .004) for s in np.linspace(GLASS[0], GLASS[1], 13)], .030, YELLOW, 10))
         for s in GLASS[:2]:
@@ -225,8 +233,7 @@ def lifts(ship, sh):
             for e in (-.32, .32):                            # straps that hang the box on the hull
                 out.join(P.box(.62, .06, .012, STEEL, .002, (bx-sg*.02, y(s+e), z+.840))).join(P.box(.012, .06, .60, STEEL, .002, (bx+sg*.308, y(s+e), z+.53)))
                 out.join(P.box(.016, .10, .20, STEEL, .003, (sg*1.497, y(s+e), z+.93))).join(W.bolts([(y(s+e), z+v, 0) for v in (.90, .99)], .012, .010).moved(np.array([[0, 0, sg, sg*1.505], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
-            for k in range(6):                               # louvres on the outer face
-                out.join(P.box(.016, .36, .010, DARK, 0).turned("y", sg*30).at(bx+sg*.305, y(s), z+.36+k*.045))
+            out.join(P.box(.014, .32, .30, STEEL, .003, (bx+sg*.305, y(s-.03), z+.48)))     # a closed plate: slats over a rocket look like an intake
             out.join(P.tube([(bx+sg*.30, y(s+.20), z+.70), (bx+sg*.36, y(s+.20), z+.70), (bx+sg*.36, y(s+.20), z+.28), (bx+sg*.30, y(s+.20), z+.28)], .014, COPPER, 10, .04))
         ship.engine(f"engine_lift_{i+1}", (x, y(s), z), (0, 0, -1), .29, "lift")
 

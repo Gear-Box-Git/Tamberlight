@@ -930,23 +930,24 @@ def nozzle(r, length, n=48, throat=.32):
     e = r*.045
     m.join(lathe([(r*.985+e*math.cos(t), e*.55+e*math.sin(t)) for t in np.linspace(-math.pi, math.pi, 11 if fine() else 5)], COPPER, n))
     c = r*.034
-    for t in (.14, .90):                                             # ring mains
+    deep = length > r                                                # on a shallow bell what is outside would come through the wall
+    for t in (.14, .90) if deep else (.14,):                         # ring mains
         q = at(t)+c*1.2
         m.join(lathe([(q+c*1.5*math.cos(a), length*t+c*1.5*math.sin(a)) for a in np.linspace(-math.pi, math.pi, 11 if fine() else 5)], COPPER, n))
-    for t in np.linspace(.26, .78, 5):
+    for t in np.linspace(.26, .78, 5) if deep else ():
         w = r*.016
         m.join(lathe([(at(t)-.002, length*t-w), (at(t)+w*1.5, length*t-w*.6), (at(t)+w*1.5, length*t+w*.6), (at(t)-.002, length*t+w)], STEEL, n))
     if fine() and furnish.SOFT > 1:
         for t in (.30, .62):
             z, q = length*t, at(t)
             m.join(lathe([(q*.972, z-r*.026), (q*.955, z-r*.013), (q*.955, z+r*.013), (q*.965, z+r*.03)], "throat", n).flipped())
-        for a in range(8):
+        for a in range(8 if deep else 0):
             m.join(tube([(at(t)+c*1.7, 0, length*t) for t in (.14, .30, .46, .62, .76, .90)], c, COPPER, 8).turned("z", 45*a+15))
         for q, k in ((.30, 6), (.58, 12), (.82, 18)):
             for x, y, _ in parts.round_about(r*throat*q, k):
                 m.join(cyl(r*.026, r*.03, BRASS, 6).at(x, y, length-r*.034))
     m.join(lathe([(0, length), (r*throat*.99, length)], "throat", 36).flipped())
-    return m.join(cyl(r*throat*1.5, length*.28, BRASS, 28, r2=r*throat*1.1).at(z=length+.004))
+    return m.join(cyl(r*throat*(1.5 if deep else 1), length*.28, BRASS, 28, r2=r*throat*(1.1 if deep else 1)).at(z=length+.004))
 
 
 def main_engine(ship, i, x, y, z, r, length, thrust=1.0):
