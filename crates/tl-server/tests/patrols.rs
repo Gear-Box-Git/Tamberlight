@@ -655,6 +655,34 @@ fn at_lockdown_two_officers_come_aboard_look_through_her_and_go() {
     assert!(p.crimes(ANN).is_empty());
 }
 
+/// Between the two ships there is nothing but the patrol's collar.
+#[test]
+fn officers_have_their_helmets_on_until_they_are_inside() {
+    let mut p = Play::two();
+    p.threat("corrin", 1_000);
+    p.stopped();
+    let ship = p.ship(ANN);
+    let c = tl_sim::cabin::cabin("tern").unwrap();
+    let (mut out, mut aboard) = (0, 0);
+    for _ in 0..180 * 30 {
+        p.g.step(|_, _| Control::None);
+        p.told.extend(p.g.take_out());
+        let f = p.g.fighting().unwrap();
+        for (_, o) in f.officers(ship) {
+            let (_, _, pose, body) = f.others().find(|e| e.0 == o.id).unwrap();
+            let inside = c.rooms.iter().any(|r| (pose.pos + DVec3::Y * 0.3).cmpge(r.min).all() && pose.pos.cmple(r.max).all());
+            let helmet = body.unwrap().1;
+            assert!(inside || helmet, "bareheaded in space at {:?}", pose.pos);
+            out += u32::from(!inside);
+            aboard += u32::from(inside && !helmet);
+        }
+        if out > 0 && f.officers(ship).next().is_none() {
+            break;
+        }
+    }
+    assert!(out > 30 && aboard > 300, "{out} {aboard}");
+}
+
 #[test]
 fn whoever_pays_at_lockdown_is_searched_too_and_keeps_a_clean_record() {
     let mut p = Play::two();

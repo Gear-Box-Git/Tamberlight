@@ -522,9 +522,10 @@ impl Fight {
         self.fighters.get(&who).is_some_and(|f| f.outside != Outside::Safe && f.kit.worn.get(PieceSlot::Helmet).is_some())
     }
 
-    /// People and packs that only this module knows: what they are, where, and how they move.
-    pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some(&f.foot)));
+    /// People and packs that only this module knows: what they are, where, and how they move and
+    /// whether their helmet is on.
+    pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<(&FootState, bool)>)> {
+        let people = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(who, f)| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some((&f.foot, self.helmet_on(*who) || self.comes_aboard(*who)))));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }

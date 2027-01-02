@@ -236,6 +236,11 @@ impl Fight {
         between
     }
 
+    /// Whether they are between the two ships, where nobody goes without a helmet.
+    pub(super) fn comes_aboard(&self, who: AccountId) -> bool {
+        self.searches.values().any(|s| s.team.iter().any(|o| o.who == who && o.way != Way::Aboard))
+    }
+
     /// Where an officer with nothing else to do goes next.
     pub(super) fn errand(&self, who: AccountId) -> Option<Pose> {
         let (ship, s, o) = self.searches.iter().find_map(|(ship, s)| Some((ship, s, s.team.iter().find(|o| o.who == who)?)))?;
