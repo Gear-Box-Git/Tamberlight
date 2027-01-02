@@ -14,7 +14,7 @@ from .kit.materials import MATERIALS
 from .kit.mesh import Mesh
 from .kit.waymarks import poles, waymarks
 from .kits import lantern_domes as ld
-from .kits import patchwork_land, reefwright, reefwright_ground  # noqa: F401  they must import without a place
+from .kits import patchwork_land, props_burrow, reefwright, reefwright_ground  # noqa: F401  they must import without a place
 
 LAND = 0.2      # how far the open ground lies under a yard, metres
 
@@ -181,3 +181,25 @@ class Doors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BurrowWalls(unittest.TestCase):
+    def test_no_long_wall_at_the_ledges_is_bare_at_eye_height(self):
+        """Half of each room's walls were empty plaster from the boards to the roof."""
+        from .sites import burrow_ledges as site
+        for room in ("WARD", "QUIET WARD", "COME IN", "SURGERY", "MEDICINES", "STAFF", "GUESTS", "TEA ROOM"):
+            half, m, stood = 3.0 if room in ("STAFF", "GUESTS") else 4.0, Mesh(), []
+            site.furnish(SimpleNamespace(put=lambda n, at, *a, **k: stood.append((n, at)), collide=lambda *a: None), m, (0, 0, 0), room)
+            q = np.vstack([t[i].reshape(-1, 3) for part in m.parts.values() for t, _, _, _, i in part])
+            for s in (-1, 1):
+                near = q[(q[:, 0] * s > half - 0.3) & (q[:, 1] > 1.2) & (q[:, 1] < 2.3)][:, 2]
+                tall = [at[2] + d for n, at in stood if at[0] * s > half - 0.6 and ("hooks" in n or "shel" in n or "dresser" in n or "sink" in n or "locker" in n) for d in (-0.8, 0, 0.8)]
+                taken = np.sort(np.concatenate([near, tall, [-half, half - (2.2 if half == 3 or "WARD" in room else 0)]]))
+                self.assertLess(np.diff(taken).max(), 2.6, f"{room}, {'east' if s > 0 else 'west'} wall")
+
+    def test_a_sampler_keeps_its_stitches_inside_its_frame(self):
+        for k in range(len(props_burrow.SAYINGS)):
+            m = props_burrow.sampler(Mesh(), seed=k)
+            t = triangles(m, "cloth")
+            self.assertLess(np.abs(t[..., 0]).max(), 0.3551, props_burrow.SAYINGS[k])
+            self.assertLess(np.abs(t[..., 1]).max(), 0.27)

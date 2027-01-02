@@ -9,6 +9,7 @@ const BAYS := 26
 const HALL := Transform3D(Vector3(0, 1, 0), Vector3(-0.8660254, 0, 0.5), Vector3(0.5, 0, 0.8660254), Vector3(193.98969, -2.5, -112.0))
 ## All of the hall, and how far off its lit windows can still be made out, metres.
 const HALL_ROOM := AABB(Vector3(-11, -1, -50), Vector3(27, 18, 100))
+const DOOR_SEEN := 320.0  ## Metres. Further off than this nobody can tell what is behind the windows of a bay's door.
 const HALL_SEEN := 400.0
 
 var hub := Place.new()
@@ -42,13 +43,17 @@ static func room_of(h: Place) -> AABB:
 
 
 ## Draws the rooms of only those hangars that can be seen from `eye`. A hangar is seen from inside it and from
-## before its door, which has windows. Every door faces away from the hub, so no hangar can be seen from another.
+## before its door, which has windows. From further than DOOR_SEEN they show nothing, so its door must be open. Every door faces away from the hub, so no hangar can be seen from another.
 func look_from(eye: Vector3) -> void:
 	var home := Bays.holding(hangars, eye)
 	var out := hall.to_local(eye)
 	var in_hall := HALL_ROOM.has_point(out)  # its windows look down the axle, where no hangar is
 	for h in hangars:
-		Bays.show(h, h == home if home else not in_hall and h.to_local(eye).z < room_of(h).position.z + 3.0)
+		h.visible = not in_hall
+		var at := h.to_local(eye)
+		var ahead := not in_hall and at.z < room_of(h).position.z + 3.0
+		Bays.show(h, h == home if home else ahead and (at.length() < DOOR_SEEN or h.point_open("door_main_1") > 0.0))
+		Bays.light_outside(h, h == home or (home == null and not in_hall))
 	hall.show_inside(in_hall or (home == null and out.x < 0.0 and out.length() < HALL_SEEN))
 	for p in hall._reflections:  # the wheel turns them, and each time one moves it is drawn again
 		p.visible = in_hall

@@ -3,15 +3,18 @@ class_name AtmosphereMath
 
 const AIR := Vector3(0.0032, 0.0029, 0.0026)
 const DUST := Vector3(0.104, 0.122, 0.152)
-const STORM_GAIN := 40.0
+const STORM_GAIN := 60.0
 
 
-## Share of sunlight reaching `altitude` metres; `sun_sin` is the sine of the sun's elevation.
+## Share of sunlight reaching `altitude` metres; `sun_sin` is the sine of the sun's elevation. `gain` is how many times
+## thicker than the everyday haze a storm is at its worst, and `storm_h` the height it thins out over.
 static func sun_transmittance(altitude: float, sun_sin: float, dust: float,
-		radius := 200000.0, air_h := 8000.0, dust_h := 2000.0, thickness := 1.0) -> Color:
+		radius := 200000.0, air_h := 8000.0, dust_h := 2000.0, thickness := 1.0, gain := STORM_GAIN, storm_h := 4950.0) -> Color:
 	var h := maxf(altitude, -2000.0)
 	var r := radius + h
-	var d := thickness * dust_h * 0.001 * pow(STORM_GAIN, dust) * _chapman(r / dust_h, h / dust_h, sun_sin)
+	var d := thickness * dust_h * 0.001 * _chapman(r / dust_h, h / dust_h, sun_sin)
+	if dust > 0.0:
+		d += thickness * storm_h * 0.001 * (gain - 1.0) * dust * dust * dust * _chapman(r / storm_h, h / storm_h, sun_sin)
 	var a := thickness * air_h * 0.001 * _chapman(r / air_h, h / air_h, sun_sin)
 	var shadow := 1.0
 	if sun_sin < 0.0:

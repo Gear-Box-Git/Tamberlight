@@ -85,15 +85,17 @@ def childrens_plate():
 # ------------------------------------------------------------------ under her
 def lift_rocket(ship, name, x, y, z, r, up):
     """Lift rocket in its well: a short wide bell so that it stays under the hangar floor, held by struts and fed by four pipes. up: height of the belly plate above its mouth."""
-    out, ln = ship.outside, r*.70
+    out, ln = ship.outside, min(r*.70, up-.12)                   # a longer one pokes through the belly plate, which then shows inside it instead of her throat
+    wide = lambda h: r*(.32+.68*(1-h/ln)**.62)                   # of the bell, at a height
     out.join(P.bell(r, ln, hoops=2, n=28).at(x, y, z))
     ship.engine(name, (x, y, z-.05), (0, 0, -1), r, "lift", bay="lift")
     out.join(P.lathe([(r*1.21, up-.02), (r*.70, up-.02)][::-1], "throat", 24).at(x, y, z))
     if fine():
+        out.join(P.lathe([(r*.315, 0), (r*.27, -.05), (r*.24, -.05), (r*.22, 0)][::-1], STEEL, 24).at(x, y, z+ln-.005)).join(P.lathe([(r*.10, 0), (r*.08, -.10), (0, -.13)][::-1], K.CAST, 16).at(x, y, z+ln-.005))    # injector in the throat
         for a in range(45, 360, 90):
             c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
             p = lambda d, h: (x+c*d, y+s*d, z+h)
-            out.join(P.rod(p(r*1.18, .18), p(r*.93, .42), .12, STEEL, 8)).join(P.tube([p(r*1.10, up), p(r*1.10, .75), p(r*.90, .62)], .10, (O.RED, "bare")[a % 2 == 0 or a > 180], 8, .2))
+            out.join(P.rod(p(r*1.18, .18), p(wide(.42)+.12, .42), .12, STEEL, 8)).join(P.tube([p(r*1.10, up), p(r*1.10, .75), p(wide(.62)+.13, .62)], .10, (O.RED, "bare")[a % 2 == 0 or a > 180], 8, .2))
     tag = name.split("engine_")[-1]
     for s in (1, -1):
         d = ship.part(f"panel_{tag}_{'r' if s > 0 else 'l'}", (x+s*r*1.08, y, z-.055))
@@ -101,6 +103,10 @@ def lift_rocket(ship, name, x, y, z, r, up):
         for e in (-.7, 0, .7) if detail() < 2 else ():          # stiffeners inside, hinges on the edge
             d.join(P.box(r*.95, .12, .07, O.DGREY, 0, (-s*r*.535, e*r, .035))).join(P.box(.18, .34, .13, STEEL, 0, (0, e*r, -.03)))
         ship.moves(d, "lift", turn=s*-100, axis="y")
+        for e in (-.7, 0, .7) if detail() < 2 else ():           # two arms from the wall of the well hold each hinge, and a pin goes through all three
+            for q in (-.26, .26):
+                out.join(P.box(.66, .12, .13, O.DGREY, 0, (x+s*(r*1.08+.24), y+e*r+q, z-.055)))
+            out.join(P.rod((x+s*r*1.08, y+e*r-.36, z-.055), (x+s*r*1.08, y+e*r+.36, z-.055), .045, STEEL, 8))
 
 
 PIVOT = -20.65                                                   # height of the legs' axles: the pad just clears the belly above and the doors below

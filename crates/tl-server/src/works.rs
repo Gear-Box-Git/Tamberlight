@@ -107,7 +107,7 @@ impl Works {
         self.kinds_at(port).next().is_some()
     }
     fn kinds_at<'a>(&'a self, port: &'a Port) -> impl Iterator<Item = (&'a Kind, &'a [Method])> {
-        self.kinds.iter().filter(|(p, ..)| p == port.market).map(|(_, k, m)| (k, m.as_slice()))
+        self.kinds.iter().filter(|(p, ..)| p == port.market && port.is_its_own()).map(|(_, k, m)| (k, m.as_slice()))
     }
 
     fn start(&self, method: &Method, kind: &Kind, who: AccountId, kg: i64, now: u64) -> Result<(Batch, Vec<Entry>), JobError> {
