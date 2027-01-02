@@ -349,6 +349,9 @@ impl Wildlife {
         for a in &mut self.animals {
             let spec = cat.get(a.kind);
             a.act_for += dt;
+            if !a.alive() {
+                crate::drive::carry_on(a, hab, dt);
+            }
             if let (Some(len), Some(then)) = (spec.act_seconds(a.act), a.act.then()) {
                 if a.act_for >= len {
                     a.set(then);
@@ -391,9 +394,6 @@ fn harm(a: &mut Animal, spec: &Spec, damage: f64, events: &mut Vec<Event>) {
     a.health -= damage;
     if a.health <= 0.0 {
         a.health = 0.0;
-        a.speed = 0.0;
-        a.slip = 0.0;
-        a.climb = 0.0;
         a.turn = 0.0;
         a.set(Act::Dead);
         events.push(Event::Died { id: a.id, kind: a.kind, at: a.pos });
