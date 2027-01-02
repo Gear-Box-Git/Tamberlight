@@ -107,6 +107,7 @@ func _ready() -> void:
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	hands.more.append(fight.outside_work)
+	hands.more.append(fight.nets.offers)
 	add_child(marks)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)

@@ -286,7 +286,7 @@ func _process(dt: float) -> void:
 	if not doing.is_empty():
 		doing["gone"] += dt
 	_count_down(dt)
-	if state["context"] == "foot":
+	if state["context"] == "foot" or is_down():
 		_keys(state, dt)
 	elif can_answer() and not ui.controls.blocked:
 		_stop_keys()
@@ -536,7 +536,7 @@ func sent(action: Dictionary) -> void:
 
 ## What the buttons do now, put before what `Hands` offers.
 func prompts(rest: Array) -> Array:
-	if not on or ui.state.context != "foot":
+	if not on or ui.state.context != "foot" and not (is_down() and ui.state.context in ["pilot", "gunner"]):
 		return rest
 	if wakes_in >= 0.0:
 		return []

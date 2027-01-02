@@ -73,7 +73,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, bend_past, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, data::Kind as BodyKind, Environment, World};
 
@@ -86,6 +86,8 @@ mod rounds;
 mod patrol_loans;
 #[path = "boarding.rs"]
 mod boarding;
+#[path = "nets.rs"]
+mod nets;
 #[path = "airlock.rs"]
 mod airlock;
 #[path = "hull_work.rs"]
@@ -310,6 +312,7 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    nets: nets::Nets,
     /// Whether everything saved has been looked over, by `resettle`.
     settled: bool,
     /// Who was last aboard a ship, or owned one, when it took or gave a hit.
@@ -841,6 +844,7 @@ impl<S: Storage> Game<S> {
             store: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            nets: Default::default(),
             settled: false,
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
@@ -865,6 +869,7 @@ impl<S: Storage> Game<S> {
         game.old_power = OldPower::open(old, &mut game.doors);
         game.free_caught_ships();
         game.open_prizes()?;
+        game.open_nets()?;
         game.with_crates(|work, jobs, near, next_id| {
             work.reload(jobs, near, next_id)?;
             work.drop_all(jobs, near, now)
@@ -2024,6 +2029,9 @@ impl<S: Storage> Game<S> {
         s.onward = course.round.map(|r| (to, over, r));
         let takes = course.seconds + LANE_CLEAR;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        if self.keep_clear_of_nets(ship) {
+            self.tells.push((tl_combat::To::Crew(ship), tl_combat::Tell::RoundNet { ship }));
+        }
         Ok(())
     }
 
@@ -2936,6 +2944,7 @@ impl<S: Storage> Game<S> {
         knocks.extend(self.part_ships());
         knocks.extend(self.step_traffic());
         self.hold_prizes();
+        self.step_nets();
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
                 c.after_flight(*id, &mut s.state);
@@ -3028,6 +3037,7 @@ impl<S: Storage> Game<S> {
             self.tend_embers();
             self.end_unused_loans();
             self.tend_prizes();
+            self.net_wicks();
             self.bring_in_the_lost();
             if let Err(e) = self.jobs.update(self.now) {
                 log("jobs", e);

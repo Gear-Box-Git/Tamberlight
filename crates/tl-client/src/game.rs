@@ -383,6 +383,12 @@ impl Game {
         }
     }
 
+    /// Where the hub of a pirate net is drawn, or null for one we have not been told of.
+    #[func]
+    fn net_at(&self, id: i64) -> Variant {
+        self.combat.nets.get(&EntityId(id as u64)).and_then(|p| self.view.draw_pose(*p)).map_or(Variant::nil(), |(at, _)| Vector3::new(at.x as f32, at.y as f32, at.z as f32).to_variant())
+    }
+
     /// Where each manned turret of a ship points, by name, in the ship's axes.
     #[func]
     fn turrets_of(&self, ship: i64) -> VarDictionary {
