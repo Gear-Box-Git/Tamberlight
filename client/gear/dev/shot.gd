@@ -145,12 +145,16 @@ func _bounds(root: Node3D) -> AABB:
 
 
 func _studio(size: Vector2i) -> SubViewport:
+	return _studio_in(size, root)
+
+
+func _studio_in(size: Vector2i, under: Node) -> SubViewport:
 	var view := SubViewport.new()
 	view.size = size
 	view.msaa_3d = Viewport.MSAA_4X
 	view.mesh_lod_threshold = lod
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(view)
+	under.add_child(view)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("2a2d2f")

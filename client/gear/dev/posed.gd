@@ -104,16 +104,38 @@ func _rig(body: String) -> PersonRig:
 func _pose(body: String, pose: String, width: float) -> Dictionary:
 	var rig := _rig(body)
 	rig.set_pack_width(width)
+	var best := {}
+	var best_score := -INF
+	var gait := pose.ends_with("_a") or pose.ends_with("_b")
 	var skeleton := rig.get_skeleton()
-	var forward := Vector3.FORWARD
+	_move(rig, pose, 150 if gait else 90, func(frame: int) -> void:
+		# The two ends of a stride or a climb: where one thigh or hand is furthest, then the other.
+		if gait and frame > 60 and _score(skeleton, pose) > best_score:
+			best_score = _score(skeleton, pose)
+			best.assign(_read(body, skeleton)))
+	if best.is_empty():
+		best = _read(body, skeleton)
+	rig.free()
+	await process_frame
+	return best
+
+
+func _score(skeleton: Skeleton3D, pose: String) -> float:
+	var side := "r" if pose.ends_with("_a") else "l"
+	if pose.begins_with("climb"):
+		return _origin(skeleton, "hand_" + side).y - _origin(skeleton, "pelvis").y
+	return _origin(skeleton, "thigh_" + side).z - _origin(skeleton, "calf_" + side).z
+
+
+## Moves someone as the game does until they are in `pose`, calling `each` after every frame.
+func _move(rig: PersonRig, pose: String, frames: int, each: Callable) -> void:
+	var skeleton := rig.get_skeleton()
 	var vel := Vector3.ZERO
 	var stance := 0
 	var pitch := 0.0
-	var pos := Vector3.ZERO
-	var frames := 90
 	match pose:
-		"walk_a", "walk_b": vel = forward * 1.5
-		"run_a", "run_b": vel = forward * 4.5
+		"walk_a", "walk_b": vel = Vector3.FORWARD * 1.5
+		"run_a", "run_b": vel = Vector3.FORWARD * 4.5
 		"crouch": stance = 1
 		"sit": stance = 6
 		"climb_a", "climb_b":
@@ -128,33 +150,13 @@ func _pose(body: String, pose: String, width: float) -> Dictionary:
 		rig.tool_mount().add_child(gun)
 		gun.build("dray_no20")
 		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(true, true), 1.0, 1.0)
-	var gait := pose.ends_with("_a") or pose.ends_with("_b")
-	if gait:
-		frames = 150
-	var best := {}
-	var best_score := -INF
-	var at := pos
+	var at := Vector3.ZERO
 	for i in frames:
 		at += vel * STEP
 		rig.set_motion(at, Basis.IDENTITY, vel, stance, 0.0, pitch)
 		rig.advance(STEP)
 		skeleton.force_update_all_bone_transforms()
-		# The two ends of a stride or a climb: where one thigh or hand is furthest, then the other.
-		if gait and i > 60:
-			var side := "r" if pose.ends_with("_a") else "l"
-			var score := 0.0
-			if pose.begins_with("climb"):
-				score = _origin(skeleton, "hand_" + side).y - _origin(skeleton, "pelvis").y
-			else:
-				score = -(_origin(skeleton, "calf_" + side).z - _origin(skeleton, "thigh_" + side).z)
-			if score > best_score:
-				best_score = score
-				best = _read(body, skeleton)
-	if best.is_empty():
-		best = _read(body, skeleton)
-	rig.free()
-	await process_frame
-	return best
+		each.call(i)
 
 
 func _origin(skeleton: Skeleton3D, bone: String) -> Vector3:
