@@ -85,6 +85,8 @@ mod hull_work;
 mod open_ground;
 #[path = "notices.rs"]
 mod notices;
+#[path = "vault.rs"]
+mod vault;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -235,6 +237,7 @@ pub struct Game<S> {
     making: Option<Making>,
     /// Seams of ore. Comes with trade.
     mining: Option<Mining>,
+    vault: Option<vault::Vault>,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
     /// Who did what, in investigations. Comes with trade.
@@ -530,7 +533,7 @@ impl Streets<'_> {
 
 impl Town for Streets<'_> {
     fn tax(&self, who: AccountId) -> i64 {
-        self.fight.and_then(|f| f.area_tax(who)).unwrap_or(crate::deals::CALM_TAX)
+        self.fight.and_then(|f| f.area_tax(who)).unwrap_or_else(|| if self.here(who).is_some_and(|p| vault::is_lawless(&p.pose())) { 0 } else { crate::deals::CALM_TAX })
     }
     fn price_on(&self, who: AccountId) -> Option<i64> {
         self.fight.and_then(|f| f.price_on(who))
@@ -740,6 +743,7 @@ impl<S: Storage> Game<S> {
             deals: None,
             making: None,
             mining: None,
+            vault: None,
             marks: None,
             cases: None,
             market: None,
@@ -827,7 +831,7 @@ impl<S: Storage> Game<S> {
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
             }
             // `Host::start` put them in the world, which has to be done before `open`.
-            Preview::Outposts if tl_world::outposts_open() => {}
+            Preview::Outposts if tl_world::outposts_open() => self.vault = vault::Vault::open(&mut self.jobs)?,
             Preview::Outposts => return Err(format!("{} is not in this version yet", preview.name())),
             Preview::Craft | Preview::Bases => {
                 // Bases bring workshops with them, whichever comes first.
@@ -1715,6 +1719,7 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if self.vault.as_ref().is_some_and(|v| v.has(self.building(target), &point)) => self.use_vault(who, &point),
             Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2797,6 +2802,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.use_tools(&walks);
+        self.step_vault();
         self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {

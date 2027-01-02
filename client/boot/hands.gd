@@ -37,6 +37,8 @@ const LONGEST := 44
 const PUT_DOWN := 0.9
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## The vault of False Bottom and the hooks of its keys. The same as `KEYS` in crates/tl-server/src/vault.rs.
+const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the red key, one notch", "term_bar": "Take the blue key, two notches", "term_stall_1": "Take the yellow key, three notches"}
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
@@ -234,7 +236,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["pump"] = _interact(id, p["name"])
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]) and not _of_vault(p, place):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -332,6 +334,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
+		"terminal" when _of_vault(p, place):
+			return VAULT[p["name"]]
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
@@ -347,6 +351,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"terminal" when _trade and place.get("place") in TRADES and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
+
+
+static func _of_vault(p: Dictionary, place: Node3D) -> bool:
+	return VAULT.has(p["name"]) and place.get("place") == "false_bottom"
 
 
 static func _story(ask: Variant) -> Dictionary:

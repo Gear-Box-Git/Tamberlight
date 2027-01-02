@@ -200,7 +200,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world)
 - [ ] **WLD-011** Four cave types: sandstone, ice, flooded, lava tube. _Accept:_ More than one exit each; largest takes the rover. (step 5; P10; brief world)
 - [ ] **WLD-012** First Landing: one site, five wings, restorable power, doors stay open. _Accept:_ State persists for the next crew. (step 5; P11; brief world)
-- [ ] **WLD-013** Lawless Grindstone station with colour keys, timed vault, one ship exit. _Accept:_ No patrols, no tax; run completes by bots. (step 5; P12; brief world)
+- [x] **WLD-013** Lawless Grindstone station with colour keys, timed vault, one ship exit. _Accept:_ No patrols, no tax; run completes by bots. (step 5; P12; brief world) _Evidence:_ `crates/tl-server/tests/vault_run.rs`: `bots_rob_the_vault_and_carry_everything_to_their_ship` (the whole run on foot, and one pad), `no_law_no_patrol_and_no_tax_reach_the_station`, `the_vault_pays_once_and_keys_find_their_way_back`.
 - [ ] **WLD-014** About 60 outposts from ten types. _Accept:_ Mine, farm, clinic, relay, garage, fort, smuggler camp, weather post, shelter, scrapyard. (step 5; P13; brief world)
 - [ ] **WLD-015** Two depots with physical cargo in and out. _Accept:_ Player crates visibly arrive and depart. (step 5; P14)
 - [ ] **WLD-016** Carrier Patience plus about 20 wrecks; player wrecks persist. _Accept:_ Wreck survives server restart. (step 3; P15; brief world)
