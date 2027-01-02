@@ -41,8 +41,8 @@ fn deal(g: &mut G, ask: DealAsk) -> Result<(), Refusal> {
 fn shop(g: &mut G) -> Shop {
     g.take_out();
     deal(g, DealAsk::Shop).unwrap();
-    let news = g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Shop(s))) = m { Some(s) } else { None });
-    news.last().expect("a shop")
+    let news = |(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Shop(s))) = m { Some(s) } else { None };
+    g.take_out().into_iter().rev().find_map(news).expect("a shop")
 }
 fn land(g: &mut G, b: &Built) -> bool {
     let FrameId::Body(id) = b.pose.frame else { panic!() };

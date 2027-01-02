@@ -264,12 +264,12 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
-	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	# An outpost's counter trades as well. Maps hang in some places and aboard some ships.
 	var outpost := Desks.new()
 	outpost.position = Vector3(0, 0, -3000)
 	all.add_child(outpost)
 	all.places[6] = outpost
-	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Buy and sell"])
 	outpost.desk = "term_map"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
 	expect(hands.press(me, -1, use), {"screen": "map"})
