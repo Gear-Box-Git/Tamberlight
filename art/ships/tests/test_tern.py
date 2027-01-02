@@ -83,6 +83,12 @@ class Outside(unittest.TestCase):
                 hits = sum(len(touch(a, b)) for a in upper for b in lower)
                 self.assertEqual(hits, 0)
 
+    def test_the_nose_leg_swings_clear_of_its_doors(self):
+        for at in (.35, .4, .45, .5, .6, .8, 1):
+            p = moved(gear=at)
+            with self.subTest(at=at):
+                self.assertEqual([len(touch(p["gear_leg_nose"], p["gear_door_nose_"+k])) for k in "ab"], [0, 0])
+
     def test_the_docked_door_stands_clear_of_the_frame(self):
         p = moved(dock_side=1)
         self.assertEqual(len(touch(p["door_side"], p["hull"])), 0)

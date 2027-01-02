@@ -1,19 +1,20 @@
 //! The law as the server keeps it: where each area is, who saw what, and what is saved.
 
+use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{
     fight::{CrimeCard, RecordCard, Threat},
-    AccountId, FrameId,
+    AccountId, FrameId, Tick,
 };
 use tl_law::{
     book::Witness,
     hits::{Damage, HitLog, Standing, Verdict},
     marshal::{active_minutes, MarshalOffice},
     prison::Prison,
-    Crime, LawBook, LawSpec, Level, Relation, Report, Reported, Time,
+    spec::Reach, Crime, LawBook, LawSpec, Level, Relation, Report, Reported, Time,
 };
-use tl_world::body;
+use tl_world::{body, Environment, World};
 
 /// Area keys, whether they are lawless, and their names on the screen.
 pub const AREAS: [(&str, bool, &str); 6] = [
@@ -34,6 +35,28 @@ pub fn area(outside: FrameId) -> &'static str {
         FrameId::Body(body::HALE) => "hale",
         _ => "open",
     }
+}
+
+/// How far into open space each level sends its patrols, in metres from the nearest town's world.
+fn reaches(reach: Reach) -> f64 {
+    match reach {
+        Reach::NearStations => 5.0e4,
+        Reach::MainRoutes => 3.0e6,
+        Reach::AllRoutes => 1.5e7,
+        Reach::Everywhere => f64::INFINITY,
+    }
+}
+
+/// Whose law holds at a place in open space, where the patrols of a tense area go further. None does in
+/// the middle of the Grindstone.
+pub fn beyond(world: &World, at: DVec3, tick: Tick, book: &LawBook) -> &'static str {
+    const TOWNS: [(u16, &str); 4] = [(body::CORRIN, "corrin"), (body::ORU, "oru"), (body::SILL, "sill"), (body::HALE, "hale")];
+    if world.belt().is_some_and(|b| b.law_area(at).is_some()) {
+        return "open";
+    }
+    let far = |id: u16| world.body_pose(id, tick).pos.distance(at) - world.body(id).map_or(0.0, |b| b.radius);
+    let holds = TOWNS.iter().map(|(id, key)| (far(*id), *key)).filter(|(d, key)| *d <= reaches(book.known(key).reach));
+    holds.min_by(|a, b| a.0.total_cmp(&b.0)).map_or("open", |t| t.1)
 }
 
 pub fn area_name(key: &str) -> &'static str {
@@ -62,6 +85,8 @@ pub struct Harm {
     pub died: bool,
     /// False for what a plate or a shield took whole.
     pub lasting: bool,
+    /// It left their ship dead in space.
+    pub stopped: bool,
     /// The one hurt is one of the computer's outlaws.
     pub outlaw: bool,
     /// A marshal on shift, against someone the law looks for.
@@ -128,14 +153,19 @@ impl Law {
 
     /// One person hurt another. Returns whether to warn the attacker, and the crime if one went on record.
     pub fn harmed(&mut self, harm: &Harm, area: &str, witnesses: impl FnOnce() -> Vec<(Witness, bool)>, now: Time) -> (bool, Option<(u64, Crime)>) {
-        let Harm { by, on, died, lasting, outlaw, on_duty, ties } = *harm;
-        let damage = if died { Damage::Kill } else if lasting { Damage::Hull } else { Damage::Shield };
+        let Harm { by, on, died, lasting, stopped, outlaw, on_duty, ties } = *harm;
+        let damage = if died { Damage::Kill } else if stopped { Damage::Ship } else if lasting { Damage::Hull } else { Damage::Shield };
         let standing = Standing { victim_is_outlaw: outlaw || self.book.is_outlaw(on), at_war: ties.at_war, on_duty, ..Standing::default() };
         match self.hits.hit(by, on, damage, standing, now) {
             Verdict::Crime(crime) => (false, self.report(crime, by, Some(on), area, ties.linked, witnesses(), now)),
             Verdict::Warning => (true, None),
             _ => (false, None),
         }
+    }
+
+    /// Whether they were charged over this victim a short while ago.
+    pub fn charged(&self, by: AccountId, on: AccountId, now: Time) -> bool {
+        self.hits.charged(by, on, now)
     }
 
     #[allow(clippy::too_many_arguments)]

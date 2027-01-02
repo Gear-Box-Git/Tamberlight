@@ -167,22 +167,25 @@ static func clamp_words(s: Dictionary) -> String:
 	return ". Passing at %d m/s, %s%d to clamp on" % [roundi(drift), "come nearer and slow to " if s["clamp"] == "far" else "slow to ", roundi(s["clamp_slow"])]
 
 
-## Raiders wear a chevron and brackets, others a plain diamond, so that shape says who is who.
+## Raiders and outlaws wear a chevron and brackets, others a plain diamond, so that shape says who is who.
 func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var chosen: bool = c["id"] == _s["target"]
 	var there: Vector3 = c["position"]
 	var gone: bool = c["status"] != "Working"
-	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if c["raider"] else UiStyle.good())
+	var foe: bool = c["raider"] or c.get("wanted", false)
+	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if foe else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
 	if c["status"] == "Disabled": words += "  dead in space" + (clamp_words(_s) if chosen and c["far"] < 2000.0 else "")
 	elif c.get("running", false): words += "  running"
+	elif c.get("wanted", false): words += "  wanted"
+	elif c.get("patrol", false): words += "  patrol"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
-		if chosen or (c["raider"] and not gone):
+		if chosen or (foe and not gone):
 			_pointer(cam, there, words if chosen else "", colour)
 		return
 	var r := clampf(14.0 / tan(deg_to_rad(cam.fov / 2.0)) * size.y / maxf(c["far"], 1.0), 12.0, 90.0)
-	if not c["raider"]:
+	if not foe:
 		UiHudDraw.diamond(self, at + Vector2(0, -r - 8), 5, colour)
 	else:
 		UiHudDraw.stroke(self, PackedVector2Array([at + Vector2(-6, -r - 12), at + Vector2(0, -r - 5), at + Vector2(6, -r - 12)]), colour, 2.0)

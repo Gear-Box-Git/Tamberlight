@@ -436,8 +436,10 @@ func _mark(id: int) -> void:
 func _next(honest_too := false) -> int:
 	var cam := get_viewport().get_camera_3d()
 	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
+	if all.is_empty():
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("wanted", false) and c["status"] != "Destroyed")
 	if all.is_empty() and honest_too: # only when asked for by name, so that nobody fires on one by mistake
-		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working" or c.get("prize", false))
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return (c.get("trader", false) or c.get("patrol", false)) and c["status"] == "Working" or c.get("prize", false))
 	if cam == null or all.is_empty():
 		return -1
 	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)
