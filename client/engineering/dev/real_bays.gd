@@ -18,6 +18,7 @@ class Stage:
 	var players := {}
 	var prizes := {}
 	var locks := {}
+	var rovers := {}
 
 
 static func ships() -> PackedStringArray:
