@@ -37,6 +37,7 @@ const SCREENS := {
 	"stories": preload("res://ui/screens/stories_screen.gd"),
 	"talk": preload("res://ui/screens/talk_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
+	"nearby": preload("res://ui/screens/nearby_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
@@ -170,6 +171,7 @@ func _process(dt: float) -> void:
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	if UiState.at_station(state.combat, state.context, state.person):
 		controls.context = "station"
+	controls.speed_now = float(state.ship.get("speed", 0.0))
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()

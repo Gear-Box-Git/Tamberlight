@@ -605,3 +605,43 @@ func test_no_setting_is_forgotten() -> void:
 		check("\"%s\"" % k in all, "nothing reads the setting " + k)
 	for k in ["fov", "bob"]:
 		check("camera.%s = UiSettings.shared().get_value(\"%s\")" % [k, k] in FileAccess.get_file_as_string("res://boot/boot.gd"), "the player's own view follows " + k)
+
+
+func test_cruise_and_speed_limit() -> void:
+	var c := _controls("pilot")
+	var press := func(k: Key) -> Dictionary:
+		c.feed(key(k))
+		c.poll()
+		c.feed(key(k, false))
+		c.poll()
+		return c.pilot_input(0.0)
+	c.throttle = 0.7
+	c.speed_now = 212.4
+	var sent: Dictionary = press.call(KEY_U)
+	same([sent["assists"]["cruise"], sent["throttle"]], [true, 0.0], "the engine holds the speed, so the lever goes back")
+	same(press.call(KEY_6)["assists"]["speed_limit"], 212.0, "no faster than now")
+	same(press.call(KEY_6)["assists"]["speed_limit"], 0.0, "and off again")
+	c.feed(key(KEY_SHIFT))
+	c.poll()
+	check(not c.pilot_input(0.1)["assists"]["cruise"], "touching the lever takes the speed back")
+	c.feed(key(KEY_SHIFT, false))
+	press.call(KEY_U)
+	check(not press.call(KEY_X)["assists"]["cruise"], "engines off means off")
+	press.call(KEY_U)
+	press.call(KEY_6)
+	c.context = "foot"
+	c.context = "pilot"
+	same([c.cruise, c.speed_limit], [false, 0.0], "the next flight starts without them")
+	c.speed_now = 0.0
+	same(press.call(KEY_6)["assists"]["speed_limit"], UiControls.LEAST_LIMIT, "never so low that the ship seems broken")
+	# A stick's lever left forward does not end it. Pulling it back and pushing it again does.
+	c.feed(axis(3 as JoyAxis, -1.0, false))
+	press.call(KEY_U)
+	c.feed(axis(3 as JoyAxis, -0.5, false))
+	c._use_device("stick")
+	check(c.pilot_input(0.0)["assists"]["cruise"], "lever still forward")
+	for v in [1.0, -0.5]:
+		c.feed(axis(3 as JoyAxis, v, false))
+		c.pilot_input(0.0)
+	check(not c.cruise, "lever used again")
+	c.free()

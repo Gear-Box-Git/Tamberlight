@@ -40,6 +40,7 @@ const SPEC := {
 
 	"assist_g": ["Flying", "Limit turning force", true, "switch", null, "Keeps you awake in hard turns."],
 	"assist_stall": ["Flying", "Prevent stalls", true, "switch", null, "Lowers the nose before the wings let go."],
+	"assist_landing": ["Flying", "Gentle near the ground", true, "switch", null, "With the landing gear down, the ship answers more softly and sinks more slowly."],
 
 	"vol_main": ["Sound", "Everything", 0.8, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_effects": ["Sound", "Ship and world", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],

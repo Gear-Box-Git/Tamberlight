@@ -17,6 +17,7 @@ const ZOOM_STEP := 1.15
 const TWICE_MS := 350 ## pressing "look around" again within this puts the view straight again
 const NEARLY := 0.05 ## a view let go this close to straight ahead, radians, goes back to it
 const KEEP_S := 1.0 ## a view is saved once it has been still this long
+const LEAST_LIMIT := 5.0 ## m/s: with less, a ship could seem broken
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
@@ -51,6 +52,12 @@ var autoland := false
 ## Inertial dampeners: let go and the ship, or you in your suit, comes to rest. One switch for both.
 ## On every time the game starts.
 var dampeners := true
+## Keep the speed the ship has, with the engine lever at nothing.
+var cruise := false
+## The main engines go no faster, m/s. 0 is no limit.
+var speed_limit := 0.0
+## How fast the ship goes now, for setting those. From UiRoot.
+var speed_now := 0.0
 var yaw := 0.0
 var pitch := 0.0
 ## Where a gunner aims, in the ship's own axes, radians.
@@ -238,6 +245,7 @@ func release_all() -> void:
 ## Shuts the engines whatever the lever says.
 func cut_engines() -> void:
 	throttle = 0.0
+	cruise = false
 	_lever_waits = true
 
 
@@ -293,6 +301,8 @@ func pilot_input(dt: float) -> Dictionary:
 		throttle = 0.0 if _lever_waits else lever
 	else:
 		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * LEVER_SPEED, 0, 1)
+	if throttle > 0.02:
+		cruise = false # the pilot has the lever again
 	return {
 		"translate": Vector3(
 			strength("push_right") - strength("push_left"),
@@ -303,6 +313,7 @@ func pilot_input(dt: float) -> Dictionary:
 		"assists": {
 			"hold_velocity": dampeners, "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
+			"cruise": cruise, "speed_limit": speed_limit, "landing": opts.get_value("assist_landing"),
 		},
 		"trigger": _trigger("fire", "fire_stun"),
 	}
@@ -357,11 +368,20 @@ func _pressed(id: String) -> void:
 		"foot_run": _run = not _run
 		"foot_down": _crouch = not _crouch
 		"foot_up": _crouch = false
-		"throttle_cut": throttle = 0.0
+		"throttle_cut":
+			throttle = 0.0
+			cruise = false
+		"cruise":
+			var on := not cruise
+			cut_engines()
+			cruise = on
+		"speed_limit": speed_limit = maxf(roundf(speed_now), LEAST_LIMIT) if speed_limit == 0.0 else 0.0
 		"gear": gear_down = not gear_down
 		"panels": panels_open = not panels_open
 		"lift_engines": lift_engines = not lift_engines
-		"autoland": autoland = not autoland
+		"autoland":
+			autoland = not autoland
+			cruise = false
 		"dampeners":
 			if not blocked and (context == "pilot" or floating):
 				dampeners = not dampeners
@@ -413,6 +433,8 @@ func _set_context(to: String) -> void:
 		for key: String in _held:
 			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):
 				_stale[key] = true
+		cruise = false
+		speed_limit = 0.0
 	context = to
 
 

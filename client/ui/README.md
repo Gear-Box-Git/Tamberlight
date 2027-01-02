@@ -41,6 +41,10 @@ On in every shared world, and not in single player. `UiState.social` holds `open
 
 `UiState.places` comes from `Game.trips()`: `pilot.rs` plots the same course as the server would, and `map.rs` in tl-client adds the weather, the law and who is there. The party is named, as are friends in sight. Of everyone else the server says only how many there are, in fives, and nothing where there is no law.
 
+## People near you, money and voices
+
+`UiNearbyScreen` (screen `nearby`, from the menu and the wrist device's crew page) needs no preview. It mutes a voice by name through `UiGameLink.mute`, which holds until the game ends, and sends money with `UiGameLink.send_money`. The link keeps `paying` until the server answers that very request, so nothing can be paid twice. Only crates carried can be paid by a share of the profit: `contract_screen.gd` has the words, and the rules are in `crates/tl-jobs/src/contracts.rs`.
+
 ## A new player's first job
 
 While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job board leads to it and the HUD says to choose. It sends `{"type": "Begin", "start": key}` and closes when `begin` comes back empty. `UiDemo.begin()` shows the shape.
@@ -52,6 +56,10 @@ While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job
 ## Typing with a controller or stick
 
 `UiKeyboard` (`widgets/ui_keyboard.gd`) is keys on the screen. `UiRoot` adds one, so every `LineEdit` under it has it with nothing to do: accept on a field with a controller or flight stick brings it up, and the chat button opens chat with it up. It types into the field as a keyboard would (`max_length`, `text_changed`), Done emits `text_submitted`, cancel closes only the keys, and a real keyboard puts it away. Four directions and accept reach every key; a controller also has X delete, Y space, LB Shift and Menu done. Give a field that is built anew the same `key` meta, so the keys carry on into the new one.
+
+A stick, a throttle and pedals are often three devices. `UiSticks` numbers them by what they are, so bindings survive a restart: `stick:a0` is the first, `stick:s2a0` the second. It also takes flight gear off Godot's list of controllers. Godot reports a hat as buttons 12 to 15 of the stick, so nothing is bound to those. `UiControls.HELD` lists what one press can keep on, for the setting "Hold to aim, grip and boost". A button that is also half of a pair (RB) acts when it is let go alone.
+
+`cruise` keeps the present speed and `speed_limit` holds the main engines to it. Both end when the pilot leaves the seat, and cruise when the lever is touched.
 
 ## Models
 
@@ -94,6 +102,8 @@ A third argument to the capture sets text size, such as `2.0`.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
 `tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
+
+`tests/live_money.gd` mutes, sends money, and has a crate carried for a share that is then paid, in about a minute. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
 `tests/live_guard.gd` hires a bodyguard, with a second player who signs and is paid, in about five minutes.
