@@ -31,7 +31,7 @@
             (tag: "letter_door", what: "person_waiting_for_letter", at: "vantry.pad"),
             (tag: "empty_bag", what: "person_clerk", at: "vantry.pad"),
         ],
-        score: (what: "Round, seconds", lower_is_better: true, tiers: [(200, 100), (300, 90)], otherwise: 80),
+        score: (what: "Round, seconds", lower_is_better: true, tiers: [(215, 100), (320, 90)], otherwise: 80, clock: (1, 2)),
         steps: [
             (goal: Do(Take, "letter_bag", 1), title: "Pick up the letter bag", hint: "Walk up to the case beyond pad one. The clock runs from the first letter until the bag is back."),
             (goal: Do(Reach, "letter_door", 4), title: "Hand out four letters", hint: "Port office, pad two, pad three, then the clinic door. Each marker shows who waits. Run."),

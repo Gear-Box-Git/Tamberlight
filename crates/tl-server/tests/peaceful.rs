@@ -685,9 +685,70 @@ fn a_rough_ride_and_a_hot_hull_cost_pay() {
     fly(&mut p, 0.9, 400.0, 2);
     assert!((whole - care(&p) - 20.0).abs() < 2.0, "a tenth of the hull is 20 points: {whole} and then {}", care(&p));
     assert!(p.g.jobs().job(p.job).unwrap().score.is_some_and(|s| s < 85));
+    // Out of the seat they still sit in the same ship, and knocks count. Another ship's old dents do not.
+    let (ill, hull) = (care(&p), p.hull);
+    p.g.move_person(ANN, Pose { frame: FrameId::Interior(hull), pos: tl_sim::cabin::cabin("tern").unwrap().seat("seat_pilot").unwrap().pos + DVec3::Z, rot: DQuat::IDENTITY });
+    fly(&mut p, 0.85, 400.0, 2);
+    let up = care(&p);
+    assert!((8.0..12.5).contains(&(ill - up)), "a knock with nobody in the seat: {ill} and then {up}");
     // Hurt so badly that it is the job's mishap.
     fly(&mut p, 0.2, 400.0, 2);
     assert_eq!((care(&p), lost(&p)), (0.0, 25));
+}
+
+/// Jobs taken, chosen in and given up again and again would have made friends for nothing.
+#[test]
+fn thanks_come_once_the_job_is_paid() {
+    let mut c = example();
+    c.twists.get_mut("example").unwrap().choices[0].options.iter_mut().for_each(|o| o.thanks = vec![("storm_station".into(), 7)]);
+    let trust = |p: &Play| p.g.jobs().player(ANN).unwrap().trust.get("storm_station").map_or(0, |t| t.points);
+    let begin = |c: &Content| {
+        let mut p = Play::begin(c, "example", 1, false).unwrap();
+        while p.state().unwrap().0 < 2 {
+            p.step().unwrap();
+        }
+        p
+    };
+    let mut p = begin(&c);
+    assert_eq!(trust(&p), 0);
+    let job = p.job;
+    p.ask(ANN, Action::AbandonJob { job }).unwrap();
+    assert_eq!(trust(&p), 0);
+    let mut p = begin(&c);
+    while p.state().is_some() {
+        p.step().unwrap();
+    }
+    assert_eq!(trust(&p), 7);
+}
+
+/// A race could be won by flying the last stretch alone fast: only the line past the last bend was timed.
+#[test]
+fn the_clock_of_a_race_runs_over_all_its_timed_steps() {
+    tl_world::set_outposts(true);
+    let mut content = Content::load(&data()).unwrap();
+    content.jobs.values_mut().for_each(|d| d.after = None);
+    for (key, clock) in [("racing_vex_alone", (3, 5)), ("racing_no_lights_canyon", (6, 7)), ("courier_canyon_letters", (1, 2))] {
+        let mut p = Play::begin(&content, key, 1, false).unwrap();
+        assert_eq!(p.def.score.as_ref().unwrap().clock, Some(clock), "{key}");
+        let mut waited = 0;
+        while p.state().is_some_and(|s| s.0 < clock.1) {
+            let at = p.state().unwrap().0;
+            p.step().unwrap_or_else(|e| panic!("{key}, step {at}: {e}"));
+            assert!(p.g.jobs().job(p.job).is_none_or(|j| j.score.is_none()), "{key}: scored before the end");
+            if p.state().unwrap().0 > clock.0 {
+                p.wait(20.0);
+                waited += 20;
+            }
+        }
+        let last = p.state().unwrap().0;
+        let before = p.g.jobs().job(p.job).unwrap().clone();
+        p.step().unwrap();
+        // The job may have closed with it: then what was paid tells.
+        match p.g.jobs().job(p.job) {
+            Some(j) => assert!(j.score.is_some_and(|s| s >= waited), "{key}, step {last}: {:?} after {waited} s", j.score),
+            None => assert!(before.score.is_none()),
+        }
+    }
 }
 
 /// Or the bonus could be had for one crate bought and sold ten times, or without flying anything over.
@@ -706,6 +767,15 @@ fn what_is_sold_back_to_the_same_shop_counts_for_no_trade() {
     let items = goods(&p);
     p.ask(ANN, Action::Deal(DealAsk::Sell { items, at_least: 0 })).unwrap();
     assert_eq!((count(&p), p.state().unwrap().0 <= step), (0, true));
+    // Two lots bought and one sold back: what the job asks for is still there.
+    p.trade(Verb::Buy, &good, kg).unwrap();
+    let first = goods(&p);
+    p.trade(Verb::Buy, &good, 1).unwrap();
+    let more = goods(&p).into_iter().filter(|i| !first.contains(i)).collect();
+    p.ask(ANN, Action::Deal(DealAsk::Sell { items: more, at_least: 0 })).unwrap();
+    assert_eq!(count(&p), kg, "only what was too much went back");
+    let items = goods(&p);
+    p.ask(ANN, Action::Deal(DealAsk::Sell { items, at_least: 0 })).unwrap();
     // Bought where the job ends, and sold there.
     p.def.from = p.def.to.clone();
     p.trade(Verb::Buy, &good, kg).unwrap();

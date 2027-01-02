@@ -40,6 +40,8 @@ struct Told {
 
 /// The gates, markers and ships of jobs are all nearer to their port than this, metres.
 const ABROAD: f64 = 60_000.0;
+/// The same for a whole world: how high over it.
+const OVER_A_WORLD: f64 = 200_000.0;
 
 /// Nobody walks further than this from the middle of a town or station, metres.
 const ON_FOOT: f64 = 2_000.0;
@@ -303,9 +305,11 @@ pub fn is_far(view: &View, subject: EntityId, body: u16) -> bool {
 }
 
 /// Whether a place is further off than anything its jobs do around it, so that the next step is the flight there.
+/// A world is as near as its ground or its clouds, not its middle.
 pub fn is_abroad(view: &View, subject: EntityId, body: u16) -> bool {
-    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
-    away.is_some_and(|d| d > ABROAD)
+    let world = view.bodies().iter().find(|b| b.id == body && matches!(b.kind, Kind::Giant | Kind::Moon)).map_or(0.0, |b| b.radius);
+    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length() - world);
+    away.is_some_and(|d| d > if world > 0.0 { OVER_A_WORLD } else { ABROAD })
 }
 
 /// Every town, outpost and station there is, for the map.
@@ -510,6 +514,14 @@ pub mod tests {
     }
 
     /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.
+    /// Jobs in the clouds of Ondra told their pilots to fly to Ondra.
+    #[test]
+    fn whoever_is_in_the_clouds_of_a_world_is_there() {
+        let ondra = View::default().bodies().iter().find(|b| b.kind == Kind::Giant).map(|b| (b.id, b.radius)).unwrap();
+        let over = |up: f64| is_abroad(&ship_at(ondra.0, DVec3::X * (ondra.1 + up)), EntityId(1), ondra.0);
+        assert_eq!([over(-20_000.0), over(14_000.0), over(150_000.0), over(1.0e6)], [false, false, false, true]);
+    }
+
     #[test]
     fn where_you_are_going_is_marked_however_far() {
         let _held = outposts(true);

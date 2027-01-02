@@ -52,6 +52,9 @@ pub struct Job {
     pub lost: u8,
     #[serde(default)]
     pub score: Option<u32>,
+    /// Clients who think better of the crew for what they chose, and by how much, once they are paid.
+    #[serde(default)]
+    pub thanks: Vec<(String, i32)>,
     /// Set when another player is the client.
     #[serde(default)]
     pub contract: Option<Contract>,

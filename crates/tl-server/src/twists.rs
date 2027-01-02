@@ -5,7 +5,7 @@ use crate::marks::Visitor;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use tl_core::{msg::GameEvent, AccountId, FrameId, Pose, TxId};
+use tl_core::{msg::GameEvent, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{marks::Mark, twists::{Choice, Sees, Twist, SURE}, Ctx, Goal, Job, JobError, Jobs, Verb};
 use tl_ledger::{RecordChange, Storage};
 
@@ -29,7 +29,8 @@ struct Made {
 
 struct Cared {
     left: f64,
-    hull: Option<f64>,
+    /// How whole the ship was that they were in, and which that was.
+    hull: Option<(ItemId, f64)>,
     stage: u8,
 }
 
@@ -102,6 +103,10 @@ impl Twists {
         let mut held = HashMap::new();
         let mut eyed = HashMap::new();
         for job in jobs.with_twists() {
+            // Time stands still while nobody of the crew is there.
+            if !job.crew.iter().any(|c| visitors.contains_key(&c.who)) {
+                continue;
+            }
             let t = &jobs.content().twists[&job.def];
             let here = || job.crew.iter().filter_map(|c| Some((c.who, visitors.get(&c.who)?)));
             let steps = &jobs.content().jobs[&job.def].steps;
@@ -129,11 +134,12 @@ impl Twists {
                     c.left += care.gains.iter().filter(|g| (c.stage..job.stage).contains(&g.0) && job.count_at(g.0) > 0).map(|g| g.1).sum::<f64>();
                     c.stage = job.stage;
                 }
-                // Time stands still while nobody of the crew is there.
                 if let Some((who, _)) = here().next() {
-                    let flown = here().find_map(|(_, v)| v.ship);
-                    let hurt = flown.map_or(0.0, |s| (c.hull.unwrap_or(s.hull) - s.hull).max(0.0));
-                    c.hull = flown.map(|s| s.hull).or(c.hull);
+                    // The ship the job is flown in, if somebody is in it, or else any that one of them is in.
+                    let rides = || here().filter_map(|(_, v)| v.rides);
+                    let flown = rides().find(|s| Some(s.item) == job.ship).or_else(|| rides().next());
+                    let hurt = flown.map_or(0.0, |s| c.hull.filter(|h| h.0 == s.item).map_or(0.0, |h| (h.1 - s.hull).max(0.0)));
+                    c.hull = flown.map(|s| (s.item, s.hull)).or(c.hull);
                     c.left -= care.harm(job.stage, flown.map_or(0.0, |s| s.felt), hurt, dt);
                     c.left = c.left.clamp(0.0, 100.0);
                     if let Some((verb, what)) = care.zero.as_ref().filter(|_| c.left <= 0.0 && before > 0.0) {
@@ -152,7 +158,7 @@ impl Twists {
                     // How near somebody is, and how near they may come.
                     let near = |v: &Visitor| {
                         let (pose, quiet) = match eye.sees {
-                            Sees::Ships => v.ship.map(|s| (s.pose, s.quiet))?,
+                            Sees::Ships => v.rides.map(|s| (s.pose, s.quiet))?,
                             Sees::People => v.feet.map(|f| (f, v.crouched))?,
                         };
                         Some((into(&pose, at.frame)?.pos.distance(at.pos), if quiet { eye.quiet } else { eye.reach }))
@@ -180,11 +186,20 @@ impl Twists {
         self.held = held;
         self.eyed = eyed;
         for d in did {
-            match d {
-                Did::Picked { who, job, step, pick } => told.extend(self.picked(jobs, who, job, step, pick, now)?),
-                Did::Scored { job, left } => drop(jobs.score(ctx(now), job, left)?),
-                Did::Zero { who, job, verb, what } => drop(jobs.did(ctx(now), who, Some(job), verb, &what, 1)?),
-                Did::Seen { who, job, what } => drop(jobs.did(ctx(now), who, Some(job), Verb::Seen, &what, 1)?),
+            let (Did::Picked { job, .. } | Did::Scored { job, .. } | Did::Zero { job, .. } | Did::Seen { job, .. }) = &d;
+            // Something else in this very tick may have ended it.
+            if jobs.job(*job).is_none() {
+                continue;
+            }
+            let done = match d {
+                Did::Picked { who, job, step, pick } => self.picked(jobs, who, job, step, pick, now).map(|crew| told.extend(crew)),
+                Did::Scored { job, left } => jobs.score(ctx(now), job, left).map(drop),
+                Did::Zero { who, job, verb, what } => jobs.did(ctx(now), who, Some(job), verb, &what, 1).map(drop),
+                Did::Seen { who, job, what } => jobs.did(ctx(now), who, Some(job), Verb::Seen, &what, 1).map(drop),
+            };
+            // One job that cannot go on must not hold up the others.
+            if let Err(e) = done {
+                eprintln!("twists: {e}");
             }
         }
         self.cared.retain(|job, _| jobs.job(*job).is_some());
@@ -217,8 +232,7 @@ impl Twists {
                 jobs.score(ctx(now), id, score)?;
             }
             if !option.thanks.is_empty() {
-                let thanks: Vec<_> = crew.iter().flat_map(|w| option.thanks.iter().map(|(client, n)| (*w, client.clone(), *n))).collect();
-                jobs.outcome(ctx(now), Vec::new(), &thanks)?;
+                jobs.thank(ctx(now), id, &option.thanks)?;
             }
             with.records.push(record(id, &made));
             jobs.did(with, who, Some(id), verb, &target, 1)?;

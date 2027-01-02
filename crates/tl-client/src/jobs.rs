@@ -81,9 +81,10 @@ impl Jobs {
             }
             GameEvent::JobCount { job, stage, done } => {
                 // The first gate starts the clock.
-                let timed = |c: &&JobCard| c.id == *job && self.content.def(&c.key).is_some_and(|d| d.score.is_some());
-                if *done == 1 && self.active.iter().any(|c| timed(&c)) {
-                    self.races.entry(*job).or_insert_with(Instant::now);
+                let clock = |s: &tl_jobs::Score| s.lower_is_better && s.clock.is_none_or(|c| c.0 == *stage);
+                let timed = |c: &JobCard| c.id == *job && self.content.def(&c.key).is_some_and(|d| d.score.as_ref().is_some_and(clock));
+                if *done == 1 && self.active.iter().any(timed) {
+                    self.races.insert(*job, Instant::now());
                 }
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
                     (c.stage, c.done) = (*stage, *done);
@@ -127,16 +128,21 @@ impl Jobs {
         self.active.iter().find_map(to_do)
     }
 
-    /// What is special about the job in hand that is shown, and the step it is at.
-    pub fn twist(&self) -> Option<(&Twist, u8)> {
-        self.active.iter().find_map(|c| Some((self.content.twists.get(&c.key)?, c.stage)))
+    /// What is special about each job in hand, and the step it is at.
+    pub fn twists(&self) -> impl Iterator<Item = (&Twist, u8)> {
+        self.active.iter().filter_map(|c| Some((self.content.twists.get(&c.key)?, c.stage)))
     }
 
     /// Everything the crew can pick between now, each with its name.
     pub fn choices(&self) -> Vec<(&str, Mark)> {
-        let Some((t, stage)) = self.twist() else { return Vec::new() };
-        let of = t.choices.iter().filter(|c| c.step == stage);
-        of.flat_map(|c| c.options.iter().enumerate().filter_map(|(i, o)| Some((o.name.as_str(), c.mark(i)?)))).collect()
+        let of = |card: &JobCard| {
+            let all = self.content.twists.get(&card.key)?.choices.iter().filter(|c| c.step == card.stage);
+            // What the card says was wrong is not offered again.
+            let wrong = |name: &str| card.notes.contains(&format!("It was not this one: {name}."));
+            let left: Vec<_> = all.flat_map(|c| c.options.iter().enumerate().filter(|(_, o)| !wrong(&o.name)).filter_map(|(i, o)| Some((o.name.as_str(), c.mark(i)?)))).collect();
+            (!left.is_empty()).then_some(left)
+        };
+        self.active.iter().find_map(of).unwrap_or_default()
     }
 
     /// Where to go on to past a step that can be left out: the title of each step, and its first point.

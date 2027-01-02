@@ -267,6 +267,16 @@ impl Default for Mark {
 }
 
 impl Mark {
+    /// The speed that it asks for, in words for its marker. Empty if any will do.
+    pub fn pace(&self) -> String {
+        match (self.least, self.most) {
+            _ if self.by != By::Ship => String::new(),
+            (Some(l), Some(m)) => format!(", {l:.0} to {m:.0} m/s"),
+            (Some(l), None) => format!(", over {l:.0} m/s"),
+            (None, Some(m)) => format!(", under {m:.0} m/s"),
+            _ => String::new(),
+        }
+    }
     /// Whether somewhere, from this point and in its own axes, is inside it.
     pub fn holds(&self, from: DVec3) -> bool {
         match self.tall {

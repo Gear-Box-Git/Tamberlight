@@ -14,6 +14,7 @@ pub const KIND_CLOCK: &str = "job_clock";
 /// A ship as its pilot's job sees it.
 #[derive(Clone, Copy, Debug)]
 pub struct Flown {
+    pub item: ItemId,
     pub pose: Pose,
     pub vel: Velocity,
     /// No thrust and no lift engines.
@@ -30,6 +31,8 @@ pub struct Flown {
 pub struct Visitor {
     /// The ship they fly.
     pub ship: Option<Flown>,
+    /// The ship they are in, whoever flies it, and if nobody does.
+    pub rides: Option<Flown>,
     /// The kind of ship they are in on foot, if it is their crew's.
     pub inside: Option<String>,
     pub crouched: bool,
@@ -37,7 +40,7 @@ pub struct Visitor {
     pub works: Option<(ToolHead, Pose)>,
     /// Where they stand, unless seated.
     pub feet: Option<Pose>,
-    /// Their ships that stand at a port or an outpost, and which.
+    /// Ships of theirs, and of others on the same job, that stand at a port or an outpost, and which.
     pub docked: Vec<(ItemId, &'static str)>,
 }
 
@@ -105,8 +108,8 @@ fn read((job, v): (String, Vec<u8>)) -> Option<(u64, u64)> {
 
 #[derive(Default)]
 pub struct Marks {
-    /// Seconds spent at the point in hand, by job.
-    spent: HashMap<u64, f64>,
+    /// Seconds spent at the point in hand, by job, step and point.
+    spent: HashMap<(u64, u8, u32), f64>,
     clocks: HashMap<u64, u64>,
     /// Jobs whose ship is up where it is seen.
     high: HashSet<u64>,
@@ -135,7 +138,7 @@ impl Marks {
     /// A job that went to another server.
     pub fn gone(&mut self, job: u64) {
         self.clocks.remove(&job);
-        self.spent.remove(&job);
+        self.spent.retain(|k, _| k.0 != job);
         self.high.remove(&job);
         self.hot.remove(&job);
         self.before.remove(&job);
@@ -151,6 +154,10 @@ impl Marks {
         let mut seen = Vec::new();
         let content = jobs.content();
         for job in jobs.with_marks() {
+            // Nothing happens while nobody of the crew is there.
+            if !job.crew.iter().any(|c| visitors.contains_key(&c.who)) {
+                continue;
+            }
             let def = &content.jobs[&job.def];
             let marks = &content.marks[&job.def];
             let crew = || job.crew.iter().filter_map(|c| Some((c.who, visitors.get(&c.who)?)));
@@ -166,7 +173,7 @@ impl Marks {
             let Some((stage, (mark, n, of))) = there_now.map(|t| (t.0, t.1)).or_else(|| open().next().filter(|o| o.0 == job.stage)) else { continue };
             let there = mark.pose();
             if let Some(under) = mark.under.filter(|_| n > 0) {
-                let up = |v: &Visitor| v.ship.as_ref().and_then(|s| into(&s.pose, there.frame)).is_some_and(|p| mark.near.height(p.pos) > under);
+                let up = |v: &Visitor| v.rides.as_ref().and_then(|s| into(&s.pose, there.frame)).is_some_and(|p| mark.near.height(p.pos) > under);
                 if let Some(c) = job.crew.iter().find(|c| visitors.get(&c.who).is_some_and(up)) {
                     high.insert(job.id);
                     if !self.high.contains(&job.id) {
@@ -201,8 +208,8 @@ impl Marks {
                 }
             }
             let Some((_, _, who)) = there_now else { continue };
-            on.insert(job.id);
-            let spent = self.spent.entry(job.id).or_default();
+            on.insert((job.id, stage, n));
+            let spent = self.spent.entry((job.id, stage, n)).or_default();
             *spent += dt;
             // What flows is counted in parts, and the last one is whatever is left of it.
             let part = if mark.flows { mark.counts.div_ceil(PARTS) } else { mark.counts };
@@ -211,10 +218,13 @@ impl Marks {
             }
             let had: u32 = marks.iter().filter(|m| m.step == stage).take(n as usize).map(|m| m.counts).sum();
             let counts = part.min((had + mark.counts).saturating_sub(job.count_at(stage))).max(1);
-            on.remove(&job.id);
+            on.remove(&(job.id, stage, n));
             let timed = def.score.is_some() && content.twists.get(&job.def).is_none_or(|t| t.timed());
             if let Goal::Do(verb, target, _) = &def.steps[usize::from(stage)].goal {
-                due.push((who, job.id, *verb, target.clone(), (n, of), counts, timed));
+                let clock = def.score.as_ref().and_then(|s| s.clock);
+                let starts = timed && n == 0 && clock.is_none_or(|c| c.0 == stage);
+                let stops = timed && n + 1 == of && clock.is_none_or(|c| c.1 == stage);
+                due.push((who, job.id, *verb, target.clone(), (starts, stops), counts));
             }
         }
         // Leave a point early and it starts again.
@@ -231,8 +241,8 @@ impl Marks {
                 Err(e) => eprintln!("marks: {e}"),
             }
         }
-        for (who, job, verb, target, place, counts, timed) in due {
-            if let Err(e) = self.reached(jobs, who, job, (verb, &target), place, counts, timed, now) {
+        for (who, job, verb, target, clock, counts) in due {
+            if let Err(e) = self.reached(jobs, who, job, (verb, &target), clock, counts, now) {
                 eprintln!("marks: {e}");
             }
         }
@@ -240,12 +250,12 @@ impl Marks {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn reached<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: AccountId, job: u64, (verb, target): (Verb, &str), (n, of): (u32, u32), counts: u32, timed: bool, now: u64) -> Result<(), JobError> {
+    fn reached<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: AccountId, job: u64, (verb, target): (Verb, &str), (starts, stops): (bool, bool), counts: u32, now: u64) -> Result<(), JobError> {
         let mut ctx = Ctx::new(TxId(rand::random()), now);
-        if timed && n == 0 {
+        if starts {
             ctx.records.push(RecordChange::put(KIND_CLOCK, job.to_string(), serde_json::to_vec(&now).expect("a number")));
         }
-        if timed && n + 1 == of {
+        if stops {
             if let Some(from) = self.clocks.get(&job) {
                 jobs.score(Ctx::new(TxId(rand::random()), now), job, now.saturating_sub(*from) as u32)?;
             }
@@ -253,7 +263,7 @@ impl Marks {
             self.clocks.remove(&job);
         }
         jobs.did(ctx, who, Some(job), verb, target, counts)?;
-        if timed && n == 0 {
+        if starts {
             self.clocks.insert(job, now);
         }
         Ok(())

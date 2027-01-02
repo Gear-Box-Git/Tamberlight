@@ -573,8 +573,17 @@ impl Deals {
     fn sold_back<S: Storage>(&self, jobs: &mut Jobs<S>, port: &Port, ctx: Ctx, who: AccountId, good: &str, kg: i64) -> Result<(), JobError> {
         let of = |d: &tl_jobs::JobDef| matches!(d.work, Work::Trading | Work::Mining);
         let on: Vec<u64> = jobs.jobs_of(who).filter(|j| jobs.content().def(&j.def).is_some_and(of) && station_of(jobs, &j.from) == Some(port.station)).map(|j| j.id).collect();
+        // Whoever bought more than the job asks for can sell the rest back.
+        let here = |i: &ItemId| jobs.item(*i).is_some_and(|i| i.bought.as_deref() == Some(port.station) && matches!(&i.kind, ItemKind::Crate { good: g, .. } if jobs.content().traded(g) == good));
+        let left: i64 = jobs.ledger().items().filter(|(i, h)| h.owner == who && here(i)).map(|(i, _)| i).filter_map(|i| if let ItemKind::Crate { good, .. } = &jobs.item(i)?.kind { crate_kg(jobs, good).ok() } else { None }).sum();
         for job in on {
-            jobs.undid(Ctx::new(part("deal.undo", ctx.tx, job.into()), ctx.now), job, Verb::Buy, good, kg.clamp(0, 1_000_000) as u32)?;
+            let Some(j) = jobs.job(job) else { continue };
+            let steps = &jobs.content().jobs[&j.def].steps;
+            let Some(step) = steps.iter().position(|s| matches!(&s.goal, tl_jobs::Goal::Do(Verb::Buy, g, _) if g == good)) else { continue };
+            let gone = (i64::from(j.count_at(step as u8)) - left).clamp(0, kg.max(0));
+            if gone > 0 {
+                jobs.undid(Ctx::new(part("deal.undo", ctx.tx, job.into()), ctx.now), job, Verb::Buy, good, gone as u32)?;
+            }
         }
         Ok(())
     }

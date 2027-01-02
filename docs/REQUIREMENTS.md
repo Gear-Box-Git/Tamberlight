@@ -212,26 +212,26 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 
 ## JOB: Jobs
 
-- [ ] **JOB-001** 17 jobs, each with 10+ variants, beginner to expert. _Accept:_ A job stays closed until 10 variants pass tests; bots finish each alone and in crews. (step 5; J05; brief jobs)
+- [ ] **JOB-001** 17 jobs, each with 10+ variants, beginner to expert. _Accept:_ A job stays closed until 10 variants pass tests; bots finish each alone and in crews. (step 5; J05; brief jobs) _So far:_ 13 of the 17 have 11 variants each that bots finish alone and as a crew of two: `crates/tl-server/tests/peaceful.rs`: `a_careful_pilot_alone_finishes_every_job`, `a_careless_crew_of_two_finishes_every_job_for_less`. The four fighting kinds are left.
 - [ ] **JOB-002** Job list shows route, danger, cost of mistakes, trust needed before accepting. _Accept:_ All fields match the server contract. (step 3; J06; #life; brief UI)
 - [x] **JOB-003** **[STEP 1]** First delivery job. _Accept:_ Pick up, load, fly, land, hand over, get paid; survives reconnect at every stage. (step 1; #order; brief order) _Evidence:_ `tests/server.rs`: `four_players_deliver_their_first_crate`, `they_still_deliver_on_a_worse_line_that_keeps_dropping`; `tests/careless.rs`: `quitting_at_any_moment_and_coming_back_loses_nothing`.
-- [ ] **JOB-004** Racing: Ring Cup in space, canyon cup in air. _Accept:_ Marked gates in a Tern up to unmarked night courses in tuned Volts; server times laps. (step 5; #jobs)
-- [ ] **JOB-005** Hauling. _Accept:_ 12 crates in a Tern up to a crewed Slow Lorry; rough landing breaks crates. (step 3; #jobs)
-- [ ] **JOB-006** Courier runs. _Accept:_ Timed small parcels up to unlabelled ones. (step 5; #jobs)
-- [ ] **JOB-007** Trading. _Accept:_ Water runs up to warehouses and standing orders, own money at risk. (step 3; #jobs)
-- [ ] **JOB-008** Surveying. _Accept:_ Scan, land, sample, sell map; finds may be sold, shared or kept. (step 5; #jobs)
-- [ ] **JOB-009** Fuel skimming. _Accept:_ Scoop level flight up to crewed tankers; gas goes to tanks only. (step 5; #jobs)
-- [ ] **JOB-010** Smuggling. _Accept:_ Hidden panels, cool engine, false papers; one crate of spirits up to a person. (step 5; #jobs)
-- [ ] **JOB-011** Mining. _Accept:_ Scan, sample, heat, crack, load, refine; overheating shatters rock; hand cutter up to asteroid crews. (step 3; #jobs)
-- [ ] **JOB-012** Salvage. _Accept:_ Make safe, cut seams, haul; experts restore and fly a dead ship home. (step 3; #jobs)
-- [ ] **JOB-013** Repair. _Accept:_ Fault find, isolate, replace, test; patches up to keeping a warship alive in battle. (step 5; #jobs)
+- [ ] **JOB-004** Racing: Ring Cup in space, canyon cup in air. _Accept:_ Marked gates in a Tern up to unmarked night courses in tuned Volts; server times laps. (step 5; #jobs) _So far:_ 11 variants in `data/jobs/work/racing.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: tuned Volts.
+- [ ] **JOB-005** Hauling. _Accept:_ 12 crates in a Tern up to a crewed Slow Lorry; rough landing breaks crates. (step 3; #jobs) _So far:_ 11 variants in `data/jobs/work/hauling.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: a crewed Slow Lorry with that many crates.
+- [x] **JOB-006** Courier runs. _Accept:_ Timed small parcels up to unlabelled ones. (step 5; #jobs) _Evidence:_ `crates/tl-server/tests/peaceful.rs`: `a_careful_pilot_alone_finishes_every_job`, `a_careless_crew_of_two_finishes_every_job_for_less`.
+- [ ] **JOB-007** Trading. _Accept:_ Water runs up to warehouses and standing orders, own money at risk. (step 3; #jobs) _So far:_ 11 variants in `data/jobs/work/trading.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: warehouses and standing orders.
+- [x] **JOB-008** Surveying. _Accept:_ Scan, land, sample, sell map; finds may be sold, shared or kept. (step 5; #jobs) _Evidence:_ `crates/tl-server/tests/peaceful.rs`: `a_careful_pilot_alone_finishes_every_job`, `a_careless_crew_of_two_finishes_every_job_for_less`.
+- [ ] **JOB-009** Fuel skimming. _Accept:_ Scoop level flight up to crewed tankers; gas goes to tanks only. (step 5; #jobs) _So far:_ 11 variants in `data/jobs/work/fuel_skimming.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: crewed tankers.
+- [ ] **JOB-010** Smuggling. _Accept:_ Hidden panels, cool engine, false papers; one crate of spirits up to a person. (step 5; #jobs) _So far:_ 11 variants in `data/jobs/work/smuggling.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: false papers.
+- [ ] **JOB-011** Mining. _Accept:_ Scan, sample, heat, crack, load, refine; overheating shatters rock; hand cutter up to asteroid crews. (step 3; #jobs) _So far:_ 11 variants in `data/jobs/work/mining.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: asteroid crews.
+- [ ] **JOB-012** Salvage. _Accept:_ Make safe, cut seams, haul; experts restore and fly a dead ship home. (step 3; #jobs) _So far:_ 11 variants in `data/jobs/work/salvage.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: a dead ship that is flown home for real.
+- [ ] **JOB-013** Repair. _Accept:_ Fault find, isolate, replace, test; patches up to keeping a warship alive in battle. (step 5; #jobs) _So far:_ 11 variants in `data/jobs/work/repair.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: a battle round the warship.
 - [ ] **JOB-014** Bounty hunting. _Accept:_ Alive pays more; later targets trap, swap ships or bribe. (step 2; #jobs; #order)
 - [ ] **JOB-015** Escort. _Accept:_ One fighter and one hauler up to leading a wing; chasing exposes the convoy. (step 2; #jobs; #order) _So far:_ `tl-combat` can run a freighter and a tagged gang for a job, `crates/tl-combat/src/hired.rs`. No job uses them yet.
 - [x] **JOB-016** Piracy and boarding. _Accept:_ Disable, clamp, cut, take; crates up to whole ships. (step 4; #jobs) _Evidence:_ `crates/tl-server/tests/boarding.rs`: `a_raider_is_clamped_cut_open_taken_and_sold`, `crates_are_carried_off_a_prize_and_the_rest_goes_with_her`, `her_crew_fight_for_her_until_the_last_is_down`, `a_prize_outlasts_a_restart`; `crates/tl-server/tests/hired.rs`: `pirates_board_a_freighter_and_take_what_is_in_her_hold`. With real keys in the running game: `client/combat/tests/board.gd`.
 - [ ] **JOB-017** Hired soldier. _Accept:_ Guard a door up to leading twenty people. (step 4; #jobs)
-- [ ] **JOB-018** Passengers. _Accept:_ Smooth ride, food and time raise tips; up to a liner with a secret guest. (step 5; #jobs)
-- [ ] **JOB-019** Medical rescue. _Accept:_ Find, stop bleeding, warm, deliver before clock ends; up to hospital in live battles. (step 5; #jobs)
-- [ ] **JOB-020** Investigation. _Accept:_ Scan scenes, compare stories; accusing wrongly has results. (step 5; #jobs)
+- [x] **JOB-018** Passengers. _Accept:_ Smooth ride, food and time raise tips; up to a liner with a secret guest. (step 5; #jobs) _Evidence:_ `crates/tl-server/tests/peaceful.rs`: `a_careful_pilot_alone_finishes_every_job`, `a_careless_crew_of_two_finishes_every_job_for_less`, `a_rough_ride_and_a_hot_hull_cost_pay`.
+- [ ] **JOB-019** Medical rescue. _Accept:_ Find, stop bleeding, warm, deliver before clock ends; up to hospital in live battles. (step 5; #jobs) _So far:_ 11 variants in `data/jobs/work/medical_rescue.ron`, each finished by a bot alone and as a crew of two in `crates/tl-server/tests/peaceful.rs`. Left: a battle round the hospital.
+- [x] **JOB-020** Investigation. _Accept:_ Scan scenes, compare stories; accusing wrongly has results. (step 5; #jobs) _Evidence:_ `crates/tl-server/tests/peaceful.rs`: `a_careful_pilot_alone_finishes_every_job`, `a_careless_crew_of_two_finishes_every_job_for_less`, `clues_choices_clouds_guests_and_seats_all_work`.
 
 ## ECO: Economy, contracts and property
 

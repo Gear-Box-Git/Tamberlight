@@ -671,6 +671,7 @@ impl<S: Storage> Jobs<S> {
             ship: None,
             lost: 0,
             missing: BTreeMap::new(),
+            thanks: Vec::new(),
             score: None,
             contract: None,
             pay: d.pay,
@@ -918,6 +919,9 @@ impl<S: Storage> Jobs<S> {
                 p.trust.entry(d.client.clone()).or_default().add(points, why, now);
                 if let Some(r) = &rival {
                     p.trust.entry(r.clone()).or_default().add(-points / 4, Why::Rival, now);
+                }
+                for (client, n) in job.thanks.iter().filter(|_| how == Closed::Paid) {
+                    p.trust.entry(client.clone()).or_default().add(*n, Why::GoodWork, now);
                 }
             }
         }
@@ -1200,6 +1204,17 @@ impl<S: Storage> Jobs<S> {
         }
         let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
         job.score = Some(value);
+        self.save(ctx.tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), records: ctx.records, ..Change::default() })
+    }
+
+    /// What the crew chose has made these clients think better of them, or worse. It counts once they are paid, or
+    /// trust could be had by taking a job and giving it up again and again.
+    pub fn thank(&mut self, ctx: Ctx, job: u64, thanks: &[(String, i32)]) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        job.thanks.extend_from_slice(thanks);
         self.save(ctx.tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), records: ctx.records, ..Change::default() })
     }
 

@@ -119,10 +119,10 @@
     ),
     "racing_vex_alone": (
         title: "Only one of you gets the wall",
-        summary: "No other racers. Vex Tolliver flew this canyon in 58 seconds this morning. Beat him, without ever climbing out over the rim.",
+        summary: "No other racers. Vex Tolliver flew this canyon in 78 seconds this morning. Beat him, without ever climbing out over the rim.",
         work: Racing, grade: Veteran, trial: true, trust: 2, crew: 1, ships: ["tern", "arc_44", "relay"],
         client: "race_office", danger: High, from: "vantry.pad", to: "vantry.pad", pay: 6400, after: "racing_relay_baton",
-        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(58, 100), (72, 85), (95, 70)], otherwise: 45),
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(78, 100), (97, 85), (128, 70)], otherwise: 45, clock: (3, 5)),
         setup: [
             (tag: "vex_grid", what: "rival_waiting", at: "vantry.pad", count: 1),
             (tag: "bend", what: "canyon_bend_flag", at: "vantry.pad", count: 7),
@@ -192,7 +192,7 @@
         summary: "Eight bends of canyon and gates that show only when you are nearly on them. Learn the line slowly, pick a wind, then fly it against the clock.",
         work: Racing, grade: Expert, trial: true, trust: 4, crew: 1, ships: ["tern", "arc_44"],
         client: "race_office", danger: High, from: "vantry.pad", to: "vantry.pad", pay: 15000, after: "racing_vex_alone",
-        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(60, 100), (75, 85), (100, 70)], otherwise: 40),
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(69, 100), (86, 85), (114, 70)], otherwise: 40, clock: (6, 7)),
         setup: [
             (tag: "rock_mark", what: "canyon_landmark", at: "vantry.pad", count: 6),
             (tag: "own_tune", what: "engine_to_tune", at: "player_ship.cell", count: 1),

@@ -37,6 +37,7 @@ var _path_to := Vector3.INF
 var _seen := Vector3.ZERO # where the last thing steered for was, when, and how fast it came nearer
 var _seen_at := 0.0
 var _closing := 0.0
+var _run_up := false # backing off from a point that wants speed
 
 
 func run(from: Node, words: PackedStringArray) -> bool:
@@ -347,7 +348,7 @@ func _jump() -> void:
 ## To the next point, and does there what it wants.
 func _on_foot(here: Callable) -> void:
 	var points: Array = Game.local_state().get("marks", []).filter(func(m: Dictionary) -> bool: return m["next"])
-	if _elsewhere() or points.is_empty() and not _fights and _lead().get("name", "") in ["", "Your ship", "Pilot's seat"] or not points.is_empty() and _flat(points[0]["aim"]).length() > FAR:
+	if _elsewhere() or points.is_empty() and not _fights and not str(_lead().get("name", "")).begins_with("Look around") or not points.is_empty() and _flat(points[0]["aim"]).length() > FAR:
 		await _jump()
 		return
 	if _lead().get("distance", 0.0) > 1.0e5: # at the other port, and no step for the flight there
@@ -959,14 +960,14 @@ func _fly(here: Callable) -> void:
 		var far := ship.origin.distance_to(to)
 		if far > 700.0 and me.get("here", "") == "oru":
 			to += _anchor().basis.y.normalized() * minf(far * 0.4, 700.0)
-		_steer(ship, to, next.is_empty() or next[0]["hold"])
+		_steer(ship, to, next.is_empty() or next[0]["hold"], {} if next.is_empty() else next[0])
 		await _wait(0.03)
 	if not here.call():
 		_trigger(false)
 		_let_go()
 
 
-func _steer(ship: Transform3D, to: Vector3, stay: bool) -> void:
+func _steer(ship: Transform3D, to: Vector3, stay: bool, point := {}) -> void:
 	var way := ship.affine_inverse() * to
 	var d := way.length()
 	way = way.normalized()
@@ -977,9 +978,18 @@ func _steer(ship: Transform3D, to: Vector3, stay: bool) -> void:
 	# How fast it comes nearer along the nose. Both may move, so the speedometer alone does not tell.
 	var closing := _coming(ship, to)
 	var ahead: bool = way.z < -0.95
+	var least: float = point.get("least", 0.0)
+	var fastest: float = point.get("most", 1.0e9)
+	# Some points want speed, which takes room: back off for a run at it.
+	if least > 0.0:
+		_run_up = ahead and closing < least and d < (400.0 if _run_up else 200.0)
+		var want := -60.0 if _run_up else (least + minf(fastest, least * 1.5)) / 2.0
+		_hold(KEY_W, ahead and closing < want - 2.0)
+		_hold(KEY_S, ahead and closing > want + 2.0 or not ahead and boot.ui.controls.throttle > 0.0)
+		return
 	if not stay:
 		# Walls hurt. Slow enough at the gate to turn for the next one, and no speed while the nose comes round.
-		var most := clampf(d * 0.12, 15.0, 120.0)
+		var most := minf(clampf(d * 0.12, 15.0, 120.0), fastest * 0.8)
 		_hold(KEY_W, ahead and closing < most)
 		_hold(KEY_S, ahead and closing > most * 1.2 or not ahead and boot.ui.controls.throttle > 0.0)
 		return
@@ -990,8 +1000,9 @@ func _steer(ship: Transform3D, to: Vector3, stay: bool) -> void:
 			_hold(key, false)
 		want *= -way.z
 		ahead = true
-	_hold(KEY_W, ahead and closing < want - 2.0)
-	_hold(KEY_S, ahead and closing > want + 2.0)
+	want = minf(want, maxf(fastest * 0.8, 20.0) if d > 150.0 else fastest * 0.8)
+	_hold(KEY_W, ahead and closing < want - minf(2.0, fastest * 0.2))
+	_hold(KEY_S, ahead and closing > want + minf(2.0, fastest * 0.1))
 
 
 ## Metres a second towards something, along the nose.
