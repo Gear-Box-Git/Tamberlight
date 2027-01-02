@@ -30,8 +30,9 @@ FIRST = "first"
 PUSHED = 3
 HOLD = 90
 CLASHES = "This does not merge cleanly"
-# What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
-MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
+# The long tests that run after something they can be affected by has landed, if not begun in the last so many hours:
+# `crowd` for what makes ships and people move, `views` for what is drawn.
+LONG = {"crowd": ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/"), "views": ("client/",)}
 LONG_REST = 4
 # How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
 OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
@@ -350,9 +351,11 @@ def failed(numbers):
             api(f"issues/{n}/labels", "-f", f"labels[]=suspect {len(suspects)}")
 
 
-def lately(workflow):
+def lately(job):
+    """Whether this long test has begun lately. A run of only another one skipped it."""
     since = (datetime.now(timezone.utc) - timedelta(hours=LONG_REST)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return api(f"actions/workflows/{workflow}/runs?per_page=1&created=>{since}")["total_count"] > 0
+    runs = api(f"actions/workflows/long-tests.yml/runs?per_page=100&created=>{since}")["workflow_runs"]
+    return any(r["display_title"] in ("long tests", f"long tests: only {job}") for r in runs)
 
 
 def with_main(branch):
@@ -381,8 +384,9 @@ def main():
         git("push", "origin", "--delete", rest[0], check=False)
         if moved:
             api("actions/workflows/ci.yml/dispatches", "-f", "ref=main", "-F", "inputs[landed]=true")  # fills the caches, and runs what only Windows does
-            if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
-                api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
+            for job, of in LONG.items():
+                if any(f.startswith(of) for f in gained) and not lately(job):
+                    api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", f"inputs[only]={job}")
         again()
     elif what in ("failed", "stop"):
         branch, *numbers = rest

@@ -102,10 +102,12 @@ impl Cabin {
             let (lo, hi) = (lo - CLEAR * 2.0, hi + CLEAR * 2.0);
             // On a box round the ship, and between its parts.
             let at = |i: usize| lo + (hi - lo) * DVec3::new((i % ROWS) as f64, (i / ROWS % ROWS) as f64, (i / ROWS / ROWS) as f64) / (ROWS - 1) as f64;
-            let spots: Vec<_> = (0..ROWS.pow(3)).map(at).filter(|s| self.room_round(*s) > 0.6).collect();
             let outer = self.doors.iter().enumerate().filter(|(_, d)| d.is_outer());
-            let ways = outer.filter_map(|(i, d)| Some((i, self.way_out(d)?)));
-            ways.map(|(door, way)| {
+            let ways: Vec<_> = outer.filter_map(|(i, d)| Some((i, self.way_out(d)?))).collect();
+            // And some straight out from each door: on a big ship the box's own are too far apart to see into a doorway.
+            let before = ways.iter().flat_map(|(_, w)| [6.0, 15.0, 40.0].map(|far| w.at + w.out * (w.long + far)));
+            let spots: Vec<_> = (0..ROWS.pow(3)).map(at).chain(before).filter(|s| self.room_round(*s) > 0.6).collect();
+            ways.into_iter().map(|(door, way)| {
                 let on = |far: f64| way.at + way.out * far;
                 let far = (0..40).map(|i| way.long + 1.3 + 0.5 * f64::from(i)).find(|far| self.room_round(on(*far)) > 0.6);
                 let straight = on(far.unwrap_or(way.long + 1.3));

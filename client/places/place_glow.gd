@@ -21,6 +21,7 @@ const FROM := 0.6                                ## The handing over takes the r
 static var _light: ShaderMaterial
 static var _fading: Dictionary[String, StandardMaterial3D] = {}
 static var _far := 400.0
+static var as_tall := 0.0                        ## If not 0, as if the picture were this many pixels high: for counting what is drawn.
 
 
 static func material() -> ShaderMaterial:
@@ -56,15 +57,26 @@ static func tune(view: Viewport) -> void:
 		return
 	var tall := view.get_visible_rect().size.y * view.scaling_3d_scale
 	var side := camera.fov if camera.keep_aspect == Camera3D.KEEP_HEIGHT else rad_to_deg(2.0 * atan(tan(deg_to_rad(camera.fov) * 0.5) / view.get_visible_rect().size.aspect()))
-	var far := handover(tall, side, view.mesh_lod_threshold)
+	var off := view.mesh_lod_threshold
+	if as_tall > 0.0:
+		off *= as_tall / tall
+		tall = as_tall
+	var far := handover(tall, side, off)
 	if absf(far - _far) > _far * 0.03:
 		_reach(far)
+		for n: GeometryInstance3D in view.get_tree().get_nodes_in_group(KEY):
+			_start(n)
 
 
 ## How far away a light has become a point: `tall` pixels high, `fov` degrees high, simpler meshes off by `off` pixels.
 static func handover(tall: float, fov: float, off: float) -> float:
 	var pixel := 2.0 * tan(deg_to_rad(fov) * 0.5) / maxf(tall, 1.0)      # metres, one metre away
 	return EARLY * LOST / (pixel * maxf(off, 1.0))
+
+
+## Nearer than where its first point of light shows, there is nothing of `n` to draw. A hall once drew forty for nothing.
+static func _start(n: GeometryInstance3D) -> void:
+	n.visibility_range_begin = maxf(_far * FROM - n.get_aabb().size.length() * 0.5, 0.0)
 
 
 static func _reach(far: float) -> void:
@@ -91,6 +103,8 @@ static func use(n: GeometryInstance3D) -> GeometryInstance3D:
 		out.mesh = n.mesh.get_meta(KEY)
 	if out:
 		n.add_child(out)
+		out.add_to_group(KEY)
+		_start(out)
 	return out
 
 

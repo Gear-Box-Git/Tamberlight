@@ -12,7 +12,7 @@ from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, sl
 from ..kits.station import KIT as STATION
-from ..ostrell.common import DOOR_HOLE, door, drum, ground, inside, outer_door, pad, ramp, room, shell, sign, slab
+from ..ostrell.common import DOOR_HOLE, deck, door, drum, ground, inside, outer_door, pad, ramp, room, shell, sign, slab
 
 
 def mound(m, g, sand):
@@ -63,6 +63,8 @@ def build():
     slab(m, -20, 20, -1, 18, depth=1.0)
     ramp(m, -22.5, -40, 90, mat="pad_dry", color=1.0)
     drift.round_yards(m, [(-22.5, 22.5, -59, -1)], 9, clear=[(-20, 20, -3, 18)], lap=1.6, **drift.lie(p, drift.SAND))
+    deck(m, -22.5, 22.5, -59, -1, (0, 0, -36), seams=False)
+    drift.tongues(m, (-22.5, 22.5, -59, -12), 8, 72, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -36, 42, 42, "+")
     mound(m, g, drift.lie(p, drift.SAND))
     # entrance wall, leaning back into the heap, with long wing walls against the wind

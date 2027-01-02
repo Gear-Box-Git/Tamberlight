@@ -19,6 +19,8 @@ const MINE := 4
 ## The lamp turns down for rock nearer than this many metres, which it would burn out to a white sheet.
 const LAMP_NEAR := 7.0
 const MINE_LAMP_NEAR := 3.5
+## And for rock that is paler than this, as the ice and the sand of Threadneedle are. How much light it throws back, of 1.
+const PLAIN := 0.15
 ## What a covered lamp still lets out.
 const COVERED := 0.05
 const MARKER := Color("4fd08a")
@@ -106,7 +108,9 @@ func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
 	_lamp.visible = dark > 0.0
 	if dark > 0.0:
 		var most := MINE_LAMP_NEAR if mine else LAMP_NEAR
-		_near = lerpf(turned_down(_walls.ahead(surroundings.get("cave", -1), -eyes.z, most), most), _near, exp(-get_process_delta_time() * 8.0))
+		var kind: int = _dressed.get(surroundings.get("cave", -1), {}).get("kind", -1)
+		var back := 1.0 if mine or kind < 0 else thrown_back(kind)
+		_near = lerpf(turned_down(_walls.ahead(surroundings.get("cave", -1), -eyes.z, most), most, back), _near, exp(-get_process_delta_time() * 8.0))
 	var bright := (MINE_LAMP if mine else LAMP) * _near
 	_lamp.light_energy = bright * dark
 	_spill.light_energy = bright * 0.02 * dark
@@ -114,9 +118,15 @@ func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
 	_lamp.global_transform = Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
 
 
-## How much of its light the lamp gives with rock `ahead` metres off. Close by is still a little brighter.
-static func turned_down(ahead: float, most: float) -> float:
-	return maxf(ahead / most, 0.05)
+## How much of its light the lamp gives with rock `ahead` metres off, which throws `back` as much of it back as plain rock.
+## Close by is still a little brighter. Far off it makes up for half of how pale the rock is.
+static func turned_down(ahead: float, most: float, back := 1.0) -> float:
+	return maxf(ahead / most, 0.05) * lerpf(1.0 / back, 1.0 / sqrt(back), ahead / most)
+
+
+## How many times as much light a kind of cave throws back as plain rock does, and never less than once.
+static func thrown_back(kind: int) -> float:
+	return maxf((LOOKS[kind].ground as Color).srgb_to_linear().get_luminance() / PLAIN, 1.0)
 
 
 ## A point in a cave's own frame as [x, y, z, moon].
