@@ -9,6 +9,7 @@ from ..kit.mesh import I3, Mesh, align_y, catenary, ry, smooth_path
 from ..kit.place import OUT
 from ..kits.canyon import CABLE, CAR, KIT, TRACK, craft
 from .bays import taken
+from .port import SIDE_X, flood
 
 PROFILE = np.array([(0, -262), (80, -258), (140, -205), (150, -160), (195, -154), (207, -92), (250, -86), (262, -3), (330, 0),
                     (345, 62), (385, 68), (400, 130), (430, 135), (450, 172), (600, 185), (1500, 235)], float)
@@ -165,6 +166,10 @@ def tram(p):
         for piece in ("cy_tram_rails", "cy_tram_end" if i else "cy_tram_stair"):
             p.put(piece, at[i], yaw=stops[-1]["yaw"])
         side = ry(stops[-1]["yaw"]) @ np.array([0.0, 0.0, 1.35 if i < 3 else -1.35])  # where the next car on comes in
+        if not i:  # one light mast of the pad beside it would stand where the cars turn: that light hangs on this roof
+            turn = ry(stops[-1]["yaw"])
+            assert (turn @ np.array([0, 0, 1.0]))[0] < 0  # the lamp of cy_tram_stair looks at the pad
+            flood(p, at[i] + turn @ np.array([0, 8.85, 5.15]), (SIDE_X, 0, at[i][2]))
         p.spawn(f"tram_{i + 1}", at[i] + side, yaw=stops[-1]["yaw"] + (180 if i < 3 else 0))
     order = [0, 1, 2, 3, 2, 1]
     for k, i in enumerate(order):

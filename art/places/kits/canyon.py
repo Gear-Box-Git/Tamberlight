@@ -620,7 +620,9 @@ def cy_tram_end(m):
 @piece()
 def cy_tram_stair(m):
     """From a platform 6 m down to the port's deck. It turns back on itself: pad 3's walkway comes out just beyond
-    it, and people must get past. One of the pad's masts stands between the flights."""
+    it, and people must get past. A light for the pad hangs on the roof."""
+    m.box("steel_dark", (2.2, 0.3, 0.3), (0, 9.15, 4.85), bevel=0.02)  # a floodlight for the pad, on the roof's edge
+    m.box("lamp_warm", (1.9, 0.02, 0.24), (0, 8.995, 4.85), bevel=0)
     half, far, turn, beside = 3.0, -14.0, -15.8, 3.05
     tram_rail(m, (-8.8, -2.1), (-8.8, -0.85))
     tram_rail(m, (-8.8, 0.85), (-8.8, 2.1))
