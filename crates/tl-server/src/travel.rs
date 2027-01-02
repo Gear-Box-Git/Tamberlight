@@ -30,6 +30,7 @@ impl<S: Storage> Game<S> {
     /// and nothing changes. The parcel stays in [`Game::parcels`] until [`Game::delivered`].
     pub fn pack(&mut self, who: &[AccountId], id: TxId, to: &str) -> Result<Parcel, Refusal> {
         self.may_leave(who)?;
+        self.leave_prizes(who);
         let mut parcel = Parcel { id, to: to.into(), holdings: Vec::new(), records: Vec::new() };
         let items = self.jobs.belongings(&mut parcel, who).map_err(|e| refusal("packing", e))?;
         // Where everything is now goes along, by the same records a restart would use.
