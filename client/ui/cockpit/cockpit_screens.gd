@@ -24,8 +24,6 @@ const OPEN := {
 	"drudge": {"screen_load": Rect2(0, 0, 640, 405), "screen_systems": Rect2(0, 0, 640, 440)},
 	"meridian": {"screen_main": Rect2(0, 88, 640, 392), "screen_load": Rect2(0, 60, 640, 420), "screen_map": Rect2(0, 60, 640, 420)},
 	"relay": {"screen_main": Rect2(0, 88, 640, 392), "screen_crew": Rect2(0, 80, 640, 400)},
-	"patience": {"screen_pilot_1": Rect2(0, 0, 480, 345), "screen_pilot_2": Rect2(0, 0, 640, 345), "screen_pilot_3": Rect2(160, 0, 480, 345)},
-	"patience_wreck": {"screen_pilot_1": Rect2(0, 0, 480, 345), "screen_pilot_2": Rect2(0, 0, 640, 345), "screen_pilot_3": Rect2(160, 0, 480, 345)},
 	"slow_lorry": {"screen_course": Rect2(0, 0, 640, 455), "screen_systems": Rect2(0, 0, 640, 455), "screen_load": Rect2(0, 0, 640, 385)},
 	"stoat": {"screen_pilot_1": Rect2(0, 0, 640, 455), "screen_pilot_3": Rect2(0, 0, 640, 455)}, # the sticks
 	"stoat_crew": {"screen_pilot_1": Rect2(0, 0, 540, 370), "screen_pilot_3": Rect2(100, 0, 540, 370)}, # the middle screen's rim

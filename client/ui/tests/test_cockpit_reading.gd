@@ -14,7 +14,6 @@ const OWN := 2.5 ## metres: further off than this a screen is another post's, no
 const SMALL_GLASS: Array[String] = [
 	"meridian/screen_load", "meridian/screen_main", "relay/screen_crew", # part under a hood, and the rest is not enough
 	"drudge/screen_radar", # 2.3 m off
-	"patience/screen_pilot_1", "patience/screen_pilot_2", "patience_wreck/screen_pilot_1", "patience_wreck/screen_pilot_2", # behind the desk and each other's rims
 	"gannet/screen_crew", "gannet/screen_load", "gannet/screen_main", "gannet/screen_map", "gannet/screen_systems", # 0.30 m wide, up to 2.3 m off
 	"meridian/screen_map", # 2.2 m off
 	"stray/screen_tow", # 0.30 m wide
@@ -330,8 +329,6 @@ func test_letters_can_be_read_from_the_seat() -> void:
 const STILL_HIDDEN: Array[String] = [
 	"drudge/screen_radar: Little Mercy", "drudge/screen_systems: Long drive", # a fitting in front of the screens
 	"evensong/screen_helm_2: Choose a place on the map, 6.8 km, 3.2° off", # the yoke's arm, thin enough to read round
-	"patience/screen_pilot_1: 1,240 m up, 4:20", "patience/screen_pilot_3: Engines, Good", # the desk and the middle screen's rim
-	"patience_wreck/screen_pilot_1: 1,240 m up, 4:20", "patience_wreck/screen_pilot_3: Engines, Good",
 ]
 
 
