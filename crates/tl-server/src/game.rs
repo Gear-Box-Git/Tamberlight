@@ -74,6 +74,8 @@ use tl_sim::{
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "patrols.rs"]
+mod patrols;
 #[path = "boarding.rs"]
 mod boarding;
 #[path = "airlock.rs"]
@@ -291,6 +293,9 @@ pub struct Game<S> {
     /// Another copy keeps the friends and companies, and this one only follows.
     follows: bool,
     menders: hull_work::Menders,
+    patrols: patrols::Patrols,
+    /// Who put each player's ship out of action last.
+    downed: BTreeMap<EntityId, EntityId>,
 }
 
 struct Person {
@@ -785,6 +790,8 @@ impl<S: Storage> Game<S> {
             abroad: BTreeMap::new(),
             follows: false,
             menders: Default::default(),
+            patrols: Default::default(),
+            downed: Default::default(),
         };
         let outposts = tl_jobs::outposts::all().iter().filter(|o| game.world.site(o.scene).is_some()).map(|o| o.scene);
         let ports: Vec<_> = game.stations.iter().map(|s| s.key).chain(outposts).collect();
@@ -2845,6 +2852,7 @@ impl<S: Storage> Game<S> {
             self.tell_repairs();
             self.step_hired();
             self.step_wards();
+            self.step_patrols();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     // One that its owner has called is not in sight yet: `step_calls` goes on with it.

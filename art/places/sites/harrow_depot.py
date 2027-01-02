@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, rz
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, name_board, rail, rooms, scatter, valve
+from ..kits.harrow import KIT, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, name_board, rail, rocks, rooms, scatter, valve
 from ..kits.station import KIT as STATION, truss
 
 F, W, D, H = 1.2, 64.0, 32.0, 10.0  # dock height, hall width (x), depth (z), eaves
@@ -156,7 +156,7 @@ def outside(p):
     p.point("term_fuel", "terminal", (-1, 0, 35.2), 2.0, label="Fuel pump")
     p.put("hx_cabin", (42, 0, 10), 90)
     scatter(p, ["pr_crate_orange", "pr_crate_white", "pr_crate_teal"], [(36, 4), (37.5, 5), (36, 6.5), (-40, 8), (-38.4, 8.4), (-46, 14), (-44, 15.5), (39, 20), (40.5, 21)], 2, tint=(0.65, 0.9))
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-52, -20), (-50, 24), (52, -26), (50, 34), (-20, -30), (12, -30)], 7, (0.5, 1.5))
+    rocks(p, "hale", [(-52, -20), (-50, 24), (52, -26), (50, 34), (-20, -30), (12, -30)], 7, (0.5, 1.5))
     mast_light(p, -44, 20, (-24, 36))
     mast_light(p, 48, 22, (24, 36))
 

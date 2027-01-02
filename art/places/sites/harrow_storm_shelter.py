@@ -5,8 +5,9 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, scatter, valve
+from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, rocks, valve
 from ..vantry import goods as VG
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
 F = 0.12
@@ -162,9 +163,9 @@ def outside(p):
     p.own_mesh("beacon", b)
     p.light((15, 16.6, -7), "#FFA640", 14.0, 30, far=900)
     p.put("hx_turbine", (-28, 0, -20), 40).put("hx_silo_rust", (-15.5, 0, 6)).put("hx_skip", (22, 0, -14), 30)
-    p.put("pr_terminal", (12.6, 0, 3.2), 90 - 180)
+    p.put("pr_terminal_weather", (12.6, 0, 3.2), 90 - 180)
     p.point("term_weather", "terminal", (11.8, 0, 3.2), 1.8, label="Storm warning")
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-34, 10), (-30, 30), (32, -18), (36, 6), (38, 40), (4, -26), (-12, -28), (-36, -6), (28, 4)], 6, (0.5, 2.0))
+    rocks(p, "oru", [(-34, 10), (-30, 30), (32, -18), (36, 6), (38, 40), (4, -26), (-12, -28), (-36, -6), (28, 4)], 6, (0.5, 2.0))
 
 
 def inside(p):
@@ -174,13 +175,13 @@ def inside(p):
     p.put("hp_table", (-5.6, F, 2.2)).put("hp_stove", (-1.2, F, 3.0), 180)
     p.point("term_medical", "terminal", (-0.4, F, -2.6), 1.5, label="Medical chest")
     p.put("pr_bench", (8.0, F, 2.9), 180).put("pr_bench", (8.0, F, -2.9)).put("hp_extinguisher", (5.3, F, -2.4)).put("hp_bucket", (0.3, F, 3.3))
-    p.put("pr_terminal", (-9.3, F, -1.6 - 0.8), 90)
+    p.put("pr_terminal_radio", (-9.3, F, -1.6 - 0.8), 90)
     p.point("term_radio", "terminal", (-8.6, F, -1.4), 1.6, label="Radio")
     p.volume("interior_shelter", "interior", (0, F + 2.2, 0), (20, 4.4, 8.8))
 
 
 def build():
-    p = Place("harrow_storm_shelter", [STATION, KIT])
+    p = Place("harrow_storm_shelter", [STATION, SCREENS, KIT])
     ground(p, "oru", 100, 90, (0, 12), seed=44, rough=0.9)
     arrive(p, 24, 14.4)
     landing(p, 18, 34, 44, 34)

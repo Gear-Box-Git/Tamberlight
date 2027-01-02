@@ -285,3 +285,28 @@ fn the_shipped_world_has_no_belt() {
         assert!(!text.to_lowercase().contains("belt"));
     }
 }
+
+#[test]
+fn finer_pieces_of_a_rock_come_in_the_shape_of_the_one_before() {
+    // Without this every piece of a rock jumped by 4 pixels or more as a ship came near.
+    let b = belt();
+    for (least, most) in [(600.0, 1_400.0), (130.0, 480.0)] {
+        let rock = a_rock(&b, least, most);
+        for depth in 1..=rock.finest() {
+            let id = PieceId::under(DVec3::new(0.3, 0.5, 0.81).normalize(), depth);
+            let (near, far) = (rock.piece(id), rock.piece(id.parent().unwrap()));
+            assert_eq!(near.before.len(), near.points.len(), "the skirts slide too");
+            let row = ROCK_CELLS + 1;
+            let (x0, y0) = ((id.x % 2) as usize * ROCK_CELLS, (id.y % 2) as usize * ROCK_CELLS);
+            for k in 0..row * row {
+                let (x, y) = (x0 + k % row, y0 + k / row);
+                let (a, c) = ((y / 2) * row + x / 2, y.div_ceil(2) * row + x.div_ceil(2));
+                let there = near.origin + (near.points[k] + near.before[k].by).as_dvec3();
+                let drawn = far.origin + (far.points[a] + far.points[c]).as_dvec3() * 0.5;
+                assert!(there.distance(drawn) < 0.002, "depth {depth}, {k}: {} m off", there.distance(drawn));
+                assert!(near.before[k].normal.dot((far.normals[a] + far.normals[c]).normalize()) > 0.9999);
+                assert!((0..4).all(|i| (near.before[k].cover[i] - (far.cover[a][i] + far.cover[c][i]) * 0.5).abs() < 1e-4));
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! Ships run by the computer. They fly the same flight model with the same controls, sit in the same
 //! seats and mend by the same rules as players. Never aboard a player's ship.
 
-use crate::{after_flight, before_flight, hired::Trip, lanterns::{Drawn, Kit, Lanterns}, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
+use crate::{after_flight, before_flight, hired::Trip, lanterns::{Drawn, Kit, Lanterns}, man, police::{too_low, Beat}, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -53,13 +53,15 @@ pub struct RaiderData {
     ambush: Ambush,
     pub(crate) drawn: Drawn,
     lines: BTreeMap<Moment, Vec<String>>,
+    /// The police's ships.
+    pub(crate) patrols: HashMap<String, Kind>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Kind {
     pub model: String,
-    names: Vec<String>,
+    pub(crate) names: Vec<String>,
     crew: usize,
     hand: f64,
     pub(crate) bounty: i64,
@@ -141,7 +143,7 @@ struct Ambush {
 impl RaiderData {
     pub fn from_ron(text: &str) -> Result<Self, String> {
         let d: Self = ron::from_str(text).map_err(|e| e.to_string())?;
-        for (name, k) in &d.kinds {
+        for (name, k) in d.kinds.iter().chain(&d.patrols) {
             let spec = SystemsSpec::named(&k.model).ok_or(format!("{name}: no ship called {}", k.model))?;
             if k.crew == 0 || k.crew > spec.seats.len() || k.names.is_empty() {
                 return Err(format!("{name}: {} seats and {} names", spec.seats.len(), k.names.len()));
@@ -172,6 +174,8 @@ pub struct Npc {
     pub(crate) trip: Option<Trip>,
     /// On the other side: fights raiders the way they fight.
     pub(crate) guard: bool,
+    /// For the police, who are guards too.
+    pub(crate) beat: Option<Beat>,
     /// Has had somebody to fight.
     met: bool,
     /// Her place in the gang, so that they come from different sides.
@@ -190,7 +194,7 @@ pub struct Npc {
     pub(crate) out_for: f64,
     pub(crate) beaten: bool,
     /// Had enough, or done what they came for.
-    leaving: bool,
+    pub(crate) leaving: bool,
     /// Leaving because it hurt.
     cowed: bool,
     /// Seconds with nobody to fight.
@@ -277,7 +281,7 @@ impl Combat {
         let ids: Vec<_> = self.ships.iter().filter(|(_, h)| h.npc.is_some()).map(|(id, _)| *id).collect();
         if self.tick.0.is_multiple_of(SECOND) {
             for id in &ids {
-                if self.ships[id].guard() { self.guard_target(world, *id) } else if self.ships[id].raider() { self.reconsider(world, *id) } else { self.trader_target(world, *id) }
+                if self.ships[id].patrol() { self.walk_beat(world, *id) } else if self.ships[id].guard() { self.guard_target(world, *id) } else if self.ships[id].raider() { self.reconsider(world, *id) } else { self.trader_target(world, *id) }
             }
             self.wake_lairs(world, next_id);
             self.plan_ambush(world, next_id);
@@ -433,7 +437,7 @@ impl Combat {
         let Some(h) = self.ships.get(&id) else { return };
         let seen = |t: EntityId| {
             let o = self.ships.get(&t)?;
-            Some((o.track.now()?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
+            Some((o.track.before(self.tick)?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
         };
         let goal = h.target.and_then(seen);
         let hazards = h.npc.as_ref().map(|n| tl_sim::round_about(world, doors, &n.state, &n.flight, self.tick)).unwrap_or_default();
@@ -446,6 +450,9 @@ impl Combat {
         let assists = Assists { hold_velocity: false, landing: false, limit_g: true, ..Assists::default() };
         let idle = PilotInput { panels_open: true, assists, ..PilotInput::default() };
         npc.weave += TICK_DT;
+        // The pull of a moon is met by asking for a little more speed upwards.
+        let weight = npc.beat.as_ref().map_or(DVec3::ZERO, |_| tl_world::Environment::sample(world, &s.pose, self.tick).gravity * 0.5);
+        let up = npc.beat.as_ref().and_then(|_| too_low(world, &s.pose, self.tick));
         let input = match goal {
             _ if !flown => idle,
             Some((them, _)) if damps && npc.kit.stand_off(them.pose.pos - s.pose.pos).is_some() => {
@@ -479,11 +486,17 @@ impl Combat {
                     _ => (ahead * closing + around * (1.0 - 0.7 * closing.abs())).normalize_or(ahead),
                 };
                 let nose = if away { want } else { gap + drift * time_to_meet(gap, drift, 1300.0) };
+                let want = up.map_or(want, |up| (want + up * 3.0).normalize_or(up));
                 // Coming in from far off they hurry.
                 let hurry = if npc.leaving { 4.0 } else if npc.kind.style == Style::Passes { 1.4 } else { 1.0 + (gap.length() / 3_000.0).min(3.0) };
-                PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear, hurry, assists, if away { want * 2_000.0 } else { gap }, &hazards) }
+                PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear - weight, hurry, assists, if away { want * 2_000.0 } else { gap }, &hazards) }
             }
             // Nobody about: away along the nose.
+            None if npc.beat.is_some() => {
+                // Home is up and away.
+                let home = if npc.leaving { (s.pose.forward() - weight).normalize_or(DVec3::NEG_Z) } else { up.unwrap_or(DVec3::ZERO) };
+                PilotInput { panels_open: true, ..steer(s, &npc.flight, if npc.leaving { home } else { s.pose.forward() }, home, -weight, 3.0, assists, home * 2_000.0, &hazards) }
+            }
             None if npc.leaving && !npc.kit.crossed() => PilotInput { throttle: 0.6, ..idle },
             None => idle,
         };
@@ -521,6 +534,9 @@ impl Combat {
         let (Some(me), false) = (h.track.now(), npc.leaving && h.quiet > 5.0) else { return Vec::new() };
         let them = h.target.and_then(|t| self.ships.get(&t)).and_then(|o| Some((o.track.now()?.seen_from(world, me.pose.frame, self.tick)?, o.status())));
         let Some((them, Status::Working)) = them else { return Vec::new() };
+        if npc.beat.as_ref().is_some_and(|b| h.target.is_some_and(|t| !b.may_fire(t))) {
+            return Vec::new();
+        }
         let gap = them.pose.pos - me.pose.pos;
         let drift = them.vel.linear - me.vel.linear;
         let inv = me.pose.rot.inverse();
@@ -671,10 +687,8 @@ impl Combat {
     /// Puts one raider in the world. `kind` is a name in `data/combat/raiders.ron`.
     pub fn raider(&mut self, world: &World, kind: &str, at: &Pose, vel: Velocity, next_id: &mut impl FnMut() -> EntityId) -> Option<EntityId> {
         let k = self.raiders.data.kinds.get(kind)?.clone();
-        // One at random, or the next that nobody about has, so that two in one fight can be told apart.
-        let (n, first) = (k.names.len(), self.dice.next() as usize);
-        let taken = |name: &String| self.ships.values().any(|h| h.name == *name);
-        let name = (0..n).map(|i| &k.names[(first % n + i) % n]).find(|name| !taken(name)).unwrap_or(&k.names[first % n]).clone();
+        // So that two in one fight can be told apart.
+        let name = self.free_name(&k);
         self.npc_ship(world, k, &name, at, vel, next_id)
     }
 
@@ -698,6 +712,7 @@ impl Combat {
             tag: None,
             trip: None,
             guard: false,
+            beat: None,
             met: false,
             slot: 0,
             past: false,
