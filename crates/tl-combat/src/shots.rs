@@ -408,7 +408,8 @@ impl Combat {
             return None;
         }
         let sig = t.sys.signature(&t.spec, t.track.throttle, t.track.panels);
-        Some(missiles::lock_rate(missiles_model(model), &sig, gap.length())).filter(|r| *r > 0.0)
+        // In a storm everything seems further off to a seeker.
+        Some(missiles::lock_rate(missiles_model(model), &sig, gap.length() / h.track.clear_to(&t.track))).filter(|r| *r > 0.0)
     }
 
     pub(crate) fn move_missiles(&mut self, world: &World) {
