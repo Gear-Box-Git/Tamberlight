@@ -32,8 +32,8 @@ fn every_place_is_in_the_world() {
     assert_eq!(stages.missing(world), Vec::<String>::new());
 }
 
-/// One step of the search, metres.
-const STEP: f64 = 0.4;
+/// One step of the search, metres. Longer steps miss a cabin door, which leaves 0.39 m for somebody's middle.
+const STEP: f64 = 0.3;
 /// Room a person needs round their middle, metres.
 const GIRTH: f64 = 0.28;
 /// Nobody in a story walks further than this from the middle of a place, metres.

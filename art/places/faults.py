@@ -465,6 +465,24 @@ def _outdoors(place):
     return beyond
 
 
+def unread(place, s, floors=(0.0,), enough=0.97):
+    """Hanging signs with a post or a beam before their words, for somebody walking up to them along the middle of the way."""
+    out = []
+    for at, q, w, h in place.signs:
+        a, b = (v.ravel() for v in np.meshgrid(np.linspace(-w / 2, w / 2, 24), np.linspace(-h / 2, h / 2, 5)))
+        c = at + np.stack([a, b, np.full(len(a), 0.04)], 1) @ q.T
+        floor = max(y for y in floors if y < at[1])
+        for off in (3.6, 5.0, 6.5):
+            eye = at + q @ np.array([0, 0, off])
+            eye[1] = floor + 1.65
+            to = eye - c
+            far = np.linalg.norm(to, axis=1)
+            seen = np.isinf(s.shoot(c, to / far[:, None], far, lambda k, i: ~s.glass[k], most=4)[0]).mean()
+            if seen < enough:
+                out.append("sign at (%.2f, %.2f, %.2f): %d%% can be read from %.1f m" % (*at, 100 * seen, off))
+    return out
+
+
 def look(name, closed=True):
     place = importlib.import_module(f"art.places.sites.{name}").build()
     stood = set()
