@@ -49,6 +49,7 @@ func _run() -> void:
 	UiSettings.shared().set_value("graphics", arg.level)
 	Quality.shared().apply_to(root)
 	root.mesh_lod_threshold *= tall / 1080.0
+	PlaceGlow.as_tall = 1080.0
 	# Drawn small and plain: none of this changes what is counted, and without a graphics card it is most of the time.
 	root.positional_shadow_atlas_size = 1024
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
