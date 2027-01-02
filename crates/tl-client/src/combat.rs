@@ -39,6 +39,8 @@ pub struct Combat {
     aims: HashMap<EntityId, (f64, Vec<[f32; 3]>)>,
     /// Beaten raiders that players have had on their clamps, and which ship has each now.
     prizes: HashMap<EntityId, Option<EntityId>>,
+    /// Where each pirate net we know of is.
+    pub nets: HashMap<EntityId, Pose>,
     /// Seconds since the start, for telling old news.
     now: f64,
 }
@@ -172,6 +174,20 @@ impl Combat {
                 self.prizes.insert(ship, held);
                 news
             }
+            Tell::Net { id, at, mine, cut } => {
+                self.nets.insert(id, at);
+                json!({ "type": "Net", "id": id.0, "mine": mine, "cut": cut })
+            }
+            Tell::NetGone { id } => {
+                self.nets.remove(&id);
+                json!({ "type": "NetGone", "id": id.0 })
+            }
+            Tell::Netted { ship, .. } => {
+                let ours = self.report.as_ref().is_some_and(|r| r.ship == ship);
+                let text = if ours { "A pirate net has stopped you. Fly clear of it, or cut it at its hub" } else { "A ship has run into your net" };
+                json!({ "type": "Netted", "ship": ship.0, "text": text, "tone": if ours { "danger" } else { "good" } })
+            }
+            Tell::RoundNet { ship } => json!({ "type": "RoundNet", "ship": ship.0, "text": "A pirate net lies on the way. Your course goes round it", "tone": "attention" }),
             Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
         })
     }

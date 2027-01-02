@@ -126,16 +126,16 @@ def harbour(p, doors):
             r.m.lathe("steel_satin", [(0.13, -0.03), (0.12, 0.010), (0.085, 0.014)], c, seg=18, color=rf.COPPER)
             r.m.lathe("lamp_warm", [(0.087, 0.006), (0.05, 0.012), (0, 0.014)], c, seg=16, crease=80)
     # goods waiting for a berth, in two groups clear of the way in
-    for k, (d, x, turn, size) in enumerate(((66.0, 5.2, 12, (1.9, 1.15, 1.25)), (69.5, 6.4, -8, (1.5, 1.1, 0.95)), (78.5, 6.4, 70, (1.7, 1.1, 1.3)), (83.5, 7.9, 20, (1.5, 1.1, 1.0)),
+    for k, (d, x, turn, size) in enumerate(((66.0, 5.2, 12, (1.9, 1.15, 1.25)), (69.5, 6.4, -8, (1.5, 1.1, 0.95)), (78.5, 6.4, 70, (1.7, 1.1, 1.3)), (83.8, 6.0, 20, (1.5, 1.1, 1.0)),
                                             (77.5, -8.2, 30, (1.6, 1.1, 1.2)), (83.5, -8.4, -15, (1.9, 1.15, 1.2)))):
         r.floor(rr.bundle, d, x, "mouth", *size, k, turn=turn)
     for d, x, f, s in ((67.5, 4.0, "weed", 1), (80.6, 6.0, "cloth", 2), (81.2, 6.7, "weed", 3), (80.4, -7.6, "cloth", 4), (80.0, -8.3, "bread", 5)):
         r.floor(rr.basket, d, x, 20 * s, 0.30, 0.42, f, s)
     r.floor(rr.reel, 59.5, half(59.5) - 2.3, "in", lx=-0.9)
     r.floor(rr.reel, 79, half(79) - 3.0, "in")
-    for d in (57.5, 60.2, 67.3, 69.5):          # seats for who waits for a ship, by the ship screen
-        p.put("rf_stool", spot(d, -half(d) + (2.3 if d < 66 else 2.6)), d)
-    r.floor(rr.chest, 66.9, -half(66.9) + 1.9, "in", "#8E5A3C", top=(cell("food", 1),), lx=-1.4)
+    for d in (50.5, 53.2, 59.8, 61.8):          # seats for who waits for a ship, by the ship screen
+        p.put("rf_stool", spot(d, -half(d) + 2.3), d)
+    r.floor(rr.chest, 48.5, -half(48.5) + 1.9, "in", "#8E5A3C", top=(cell("food", 1),))
     # fuel line from the gourds out to the tending arms
     for i in (0, 1, 2):
         r.wall((i, 1), rr.pipes, -6.4, 6.4, 1.5, ((0.0, 0.085, rf.COPPER), (0.28, 0.05, "#6C7478")), None if i == 1 else -2.0)

@@ -24,6 +24,7 @@ const TIPS := {
 	"engines": [["pilot"], "Main engines: more {throttle_up}, less {throttle_down}, off {throttle_cut}", ["throttle_up"]],
 	"course": [["pilot"], "To go somewhere, open the map in your wrist device ({wrist}), pick a place and choose Set course", []],
 	"dampeners": [["pilot"], "Let go and the ship comes to rest by itself. To drift instead, turn that off: {dampeners}", ["dampeners"]],
+	"drive": [["drive"], "Drive with {drive}, brake hard with {drive_brake}. {drive_lamps} switches the lamps and {view} changes the view", ["drive_brake", "drive_lamps"]],
 	"base": [["foot"], "You can build a base on open ground. Stand where you want it, open the menu ({menu}) and choose Your bases", []],
 }
 
@@ -110,6 +111,7 @@ func words(id: String) -> String:
 	keys["look"] = four(["look_up", "look_left", "look_down", "look_right"], controls.device) if controls.device != "keys" \
 		else "the mouse" if hands == "standard" else arrows
 	keys["walk"] = four(["foot_forward", "foot_left", "foot_back", "foot_right"], controls.device)
+	keys["drive"] = four(["drive_forward", "drive_left", "drive_back", "drive_right"], controls.device)
 	keys["slide"] = four(["push_forward", "push_left", "push_back", "push_right"], controls.device)
 	keys["look_ship"] = four(["pitch_down", "yaw_left", "pitch_up", "yaw_right"], controls.device) if controls.device != "keys" \
 		else "the mouse" if hands == "standard" else "%s %s %s %s" % [keys["pitch_down"], keys["yaw_left"], keys["pitch_up"], keys["yaw_right"]]

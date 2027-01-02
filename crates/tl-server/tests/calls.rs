@@ -121,6 +121,36 @@ fn it_flies_in_and_lands_at_either_port_as_it_was() {
     }
 }
 
+/// The seven stations once had desks and hangars, but no tower to give one out.
+#[test]
+fn every_station_with_a_ship_desk_brings_one_up_or_in() {
+    tl_world::set_outposts(true);
+    let desks: Vec<_> = tl_sim::scene().iter().filter(|b| b.bay.is_none() && b.is_outpost() && b.place.points.iter().any(|p| p.name.starts_with("term_call"))).collect();
+    assert!(desks.len() >= 7, "{}", desks.len());
+    for b in desks {
+        let FrameId::Body(station) = b.pose.frame else { panic!() };
+        // From the store below: up into a hangar that the lifts then go to.
+        let mut game = scene(&MemoryStorage::new(), "pad/7/0", b.name);
+        let id = item(&game);
+        assert!(game.store_ship(id, station), "{}", b.name);
+        let can = card(&mut game).call;
+        assert!(matches!(can, Call::Can { fee: 0, .. }), "{}: {can:?}", b.name);
+        call(&mut game).unwrap();
+        run(&mut game, 10);
+        assert!(game.ship(id).unwrap().1.is_down(), "{}", b.name);
+        if tl_sim::pad_list(station).iter().any(|p| p.bay.is_some()) {
+            assert_eq!(game.bay_of(ANN).map(|b| b.0), Some(station), "{}", b.name);
+        }
+        // From Vantry: in through the front door, by herself.
+        let mut game = scene(&MemoryStorage::new(), "pad/7/0", b.name);
+        call(&mut game).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));
+        run(&mut game, WAIT_AWAY + 2);
+        assert!(!game.ship(item(&game)).unwrap().1.is_down(), "{}: it is seen flying", b.name);
+        let took = lands(&mut game, station);
+        assert!(took < 140, "{}: landed by itself, not set down at the last moment: {took} s", b.name);
+    }
+}
+
 #[test]
 fn a_server_that_dies_on_the_way_loses_nothing_and_doubles_nothing() {
     // Killed at many moments, from asking to well after landing. Only what was saved is left.

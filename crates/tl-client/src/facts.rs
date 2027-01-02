@@ -6,7 +6,6 @@ use serde_json::{json, Value};
 use tl_core::{FrameId, Pose};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::pads;
-use tl_world::body;
 
 /// The world begins at eight in the morning, by the clock that everyone in the system keeps.
 const BEGINS: f64 = 8.0 * 3600.0;
@@ -28,7 +27,7 @@ pub fn standing(view: &View, ship: Pose) -> Option<String> {
         let near = view.seen_from(at, FrameId::Body(b))?;
         let away = |p: &Pose| p.pos.distance(near.pos);
         let (n, _) = pads(b).iter().enumerate().filter(|(_, p)| away(p) < ON_PAD).min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
-        Some(format!("{}, {} {}", view.name(b)?, if b == body::CORRIN { "hangar" } else { "pad" }, n + 1))
+        Some(format!("{}, {} {}", view.name(b)?, if tl_sim::pad_list(b)[n].bay.is_some() { "hangar" } else { "pad" }, n + 1))
     })
 }
 
@@ -82,6 +81,7 @@ pub fn parts(ship: &ShipState, spec: &ShipSpec) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tl_world::body;
     use glam::DQuat;
     use tl_core::{msg::EntityState, EntityId, Tick, Velocity};
 

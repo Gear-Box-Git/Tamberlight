@@ -890,6 +890,7 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.cull_mask = REAL_ROOMS if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
+	Mirrors.keep(p)
 	add_child(p)
 	return p
 

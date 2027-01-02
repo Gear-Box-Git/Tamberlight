@@ -4,6 +4,7 @@
 |---|---|---|---|
 | Barlow Bold, Barlow SemiBold, Barlow Condensed SemiBold (lettering painted on ships) | https://github.com/google/fonts/tree/main/ofl/barlow | SIL Open Font License 1.1, copy in `art/ships/fonts/OFL.txt` | `art/ships` |
 | Godot 4.8 | godotengine.org | MIT | Client engine |
+| GearyForge logo | Given by the project's owner for this game; redrawn in `art/logo/gearyforge.svg` | The owner's own | Start-up picture, `client/boot/splash.png` |
 | Rust crates | crates.io, listed in `Cargo.lock` | Each crate's own; to be checked automatically before the first release | Client and server |
 | Opus voice codec (libopus 1.6), built from source by the crate `opusic-sys` | opus-codec.org, crates.io | BSD 3-Clause; its notice must ship with the game | Client and server |
 | Barlow Condensed SemiBold | github.com/google/fonts, ofl/barlowcondensed | SIL OFL 1.1 (copy in `art/places/fonts`) | Raised lettering in places |

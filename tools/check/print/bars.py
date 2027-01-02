@@ -178,6 +178,8 @@ def finds(path):
         long, short, _ = q["s"]
         if 0.02 <= long <= 1.0 and 0.0015 <= short <= 0.09 and long / short >= 2.4 and q["s"][2] <= INK:
             bars.append(q)
+        elif abs(q["n"][1]) > 0.99 and abs(q["mid"][1]) < 0.012:    # stripes painted on a floor, not paper
+            continue
         elif 0.09 <= long <= 0.42 and long / short <= 2.2 and q["light"] > 0.42:
             sheets.append(q)
 
