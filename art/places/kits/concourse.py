@@ -41,6 +41,12 @@ def curve(m):
             ca, sa, r = np.cos(a), np.sin(a), R - p[:, 1]
             ps[i] = (np.column_stack([p[:, 0], R - r * ca, r * sa]), np.column_stack([n[:, 0], n[:, 1] * ca + n[:, 2] * sa, n[:, 2] * ca - n[:, 1] * sa]), uv, c, ix)
     m.col = [(np.array(stand(c[2], c[0], c[1])[0]), h, stand(c[2])[1] @ q) for c, h, q in m.col]
+    for k, (w, size, x0, x1, deep, at, q) in enumerate(m.words):  # each line turns about its own middle
+        mid = q[:, 0] * (x0 + x1) / 2
+        x, y, z = at + mid
+        ca, sa, r = np.cos(z / R), np.sin(z / R), R - y
+        turn = np.array([[1, 0, 0], [0, ca, sa], [0, -sa, ca]])
+        m.words[k] = (w, size, x0, x1, deep, np.array([x, R - r * ca, r * sa]) - turn @ mid, turn @ q)
     return m
 
 
@@ -535,6 +541,29 @@ def cc_chair(m):
     m.collide((0.42, 0.47, 0.42), (0, 0.235, 0)).collide((0.42, 0.88, 0.08), (0, 0.44, -0.24))
 
 
+def plaque(m, lines, at, rot=I3, plate="#2A211A", ink="#C7A560", font=SERIF):
+    """A dark enamelled plate with raised gilt letters, as wide and as high as its `lines` (words, height of a capital) need, with the same margin all
+    round, a rim and four bolts. `at` is the middle of its back, on the wall. Returns its width and height."""
+    gap = 0.8 * max(size for _, size in lines)
+    margin = 0.055
+    wide = max(text_width(t, size, font) for t, size in lines) + 2 * margin
+    high = sum(size for _, size in lines) + 0.72 * gap * (len(lines) - 1) + 2 * margin
+    at = np.asarray(at, float)
+    on = lambda x, y, z: at + rot @ np.array([x, y, z])
+    m.box("plastic", (wide + 0.07, high + 0.07, 0.014), on(0, 0, 0.007), rot, bevel=0.003, color=plate)
+    for x, y, w, h in ((0, high / 2 + 0.028, wide + 0.064, 0.008), (0, -high / 2 - 0.028, wide + 0.064, 0.008), (wide / 2 + 0.028, 0, 0.008, high + 0.048), (-wide / 2 - 0.028, 0, 0.008, high + 0.048)):
+        m.box("bronze", (w, h, 0.006), on(x, y, 0.016), rot, bevel=0.0025, color="#A8875A")
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.lathe("bronze", [(0.013, 0), (0.0125, 0.003), (0.0085, 0.0062), (0, 0.0075)], on(x * (wide / 2 + 0.006), y * (high / 2 + 0.006), 0.014), rot @ rx(90), seg=18, color="#A8875A", crease=50)
+    y = high / 2 - margin
+    for t, size in lines:
+        y -= size
+        m.text("plastic", t, size, on(0, y, 0.014), rot, 0.003, font=font, color=ink)
+        y -= 0.72 * gap
+    return wide + 0.07, high + 0.07
+
+
 def figure(color="#5E4630"):
     """A man standing with his arms at his sides, cast in bronze, 1.8 m, facing -Z: for statues."""
     m = Mesh()
@@ -674,9 +703,9 @@ def cc_car(m):
     """Inside of a lift car, the same at both ends. Origin in the middle of its floor, door to +Z. The slot in its back wall shows
     the lamps of the shaft going by; `run_lamps` makes those."""
     w, d, h, t = CAR_W, CAR_D, CAR_H, 0.06
-    m.box("rubber", (w, 0.03, d), (0, -0.015, 0), bevel=0, skip="-y")
+    m.box("rubber", (w, 0.036, d), (0, -0.012, 0), bevel=0, skip="-y")  # 6 mm over the floor of a building that runs on under it
     for i in range(9):
-        m.box("steel_dark", (w - 0.3, 0.003, 0.012), (0, 0.0015, -0.9 + 0.225 * i), bevel=0)
+        m.box("steel_dark", (w - 0.3, 0.006, 0.012), (0, 0.009, -0.9 + 0.225 * i), bevel=0)
     m.box("white_panel", (w, 0.06, d), (0, h + 0.03, 0), bevel=0)
     m.box("lamp_cool", (1.3, 0.012, 1.3), (0, h - 0.004, 0), bevel=0, color=0.45)
     for s in (-1, 1):
@@ -729,11 +758,11 @@ def cc_car(m):
     return m
 
 
-def run_lamps():
+def run_lamps(low=-0.75, step=1.5, many=10):
     """Lamps on the shaft's wall, 1.5 m apart for 13.5 m, which slide past the slot of a car. Built round the slot's middle."""
     m = Mesh()
-    for i in range(10):
-        y = -0.75 + 1.5 * i
+    for i in range(many):
+        y = low + step * i
         m.box("lamp_cool", (0.3, 0.07, 0.02), (0, y, 0), bevel=0, color=0.35)
         m.box("steel_dark", (0.4, 0.05, 0.03), (0, y - 0.35, 0), bevel=0)
     return m
@@ -754,7 +783,7 @@ def car_leaf(side, lettered=""):
     return m
 
 
-def add_ride(p, name, at, rot, yaw, title, label):
+def add_ride(p, name, at, rot, yaw, title, label, lamps=None, run=10.5):
     """A lift car standing in place `p` with its floor's middle `at` and its door the way `yaw` points +Z. Names: see tl_sim::ride."""
     at = np.asarray(at, float)
     p.put("cc_car", at, rot=rot)
@@ -768,8 +797,8 @@ def add_ride(p, name, at, rot, yaw, title, label):
         x = side * (DOOR_W / 4 + 0.015)
         p.moving(f"door_ride_{name}_{n}", "door", leaf, at + rot @ np.array([x, 0, z]), rot @ np.array([side * 0.74, 0, 0]), 1.6, radius=1.9, use_at=use)
         p.points[-1]["label"] = "Lift door"
-    lamps = Mesh().merge(run_lamps(), (0, 0, 0), rot)
-    p.moving(f"ride_{name}", "lift", lamps, at + rot @ np.array([0.46, 0.0, -CAR_D / 2 - 0.3]), rot @ np.array([0, -10.5, 0]), 9.0, radius=1.6, use_at=at + rot @ np.array([-0.3, 0, -0.5]))
+    lamps = Mesh().merge(lamps or run_lamps(), (0, 0, 0), rot)
+    p.moving(f"ride_{name}", "lift", lamps, at + rot @ np.array([0.46, 0.0, -CAR_D / 2 - 0.3]), rot @ np.array([0, -run, 0]), 9.0, radius=1.6, use_at=at + rot @ np.array([-0.3, 0, -0.5]))
     p.points[-1]["label"] = label
     p.spawn(f"car_{name}", at, yaw)
     size = np.abs(rot) @ np.array([CAR_W, CAR_H, CAR_D])

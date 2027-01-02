@@ -10,4 +10,8 @@
     (id: "tower_vantry_too_fast", who: "yusuf", text: "Too fast! Slow down or go round again, the canyon isn't going anywhere."),
     (id: "tower_vantry_landed", who: "yusuf", text: "And you're down. Welcome to Vantry."),
     (id: "tower_vantry_fined", who: "yusuf", text: "You never called, so that's a fine. Say hello next time, it's cheaper."),
+    (id: "tower_port_cleared", who: "port", text: "You are cleared for pad {pad}. The lights are on, come on in."),
+    (id: "tower_port_queue", who: "port", text: "Nothing is free just now. You are number {place} in line. Hold where you are."),
+    (id: "tower_port_too_fast", who: "port", text: "Easy, you are coming in too fast. Slow down or go round."),
+    (id: "tower_port_landed", who: "port", text: "Good landing. Welcome aboard."),
 ]

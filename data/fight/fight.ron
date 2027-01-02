@@ -66,9 +66,32 @@
         (kind: "inmate", place: "hale_prison", spots: ["npc_dig_1", "npc_dig_2", "npc_dig_3", "npc_canteen", "npc_cell", "npc_below"]),
     ],
     beds: [
-        (place: "corrin_hangar", point: "bed_1", name: "your flat at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_1", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_2", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_3", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_4", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_5", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_6", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_7", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_8", name: "your bunk at Corrin", grade: Cot),
         (place: "vantry", point: "bed_clinic_1", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
         (place: "vantry", point: "bed_clinic_2", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
+    ],
+    // Every other bed at an outpost is a bunk for whoever lies down in it, and is not listed. These are
+    // better than that: beds whose name begins with `beds`. Nobody wakes in any of them unless they lay
+    // down there last, or died close by (`near`, metres) and there is a clinic.
+    near: 50000.0,
+    wards: [
+        (place: "ostrell_dust_clinic", beds: "bed_med_", grade: SickBay, stock: (6, 120.0)),
+        (place: "ostrell_bastion", beds: "bed_med_", grade: SickBay, stock: (4, 180.0)),
+        (place: "ostrell_picket", beds: "bed_med_", grade: SickBay, stock: (2, 300.0)),
+        (place: "burrow_ledges", beds: "bed_", grade: SickBay, stock: (4, 180.0)),
+        (place: "stack_clinic", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
+        (place: "reefwright_limpet", beds: "bed_staff_", grade: Cot, stock: (6, 120.0)),
+        (place: "reefwright_limpet", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
+        (place: "reefwright_shell", beds: "bed_clinic", grade: SickBay, stock: (4, 180.0)),
+        // The only hospital. Lie down here once and it is worth the flight: it wakes you from anywhere.
+        (place: "lantern_quiet_lawn", beds: "bed_ward_", grade: Hospital, stock: (6, 300.0)),
     ],
     // Police cameras. Each hangs on the first wall met going `way` (x, z) from `high` metres above
     // the spot, and looks back at it.
@@ -80,15 +103,20 @@
         (place: "vantry", spot: "npc_port_1", way: (1.0, 0.3), high: 3.0),
         (place: "hale_prison", spot: "arrive_1", way: (-1.0, 0.4), high: 2.4),
     ],
-    shelves: [
-        (place: "corrin_hangar", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
-        (place: "corrin_hangar", point: "term_wardrobe", sells: [Armour]),
-    ],
+    // What a counter sells in one place only, if that is not what the list below says.
+    shelves: [],
     // What a counter of this name sells in every place that has one.
     counters: {
+        // In the lodgings at Corrin and in the crew room of every medium hangar.
+        "term_guns": [Guns, Parts, Ammo, Blades, Thrown],
+        "term_wardrobe": [Armour],
         "term_gunsmith": [Guns, Parts, Ammo, Blades],
         "term_outfitter": [Armour],
         "term_clinic": [Care, Supplies],
+        "term_surgery": [Care, Supplies],
+        "term_heal": [Care, Supplies],
+        "term_treatment": [Care, Supplies],
+        "term_medical": [Care, Supplies],
     },
     dressing_price: 35,
     // A clinic takes away every scar that injuries left on a face, however many.

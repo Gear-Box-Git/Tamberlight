@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, Mesh, _rgb, rx, ry, rz, smooth_path
+from ..kit.mesh import I3, Mesh, _rgb, rx, ry, rz, smooth_path, text_width
 from ..kit.screens import page
 
 INK = "#26282A"
@@ -508,7 +508,8 @@ def tote(m, size, color="#2F5A5C", label="", lid=True):
     for s in (-1, 1):
         m.box("plastic", (0.02, 0.06, d * 0.3), (s * (w / 2 + 0.002), h * 0.9, 0), bevel=0.005, color=INK)
     m.box("paper", (0.17, 0.075, 0.0015), (0, h * 0.52, d * 0.47 + 0.0068), bevel=0, color="#ECE6D8")
-    m.text("plastic", label, min(0.034, 0.15 / max(len(label), 1) / 0.5), (0, h * 0.52 - 0.012, d * 0.47 + 0.0075), depth=0.0006, color=INK)
+    high = min(0.034, 0.145 / max(text_width(label, 1.0), 1e-3))
+    m.text("plastic", label, high, (0, h * 0.52 - high / 2, d * 0.47 + 0.0075), depth=0.0006, color=INK)
 
 
 def book(m, at, w, h, d, color, title=""):

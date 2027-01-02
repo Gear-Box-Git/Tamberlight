@@ -42,7 +42,7 @@ def pressed(m, low=False):
             m.add("hangar_panel", q, [f] * 4, [(0, 0), (1.2, 0), (1.2, 0.04), (0, 0.04)], [(0, 1, 2), (0, 2, 3)], c)
     for x in (-1.49, 0, 1.49):
         for y in (-1.49, 0, 1.49):
-            m.cyl("steel", 0.02, 0.007, (x, y, 0), rx(90), seg=6)
+            m.bolt("blue_grey" if low and y < -0.6 else "hangar_panel", 0.02, (x, y, 0), rx(90), color=0.8)  # painted over with the panel
     if low:
         out(-H, H, -H, -0.62, 0.0, 0.004, "blue_grey", 0.95)
         out(-H, H, -0.62, -0.575, 0.0, 0.0045, "yellow", 0.9)
@@ -88,6 +88,25 @@ def hg_panel_service(m):
         m.cyl("steel_dark", r + 0.03, 0.02, (x, 1.45, 0.02), rx(90), seg=14)
         m.cyl("steel_satin", r + 0.012, 0.03, (x, 0.45, 0.1), seg=12)
         m.box("steel_dark", (r * 2 + 0.06, 0.03, 0.13), (x, 1.1, 0.06), bevel=0.003)
+
+
+def rivets(m, low=False, clear=None):
+    """Domed rivets along the three strips and the two ends of a `pressed` panel, between its bolts. Seen only from close by, so they are
+    a piece of their own. None stand in `clear` (x0, x1, y0, y1), where something else is fixed to the panel."""
+    step = 1.49 / 8
+    spots = [(x, i * step) for x in (-1.49, 0, 1.49) for i in range(-7, 8) if i] + [(i * step, y) for y in (-1.49, 1.49) for i in range(-7, 8) if i]
+    for x, y in spots:
+        if clear and clear[0] < x < clear[1] and clear[2] < y < clear[3] or low and (-1.11 < y < -0.93 or -0.64 < y < -0.56):
+            continue
+        below = low and y < -0.6
+        m.lathe("blue_grey" if below else "hangar_panel", [(0.0095, 0), (0.0068, 0.0042), (0, 0.006)], (x, y, 0.004 if below else 0), rx(90), seg=8, crease=60)
+
+
+NEAR = 14.0  # metres from which rivets can be told apart
+rivets(KIT.add("hg_panel_rivets", Mesh(), NEAR, shadow=False))
+rivets(KIT.add("hg_panel_low_rivets", Mesh(), NEAR, shadow=False), True)
+rivets(KIT.add("hg_panel_vent_rivets", Mesh(), NEAR, shadow=False), clear=(-0.8, 0.8, 0.12, 1.08))
+rivets(KIT.add("hg_panel_service_rivets", Mesh(), NEAR, shadow=False), clear=(-1.05, -0.15, -0.7, 1.55))
 
 
 @piece()

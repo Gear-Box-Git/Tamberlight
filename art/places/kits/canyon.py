@@ -759,6 +759,7 @@ def on_tank(m, mat, text, size, x, r, cy, cz, side, color=1.0, up=0.0):
             Q = np.column_stack([x + side * P[:, 0], cy + (r + 0.004) * np.sin(a), cz + side * (r + 0.004) * np.cos(a)])
             M = np.column_stack([0 * a, np.sin(a), side * np.cos(a)])
             ps[i] = (Q, M, U, C, I)
+    t.words = []  # bent: writing.py measures flat ones
     m.merge(t)
 
 

@@ -17,7 +17,7 @@ from ..kits.hangar import KIT as HANGAR
 from ..kits.station import KIT as STATION, truss
 from . import bay_parts as bp
 
-B = bp.Bay(x=36.0, z=112.0, h=52.0, door_w=31.0, door_h=46.0, leaves=3, first=25, last=26, ship=(58, 43, 210), seconds=22.0, desk=(-32.5, 30.0), wall=1.0)
+B = bp.Bay(x=36.0, z=112.0, h=52.0, door_w=31.0, door_h=46.0, leaves=3, first=25, last=26, ship=(58, 43, 210), seconds=22.0, desk=(-32.5, 30.0), wall=1.0, also=(12,))  # 12 at the outposts
 X, Z, H = B.x, B.z, B.h
 STEP, BAYS = 14.0, 16                 # from rib to rib, and how many stretches of wall that makes
 RIB_W, RIB_D = 1.2, 1.6               # a rib's width, and how far it stands out from the wall
@@ -753,7 +753,7 @@ def ends(p, tone):
     for x in (-4, 0, 4):
         o.beam("wall_panel_dark", (x, 7.7, 0.1), (x, 8.8, 0.75), 0.16)
     o.text("black", "DOCK OFFICE", 0.42, (0, 8.9, 0.9), depth=0.006, track=0.1)
-    o.text("steel_dark", "CORRIN", 2.2, (0, 14.1, 0.125), depth=0.02, track=0.06)
+    o.text("steel_dark", "HANGAR", 2.2, (0, 14.1, 0.125), depth=0.02, track=0.06)
     sheet(o, 11.8, 4.4, 0, 15.2, ribs=0)
     m.merge(o, (0, 0, Z), ry(180))
     for s in (-1, 1):  # a door and a window each side, clear of the ribs
@@ -781,7 +781,7 @@ def ends(p, tone):
             m.cyl("lamp_amber", 0.13, 0.26, (s * (w + 1.59), y + 0.07, f + 0.62), seg=12)
         m.slab("steel_dark", *sorted((s * (w + 0.35), s * (w + 1.15))), 2.3, 3.7, f + 0.7, f + 0.76, bevel=0.02)
         for k, t in enumerate(("DOOR", "MOVES", "KEEP BACK")):
-            m.text("sign_amber", t, (0.24, 0.24, 0.15)[k], (s * (w + 0.75), 3.3 - 0.36 * k, f + 0.761), depth=0.0)
+            m.text("sign_amber", t, (0.2, 0.17, 0.11)[k], (s * (w + 0.75), 3.3 - 0.36 * k, f + 0.761), depth=0.0)
     m.slab("yellow", -w, w, h, h + 2.3, f - 0.45, f + 0.7, bevel=0.05)
     m.slab("black", -7.5, 7.5, h + 0.25, h + 2.05, f + 0.7, f + 0.78, bevel=0.02)
     bp.numbered(p, b, False, "sign_amber", b.say, 1.25, (0, h + 0.52, f + 0.782), depth=0.0, track=0.08)
@@ -1350,7 +1350,7 @@ def outside(p):
                         vents(low, at(u), rot, 4.2, h * 0.55)
         # a clean field for the number, two bays wide
         bp.numbered(p, b, True, "black", "{}", 9.8, (x + 0.02 * s, 21.0, mid(7 if s > 0 else 8)), rot, 0.0, track=0.04)
-        m.text("black", "CORRIN", 2.95, (x + 0.02 * s, 25.0, mid(8 if s > 0 else 7)), rot, 0.0, track=0.04)
+        m.text("black", "HANGAR", 2.95, (x + 0.02 * s, 25.0, mid(8 if s > 0 else 7)), rot, 0.0, track=0.04)
         m.box("hull_orange", (0.06, 0.5, STEP - 2.2), (x + 0.03 * s, 22.9, mid(8 if s > 0 else 7)), bevel=0)
         m.text("black", "LARGE SHIPS", 1.5, (x + 0.02 * s, 20.4, mid(8 if s > 0 else 7)), rot, 0.0, track=0.06)
         for i in (7, 8):
@@ -1461,7 +1461,7 @@ def top(p, m, low, fz):
             hw.plate(q, "hull_white", 15.4, 12.2, 0.08, 0.5)
             m.merge(q, (s * 27.6, y1, mid(i + j)), up, col=False)
         bp.numbered(p, b, True, "black", "{}", 9.0, (s * 27.6, y1 + 0.1, mid(i) + 4.5), up, 0.0, track=0.04)
-        m.text("black", "CORRIN", 3.2, (s * 27.6, y1 + 0.1, mid(i + 1) + 1.6), up, 0.0, track=0.06)
+        m.text("black", "HANGAR", 3.2, (s * 27.6, y1 + 0.1, mid(i + 1) + 1.6), up, 0.0, track=0.06)
 
 
 def front(p, m, low):
@@ -1492,7 +1492,7 @@ def front(p, m, low):
     m.slab("hull_grey", -j - 0.3, j + 0.3, -2.2, -1.5, f - 0.5, f + 0.8, bevel=0.15)
     m.box("steel_dark", (34, 4.2, 0.4), (0, h + 4.4, f - 0.35), bevel=0.08)
     m.box("black", (33.4, 3.6, 0.02), (0, h + 4.4, f - 0.555), bevel=0)
-    bp.numbered(p, b, True, "window_warm", "CORRIN RING   BAY {}", 1.9, (0, h + 3.45, f - 0.57), back, 0.02, track=0.1)
+    bp.numbered(p, b, True, "window_warm", "HANGAR {}", 1.9, (0, h + 3.45, f - 0.57), back, 0.02, track=0.1)
     for s in (-1, 1):
         lit_row(m, (s * 23.5, h + 4.4, f - 0.2), back, 7, 0.9, 1.4, seed=91 + s)
         for x in (10, 2):

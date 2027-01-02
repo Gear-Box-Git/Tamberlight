@@ -255,9 +255,9 @@ func _radio() -> void:
 	ok(d._speaker.playing and d._speech.size() == 5, "tower lines wait their turn")
 	d._speech.clear()
 	d._speaker.stop()
-	# Nothing is recorded past pad 20 or for a place that far down the queue: the words are only shown.
+	# Nothing is recorded past hangar 26, the last at any port, or for a place that far down the queue: the words are only shown.
 	for station: int in [5, 7]:
-		for line: Variant in [{"type": "Cleared", "pad": 20}, {"type": "Cleared", "pad": 25}, {"type": "Queue", "place": 13}]:
+		for line: Variant in [{"type": "Cleared", "pad": 26}, {"type": "Queue", "place": 13}]:
 			game.event.emit({"type": "Tower", "station": station, "line": line})
 	ok(d._speech.is_empty() and not d._speaker.playing, "hangars without a recorded line stay quiet: %s" % [d._speech])
 	d._speaker.stop()

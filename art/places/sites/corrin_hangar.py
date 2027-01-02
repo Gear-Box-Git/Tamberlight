@@ -102,6 +102,8 @@ def shell(p, g):
             n = "hg_window" if (i % 6) not in (0, 5) else "hg_window_dark"
         t = 0.62 if g.random() < 0.14 else 0.86 + 0.14 * g.random()
         p.put(n, c, yaw, ((SP if yaw in (90, -90) else EP) / 3.2, 1, 1), t if "window" not in n else None, solid=False)
+        if "window" not in n:
+            p.put(n + "_rivets", c, yaw, ((SP if yaw in (90, -90) else EP) / 3.2, 1, 1), t, solid=False)
     for i in range(20):
         z = -Z + SP * (i + 0.5)
         for j in range(5):
@@ -233,7 +235,7 @@ def markings(p):
     m.text("yellow", "LOAD", 0.8, (-13.2, 0.002, -8.0), ry(90) @ flat, 0.005, color=0.9)
     # wall lettering
     numbered(p, "steel_dark", "{}", 2.3, (-X + 0.02, 7.65, -14.9), ry(90), 0.02)  # between two columns, above the pipes
-    numbered(p, "steel_dark", "CORRIN HUB  PAD {}", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
+    numbered(p, "steel_dark", "HANGAR {}", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
     m.text("steel_dark", "FREIGHT LIFT", 0.32, (X - 0.02, 6.5, 3.25), ry(-90), 0.01)
     numbered(p, "steel_dark", "FLAT {}", 0.2, (X - 0.02, 2.62, 14.62), ry(-90), 0.01)
     # yellow door frame
@@ -319,7 +321,7 @@ def hull(p, g):
                 if kind != "." and clear(z, a + 0.2) and room[1] > 3:
                     hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, room[0]), rot, room[1], b - a, i + 3 * t)
         n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::s and -s]  # read from the left as you look at it
-        for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "{}", 3.1, 8.15)):  # one word to a bay, clear of the frames
+        for i, word, size, y in ((n[0], "HANGAR", 1.75, 8.85), (n[1], "{}", 3.1, 8.15)):  # one word to a bay, clear of the frames
             numbered(p, "black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
     # top: ducts, heat panels, tanks, a walkway
     up = rx(-90)
@@ -374,7 +376,7 @@ def hull(p, g):
     m.slab("orange", -w - 0.95, w + 0.95, h, h + 0.95, -36.3, -35.0, bevel=0.08)
     m.box("steel_dark", (19, 2.3, 0.3), (0, 15.6, -35.95), bevel=0.06)
     m.box("black", (18.6, 1.9, 0.02), (0, 15.6, -36.11), bevel=0)
-    numbered(p, "window_warm", "CORRIN RING   PAD {}", 0.95, (0, 15.15, -36.125), back, 0.02, track=0.1)
+    numbered(p, "window_warm", "HANGAR {}", 0.95, (0, 15.15, -36.125), back, 0.02, track=0.1)
     for x in np.arange(-14.4, 14.5, 4.8):  # lamps under the lintel shine on the sill
         m.box("steel_dark", (1.3, 0.22, 0.5), (x, h - 0.1, -35.9), bevel=0.04)
         m.box("lamp_cool", (1.1, 0.02, 0.3), (x, h - 0.22, -35.9), bevel=0)

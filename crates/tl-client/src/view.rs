@@ -45,6 +45,8 @@ pub struct View {
     entities: HashMap<EntityId, VecDeque<(f64, EntityState)>>,
     /// Drawn here instead of where snapshots say: what this player controls.
     predicted: HashMap<EntityId, Pose>,
+    /// Who sits in which rover, and where on it their feet are.
+    riding: HashMap<EntityId, (EntityId, DVec3)>,
     /// The same for the way the player's own person walks.
     own_steps: Option<(EntityId, Stepping)>,
     clock: ViewClock,
@@ -59,7 +61,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), riding: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -151,6 +153,16 @@ impl View {
         self.own_steps = person.map(|p| (id, p.1));
     }
 
+    /// Who sits in a rover now, and where on it. They go where it is drawn.
+    pub fn ride(&mut self, all: HashMap<EntityId, (EntityId, DVec3)>) {
+        self.riding = all;
+    }
+
+    /// The rover someone sits in.
+    pub fn mount(&self, who: EntityId) -> Option<EntityId> {
+        self.riding.get(&who).map(|r| r.0)
+    }
+
     /// Who carries this. People can't be carried, so this never goes round in a circle.
     pub fn carrier(&self, id: EntityId) -> Option<EntityId> {
         let holds = |s: &EntityState| s.person.is_some_and(|p| p.carrying == Some(id));
@@ -197,6 +209,9 @@ impl View {
 
     /// Smoothed pose in whatever frame the thing is in.
     pub fn pose(&self, id: EntityId) -> Option<Pose> {
+        if let Some((at, p)) = self.riding.get(&id).and_then(|(rover, at)| Some((*at, self.pose(*rover)?))) {
+            return Some(Pose { pos: p.pos + p.rot * at, ..p });
+        }
         if let Some(p) = self.predicted.get(&id) {
             return Some(*p);
         }
