@@ -700,6 +700,8 @@ func _on_event(event: Dictionary) -> void:
 			_scarred(e["who"], e["scars"], e["who"] == mine)
 		"Slung":
 			people.sling(e["who"], e["guns"])
+		"Chest":
+			people.chest(e["who"], e["loops"])
 		"Fettle":
 			if people.how(e["who"]) == "Up" and e["how"] in HELPLESS:
 				fx.fell(e["who"])
