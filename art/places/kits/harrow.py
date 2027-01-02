@@ -30,6 +30,8 @@ class Mesh(kit_mesh.Mesh):
     def sides(self, r, seg, arc=360.0):
         if r <= self.FLAT:
             return seg
+        if seg >= 8 and r >= 0.025:
+            seg = max(seg, 14)      # knobs, lamps and handles
         return max(seg, min(72, math.ceil(math.pi / math.acos(1 - self.FLAT / r) * arc / 360)))
 
     def lathe(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
@@ -462,8 +464,8 @@ def hw_skirt(m):
     for x in (-1.9, -0.65, 0.65, 1.9):
         m.box("steel_dark", (0.18, 1.186, 0.24), (x, -0.607, 0), bevel=0.01)
         m.box("concrete", (0.5, 0.3, 0.5), (x, -1.1, 0), bevel=0.03)
-    m.rod("rust", (-2, -0.75, 0.2), (2, -0.75, 0.2), 0.09, seg=10)
-    m.rod("steel", (-2, -0.5, 0.17), (2, -0.5, 0.17), 0.05, seg=8)
+    m.rod("rust", (-2, -0.37, 0.2), (2, -0.37, 0.2), 0.09, seg=10)
+    m.rod("steel", (-2, -0.17, 0.17), (2, -0.17, 0.17), 0.05, seg=8)
     m.collide((4, 1.2, 0.3), (0, -0.6, 0.05))
 
 
@@ -753,7 +755,10 @@ def hx_conveyor(m):
 
 
 def silo(m, mat, r=1.3, h=6.5):
-    m.lathe(mat, [(0, 0.9), (r * 0.6, 0.95), (r, 1.5), (r, h - 0.6), (r * 0.6, h - 0.05), (0, h)], seg=20, color=0.85, crease=60)
+    a = np.linspace(0, math.pi / 2, 8)  # dished heads, as on any pressure tank
+    head = np.column_stack([r * np.sin(a), 0.6 * np.cos(a)])
+    head[0, 0] = 0
+    m.lathe(mat, [*(head * [1, -1] + [0, 1.5]), *(head[::-1] + [0, h - 0.6])], seg=20, color=0.85, crease=60)
     for y in (1.7, 3.2, 4.7, h - 0.7):
         m.lathe("steel_dark", [(r, -0.05), (r + 0.06, -0.05), (r + 0.06, 0.05), (r, 0.05)], (0, y, 0), seg=20)
     for i in range(4):

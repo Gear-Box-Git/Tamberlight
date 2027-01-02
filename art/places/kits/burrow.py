@@ -559,7 +559,7 @@ def mouth(m, r, seed, out=4.5, back=3.0):
         if i % 2 == 0:
             m.box("lamp_cool", (0.2, 0.5, 0.12), q @ np.array([r + t * 0.6, 0, z0 - 0.04]), q, bevel=0)
         if i % 6 == 3:
-            m.cyl("steel_dark", 0.12, 0.7, q @ np.array([r + t * 0.5, 0, z0]), rx(-90), seg=8)
+            m.cyl("steel_dark", 0.12, 0.7, q @ np.array([r + t * 0.5, 0, z0]), rx(-90), seg=14)
             m.sphere("lamp_red", 0.28, q @ np.array([r + t * 0.5, 0, z0 - 0.85]), seg=10, rings=6)
         m.collide((t, w + 0.2, back - z0), q @ np.array([r + t / 2 - 0.1, 0, (back + z0) / 2]), q)
     for z, k in ((-out * 0.2, 0.28), (-out * 0.75, 0.2)):  # hoses round the outside
@@ -585,8 +585,8 @@ def gantry(length=11.0):
             m.beam("steel_dark", r @ np.array([-c, y0, c - 0.03]), r @ np.array([c, y1, c - 0.03]), 0.08)
             m.beam("steel_dark", r @ np.array([-c, y1, c]), r @ np.array([c, y1, c]), 0.08)
     m.box("orange_panel", (2.4, 0.5, 2.4), (0, 0.2, 0), bevel=0.06)
-    m.cyl("white_panel", 1.0, 1.9, (0, length - 0.2, 0), seg=20, bevel=0.1)
-    m.cyl("lamp_warm", 0.8, 0.05, (0, length + 1.69, 0), seg=20)
+    m.cyl("white_panel", 1.0, 1.9, (0, length - 0.2, 0), seg=36, bevel=0.1)
+    m.cyl("lamp_warm", 0.8, 0.05, (0, length + 1.69, 0), seg=32)
     m.collide((1.6, length + 1.7, 1.6), (0, length / 2 + 0.85, 0))
     return m
 
@@ -653,7 +653,7 @@ duct(KIT.add("ex_bw_duct_12", Mesh()), 12, 3)
 @piece()
 def ex_bw_dome(m):
     """White round tank, 5 m across, on a short collar."""
-    m.cyl("steel_dark", 2.0, 1.4, seg=20)
+    m.cyl("steel_dark", 2.0, 1.4, seg=48)
     m.sphere("white_panel", 2.5, (0, 2.7, 0), seg=28, rings=14)
     m.lathe("wall_panel", [(2.5, -0.12), (2.58, -0.12), (2.58, 0.12), (2.5, 0.12)], (0, 2.7, 0), seg=28)
     m.box("steel", (0.5, 0.5, 0.4), (0, 5.2, 0), bevel=0.05)
@@ -663,8 +663,8 @@ def ex_bw_dome(m):
 @piece()
 def ex_bw_mast(m):
     """Thin aerial, 16 m, with a red light."""
-    m.cyl("steel_dark", 0.4, 1.0, seg=10)
-    m.rod("steel", (0, 1, 0), (0, 16, 0), 0.09, seg=6)
+    m.cyl("steel_dark", 0.4, 1.0, seg=24)
+    m.rod("steel", (0, 1, 0), (0, 16, 0), 0.09, seg=12)
     for y in (6, 9, 12):
         m.box("steel", (2.4 - y / 8, 0.07, 0.07), (0, y, 0), bevel=0)
     m.sphere("lamp_red", 0.3, (0, 16.2, 0), seg=10, rings=6)
@@ -677,7 +677,7 @@ def ex_bw_hut(m):
                        ("white_panel", (1.6, 1.2, 1.6), (-1.6, 2.7, 0.2)), ("steel_dark", (5.6, 0.7, 4), (0, 0.2, 0.2))):
         m.box(mat, s, at, bevel=0.08)
     m.box("window_warm", (0.8, 0.5, 0.05), (1.6, 2.3, 1.82), bevel=0)
-    m.cyl("steel", 0.3, 2.4, (1.9, 3.1, 0), seg=12)
+    m.cyl("steel", 0.3, 2.4, (1.9, 3.1, 0), seg=20)
     m.collide((5.6, 3.2, 4), (0, 1.6, 0.2))
 
 

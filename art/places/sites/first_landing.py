@@ -10,9 +10,9 @@ import math
 import numpy as np
 
 from ..kit import drift as blown
-from ..kit.mesh import Mesh, catenary, rx, ry, rz
+from ..kit.mesh import catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, arrive, ground
+from ..kits.harrow import KIT, Mesh, arrive, ground
 from ..kits.station import KIT as STATION
 
 A = 6.4                         # from the middle of the hall to each of its five walls
@@ -97,8 +97,8 @@ def vault(m, k):
         x = A + 0.9 + 3.0 * i
         t0 = torn(k, x)
         for s in (-1, 1):
-            t = np.linspace(0, math.pi / 2 - t0 * (0.55 if i % 2 else 0.9), 14)
-            m.tube("steel_dark", np.column_stack([0 * t + x, F + (R - 0.1) * np.sin(t), s * (R - 0.1) * np.cos(t)]), 0.09, seg=6, color=(0.62, 0.5, 0.42))
+            t = np.linspace(0, math.pi / 2 - t0 * (0.55 if i % 2 else 0.9), 30)
+            m.tube("steel_dark", np.column_stack([0 * t + x, F + (R - 0.1) * np.sin(t), s * (R - 0.1) * np.cos(t)]), 0.09, seg=12, color=(0.62, 0.5, 0.42))
     for i in range(8):
         x0, x1 = A + 0.2 + 3.175 * i, A + 0.2 + 3.175 * (i + 1)
         gap = max(torn(k, x0), torn(k, x1), torn(k, (x0 + x1) / 2))
@@ -248,7 +248,7 @@ def hall(p):
         e = A / math.cos(math.radians(36))                # rib up each corner
         t = np.radians(np.linspace(0, 74, 12))
         ca, sa = math.cos(math.radians(36)), math.sin(math.radians(36))
-        w.tube("steel_dark", np.column_stack([(e - 0.1) * np.cos(t) * ca, F + 3.6 + 2.82 * np.sin(t), (e - 0.1) * np.cos(t) * sa]), 0.1, seg=6, color=(0.62, 0.5, 0.42))
+        w.tube("steel_dark", np.column_stack([(e - 0.1) * np.cos(t) * ca, F + 3.6 + 2.82 * np.sin(t), (e - 0.1) * np.cos(t) * sa]), 0.1, seg=14, color=(0.62, 0.5, 0.42))
         w.rod("steel_dark", ((e - 0.12) * ca, F, (e - 0.12) * sa), ((e - 0.12) * ca, F + 3.62, (e - 0.12) * sa), 0.1, 6, color=(0.62, 0.5, 0.42))
         m.merge(w, rot=turn(k))
     # a stone with the names of those who came, in the middle, in the light from above
@@ -491,15 +491,41 @@ def lamps(p):
         r = turn(WORKS)
         for mesh, paint, tilt, out in ((m, "paint_white", 115, 0), (lit, "lamp_warm", lean, 0.014)):
             way = np.array([0, math.cos(math.radians(tilt)), math.sin(math.radians(tilt))])
-            hub = at - [out, 0.06, 0]
-            mesh.rod(paint, r @ hub, r @ (hub + 0.16 * way), 0.005, 5)
-        lit.box("black", (0.008, 0.28, 0.28), r @ (at - [0.005, 0, 0]), r, bevel=0.002)
-        lit.box("lamp_warm", (0.004, 0.012, 0.2), r @ (at - [0.012, 0.11, 0]), r, bevel=0)
+            hub = at - [out, 0, 0]
+            mesh.rod(paint, r @ (hub - 0.025 * way), r @ (hub + 0.1 * way), 0.004, 5)
+            mesh.cyl(paint, 0.012, 0.006, r @ (hub + [0.003, 0, 0]), r @ rz(90), 10)
+        lit.cyl("black", 0.144, 0.004, r @ (at - [0.005, 0, 0]), r @ rz(90), 32)
+        for j in range(11):
+            a = math.radians(225 - 27 * j)
+            lit.box("lamp_warm", (0.002, 0.006, 0.03 if j % 5 == 0 else 0.018), r @ (at + [-0.0095, 0.118 * math.sin(a), 0.118 * math.cos(a)]), r @ rx(-math.degrees(a)), bevel=0)
     grow = turn(GARDEN) @ np.array([STORE + 1.25, F + 1.58, 3.25])
     lit.box("lamp_cool", (1.4, 0.02, 0.12), grow, turn(GARDEN), bevel=0.004)
     p.light(grow - [0, 0.15, 0], "#FFB8D8", 0.9, 2.6, far=40, group=POWERED)
     p.own_mesh("old_lamps", m)
     p.own_mesh("old_lamps_lit", lit, group=POWERED, shadow=False)
+
+
+def rounded(path, r, n=6):
+    """The same way with its corners bent round over `r` metres, as a pipe is, where a sharp corner would pinch it."""
+    p = [np.asarray(q, float) for q in path]
+    out = [p[0]]
+    for a, b, c in zip(p, p[1:], p[2:]):
+        u, v = a - b, c - b
+        k = min(r, 0.45 * np.linalg.norm(u), 0.45 * np.linalg.norm(v))
+        u, v = b + u / np.linalg.norm(u) * k, b + v / np.linalg.norm(v) * k
+        out += [(1 - t) ** 2 * u + 2 * t * (1 - t) * b + t * t * v for t in np.linspace(0, 1, n)]
+    return np.array(out + [p[-1]])
+
+
+def dial(m, at):
+    """A round gauge behind a steel rim, face to -X. Its needle is among the lamps, as it moves when the power comes on."""
+    q, at = rz(90), np.asarray(at, float)
+    m.lathe("steel_dark", [(0.165, 0), (0.165, 0.034), (0.155, 0.04), (0.145, 0.034), (0.145, 0.004)], at, q, 32)
+    m.cyl("black", 0.147, 0.008, at, q, 32)
+    for i in range(11):
+        a = math.radians(225 - 27 * i)
+        long = 0.03 if i % 5 == 0 else 0.018
+        m.box("paint_white", (0.002, 0.006, long), at + [-0.0085, 0.118 * math.sin(a), 0.118 * math.cos(a)], rx(-math.degrees(a)), bevel=0, color=(0.8, 0.72, 0.58))
 
 
 def switch(p, name, at, k, travel, label, use_at):
@@ -520,16 +546,16 @@ def works(p, m, heap):
     m.collide((3.9, 1.7, 1.7), (x, F + 1.1, 0))
     m.box("hull_grey", (0.5, 1.9, 1.5), (x - 3.9, F + 0.95, 3.1), bevel=0.03, color=(0.66, 0.6, 0.52), solid=True)
     for i in range(3):
-        m.box("black", (0.02, 0.3, 0.3), (x - 4.16, F + 1.35, 2.65 + 0.45 * i), bevel=0)
+        dial(m, (x - 4.15, F + 1.35, 2.65 + 0.45 * i))
     m.box("steel_dark", (0.03, 0.5, 0.12), (x - 4.16, F + 0.82, 3.1), bevel=0.005)        # the slot of its handle
     switch(p, "term_start", (x - 4.2, F + 0.98, 3.1), 0, 0.3, "Old generator", (x - 4.9, F, 2.9))
-    m.tube("rubber", [(x - 3.9, F + 1.9, 3.1), (x - 3.9, F + 2.9, 2.9), (x - 2, F + 3.05, 2.6), (x, F + 2.6, 1.2), (x, F + 1.9, 0)], 0.07, 8)
+    m.tube("rubber", rounded([(x - 3.9, F + 1.9, 3.1), (x - 3.9, F + 2.9, 2.9), (x - 2, F + 3.05, 2.6), (x, F + 2.6, 1.2), (x, F + 1.9, 0)], 0.25), 0.07, 8)
     for i, s in enumerate((-1, 1)):
         ex = A + 17 + 2 * i
         y = F + math.sqrt(R * R - 1.6 ** 2)
-        m.tube("steel", [(x + 1.2, F + 1.1, s * 0.3), (x + 2.6, F + 1.1, s * 0.5), (ex - 0.6, F + 2.2, s * 1.4), (ex, F + 2.9, s * 1.6), (ex, y + 2.1, s * 1.6)], 0.24, 12, color=(0.62, 0.5, 0.42))
+        m.tube("steel", rounded([(x + 1.2, F + 1.1, s * 0.3), (x + 2.6, F + 1.1, s * 0.5), (ex - 0.6, F + 2.2, s * 1.4), (ex, F + 2.9, s * 1.6), (ex, y + 2.1, s * 1.6)], 0.5), 0.24, 20, color=(0.62, 0.5, 0.42))
         m.cyl("steel_dark", 0.62, 0.7, (ex, y + 1.8, s * 1.6), seg=16)
-        m.cyl("steel", 0.72, 0.1, (ex, y + 2.48, s * 1.6), seg=16, color=(0.62, 0.5, 0.42))
+        m.cyl("steel", 0.72, 0.1, (ex, y + 2.48, s * 1.6), seg=32, color=(0.62, 0.5, 0.42))
         for j in range(5):
             m.cyl("black", 0.63, 0.03, (ex, y + 1.86 + 0.12 * j, s * 1.6), seg=16)
         m.collide((0.5, 1.8, 0.5), (ex, y + 0.9, s * 1.6)).collide((1.2, 0.8, 1.2), (ex, y + 2.15, s * 1.6))
@@ -538,7 +564,7 @@ def works(p, m, heap):
             m.collide((0.55, 0.45, 0.45), (x + 2.6 + (ex - x - 3.2) * u, F + 1.1 + 1.1 * u, s * (0.5 + 0.9 * u)))
     # one old cable along the wall, with three boxes on it and room to stand at each
     nodes = [(A + 3.0, "A"), (A + 13.5, "B"), (A + 22.5, "C")]
-    m.tube("rubber", [(A + 3.0, F + 1.5, -4.15)] + [(A + 3 + 1.95 * i, F + 1.5 - 0.12 * (i % 2), -4.2) for i in range(1, 10)] + [(A + 22.5, F + 1.5, -4.15)], 0.035, 6)
+    m.tube("rubber", smooth_path([(A + 3.0, F + 1.5, -4.15)] + [(A + 3 + 1.95 * i, F + 1.5 - 0.12 * (i % 2), -4.2) for i in range(1, 10)] + [(A + 22.5, F + 1.5, -4.15)], 4), 0.035, 6)
     for n, (nx, letter) in enumerate(nodes):
         m.box("hull_grey", (0.7, 0.9, 0.3), (nx, F + 1.35, -4.1), bevel=0.025, color=(0.66, 0.6, 0.52), solid=True)
         m.box("steel_dark", (0.56, 0.5, 0.02), (nx, F + 1.5, -3.945), bevel=0.005)
@@ -551,13 +577,13 @@ def works(p, m, heap):
     for i in range(6):
         fan.box("steel", (0.92, 0.03, 0.34), ry(60 * i) @ np.array([0.56, 0.15, 0]), ry(60 * i) @ rx(28), bevel=0.008, color=(0.6, 0.48, 0.4))
     m.merge(fan, (END - 0.37, F + 2.2, 0), rz(90))
-    m.cyl("rock", 0.95, 0.7, (A + 18.3, F - 0.02, 2.9), seg=18, bevel=0.05, color=0.72)     # the well, and its lid
+    m.cyl("rock", 0.95, 0.7, (A + 18.3, F - 0.02, 2.9), seg=36, bevel=0.05, color=0.72)     # the well, and its lid
     m.cyl("steel_dark", 0.88, 0.1, (A + 18.3, F + 0.66, 2.9), seg=18, bevel=0.02)
     m.box("steel", (1.9, 0.08, 0.16), (A + 18.3, F + 0.79, 2.9), ry(20), bevel=0.01, color=(0.6, 0.48, 0.4))
     m.collide((1.7, 0.85, 1.7), (A + 18.3, F + 0.42, 2.9))
     for i, name in enumerate(("TOMAS AND INES", "ODD  YEAR 2", "STILL HERE", "WINTER 3", "MIRA WAS BORN HERE")):
         y = 1.15 + 0.22 * i
-        m.text("paint_white", name, 0.1, (A + 14.2 + 0.25 * (i % 3), F + y, math.sqrt((R - 0.03) ** 2 - y * y)), rx(0) @ ry(180) @ rx(-math.degrees(math.asin(y / R))), depth=0.002)
+        m.text("paint_white", name, 0.1, (A + 14.2 + 0.25 * (i % 3), F + y, math.sqrt((R - 0.03) ** 2 - y * y)), rx(0) @ ry(180) @ rx(math.degrees(math.asin(y / R))), depth=0.002)      # leaning in with the wall
     for i in range(4):
         m.cyl("rust", 0.34, 1.0, (A + 20.5 + 0.8 * (i % 2), F, -3.1 + 0.85 * (i // 2)), seg=16, bevel=0.02, color=0.8)
     m.collide((1.6, 1.0, 1.6), (A + 20.9, F + 0.5, -2.7))
@@ -598,7 +624,7 @@ def outside(p):
         m.collide((0.26, 0.66, 0.5), (25.4 - 0.2 * u, -0.2 + 3.9 * u, 31 - 3.7 * u))
     m.collide((2.3, 0.24, 2.3), (21.8, 0.02, 30.2), rx(8))
     t = np.linspace(0.1, math.pi * 0.97, 30)
-    m.tube("hull_white", np.column_stack([-27 + 6.5 * np.cos(t), 6.5 * np.sin(t) - 1.0, 29 + 1.5 * np.cos(t)]), 0.38, seg=8, color=(0.70, 0.62, 0.53))
+    m.tube("hull_white", np.column_stack([-27 + 6.5 * np.cos(t), 6.5 * np.sin(t) - 1.0, 29 + 1.5 * np.cos(t)]), 0.38, seg=24, color=(0.70, 0.62, 0.53))
     for a in t[::2]:
         m.collide((0.72, 1.45, 0.72), (-27 + 6.5 * math.cos(a), 6.5 * math.sin(a) - 1.0, 29 + 1.5 * math.cos(a)), rz(math.degrees(a)))
     p.own_mesh("outside", m)

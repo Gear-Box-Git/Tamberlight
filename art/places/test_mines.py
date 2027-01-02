@@ -1,5 +1,6 @@
 """python -m unittest art.places.test_mines     Faults seen up close in Harrow's works, Burrow's tunnels and the prison on Hale."""
 import math
+import re
 import unittest
 
 import numpy as np
@@ -9,7 +10,7 @@ from .kit.mesh import Mesh, ry
 from .kit.place import Place
 from .kits import burrow, harrow
 from .kits.station import KIT as STATION
-from .sites import hale_prison, harrow_depot, harrow_garage
+from .sites import first_landing, hale_prison, harrow_depot, harrow_garage, harrow_pithead
 from .test_close_up import between
 
 
@@ -49,6 +50,40 @@ class Mines(unittest.TestCase):
         for y in (3.85, 3.9, 3.93):
             self.assertTrue(between(trim, x, harrow_garage.F + y, z - 0.3, z + 0.3), y)
 
+    def test_ground_lies_over_the_workings_of_the_pithead(self):
+        """The land is left out over them, so the yard had an open pit 90 m long, with the hut and the pad over its edge."""
+        with open("data/world/sites.ron") as f:
+            cut = re.search(r'scene: "harrow_pithead".*?cuts: \[\(x: \(([-\d.]+), ([-\d.]+)\), z: \(([-\d.]+), ([-\d.]+)\)', f.read(), re.S)
+        x0, x1, z0, z1 = map(float, cut.groups())
+        p = Place("harrow_pithead", [STATION, harrow.KIT])
+        harrow_pithead.over_the_workings(p)
+        m = p.own["over_workings"]
+        self.assertEqual(p.parent["over_workings"], "")     # what belongs to a group called stand-in is hidden in the game
+        t = np.vstack([q[i] for parts in m.parts.values() for q, *_, i in parts])
+        a, b = t[:, :, [0, 2]], np.roll(t[:, :, [0, 2]], -1, 1)
+        g, cell = np.random.default_rng(1), 3.3        # the land stops at most this far outside the cut
+        h = harrow_pithead.HOLE
+        for _ in range(300):
+            x, z = g.uniform(x0 - cell, x1 + cell), g.uniform(z0 - cell, z1 + cell)
+            if h[0] <= x <= h[1] and h[2] <= z <= h[3]:
+                continue
+            side = (b - a)[..., 0] * (z - a[..., 1]) - (b - a)[..., 1] * (x - a[..., 0])
+            self.assertTrue(((side >= 0).all(1) | (side <= 0).all(1)).any(), (x, z))
+
+    def test_writing_on_a_round_wall_lies_on_it(self):
+        """The names in the old works leaned out as the wall leaned in, and half of every letter was in the plaster."""
+        m = Mesh()
+        first_landing.works(Place("t", [STATION, harrow.KIT]), m, Mesh())
+        r = first_landing.R
+        names = 0
+        for p, *_ in m.parts["paint_white"]:
+            far = np.hypot(p[:, 2], p[:, 1] - first_landing.F)
+            if p[:, 2].min() > 3.9:      # the dials are nearer
+                names += 1
+                self.assertGreater(far.min(), r - 0.06)
+                self.assertLess(far.max(), r - 0.015)
+        self.assertGreaterEqual(names, 50)     # letters
+
     def test_no_column_stands_in_a_dock_door_of_the_depot(self):
         p = Place("t", [STATION, harrow.KIT])
         harrow_depot.hall(p)
@@ -80,6 +115,18 @@ class Mines(unittest.TestCase):
                 by = p[(np.abs(p[:, 1] - (y - 0.08)) < 0.05) & (p[:, 2] > 0.43)]
                 self.assertGreater(len(by), 0)
                 self.assertGreater(by[:, 2].min(), 0.456)
+
+    def test_harrow_pipes_and_tanks_are_round(self):
+        """Pipes had eight sides and tanks twelve. A nut keeps its six."""
+        for r, seg in ((0.03, 10), (0.25, 10), (1.3, 20), (2.5, 12)):
+            m = harrow.Mesh()
+            m.rod("steel", (0, 0, 0), (0, 3, 0), r, seg=seg)
+            p = points(m)
+            n = len(np.unique(np.round(np.degrees(np.arctan2(p[:, 2], p[:, 0])), 3)[np.hypot(p[:, 0], p[:, 2]) > r / 2] % 360))
+            self.assertLess(r * (1 - math.cos(math.pi / n)), 0.0045, r)
+        nut = harrow.Mesh()
+        nut.cyl("steel", 0.05, 0.03, seg=6)
+        self.assertEqual(len(np.unique(np.round(points(nut)[:, [0, 2]], 5), axis=0)), 7)
 
     def test_boards_meet_in_the_corners(self):
         """A bright slit of the wall behind showed in every corner of Burrow's rooms."""

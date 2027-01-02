@@ -11,10 +11,13 @@ from ..kit import drift
 from ..kit.stone import ground_stone, heap, spoil
 from ..kit.place import Place
 from ..kits.harrow import KIT, Mesh, OLD, YEL, arrive, bake, beacon, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step as door_step
+from ..kit import drift
 from ..kits.station import KIT as STATION
+from ..stackhouse.ground import around
 
 U = -24.0  # floor of the workings
 WARM = "#FFC98A"
+OVER = (-47.0, 55.0, -13.0, 13.0)  # the ground drawn over the workings
 HOLE = (-1.8, 4.2, -1.8, 1.8)  # cage on the west, ladder on the east
 
 
@@ -263,9 +266,22 @@ def surface(p):
     mast_light(p, 2, 14, (24, 30))
 
 
+def over_the_workings(p):
+    """The moon's ground is cut open over all of the workings (`cuts` in data/world/sites.ron), and only up to a step of its
+    grid beyond. This is the ground that lies over them, or a pit 90 m long would gape between the hut and the pad."""
+    dust = drift.lie(p, drift.DUST)
+    m = Mesh()
+    for a, b, c, e in around(*OVER, HOLE):
+        drift.field(m, a, b, c, e, dust["mat"], dust["color"])
+    drift.lay(m, dust["turn"])
+    drift.round_yards(m, [OVER], 5, **dust)
+    p.own_mesh("over_workings", m, solid=False)   # the yard below is solid already
+
+
 def build():
     p = Place("harrow_pithead", [STATION, KIT])
     ground(p, "hale", 116, 90, (0, 8), HOLE)
+    over_the_workings(p)
     arrive(p, 6, 8)
     landing(p, 26, 30)
     headframe(p)
