@@ -182,7 +182,7 @@ impl Sim {
     fn in_hangar(&self) -> Option<(usize, DVec3)> {
         let p = self.ship().pose;
         let at = |b: &tl_sim::Built| b.pose.rot.inverse() * (p.pos - b.pose.pos);
-        let all = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar" && b.pose.frame == p.frame);
+        let all = scene().iter().enumerate().filter(|(_, b)| b.bay.is_some() && b.pose.frame == p.frame);
         all.map(|(i, b)| (i, at(b))).min_by(|a, b| a.1.length().total_cmp(&b.1.length()))
     }
 
@@ -266,7 +266,7 @@ impl Sim {
         self.walk_to(i, p.at + DVec3::Y * 0.05);
         let had = self.money();
         let target = self.game.building_named(scene()[i].name).unwrap();
-        let target = if scene()[i].name == "corrin_hangar" { EntityId(i as u64 + 1) } else { target };
+        let target = if scene()[i].bay.is_some() { EntityId(i as u64 + 1) } else { target };
         let r = self.ask(Action::Interact { target, point: p.name.clone() });
         self.wait(1.0);
         r.map_err(|e| format!("pump {}: {e:?}", p.name))?;
@@ -376,6 +376,7 @@ impl Sim {
     }
     fn fly_to_corrin(&mut self) -> Result<(), String> {
         self.hail(body::VANTRY);
+        self.fly(16.0, PilotInput { gear_down: true, ..Default::default() }); // the roof over a pit slides open
         let up = self.up();
         self.push(120.0, up, 800.0);
         let (mut asked, start) = (0, self.now);
@@ -397,7 +398,7 @@ impl Sim {
         self.hail(body::CORRIN);
         self.fly(0.1, PilotInput { assists: Assists { hold_velocity: false, ..Default::default() }, ..Default::default() });
         let pad = self.news.iter().find_map(|e| if let GameEvent::Tower { line: TowerLine::Cleared { pad }, .. } = e { Some(*pad) } else { None }).ok_or_else(|| format!("no pad: {:?}", self.news))?;
-        let i = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar").nth(pad.into()).unwrap().0;
+        let i = tl_sim::pad_list(body::CORRIN)[usize::from(pad)].bay.unwrap();
         let start = self.now;
         // As in the game, she is down when the tower says so: a touch in the doorway is not the end.
         let landed = |s: &Self| s.news.iter().any(|e| matches!(e, GameEvent::Tower { line: TowerLine::Landed, .. }));

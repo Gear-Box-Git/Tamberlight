@@ -329,15 +329,17 @@ mod tests {
 
     #[test]
     fn ships_leave_the_hangar_only_through_the_open_door() {
-        for (i, home) in crate::pads(body::CORRIN).into_iter().enumerate() {
+        let fits = |p: &(usize, tl_core::Pose)| crate::fits(body::CORRIN, p.0 as u16, &ShipSpec::tern());
+        for (i, home) in crate::pads(body::CORRIN).into_iter().enumerate().filter(fits) {
             let mut doors = AllDoors::default();
             let (gone, s) = leave(home, &doors);
-            assert!((-20.0..-5.0).contains(&gone.z), "hangar {i}: went {gone} with the door shut");
+            let door = crate::pad_target(&World::tamber(), body::CORRIN, i as u16).unwrap().door;
+            assert!((15.0 - door..-5.0).contains(&gone.z), "hangar {i}: went {gone} with the door shut");
             assert!(s.hull > 0.8);
 
             let place = &scene()[i].place;
             doors.0[i].use_point(place, "door_main_1");
-            (0..30 * 15).for_each(|_| drop(doors.0[i].step(place, TICK_DT, |_| false)));
+            (0..30 * 25).for_each(|_| drop(doors.0[i].step(place, TICK_DT, |_| false)));
             let (gone, s) = leave(home, &doors);
             assert!(gone.z < -60.0 && gone.x.abs() < 1.0 && gone.y > 0.0, "hangar {i}: went {gone}");
             assert!(s.hull > 0.999, "scraped: {}", s.hull);

@@ -234,6 +234,17 @@ impl TamberCaves {
         self.shown.get(&(id as u16)).map(|s| s.node.clone())
     }
 
+    /// Metres from the camera to the rock in a direction of this node, or `reach` if there is none nearer.
+    #[func]
+    fn ahead(&self, id: i64, way: Vector3, reach: f64) -> f64 {
+        let (Some(c), Some(s)) = (self.world.caves().and_then(|c| c.all().get(id as usize)), self.shown.get(&(id as u16))) else { return reach };
+        let t = s.node.get_transform();
+        let eye = t.basis.inverse() * -t.origin;
+        let way = (t.basis.inverse() * way).try_normalized().unwrap_or(Vector3::FORWARD);
+        let wide = |v: Vector3| DVec3::new(v.x.into(), v.y.into(), v.z.into());
+        c.wall(wide(eye), wide(way), reach).map_or(reach, |at| at.distance(wide(eye)))
+    }
+
     /// A point in a cave's frame as x, y, z in its moon's frame, then the moon's id.
     #[func]
     fn place(&self, id: i64, x: f64, y: f64, z: f64) -> Array<f64> {

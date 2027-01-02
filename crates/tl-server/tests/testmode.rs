@@ -106,6 +106,9 @@ fn a_first_day_can_be_had_again_and_again() {
         assert!(!game.jobs().starts(ANN).is_empty() && game.jobs().jobs_of(ANN).next().is_none());
         let hall = me(&game).pose;
         game.request(ANN, TxId(rand::random()), Action::Begin { start: s.key.clone() }).unwrap();
+        let ship = item(&game);
+        game.request(ANN, TxId(rand::random()), Action::Ships(tl_core::calls::ShipAsk::Call { ship, at_most: 0 })).unwrap();
+        wait(&mut game, 7.0, None);
         wait(&mut game, 1.0, None);
         let (_, ship) = game.ship(item(&game)).unwrap();
         assert!(matches!(&game.jobs().item(item(&game)).unwrap().kind, tl_jobs::ItemKind::Ship { model } if *model == s.ship), "{}", s.key);
@@ -153,7 +156,7 @@ fn the_list_has_every_place_once() {
     assert_eq!(ids.len(), all.len());
     assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
     let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
-    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 56, "each outpost can be walked round");
+    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 58, "each outpost can be walked round");
 }
 
 #[test]

@@ -71,7 +71,7 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
     tl_world::set_outposts(true);
     let sites = World::current();
     let outposts: Vec<&Built> = scene().iter().filter(|b| b.is_outpost()).collect();
-    assert_eq!(outposts.len(), 56);
+    assert_eq!(outposts.len(), 58);
     let ways = ways_in();
     let disk = MemoryStorage::new();
     let crates: Vec<ItemId> = (0..outposts.len()).map(|i| give(&disk, who(i))).collect();
@@ -81,6 +81,7 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
     for (i, b) in outposts.iter().enumerate() {
         g.join(who(i), &format!("P{i}")).unwrap();
         let ship = first(&g, who(i));
+        g.take_out_of_store(ship);
         let tick = g.tick();
         let moon = moon_of(&sites, b);
         let frame = moon.map_or(FrameId::System, FrameId::Body);
@@ -195,6 +196,7 @@ fn ships_parked_on_the_pads_of_outposts_stay_there() {
         let at = Pose { pos: pad.pos + pad.up() * (spec.standing_height() - 0.1), ..pad };
         let at = to(&g.world, &at, tl_sim::frame_for(&g.world, &at, false, g.tick()), g.tick());
         let ship = first(&g, who(i));
+        g.take_out_of_store(ship);
         let s = g.ship_mut(ship).unwrap();
         (s.pose, s.vel, s.visible.gear) = (at, Velocity::default(), 1.0);
         parked.push((b.name, ship));

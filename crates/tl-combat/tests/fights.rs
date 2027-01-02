@@ -1280,7 +1280,7 @@ fn a_warming_wick_draws_nobody_to_a_ship_that_is_spared() {
             let mut s = Sim::new("tern", seed);
             s.combat.spare(spared.then_some(TERN));
             s.step();
-            s.combat.set_warming(&[TERN]);
+            s.combat.set_warming(&[TERN], true);
             s.secs(70.0);
             came |= s.combat.npcs().next().is_some();
         }
@@ -1328,4 +1328,30 @@ fn sys_009_a_lost_plate_shows_until_a_dock_puts_one_on() {
     s.combat.paid(bill);
     s.secs(120.0);
     assert_eq!(bare(&s), Some(0));
+}
+
+/// Stephen, 2 January 2027: raiders at a jump "should be 1 in 100". Ordinary ambushes may not add to it.
+#[test]
+fn raiders_come_to_one_warming_wick_in_a_hundred() {
+    let trips = |by_chance: bool, asked: bool, n: u64| {
+        (0..n).filter(|seed| {
+            let mut s = Sim::new("tern", *seed);
+            s.tick = Tick(900);
+            // Raiders think once a second, so only those ticks matter. An ambush needs two minutes of waiting.
+            let second = |s: &mut Sim| { s.tick.0 += 29; s.step(); };
+            (0..119).for_each(|_| second(&mut s));
+            if asked {
+                s.combat.expect_raiders(TERN);
+            }
+            for _ in 0..60 {
+                s.combat.set_warming(&[TERN], by_chance);
+                second(&mut s);
+            }
+            s.next > 100
+        }).count()
+    };
+    let came = trips(true, false, 2000);
+    assert!((8..=36).contains(&came), "{came} of 2000");
+    assert_eq!(trips(false, false, 300), 0, "never, unless asked for");
+    assert_eq!(trips(false, true, 5), 5);
 }

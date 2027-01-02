@@ -186,6 +186,8 @@ pub enum Refusal {
     Invalid,
     /// The price is no longer within the limit you gave.
     PriceMoved,
+    /// Nobody in the lift has a ship in a hangar here. It has to be called at a desk first.
+    NoHangar,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

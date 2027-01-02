@@ -3,10 +3,21 @@
 
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
+use tl_core::calls::ShipNews;
+use tl_core::msg::GameEvent;
 
 pub fn to_script<T: Serialize>(value: &T) -> Value {
     // Item ids are 128-bit and do not fit; callers send those as text.
     flatten(serde_json::to_value(value).unwrap_or(Value::Null))
+}
+
+/// Adds to an event as scripts get it what only the built world says: the number painted in the
+/// hangar a ship has come to. A ship that is down in the open gets none.
+pub fn annotate(e: &GameEvent, told: &mut Value) {
+    let GameEvent::Ships(ShipNews::Here { station, pad, .. }) = e else { return };
+    if let Some(p) = tl_sim::pad_list(*station).get(usize::from(*pad)).filter(|p| p.bay.is_some()) {
+        told["value"]["hangar"] = p.number(usize::from(*pad)).into();
+    }
 }
 
 pub fn from_script<T: DeserializeOwned>(value: Value) -> Result<T, String> {
@@ -76,7 +87,7 @@ mod tests {
     use super::*;
     use glam::DVec3;
     use serde_json::json;
-    use tl_core::msg::{Action, Channel, GameEvent, TowerLine};
+    use tl_core::msg::{Action, Channel, TowerLine};
     use tl_core::ship::PilotInput;
     use tl_core::{EntityId, FrameId, Pose};
 
@@ -109,6 +120,34 @@ mod tests {
         assert_eq!(to_script(&here), json!({"type": "Here", "about": 9, "name": "Ari", "change": "Joined", "players": players}));
         assert_eq!(from_script::<Action>(json!({"type": "LeaveSeat"})).unwrap(), Action::LeaveSeat);
         assert!(from_script::<Action>(json!({"type": "Nonsense"})).is_err());
+    }
+
+    #[test]
+    fn a_ship_that_comes_up_is_told_with_the_number_of_its_hangar() {
+        let told = |station, pad| {
+            let e = GameEvent::Ships(ShipNews::Here { model: "tern".into(), station, pad });
+            let mut v = to_script(&e);
+            annotate(&e, &mut v);
+            v["value"]["hangar"].clone()
+        };
+        let (ring, town) = (tl_world::body::CORRIN, tl_world::body::VANTRY);
+        assert_eq!(told(ring, 0), json!(1));
+        assert_eq!(told(ring, 25), json!(26), "a large one");
+        assert_eq!(told(town, 0), Value::Null, "an open pad");
+        assert_eq!(told(town, 4), json!(5), "the first pit");
+        assert_eq!(told(town, 21), json!(22));
+        assert_eq!(told(town, 99), Value::Null, "no such pad");
+    }
+
+    /// A lift, a ship desk and the store as a script reads them.
+    #[test]
+    fn the_new_kinds_of_news_have_their_shape() {
+        use tl_core::calls::{Call, ShipAt};
+        assert_eq!(to_script(&Call::Queued { place: 3 }), json!({"type": "Queued", "place": 3}));
+        assert_eq!(to_script(&ShipAt::Store { station: 7 }), json!({"type": "Store", "station": 7}));
+        let stored = GameEvent::Ships(ShipNews::Stored { model: "tern".into(), station: 7 });
+        assert_eq!(to_script(&stored), json!({"type": "Ships", "value": {"type": "Stored", "model": "tern", "station": 7}}));
+        assert_eq!(to_script(&tl_core::msg::Refusal::NoHangar), json!("NoHangar"));
     }
 
     #[test]

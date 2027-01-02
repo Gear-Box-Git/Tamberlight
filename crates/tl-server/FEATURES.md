@@ -70,7 +70,7 @@ Do not read the clock or use `HashMap` order for anything that players can see. 
 
 ## Saving
 
-There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all.
+There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all. `commit` returns before it is on the disk. The answer to the player's request waits until it is, and after a crash only the latest batches can be missing, so never tell anyone outside the server that something is saved for good.
 
 - **Money and items** are `entries`. Never keep a balance or an owner of your own.
 - **Everything else** is a record: a kind, a key and JSON bytes. Pick your own kind, such as `ship_systems`, and put the constant in `src/save.rs`.
@@ -104,7 +104,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
-- Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- A ship can be in the store of a port (`store.rs`): `stowed` is set, `in_store()` is true, and it is nowhere in the world. Skip those in anything that goes through `self.ships` and looks at where they are. `make_way` puts ships there that nobody is using when others wait for a hangar, and `calls.rs` brings them up.
+- The pad of a station is not its place in `scene()`: ask `tl_sim::pad_list(station)[pad].bay`. Lifts (`rides.rs`) take each rider to the hangar their own ship is in (`bay_of`). docs/HANGARS.md
 - Ship doors and the air behind them: `airlock.rs`, with the rules in `tl_sim::air`. Never set a door of a ship yourself; use `ask_ship_door`.
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.

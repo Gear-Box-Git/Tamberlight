@@ -20,6 +20,8 @@ pub struct Trader {
     offer: Option<JobCard>,
     hired: bool,
     shop: Option<Shop>,
+    /// It has asked for the prices where the load is sold.
+    there: bool,
     /// The request on its way, and when it was sent.
     pending: Option<(u32, u64)>,
     price: i64,
@@ -61,6 +63,10 @@ impl Trader {
     }
 
     fn trade(&mut self) -> Option<DealAsk> {
+        // What the last port told after the load was bought is not what this one pays.
+        if self.cost.is_some() && !std::mem::replace(&mut self.there, true) {
+            return Some(DealAsk::Shop);
+        }
         let Some(shop) = &self.shop else { return Some(DealAsk::Shop) };
         let Some(row) = shop.shelves.iter().find(|r| r.good == GOOD) else {
             self.faults.push(format!("{} does not trade in {GOOD}", shop.place));

@@ -116,6 +116,9 @@ pub mod calls;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
+/// Ships that are not out, and whose hangar is whose.
+#[path = "store.rs"]
+mod store;
 
 /// The pilot's seat, as named in ship models.
 pub const PILOT: &str = "seat_pilot";
@@ -140,6 +143,9 @@ const MOST_VOICES: usize = 12;
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
 const GIRTH: f64 = 0.4;
+/// The same in front of and behind the door of a lift to the hall: only whoever would be touched. Riders stand close
+/// behind it, and one of them could keep the lift from ever leaving.
+const LIFT_GIRTH: f64 = FootState::RADIUS - 0.01;
 /// With more players than this, nobody is told about each one who comes or goes.
 const SMALL: usize = 16;
 /// A ship this far from its hangar no longer needs the door, metres.
@@ -148,6 +154,8 @@ const CLEAR: f64 = 200.0;
 const RAMP: f64 = 7.5;
 /// The hangar door, by its first leaf.
 const MAIN_DOOR: &str = "door_main_1";
+/// With less of its tank than this a ship is not sent down between walls.
+const LOW: f64 = 0.05;
 /// A person this near a pad is at that port, metres.
 const PORT: f64 = 400.0;
 /// What a tow costs, or all a player has if that is less.
@@ -261,6 +269,7 @@ pub struct Game<S> {
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
     calls: calls::Calls,
+    store: store::Store,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -356,7 +365,7 @@ struct Ship {
     waiting: Option<u16>,
     /// The station whose queue it is in, by place in `stations`.
     queued: Option<usize>,
-    /// Moved off a pad of this station while its owner is away.
+    /// In the store of this station, and not in the world. See `store.rs`.
     stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
@@ -458,6 +467,12 @@ impl crate::work::Around for Near<'_> {
         }
         let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
         ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
+    }
+    fn outside(&self, pose: &Pose) -> Pose {
+        match pose.frame {
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.ships.get(&ship).map_or(*pose, |s| pose.out_of(&s.state.pose)),
+            _ => *pose,
+        }
     }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
@@ -742,6 +757,7 @@ impl<S: Storage> Game<S> {
             test: None,
             backs: Default::default(),
             calls: Default::default(),
+            store: Default::default(),
             fleet: None,
             prizes: Default::default(),
             settled: false,
@@ -1280,7 +1296,8 @@ impl<S: Storage> Game<S> {
         let spec = spec.clone();
         let spec = &spec;
         if state.is_none() && self.stations[0].takes(spec) && self.stand_on(0, item, spec).is_none() {
-            self.make_way(0);
+            let need = self.stations[0].need(spec, false);
+            self.make_way(0, need);
         }
         let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(item, spec), spec));
         // The books say which port a ship belongs to, so that one killed on its way out still
@@ -1317,17 +1334,23 @@ impl<S: Storage> Game<S> {
         let was = Was { down: parked.is_some(), ..Was::default() };
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
-        let stowed = saved.as_ref().and_then(|s| s.stowed);
+        // No room for a new one. Saves from before there was a store have such ships lying outside.
+        let full = saved.is_none() && parked.is_none() && self.stations[0].takes(spec);
+        let stowed = saved.as_ref().and_then(|s| s.stowed).or(full.then_some(self.stations[0].id));
         let lane = saved.as_ref().and_then(|s| s.lane);
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
             w.add(id, item, &model);
         }
+        let shelved = stowed.and_then(|port| self.stations.iter().position(|s| s.id == port));
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane, bound: None, onward: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed: None, lent: false, lane, bound: None, onward: None },
         );
+        if let Some(i) = shelved {
+            self.put_away(id, i);
+        }
         Ok(())
     }
 
@@ -1342,14 +1365,20 @@ impl<S: Storage> Game<S> {
         if !st.takes(spec) {
             return None;
         }
+        let taken: HashSet<u16> = self.taken(station, item);
+        let own = st.tower.pad(item).filter(|p| !taken.contains(p));
+        let p = own.or_else(|| st.free_pad(spec, |p| taken.contains(&p)))?;
+        self.on_pad(station, p, spec)
+    }
+
+    /// The pads of a station with another ship on them, or promised to one.
+    fn taken(&self, station: usize, item: ItemId) -> HashSet<u16> {
+        let st = &self.stations[station];
         let others = || self.ships.values().filter(|s| s.item != item);
         let mut taken: HashSet<u16> = others().filter_map(|s| st.pad_under(&self.world, &s.state.pose, self.tick)).collect();
         taken.extend(others().filter_map(|s| st.tower.pad(s.item)));
         taken.extend(self.traffic.iter().flat_map(|t| t.pads(st.id)));
-        let own = st.tower.pad(item).filter(|p| !taken.contains(p));
-        let p = own.map(|p| st.pads[usize::from(p)]).or_else(|| st.free_pad(|p| taken.contains(&p)))?;
-        // Resting a little on her legs already, or a light ship holds herself up on her thrusters.
-        Some(Pose { pos: p.pos + p.up() * (spec.standing_height() - 0.05), ..p })
+        taken
     }
 
     /// Every hangar at home is full: wait outside, out of each other's way.
@@ -1370,7 +1399,6 @@ impl<S: Storage> Game<S> {
             log("new player's ship", e);
             Refusal::Invalid
         })?;
-        self.bring_back_ships(who);
         let first = self.ship_out(who).unwrap_or(first);
         let was_here = self.people.get(&who).is_some_and(|p| p.gone.is_none());
         if let Some(p) = self.people.get_mut(&who) {
@@ -1381,7 +1409,10 @@ impl<S: Storage> Game<S> {
             let clothes = self.saved_clothes(who)?;
             let id = self.new_id();
             let (foot, seat) = match self.remembered(who) {
-                Some(found) => found,
+                Some((foot, seat)) => match self.not_in_the_way(who, &foot) {
+                    Some(hall) => (hall, None),
+                    None => (foot, seat),
+                },
                 None if self.first_step(first).is_some() => (self.first_step(first).ok_or(Refusal::Gone)?, None),
                 None => {
                     let ship = self.ship(first).map(|(id, _)| id).ok_or(Refusal::Gone)?;
@@ -1441,6 +1472,7 @@ impl<S: Storage> Game<S> {
     /// Where a new player stands, unless they start at the controls.
     fn first_step(&self, ship: ItemId) -> Option<FootState> {
         match self.start {
+            Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(self.stations[0].id),
             Start::Seat => None,
             Start::Flat => self.home(ship),
             Start::Hall => self.arrivals(),
@@ -1457,8 +1489,8 @@ impl<S: Storage> Game<S> {
     /// Standing in a free spot of the flat beside a ship's hangar, if that is where the ship is.
     fn home(&self, ship: ItemId) -> Option<FootState> {
         let (_, s) = self.ship(ship)?;
-        let pad = self.stations[0].pad_under(&self.world, &s.pose, self.tick)?;
-        self.free_mark(scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?, "flat")
+        let Some(pad) = self.stations[0].pad_under(&self.world, &s.pose, self.tick) else { return self.arrival(self.stations[0].id) };
+        self.free_mark(&scene()[self.bay(0, pad)?], "flat").or_else(|| self.arrival(self.stations[0].id))
     }
 
     /// The first of a place's marks `{mark}_1` to `{mark}_4` where nobody stands.
@@ -1960,7 +1992,13 @@ impl<S: Storage> Game<S> {
         if !self.stations[i].takes(&self.specs[&self.ships[&ship].model]) {
             return Err(Refusal::NoSpace);
         }
-        let line = self.stations[i].tower.hail(item, self.now);
+        let spec = &self.specs[&self.ships[&ship].model];
+        let mut need = self.stations[i].need(spec, false);
+        // One that cannot hold itself up comes in on its wings, which takes a pad without walls.
+        let st = &self.ships[&ship].state;
+        let limps = st.condition.lift < 0.5 || st.fuel + st.reserve < spec.fuel_capacity * LOW;
+        need.open = limps && self.stations[i].has_open(spec);
+        let line = self.stations[i].tower.hail_for(item, need, self.now);
         self.tower_says(i, ship, line);
         Ok(())
     }
@@ -2032,6 +2070,9 @@ impl<S: Storage> Game<S> {
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
         let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
+        if spot.is_none() && s.in_store() {
+            return Err(Refusal::NoSpace); // it is safe where it is
+        }
         let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside(spec)));
         let mut state = ShipState::new(pose, spec);
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
@@ -2061,7 +2102,7 @@ impl<S: Storage> Game<S> {
         s.state = state;
         s.at = pad.map(|_| station);
         s.was.down = pad.is_some();
-        (s.excused, s.waiting) = (false, None);
+        (s.excused, s.waiting, s.stowed) = (false, None, None);
         // Moved first and paid for after: a server that dies between the two costs nobody anything.
         self.record_place(id, pad.map(|_| station));
         self.fee(who, fee, "tow fee");
@@ -2086,9 +2127,9 @@ impl<S: Storage> Game<S> {
 
     /// Whether a pad has no hangar door, or one that is fully open.
     fn door_open(&self, station: usize, pad: u16) -> bool {
-        let i = usize::from(pad);
-        let built = scene().get(i).filter(|b| b.pose.frame == FrameId::Body(self.stations[station].id));
-        built.is_none_or(|b| b.place.point(MAIN_DOOR).is_none_or(|p| b.place.leaves(p).all(|l| self.doors.0[i].open(&l.name) >= 1.0)))
+        let Some(i) = self.bay(station, pad) else { return true };
+        let b = &scene()[i];
+        b.place.point(MAIN_DOOR).is_none_or(|p| b.place.leaves(p).all(|l| self.doors.0[i].open(&l.name) >= 1.0))
     }
 
     fn tower_says(&mut self, station: usize, ship: EntityId, line: TowerLine) {
@@ -2189,7 +2230,7 @@ impl<S: Storage> Game<S> {
         if self.work.carried_by(who).is_some() || self.people.iter().any(|(a, p)| *a != who && aboard(p)) {
             return Err(Refusal::Busy);
         }
-        let others = self.ships.iter().filter(|(id, _)| Some(**id) != old);
+        let others = self.ships.iter().filter(|(id, s)| Some(**id) != old && !s.in_store());
         let taken: Vec<_> = others.map(|(_, s)| (s.state.pose, fleet::reach(&self.specs[&s.model]))).collect();
         let pose = fleet::spot(&self.world, self.tick, spec, cabin, &taken).ok_or(Refusal::NoSpace)?;
         let step = fleet::doorstep(cabin).ok_or(Refusal::Invalid)?;
@@ -2363,8 +2404,8 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::NotAllowed);
         }
         let pose = me.pose();
-        if let Some((ride, end)) = self.ride_at(i, name) {
-            if self.use_ride(ride, end, name, &pose)? {
+        if let Some(car) = self.ride_at(i, name) {
+            if self.use_ride(who, car, name, &pose)? {
                 return Ok(());
             }
         }
@@ -2421,7 +2462,8 @@ impl<S: Storage> Game<S> {
     }
 
     fn in_way(&self, built: &Built, b: &Block, people: &[DVec3]) -> bool {
-        people.iter().any(|p| person_in_way(b, *p))
+        let girth = if b.point.as_ref().is_some_and(|n| n.starts_with("door_ride_")) { LIFT_GIRTH } else { GIRTH };
+        people.iter().any(|p| person_within(b, *p, girth))
             || self.crate_in_way(built.pose.frame, |c| built.pose.rot.inverse() * (c - built.pose.pos), b)
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
     }
@@ -2445,13 +2487,13 @@ impl<S: Storage> Game<S> {
             for p in caught {
                 self.doors.0[i].put(&built.place, &p.name, true);
             }
-            let Some(st) = self.stations.iter().find(|s| built.pose.frame == FrameId::Body(s.id)) else { continue };
+            let Some((n, st)) = self.stations.iter().enumerate().find(|(_, s)| built.pose.frame == FrameId::Body(s.id)) else { continue };
             let in_air = self.ships.values().any(|s| {
                 let Some((pad, far)) = st.nearest(&self.world, &s.state.pose, self.tick) else { return false };
                 let Some((here, _)) = self.world.change_frame(&s.state.pose, &Velocity::default(), built.pose.frame, self.tick) else { return false };
                 let floor = st.pads[usize::from(pad)];
                 let height = (here.pos - floor.pos).dot(floor.up()) - self.specs[&s.model].standing_height();
-                usize::from(pad) == i && far < CLEAR && height > 0.3
+                self.bay(n, pad) == Some(i) && far < CLEAR && height > 0.3
             });
             if in_air && built.place.point(MAIN_DOOR).is_some() {
                 self.doors.0[i].put(&built.place, MAIN_DOOR, true);
@@ -2459,11 +2501,15 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// The tower works the main door of a home hangar, whose pads are the first buildings in
-    /// `scene()`, in order.
+    /// The hangar a pad is in, by place in `scene()`.
+    fn bay(&self, station: usize, pad: u16) -> Option<usize> {
+        tl_sim::pad_list(self.stations[station].id).get(usize::from(pad))?.bay
+    }
+
+    /// The tower works the main doors of hangars.
     fn main_door(&mut self, station: usize, pad: u16, open: bool) {
-        let i = usize::from(pad);
-        let Some(built) = scene().get(i).filter(|b| b.pose.frame == FrameId::Body(self.stations[station].id)) else { return };
+        let Some(i) = self.bay(station, pad) else { return };
+        let built = &scene()[i];
         let told = self.doors.0[i].set(&built.place, MAIN_DOOR, open);
         self.tell_points(self.buildings[i], told);
     }
@@ -2474,7 +2520,7 @@ impl<S: Storage> Game<S> {
             for pad in 0..self.stations[i].pads.len() as u16 {
                 let st = &self.stations[i];
                 let near = |s: &Ship| st.nearest(&self.world, &s.state.pose, self.tick).is_some_and(|(p, far)| p == pad && far < CLEAR);
-                if !self.ships.values().any(|s| near(s) || st.tower.pad(s.item) == Some(pad)) {
+                if !self.ships.values().any(|s| near(s) || st.tower.pad(s.item) == Some(pad) && !self.calls.waits(s.item)) {
                     self.main_door(i, pad, false);
                 }
             }
@@ -2760,12 +2806,14 @@ impl<S: Storage> Game<S> {
             self.step_patrols();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
-                    if let Some((ship, _)) = self.ship(item) {
+                    // One that its owner has called is not in sight yet: `step_calls` goes on with it.
+                    if let Some((ship, _)) = self.ship(item).filter(|_| !self.calls.waits(item)) {
                         self.tower_says(i, ship, line);
                     }
                 }
             }
             self.help_arrivals();
+            self.tend_store();
             self.step_calls();
             self.show_pads();
             self.find_open_ground();
@@ -2837,7 +2885,7 @@ impl<S: Storage> Game<S> {
         let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
         let seen = self.ships_about();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
-        let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
+        let ships: Vec<_> = self.ships.iter_mut().filter(|(_, s)| !s.in_store()).map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
             (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
         }).collect();
@@ -2876,14 +2924,14 @@ impl<S: Storage> Game<S> {
     /// Every ship as it is before any has moved, for those that fly themselves to keep clear of.
     fn ships_about(&self) -> Vec<Other> {
         let burning = |s: &ShipState| s.burn.is_some_and(|b| b.elapsed.is_some());
-        let own = self.ships.values().filter(|s| !burning(&s.state)).filter_map(|s| Some(Other { pose: s.state.pose, vel: s.state.vel, spec: ship_spec(&s.model)? }));
+        let own = self.ships.values().filter(|s| !burning(&s.state) && !s.in_store()).filter_map(|s| Some(Other { pose: s.state.pose, vel: s.state.vel, spec: ship_spec(&s.model)? }));
         own.chain(self.combat.iter().flat_map(|c| c.about())).collect()
     }
 
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
     fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
         let mut knocks = Vec::new();
-        let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        let mut all: Vec<_> = self.ships.iter_mut().filter(|(_, s)| !s.in_store()).map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
         // With hundreds of ships there are a great many pairs, and hardly any are close.
         let place = |s: &ShipState, spec| Whereabouts::of(&self.world, s, spec, self.tick);
         let mut places: Vec<_> = all.iter().map(|(_, spec, s)| place(s, spec)).collect();
@@ -3142,7 +3190,7 @@ impl<S: Storage> Game<S> {
 
     /// Notices what a ship has just done: left, burned, met air, landed.
     fn watch_ship(&mut self, id: EntityId) {
-        let Some(s) = self.ships.get_mut(&id) else { return };
+        let Some(s) = self.ships.get_mut(&id).filter(|s| !s.in_store()) else { return };
         let (item, pose) = (s.item, s.state.pose);
         let burning = s.state.burn.as_ref().is_some_and(|b| b.elapsed.is_some());
         let started_burn = burning && !s.was.burning;
@@ -3326,7 +3374,7 @@ impl<S: Storage> Game<S> {
         for b in &self.doors.1 {
             all.add(Kind::Place, sight::still(b.id, b.built.pose));
         }
-        for (id, s) in &self.ships {
+        for (id, s) in self.ships.iter().filter(|(_, s)| !s.in_store()) {
             let mut ajar = s.doors.not_shut().peekable();
             let open = ajar.peek().is_some() && cabin(&s.model).is_none_or(|c| ajar.any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())));
             all.add(Kind::Ship { open }, EntityState { id: *id, pose: s.state.pose, vel: s.state.vel, ship: Some(ShipVisible { dimmed: self.wicks.as_ref().map_or(0.0, |w| w.dimmed(*id)), ..s.state.visible }), person: None });
@@ -3541,8 +3589,17 @@ impl<S: Storage> Game<S> {
 
 /// Whether someone standing at `feet` is where a box is.
 fn person_in_way(b: &Block, feet: DVec3) -> bool {
+    person_within(b, feet, GIRTH)
+}
+
+/// The same, with so many metres to spare before and behind the leaf. The way it slides, along its width, keeps `GIRTH`.
+fn person_within(b: &Block, feet: DVec3, girth: f64) -> bool {
+    let along = b.rot * DVec3::X;
     [GIRTH + 0.05, 1.3].into_iter().any(|up| match b.nearest(feet + DVec3::Y * up) {
-        Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
+        Nearest::Outside(p) => {
+            let off = p - (feet + DVec3::Y * up);
+            off.length() < GIRTH && off.reject_from_normalized(along).length() < girth
+        }
         Nearest::Inside { .. } => true,
     })
 }

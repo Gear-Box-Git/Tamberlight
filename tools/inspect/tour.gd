@@ -98,7 +98,7 @@ func _do(what: String, with: PackedStringArray) -> void:
 			await _wait(0.5)
 			var to := _place()
 			var far: float = Vector3(to[1] - from[1], to[2] - from[2], to[3] - from[3]).length()
-			_say("%s %s s: %.1f m, %s, %s" % [what, with[0], far, game.local_state().get("person", {}).get("stance"), _height()])
+			_say("%s %s s: %.1f m, %s, %s, eyes at %.1f %.1f %.1f" % [what, with[0], far, game.local_state().get("person", {}).get("stance"), _height(), to[1], to[2], to[3]])
 			if far < float(with[0]) * 0.5:
 				_wrong("hardly moved")
 		"face":

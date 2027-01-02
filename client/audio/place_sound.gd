@@ -127,8 +127,10 @@ func _ship_open(ship: int) -> bool:
 
 
 ## {place, room} round a drawn point, or {}. With `stay`, the room you are in reaches a little further, so that
-## standing in a doorway does not switch back and forth.
+## standing in a doorway does not switch back and forth. Places stand in one another at Vantry, whose canyon
+## holds its hall and its pits, so of those that have the point the smallest room counts.
 func _find(at: Vector3, stay := false) -> Dictionary:
+	var best := {}
 	for p: Place in director.stage.places.values():
 		if p.slowly and not p.data.has("name"):
 			continue # an outpost still on its way from the disk has no rooms or machines yet
@@ -138,8 +140,10 @@ func _find(at: Vector3, stay := false) -> Dictionary:
 			if stay and p == place and is_same(r, room):
 				box = box.grow(0.3 if r.get("hall", false) else clampf(box.get_shortest_axis_size() * 0.12, 0.4, 4.0))
 			if box.has_point(here):
-				return {"place": p, "room": r}
-	return {}
+				if best.is_empty() or r.box.get_volume() < best.room.box.get_volume():
+					best = {"place": p, "room": r}
+				break # the first of a place
+	return best
 
 
 func _fit() -> void:

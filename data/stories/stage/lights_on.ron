@@ -46,7 +46,6 @@
             (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0), from: 99),
         ],
         props: [
-            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
         ],
         tasks: [
             (text: "Fly out to the Patience", act: Fly, spot: (near: Place("odd_lot"), at: (920.0, 140.0, -1290.0)), radius: 130.0),
@@ -90,7 +89,6 @@
             (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0), from: 99),
         ],
         props: [
-            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
         ],
         tasks: [
             (text: "Hold steady for the plate beside the painted one", act: Fly, spot: (near: Place("odd_lot"), at: (1115.0, 88.0, -1125.0)), radius: 35.0, seconds: 8.0,
@@ -168,7 +166,6 @@
             (who: "magda", spot: (near: Place("false_bottom"), at: (3.4, 0.0, -8.4), yaw: 90.0), from: 99),
         ],
         props: [
-            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
             (model: "ship:pick", spot: (near: Place("odd_lot"), at: (1080.0, 95.0, -910.0), yaw: -70.0)),
             (model: "ship:stray", spot: (near: Place("odd_lot"), at: (1070.0, 90.0, -1005.0), yaw: -90.0)),
             (model: "ship:drudge", spot: (near: Place("odd_lot"), at: (1200.0, 110.0, -1410.0), yaw: 180.0)),
