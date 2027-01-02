@@ -977,6 +977,23 @@ func _worn_rooms(m: ShipModel) -> void:
 	_ok((worn > 0) == (m.data.name not in ShipFiles.SPOTLESS), "the rooms are %s" % ("dirty" if worn else "all flat colours"))
 
 
+## Empty suits in lockers wear the pictures of the suit that people wear, dyed by the colours of their corners.
+func _empty_suits(m: ShipModel) -> void:
+	if m._rooms == null:
+		return
+	var suits := 0
+	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		for i in g.mesh.get_surface_count():
+			var of := g.mesh.surface_get_material(i)
+			if of and of.resource_name == ShipFiles.SUIT:
+				suits += 1
+				_ok(g.get_surface_override_material(i) == ShipModel.WORN_SUIT, "%s has a suit without its pictures" % g.name)
+				var how := g.mesh.surface_get_format(i)
+				_ok(how & Mesh.ARRAY_FORMAT_TEX_UV and how & Mesh.ARRAY_FORMAT_COLOR, "%s has a suit with no place on its pictures, or no dye" % g.name)
+	if m.data.name == "tern":
+		_ok(suits > 0, "there is no suit in the lockers")
+
+
 ## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
 func _on_the_ground(m: ShipModel) -> void:
 	if not m._movers.has(&"gear"):
@@ -1046,6 +1063,7 @@ func _quality(m: ShipModel) -> void:
 	_mirrors(m)
 	_on_the_ground(m)
 	_worn_rooms(m)
+	_empty_suits(m)
 	_lamps_light_rooms(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
