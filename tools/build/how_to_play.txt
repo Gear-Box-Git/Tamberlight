@@ -62,6 +62,9 @@ To play with friends: one of you chooses Multiplayer, then Host a game. The menu
 (Escape) then shows the address the others type in, and who is playing. Everyone
 needs this same version. You each wake in a flat beside your own hangar at Corrin
 Ring, and are told which hangar a friend's ship is in when they join.
+Hold B to talk to people near you, and ` (left of 1) to talk by radio. U sets whom the
+radio talks to: your party, your company, or anyone on the same numbered channel.
+Enter opens the chat, where up and down choose between the same channels.
 
 On foot:
   W A S D, mouse    walk, look
