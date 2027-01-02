@@ -44,6 +44,7 @@ FLAP_IN, FLAP_OUT, FLAP_S = (5.0, 7.95), (8.45, 10.5), 3.7
 PANELS = [(4.3, 6.3), (6.4, 8.4), (8.5, 10.5)]
 PANEL_X = (5.35, 7.65)
 GEAR_BAY = (5.35, 8.45, 3.22, 4.28)                    # s0, s1, x0, x1
+LIFT_ROOF = -2.08                                      # under the lowest of the tank pods, which pass over the rear bays
 def lift_bay(s, x): return (s-.92, s+.92, x-.34, x+.34)
 
 
@@ -128,6 +129,15 @@ def open_bay(s0, s1, x0, x1, skin, roof, rim=.10, mat=WELL):
                 z = skin(x, s)+rim+.02
                 m.join(P.box(.05, .045, roof-z, INNER, 0, (x+sg*.025, Y(s), (roof+z)/2)))
             m.join(P.tube([(x+sg*.075, Y(s0+.06), roof-.32), (x+sg*.075, Y(s1-.06), roof-.32)], .018, STEEL, 8))
+    return m
+
+
+def without(m, lo, hi):
+    """The mesh without what lies inside a box."""
+    planes = [(tuple(g*np.eye(3)[i]), g*q[i]) for g, q in ((1, lo), (-1, hi)) for i in range(3)]
+    for mat in {f[1] for f in m.f}:
+        K.cut(m, "gone", *planes, only=mat)
+    m.f = [f for f in m.f if f[1] != "gone"]
     return m
 
 
@@ -235,19 +245,20 @@ def wing(ship, art, side):
     xs = (2.55, 3.15, 3.75, 4.25, 4.9, 5.7, 7.1)
     inner = [(IN, 2.1), (FLAP_IN[0], 2.1), (FLAP_IN[0], FLAP_S), (FLAP_IN[1], FLAP_S), (FLAP_IN[1], 2.1), (FOLD_X-.01, 2.1),
              (FOLD_X-.01, le_s(FOLD_X))]+[(x, le_s(x)) for x in xs[::-1]]+[(IN, 31.4)]
-    m = sheet(inner, [(a, b, *PANEL_X) for a, b in PANELS], top, "paint", uv, True)
+    m = sheet(inner, [(a, b, *PANEL_X) for a, b in PANELS]+lift, top, "paint", uv, True)     # the lift engines stand up through it, under a blister or a tank pod
     green = lambda g, ox=0, oy=0: K.cut(g, "paint:"+DGREEN, ((1, 0, 0), 9.7-ox), ((-1, 0, 0), -10.7+ox), ((0, -1, 0), -Y(9.5)+oy))
     m.join(wing_lines(inner, [(a, b, *PANEL_X) for a, b in PANELS]))
     m.join(sheet(inner, lift+[GEAR_BAY], bot, "tile", None, False))
     for a, b in PANELS:
         m.join(panel_well(PANEL_X[1]-PANEL_X[0], b-a).at(sum(PANEL_X)/2, Y((a+b)/2), top(6.5, 7)))
     for s0, s1, x0, x1 in lift:
-        m.join(open_bay(s0, s1, x0, x1, bot, -2.02, .05))
+        m.join(open_bay(s0, s1, x0, x1, bot, LIFT_ROOF, .05))
         sm = (s0+s1)/2
-        if sm > 20:                                                        # blister that houses the bells
-            m.join(blister().moved(chain(T((x0+x1)/2, Y(sm-.12), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
+        if sm > 20:                                                        # blister that houses the bells, left out where the bay is
+            m.join(without(blister().moved(chain(T((x0+x1)/2, Y(sm-.12), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))),
+                           (x0, Y(s0), -9), (x1, Y(s1), LIFT_ROOF)))
         for k in (-.6, 0, .6):
-            m.join(P.bell(.26, .34, hoops=3, n=20).at((x0+x1)/2, Y(sm+k), -2.46))
+            m.join(P.bell(.26, .34, hoops=3, n=18).at((x0+x1)/2, Y(sm+k), -2.46))
     s0, s1, x0, x1 = GEAR_BAY
     m.join(open_bay(s0, s1, x0, x1, bot, -1.1))
     if fine():                                                             # pipes and ribs in the bay
@@ -296,7 +307,10 @@ def wing(ship, art, side):
         a.f.append((tuple(range(n, 2*n))[::-1], "tilegrey", False, None))
         if fine():
             for x in (-w*.3, w*.3):                                       # hinge fairings underneath
-                a.join(P.box(.10, .7, .10, TRIM, .03, (x, .05, -hx-.03)))
+                a.join(P.box(.10, .34, .10, TRIM, .03, (x, -.13, -hx-.03)))
+                fixed = P.box(.12, .40, .11, TRIM, .03, (x+(x0+x1)/2, Y(hs)+.22, zc-hx-.03))    # its front half stays on the wing, or it would come up through the top
+                fixed = fixed if side > 0 else fixed.mirrored()
+                (ship.outside if nm == "in" else tip).join(fixed.at(*[-c for c in pv]))
         fl.join(a if side > 0 else a.mirrored())
         ship.moves(fl, f"flap_{name}", turn=-math.degrees(1), axis="x")
 
@@ -418,9 +432,9 @@ def tail(ship, art):
         if detail() < 2:
             out.join(engine_mount(x, z))
     # flap under the nozzles
-    b = ship.part("flap_body", (0, Y(1.75), -2.28))
+    b = ship.part("flap_body", (0, Y(1.75), -2.36))
     b.join(P.slab([(-2.1, -1.7), (2.1, -1.7), (2.25, -.05), (-2.25, -.05)], -.07, .05, "tile", "tilegrey"))
-    ship.moves(b, "flap_body", turn=20, axis="x")
+    ship.moves(b, "flap_body", turn=5, axis="x")                     # more would reach the lower bells
 
     for side in (1, -1):
         nm = "right" if side > 0 else "left"
@@ -503,6 +517,7 @@ def tail(ship, art):
         r = ship.part(f"rudder_{nm}", tuple(hinge0))
         r.join(plate(rud, .10, tuple(hinge0)))
         ship.moves(r, f"rudder_{nm}", turn=25, axis=tuple(hinge1-hinge0))
+        r.join(P.rod((0, 0, 0), tuple(hinge1-hinge0), .05, DARK, 10))      # its hinge tube closes the slot
         if fine():
             for z in (2.75, 3.45, 4.2):
                 s = np.interp(z, [2.6, 4.4], [te[1][0]+cut, te[2][0]+cut*.72])
@@ -686,8 +701,8 @@ def side_stair(ship, x0):
     ship.moves(c, "door_side", slide=out, axis="x", start=.28, end=.46)
     # docked, the folded stair backs into the airlock, turns and stands along its aft wall, clear of the doorway
     ship.moves(c, "dock_side", slide=1.55-xa, axis="x", start=0, end=.35)
-    ship.moves(c, "dock_side", turn=-90, axis="z", start=.25, end=.6)
-    ship.moves(c, "dock_side", slide=14.35-y0, axis="y", start=.6, end=1)
+    ship.moves(c, "dock_side", turn=-90, axis="z", start=.25, end=.5)
+    ship.moves(c, "dock_side", slide=14.35-y0, axis="y", start=.48, end=.72)
     a = ship.part("door_side_stair_1", (xa, y0, zh), c.name)
     b = ship.part("door_side_stair_2", (xa+gap/2, y0, zh+half), a.name)
     # Modelled folded. `up` is 1 for the upper flight, which stands on its hinge, and -1 for the lower, which hangs from the joint.
@@ -705,8 +720,8 @@ def side_stair(ship, x0):
         return g
     a.join(flight(1, 0))
     b.join(flight(-1, gap/2))
-    ship.moves(a, "door_side", turn=90+ang, axis="y", start=.42, end=.80)
-    ship.moves(b, "door_side", turn=180, axis="y", start=.55, end=.90)
+    ship.moves(a, "door_side", turn=90+ang, axis="y", start=.42, end=.88)
+    ship.moves(b, "door_side", turn=-180, axis="y", start=.42, end=.72)    # outwards, away from the upper one, and straight before it could touch the ground
     v, lean = .90*ca, .90*sa                                   # a post that ends upright lies slanted while folded
     for p, up, dx in ((a, 1, 0), (b, -1, gap/2)):
         for y, nm in ((-W/2, "a"), (W/2, "b")):
@@ -738,8 +753,10 @@ def doors(ship, art):
     if fine():
         d.join(grip(.22, YELLOW, .05), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
-    ship.moves(d, "door_side", turn=125, axis="z", start=0, end=.42)
-    ship.moves(d, "dock_side", turn=-95, axis="z", start=.62, end=1)     # inwards there, once the stair is out of its way
+    ship.moves(d, "door_side", turn=155, axis="z", start=0, end=.42)      # far enough to leave the stair room
+    ship.moves(d, "dock_side", slide=-.42, axis="x", start=.66, end=.80)    # straight in first: her side leans, and the foot of the door would cut into the frame
+    ship.moves(d, "dock_side", slide=.015, axis="z", start=.64, end=.67)     # and off the sill
+    ship.moves(d, "dock_side", turn=-90, axis="z", start=.78, end=1)     # inwards there, once the stair is out of its way
     x0 = HULL.half_width(32.2, LOW)-.02
     ship.door("door_side", (x0, Y(32.2), LOW), (1.0, 2.0), ("airlock", "outside"), True, seconds=3.5)
     ship.solid((x0+.06, Y(32.2), LOW+1), (.12, 1.0, 2.0), door="door_side")
