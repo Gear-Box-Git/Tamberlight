@@ -151,6 +151,28 @@ mod tests {
     }
 
     #[test]
+    fn a_war_is_offered_and_told_of_in_the_words_of_the_screen() {
+        use tl_core::{social::{CompanyTag, SocialAsk, SocialNews}, war::*, ItemId};
+        let terms = WarTerms { goal: WarGoal::HoldPlace { site: "fort".into() }, hours: 48, allies: 2, yours: WarStake { credits: 5, ships: vec![ItemId(u128::MAX)] }, theirs: WarStake::default() };
+        let shown = json!({"goal": {"type": "HoldPlace", "site": "fort"}, "hours": 48, "allies": 2, "yours": {"credits": 5, "ships": [u128::MAX.to_string()]}, "theirs": {"credits": 0, "ships": []}});
+        let asks = [
+            (WarAsk::Offer { against: 7, terms: terms.clone() }, json!({"type": "Offer", "against": 7, "terms": shown})),
+            (WarAsk::GiveShip(ItemId(5)), json!({"type": "GiveShip", "value": "5"})),
+        ];
+        for (ask, script) in asks {
+            let script = json!({"type": "Social", "value": {"type": "War", "value": script}});
+            assert_eq!(from_script::<Action>(script).unwrap(), Action::Social(SocialAsk::War(ask)));
+        }
+        let tag = |id| CompanyTag { id, name: "A".into(), tag: "AA".into() };
+        let card = WarCard { id: 3, you: tag(1), them: tag(2), part: WarPart::Left { seconds: 9 }, speaks: false, may_risk: false, terms, ships: vec![], phase: WarPhase::On { ends_in: 60 }, score: [1, 2], holder: None, others: [vec![], vec![]], asked: vec![] };
+        let v = to_script(&card);
+        assert_eq!((&v["terms"], &v["part"], &v["phase"]), (&shown, &json!({"type": "Left", "seconds": 9}), &json!({"type": "On", "ends_in": 60})));
+        assert_eq!(to_script(&WarPart::Asked), json!("Asked"));
+        let told = SocialNews::War(WarNews::Told { war: 3, them: "B".into(), what: WarTold::Begun });
+        assert_eq!(to_script(&told), json!({"type": "War", "value": {"type": "Told", "war": 3, "them": "B", "what": "Begun"}}));
+    }
+
+    #[test]
     fn clothes_look_the_same_to_scripts_going_out_and_coming_in() {
         use tl_core::clothes::{ClothesAction, ClothesRow, Kind, Outfit, Worn};
         let outfit = Outfit { on: true, worn: [(Kind::Shirt, Worn { id: "tee".into(), colour: 2 })].into() };

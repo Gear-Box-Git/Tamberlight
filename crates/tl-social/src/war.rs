@@ -339,8 +339,9 @@ impl Social {
         self.act(l, ctx.tx, |s, _, c| {
             let mut w = s.wars.get(&war).cloned().ok_or(Refusal::Gone)?;
             let begun = w.begun(ctx.now);
-            let fought = w.sides.iter().any(|x| x.allies.contains_key(&who));
-            if !fought && w.sides.iter_mut().fold(false, |any, x| x.asked.remove(&who) || any) {
+            let fights = w.sides.iter().any(|x| x.allies.get(&who).is_some_and(|left| left.is_none_or(|until| ctx.now < until)));
+            let asked = w.sides.iter_mut().filter_map(|x| x.asked.remove(&who).then_some(())).count();
+            if !fights && asked > 0 {
                 c.wars.insert(war, Some(w));
                 c.notices.push(Notice::WarChanged { war });
                 return Ok(());

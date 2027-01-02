@@ -29,6 +29,7 @@ use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFram
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
+use tl_core::war::WarNews;
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
 use tl_jobs::marks::{By, Look, Mark};
@@ -835,6 +836,7 @@ impl Game {
         v["job_to"] = onward().or(job).and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["job_far"] = job.is_some_and(|b| nav::is_far(&self.view, me.id, b)).into();
         self.friends.show(&self.view, me.id, &mut v);
+        self.friends.show_foes(&self.view, me.id, &mut v);
         self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
@@ -973,7 +975,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } | SocialNews::War(WarNews::Told { .. }) = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }

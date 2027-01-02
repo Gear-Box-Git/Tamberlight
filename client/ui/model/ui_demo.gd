@@ -203,6 +203,25 @@ static func social() -> Dictionary:
 			"members": [{"who": 1, "name": "Sam", "rank": 0, "online": true}, {"who": 2, "name": "Ari", "rank": 1, "online": true}, {"who": 4, "name": "Moss", "rank": 2, "online": false}]}}
 
 
+## `social` with a war going on, an offer to answer and two ships.
+static func war() -> Dictionary:
+	var none := {"credits": 0, "ships": []}
+	var us := {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}
+	var card := func(id: int, them: String, goal: Variant, phase: Dictionary, yours: Dictionary, theirs: Dictionary) -> Dictionary:
+		return {"id": id, "you": us, "them": {"id": id + 10, "name": them, "tag": "THEM"}, "part": "Member", "speaks": true, "may_risk": true,
+			"terms": {"goal": goal, "hours": 48, "allies": 2, "yours": yours, "theirs": theirs}, "ships": [{"ship": "501", "model": "wren"}],
+			"phase": phase, "score": [0, 0], "holder": null, "others": [[], []], "asked": []}
+	var fort := {"type": "HoldPlace", "site": "ostrell_canyon_fort"}
+	var on: Dictionary = card.call(301, "Night Freight", fort, {"type": "On", "ends_in": 93600}, {"credits": 4000, "ships": []}, {"credits": 2500, "ships": ["501"]})
+	on.merge({"score": [34, 21], "holder": {"yours": true, "seconds": 20},
+		"others": [[{"who": 31, "name": "Juno", "left": null}], [{"who": 32, "name": "Rook", "left": 50400}]]}, true)
+	return social().merged({"rivals": [{"id": 91, "name": "Low Orbit Salvage", "tag": "SALV"}, {"id": 92, "name": "Quiet Hands", "tag": "QH"}],
+		"war": {"wars": [on, card.call(302, "Ember Trading", "SinkCargo", {"type": "Offered", "yours": true, "lapses_in": 200000}, none, {"credits": 1000, "ships": []})],
+			"sites": [{"key": "burrow_old_four", "name": "Old Four"}, {"key": "ostrell_canyon_fort", "name": "Rimwatch"}],
+			"limits": {"notice_minutes": 30, "shortest_hours": 2, "longest_hours": 336, "most_allies": 50, "quitter_hours": 24},
+			"may": true, "stakes": true, "may_take": true, "hold": [{"ship": "502", "model": "stray"}], "own": [{"ship": "503", "model": "pick"}]}})
+
+
 static func tern() -> Dictionary:
 	return {
 		"name": "Tern 117", "model": "tern", "mode": "Work", "speed": 0.0, "height": 0.0, "climb": 0.0,

@@ -361,6 +361,21 @@ func test_people_everywhere() -> void:
 				s.first_focus()]))
 
 
+func test_war_everywhere() -> void:
+	_setup()
+	await _sweep("War", UiWarScreen.new, func(s: UiWarScreen, f: String) -> Array:
+		if f != "no facts":
+			var facts := UiDemo.war()
+			if f != "normal":
+				facts["war"]["wars"][0]["them"]["name"] = LONG
+			s.state.take({"social": facts})
+		return [UiWarScreen.WARS, UiWarScreen.CHALLENGE, UiWarScreen.SHIPS].map(func(g: String) -> Array:
+			return [g, func() -> void:
+				s.group = g
+				s.refresh()
+				s.first_focus()]))
+
+
 func test_systems_everywhere() -> void:
 	_setup()
 	await _sweep("Systems", UiSystemsScreen.new, func(s: UiSystemsScreen, f: String) -> Array:

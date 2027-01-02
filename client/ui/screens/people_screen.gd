@@ -13,7 +13,7 @@ const RANKS := "Company ranks"
 const BLOCKED := "Blocked"
 const LESSONS := "Mentors"
 ## What a rank allows, for those that do something already.
-const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank"}
+const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank", "Remove": "Take ships from the company", "War": "Agree to wars"}
 
 var group := ""
 var chosen := "" ## key of the row
@@ -137,6 +137,9 @@ static func waiting_for(s: UiState) -> Array:
 		out.append(["link", "Link", s.social["link"]])
 	for c: Dictionary in s.social.get("offers", []):
 		out.append(["company:%d" % c["id"], "Company", c])
+	for w: Dictionary in s.social.get("war", {}).get("wars", []):
+		if str(w["part"]) == "Asked":
+			out.append(["war:%d" % w["id"], "War", w["you"]])
 	return out
 
 
@@ -199,6 +202,8 @@ func fill_lists() -> void:
 		var n := listed(g).size()
 		if n > 0 or g in [PARTY, FRIENDS, NEAR, LESSONS, COMPANY]:
 			group_row(g, n, g == group, _pick_group.bind(g))
+	if me().get("company") != null or not me().get("war", {}).get("wars", []).is_empty():
+		group_row("Company wars", -1, false, func() -> void: go.emit("war"))
 	var rows := listed(group)
 	# Things to do that belong to no one person come first.
 	var own: Array = {
@@ -232,7 +237,7 @@ func _row(key: String, r: Variant) -> void:
 	match group:
 		WAITING:
 			title = r[2]["name"]
-			line = {"Friend": "Would like to be friends", "Party": "Asks you to join their party", "Link": "Asks your party to join up with theirs", "Company": "Asks you to join the company"}[r[1]]
+			line = {"Friend": "Would like to be friends", "Party": "Asks you to join their party", "Link": "Asks your party to join up with theirs", "Company": "Asks you to join the company", "War": "Asks you to fight for them"}[r[1]]
 		PARTY:
 			title = r["name"]
 			line = _place_of(r)
@@ -388,6 +393,9 @@ func _question(kind: String, r: Dictionary) -> void:
 				_foot.add_child(UiKit.wrapped("You are in a company already.", "Quiet"))
 			foot_button("Say no", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": false}))
 			_block_button("whoever asked", _by(r))
+		"War":
+			_head(r["name"], "Asks you to fight for them in a war with another company.")
+			foot_button("Read what it is about", func() -> void: go.emit("war"))
 
 
 ## Someone under Friends, Nearby or Played with. `whom` is a `Whom`.

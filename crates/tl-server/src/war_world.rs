@@ -12,6 +12,8 @@ const PLACES: [&str; 18] = [
     "ostrell_canyon_fort", "ostrell_high_watch", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_spire", "reefwright_urchin", "reefwright_husk", "harrow_pithead", "stack_pound",
     "stack_pithead", "stack_breakers", "burrow_cellars", "burrow_through", "picked_clean", "tall_story", "burrow_prospect", "burrow_listener", "burrow_old_four",
 ];
+/// People further off than this are not marked, metres.
+const FAR: f64 = 150.0;
 /// Damage this long ago has nothing to do with the loss of a ship, seconds.
 const OLD: u64 = 600;
 
@@ -188,9 +190,15 @@ impl<S: Storage> Game<S> {
         let bodies: BTreeMap<EntityId, AccountId> = self.people.iter().map(|(a, p)| (p.id, *a)).collect();
         let pilots: BTreeMap<EntityId, AccountId> = self.people.iter().filter_map(|(a, p)| Some((p.seat.as_ref().filter(|s| s.name == PILOT)?.ship, *a))).collect();
         let whose = |id: &EntityId| bodies.get(id).or_else(|| pilots.get(id)).copied().or_else(|| self.ships.get(id).map(|s| s.owner));
+        // Somebody behind a wall is not in sight, and a mark would give them away.
+        let around = self.around();
+        let sees = |p: &Person, id: &EntityId| {
+            let Some(them) = bodies.get(id).and_then(|a| self.people.get(a)) else { return true };
+            crate::work::Around::apart(&self.near(), &p.pose(), &them.pose()) < FAR && crate::fight::in_view(&around, &p.foot, &them.foot)
+        };
         let mut news = Vec::new();
         for (me, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
-            let foes: Vec<_> = p.known.iter().filter(|id| any && whose(id).is_some_and(|a| a != *me && self.at_war(*me, a))).copied().collect();
+            let foes: Vec<_> = p.known.iter().filter(|id| any && whose(id).is_some_and(|a| a != *me && self.at_war(*me, a)) && sees(p, id)).copied().collect();
             if self.front.foes.get(me).map_or(!foes.is_empty(), |was| *was != foes) {
                 news.push((*me, foes));
             }
