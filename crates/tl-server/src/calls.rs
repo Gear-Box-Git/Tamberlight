@@ -78,7 +78,7 @@ impl<S: Storage> Game<S> {
                 let id = mine(self, ship)?;
                 match self.may_call(who, id) {
                     Call::Can { fee, .. } if fee > at_most => return Err(Refusal::PriceMoved),
-                    Call::Can { seconds: 0, .. } => self.take_over(who, id, self.port_near(who).ok_or(Refusal::TooFar)?)?,
+                    Call::Can { seconds: 0, .. } => self.take_firm_ship(who, id, self.port_near(who).ok_or(Refusal::TooFar)?)?,
                     Call::Can { fee, seconds, mend, unload } => {
                         let station = self.port_near(who).ok_or(Refusal::TooFar)?;
                         let due = Tick(self.tick.0 + u64::from(seconds) * SECOND);

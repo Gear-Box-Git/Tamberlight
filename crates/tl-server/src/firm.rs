@@ -212,7 +212,7 @@ impl<S: Storage> Game<S> {
     // Requests
 
     /// They take over a ship of the company that stands here already.
-    pub(super) fn take_over(&mut self, who: AccountId, id: EntityId, station: usize) -> Result<(), Refusal> {
+    pub(super) fn take_firm_ship(&mut self, who: AccountId, id: EntityId, station: usize) -> Result<(), Refusal> {
         if !self.put_off_crates(who, id) {
             return Err(Refusal::Busy);
         }
