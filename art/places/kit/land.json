@@ -40,5 +40,17 @@
   "keel_up": {"tone": 0.695, "salt": 0.000},
   "windfall": {"tone": 0.505, "salt": 0.000},
   "tall_story": {"tone": 0.279, "salt": 0.000},
-  "first_landing": {"tone": 0.405, "salt": 0.000}
+  "first_landing": {"tone": 0.405, "salt": 0.000},
+  "wreck_marigold": {"tone": 0.668, "salt": 0.000},
+  "wreck_second_helping": {"tone": 0.489, "salt": 0.000},
+  "wreck_quick_word": {"tone": 0.461, "salt": 0.000},
+  "wreck_low_tide": {"tone": 0.700, "salt": 0.000},
+  "wreck_warm_welcome": {"tone": 0.556, "salt": 0.000},
+  "wreck_pennyweight": {"tone": 0.810, "salt": 0.000},
+  "wreck_glass_slipper": {"tone": 0.809, "salt": 0.000},
+  "wreck_long_haul": {"tone": 0.130, "salt": 0.972},
+  "wreck_even_money": {"tone": 0.477, "salt": 0.000},
+  "wreck_borrowed_sugar": {"tone": 0.540, "salt": 0.000},
+  "wreck_last_orders": {"tone": 0.551, "salt": 0.000},
+  "wreck_half_measure": {"tone": 0.526, "salt": 0.000}
 }

@@ -112,8 +112,9 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 		return
 	var mid := Vector3.ZERO
 	for q: Dictionary in leaves:
-		var leaf: MeshInstance3D = place.get_node(NodePath(q.name))
-		mid += leaf.transform * leaf.get_aabb().get_center() / leaves.size()
+		var leaf: MeshInstance3D = place.get_node_or_null(NodePath(q.name))
+		# A case has no leaf that moves: its lid is drawn shut, and then open.
+		mid += (leaf.transform * leaf.get_aabb().get_center() if leaf != null else Place._v(q.at)) / leaves.size()
 	var kind := PLAIN
 	if p.kind == "lift":
 		kind = LIFT
@@ -131,7 +132,9 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 	var loss := func() -> float: return _hall().loss_to(place.to_global(mid), point)
 	_press(buttons, kind == GREAT, loss.call())
 	# One leaf, or a lift with you on it, carries its own sound along.
-	var parent: Node3D = place.get_node(NodePath(p.name)) if leaves.size() == 1 else place
+	var parent: Node3D = place.get_node_or_null(NodePath(p.name)) if leaves.size() == 1 else place
+	if parent == null:
+		parent = place
 	_begin(key, kind, parent, place.to_global(mid), goal, place.point_open.bind(point), loss)
 
 

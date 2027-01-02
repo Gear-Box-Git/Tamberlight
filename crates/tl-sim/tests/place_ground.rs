@@ -96,6 +96,8 @@ fn nothing_hangs_over_the_ground_and_no_stones_come_through_floors() {
             // Its hangars stand on ledges that are part of it.
             let hangs = match b.name {
                 "vantry" => None,
+                // Ships on their bellies, leaning as they fell.
+                n if n.starts_with("wreck_") => None,
                 n if n.starts_with("pit_") => off_its_ledge(b),
                 _ => hanging(b, &land),
             };

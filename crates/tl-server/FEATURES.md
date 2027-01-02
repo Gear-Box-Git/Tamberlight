@@ -189,6 +189,9 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 ## Old power in ruins
 `src/old_power.rs`, always on. A place whose art has the points `term_power_1`, `term_power_2` and so on, `term_start`, and doors named `door_old_...` gets it all: the switches first, then the generator, then the doors. None can be put back. Sand stops the generator after two hours, and what was opened stays open, also after a restart. Lamps in a group named `on_term_start` burn only while it runs.
 
+## The small wrecks
+`src/wrecks.rs`, always on. Twenty ships of the game that came down on the moons or drift between them, placed by `data/world/sites.ron` and built by `art/places/kits/wrecks.py`. `data/world/wrecks.ron` has what the last log of each says, what its first reading pays each player, and what is in her cases. A case (`term_find_1` and so on) puts one crate into empty hands, and is then empty for everybody for a day. It fills again only when nobody is within 400 metres. The client shows the group `off_term_find_1` while it is full and `on_term_find_1` once it is open. To add a wreck, write `art/places/sites/wreck_....py`, its row in both files and its name in `crates/tl-sim/src/outposts.rs`; `crates/tl-sim/tests/outposts.rs` then checks that somebody can get to everything in it.
+
 ## Events in the towns
 
 `src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.

@@ -96,7 +96,7 @@ fn space_sites_are_clear_of_rocks_and_moons() {
             assert!(belt.rocks_near(at, b.radius + 2_900.0, 0.0).is_empty(), "rocks round {}", b.name);
         }
     }
-    assert_eq!(inside, 6);
+    assert_eq!(inside, 8);
 }
 
 #[test]
