@@ -97,6 +97,8 @@ def settled(path):
     kind = os.path.splitext(path)[1]
     if path != VERSION and kind not in APART or not os.path.exists(path):
         return False
+    if not re.search(r" 1\t", git("ls-files", "--unmerged", "--", path).stdout):
+        return False  # both made this file, so these are two things of one name, whatever git puts together
     with open(path, encoding="utf-8") as f:
         text = f.read()
     text = CLASH.search(text) and (path == VERSION and one_version(text) or kind in APART and both_new(text, APART[kind]))
