@@ -312,6 +312,8 @@ func _dress(id: int, body: Dictionary) -> void:
 		rig.set_helmet(body["helmet_on"])
 		_clothe(id)
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	if id != me: # your own follows your keys
+		_tools[id].read(body.get("reading", false))
 	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
 	if crate == null:

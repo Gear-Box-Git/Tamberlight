@@ -11,10 +11,55 @@ from ..kit.place import Place
 from ..kit.waymarks import waymarks
 from ..kits.ostrell import KIT as OSTRELL, armour, bx, mc, plate, sl
 from ..kits.station import KIT as STATION, stairs
+from ..stackhouse import dressing as D
 from ..ostrell.common import ground, deck, pad, rail, ramp, slab
 
 X, Z, W = 16.0, 20.0, 6.6            # half width, half length, wall height
 LANES, LW, LH = (-8.0, 4.0), 4.5, 5.0  # lane middles, half width and height of each opening
+
+
+
+def walls(p):
+    """What hangs on the long walls between the buttresses: a number for each bay, tools, hoses and the crew's overalls."""
+    m = Mesh()
+    for s in (-1, 1):
+        for i in range(5):
+            z = -15.52 + 7.76 * i
+            if s > 0 and i in (2, 3):
+                continue        # the office deck is in front of these
+            r, at = ry(-90 * s), np.array([s * (X - 0.1), 3.9, z])
+            bx(m, "belly", (1.9, 1.9, 0.06), at, r, bevel=0.02)
+            m.text("orange", f"{'W' if s < 0 else 'E'}{i + 1}", 1.05, at + r @ np.array([0, -0.38, 0.03]), r, depth=0.012)
+
+    def west(w):  # x runs to the north
+        D.toolboard(w, 1.5, 1.72, 4.4, 1.05)
+        D.hose_reel(w, 7.0, 1.3)
+        D.extinguisher(w, 6.2)
+        D.gas_pair(w, 9.3)
+        D.jerrycans(w, 10.4, 3, "#8A5A34")
+        D.first_aid(w, -3.0, 1.55)
+        D.pinboard(w, -9.9, 1.6, 1.3, 0.8, ["fuel", "lift", "haul", "crane", "night"])
+        D.extinguisher(w, -12.9)
+        D.hose_reel(w, -16.6, 1.3)
+        D.jerrycans(w, -17.9, 3)
+        D.extinguisher(w, 12.9)
+
+    def east(w):  # x runs to the south
+        u = D.hooks(w, -7.6, 2.4, y=1.8, n=6)
+        for i, c in ((0, "#B5602F"), (1, "#5B6250"), (3, "#B5602F"), (5, "#5B6250")):
+            D.coat(w, u[i], c, y=1.8, long=0.98, seed=61 + i)
+        D.cap(w, u[2], "#B5602F", 1.8)
+        for x in (-8.5, -7.1):
+            D.boots(w, x)
+        D.extinguisher(w, -5.7)
+        D.hose_reel(w, -10.2, 1.3)
+        D.toolboard(w, 17.3, 1.7, 2.6, 1.0)
+        D.first_aid(w, 12.6, 1.55)
+    D.wall(m, -X + 0.09, 0, 90, west)
+    D.wall(m, X - 0.09, 0, -90, east)
+    p.own_mesh("wall_things", m, far=70, indoors=True)
+    for z, k in ((-17.4, "ob_p_shelf"), (-15.2, "ob_p_shelf_parts"), (-13.0, "ob_p_shelf_b")):
+        p.put(k, (X - 0.75, 0, z), -90)
 
 
 def build():
@@ -116,6 +161,7 @@ def build():
     rail(m, (ox + 0.1, oy, oz1 - 0.1), (X, oy, oz1 - 0.1))
     m.merge(stairs(Mesh(), oy, 6.0, 1.3), (ox + 0.85, 0, oz0 - 6.0), ry(180))
     p.own_mesh("garage", m)
+    walls(p)
     p.put("ob_p_console_hire", (15.35, oy, 0), -90)
     p.put("ob_p_chair", (14.05, oy, 0), 90)
     p.put("ob_p_lockers_kit", (12.4, oy, 7.5), 180)

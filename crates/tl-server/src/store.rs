@@ -147,14 +147,14 @@ impl<S: Storage> Game<S> {
 
     /// Back to the hall of a port, with empty hands.
     fn show_out(&mut self, who: AccountId, station: usize) {
-        let Some(foot) = self.arrival(self.stations[station].id) else { return };
+        let Some(foot) = self.arrival(who, self.stations[station].id) else { return };
         self.drop_crate(who);
         self.move_person(who, foot.pose());
     }
 
     /// A free spot among those where people arrive in the hall of a port.
-    pub(super) fn arrival(&self, station: u16) -> Option<FootState> {
-        self.arrivals_in(&scene()[ride::hall(station)?])
+    pub(super) fn arrival(&self, who: AccountId, station: u16) -> Option<FootState> {
+        self.arrivals_in(who, ride::hall(station)?)
     }
 
     /// Someone who comes back to a ship that is in the store, or to a hangar that is no longer theirs,
@@ -162,7 +162,7 @@ impl<S: Storage> Game<S> {
     pub(super) fn not_in_the_way(&self, who: AccountId, foot: &FootState) -> Option<FootState> {
         if let FrameId::Interior(id) = foot.frame {
             let station = self.ships.get(&id)?.stowed?;
-            return self.arrival(station).or_else(|| self.arrival(body::CORRIN));
+            return self.arrival(who, station).or_else(|| self.arrival(who, body::CORRIN));
         }
         let at = foot.pose();
         for st in &self.stations {
@@ -171,7 +171,7 @@ impl<S: Storage> Game<S> {
             if self.ships.values().any(|s| s.owner == who && st.pad_under(&self.world, &s.state.pose, self.tick) == Some(pad as u16)) {
                 return None;
             }
-            return self.arrival(st.id);
+            return self.arrival(who, st.id);
         }
         None
     }

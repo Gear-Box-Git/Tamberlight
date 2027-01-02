@@ -504,6 +504,38 @@ fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     assert!(told.len() <= 50 / 8 + 3, "{} shots in {} messages", own.len(), told.len());
 }
 
+/// A client only asks for it: others see a slate come up on an arm that is free, and never what is on it.
+#[test]
+fn others_see_who_reads_their_slate_and_only_when_an_arm_is_free() {
+    let mut g = two(&MemoryStorage::new());
+    let ann = id(&g, ANN);
+    let read = |g: &mut G, tool| g.step(|who, _| if who == ANN { Control::Foot(FootInput { reading: true, tool, ..Default::default() }) } else { Control::None });
+    let seen = |g: &G| g.snapshot(BOB).unwrap().0.entities.iter().find(|e| e.id == ann).unwrap().person.unwrap().reading;
+    assert!(!seen(&g));
+    read(&mut g, None);
+    assert!(seen(&g), "Bob sees it come up");
+    assert!(!g.snapshot(ANN).unwrap().0.entities.iter().any(|e| e.id != ann && e.person.is_some_and(|p| p.reading)), "and nobody else reads");
+    rest(&mut g, 1);
+    assert!(!seen(&g), "and go down");
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    read(&mut g, None);
+    assert!(!seen(&g), "a gun takes both hands");
+    ask(&mut g, ANN, FightAction::Draw { gun: None }).unwrap();
+    read(&mut g, None);
+    assert!(seen(&g));
+    ask(&mut g, BOB, FightAction::Draw { gun: Some(0) }).unwrap();
+    for _ in 0..12 {
+        if !body(&g, ANN).is_up() {
+            break;
+        }
+        ask(&mut g, BOB, FightAction::Reload { round: RoundKind::Standard }).unwrap();
+        shoot(&mut g, BOB, ANN, 1.2, 150);
+    }
+    assert!(!body(&g, ANN).is_up());
+    read(&mut g, None);
+    assert!(!seen(&g), "nobody reads while they lie there");
+}
+
 #[test]
 fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
     let mut g = two(&MemoryStorage::new());
@@ -1073,4 +1105,31 @@ fn a_bad_head_wound_leaves_a_scar_until_a_clinic_removes_it() {
     let mut g = open(&disk);
     g.join(BOB, "Bob").unwrap();
     assert_eq!(scars(&g, BOB), [0; 3]);
+}
+
+/// Guards, clerks and robbers at the far ends of the system used to look, walk and turn for nobody.
+#[test]
+fn whoever_holds_a_post_waits_until_somebody_comes_near() {
+    let mut g = open(&MemoryStorage::default());
+    g.join(ANN, "Ann").unwrap();
+    g.move_person(ANN, floor(12.0));
+    rest(&mut g, 90); // they come, and settle on the floor
+    let world = tl_world::World::tamber();
+    let outside = |g: &G, p: &Pose| world.change_frame(p, &Default::default(), tl_core::FrameId::System, g.tick()).unwrap().0.pos;
+    let posts = |g: &G| g.fighting().unwrap().others().filter_map(|(id, _, pose, foot)| Some((id, pose, *foot?))).collect::<Vec<_>>();
+    let far = |g: &G, p: &Pose| outside(g, p).distance(outside(g, &foot(g, ANN).pose())) > 1_000.0;
+    let moved = |g: &G, was: &[(EntityId, Pose, FootState)]| {
+        let now: HashMap<_, _> = posts(g).into_iter().map(|(id, _, f)| (id, f)).collect();
+        was.iter().filter(|(id, _, f)| now.get(id).is_some_and(|n| n.pos != f.pos || n.look_yaw != f.look_yaw)).count()
+    };
+    let was: Vec<_> = posts(&g).into_iter().filter(|p| far(&g, &p.1)).collect();
+    assert!(was.len() > 5, "only {} are far off", was.len());
+    rest(&mut g, 30 * 30);
+    assert_eq!(moved(&g, &was), 0, "of {} with nobody near", was.len());
+    // Somebody comes to one of them at Vantry, and those there carry on.
+    let town = tl_core::FrameId::Body(tl_world::body::VANTRY);
+    let there = was.iter().find(|p| p.1.frame == town).expect("a guard at Vantry").1;
+    g.move_person(ANN, Pose { pos: there.pos + there.rot * DVec3::X * 1.5, ..there });
+    rest(&mut g, 30 * 30);
+    assert!(moved(&g, &was) > 0, "they never woke");
 }

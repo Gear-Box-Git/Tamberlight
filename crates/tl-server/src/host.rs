@@ -72,11 +72,41 @@ impl<I> Held<I> {
     }
 }
 
+/// People who want to come in. Letting one in takes some milliseconds, and after a restart hundreds come at
+/// once, so they wait their turn and the world goes on for those who are inside.
+#[derive(Default)]
+struct Queue(VecDeque<(AccountId, Vec<ServerEvent>)>);
+
+/// How much of a tick goes into letting people in, if more than one is waiting.
+const LET_IN: Duration = Duration::from_millis(10);
+
+impl Queue {
+    /// Keeps an event that has to wait, and gives back one that does not. What somebody does after they have
+    /// knocked waits behind it.
+    fn hold(&mut self, event: ServerEvent) -> Option<ServerEvent> {
+        let (ServerEvent::Join { account, .. } | ServerEvent::Leave { account, .. } | ServerEvent::Request { account, .. }) = &event;
+        let account = *account;
+        if let Some((_, later)) = self.0.iter_mut().find(|w| w.0 == account) {
+            later.push(event);
+        } else if matches!(event, ServerEvent::Join { .. }) {
+            self.0.push_back((account, vec![event]));
+        } else {
+            return Some(event);
+        }
+        None
+    }
+    /// The next one's turn, if there is time. One comes in every tick, however long it takes.
+    fn next(&mut self, spent: Duration) -> Option<Vec<ServerEvent>> {
+        if spent >= LET_IN { None } else { Some(self.0.pop_front()?.1) }
+    }
+}
+
 /// A game that is online.
 pub struct Host {
     games: Cluster<Disk>,
     net: Server,
     held: Held<RequestId>,
+    queue: Queue,
     online: HashSet<AccountId>,
     /// Print who comes and goes, for the person at the window.
     pub tell: bool,
@@ -175,7 +205,7 @@ impl Host {
         let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * shards * 2 + 16 };
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
         net.finished(games.tick());
-        Ok(Self { games, net, held: Held(VecDeque::new()), online: HashSet::new(), tell: false, names: HashMap::new() })
+        Ok(Self { games, net, held: Held(VecDeque::new()), queue: Queue::default(), online: HashSet::new(), tell: false, names: HashMap::new() })
     }
 
     /// The only copy of the system, or the first of them.
@@ -192,54 +222,13 @@ impl Host {
         self.games.set_now(unix_now());
         self.answer();
         while let Some(event) = self.net.poll() {
-            match event {
-                ServerEvent::Join { account, conn, name } => {
-                    match self.games.join(account, &name, &Strangers) {
-                        Ok(_) => {
-                            self.net.accept(account, conn, self.games.tick());
-                            if self.online.insert(account) {
-                                self.say(format_args!("{name} joined ({} here)", self.online.len()));
-                            }
-                            self.names.insert(account, name);
-                        }
-                        Err(Refusal::NoSpace) => {
-                            self.net.refuse(account, RefuseReason::Full);
-                            self.say(format_args!("{name} could not join: the server is full"));
-                        }
-                        Err(Refusal::NotAllowed) => self.net.refuse(account, RefuseReason::NotAllowed),
-                        // Something here is broken for now; their client will try again.
-                        Err(_) => self.net.refuse(account, RefuseReason::Restarting),
-                    }
-                }
-                ServerEvent::Leave { account, on_purpose } => {
-                    if self.online.remove(&account) {
-                        let name = self.names.remove(&account).unwrap_or_default();
-                        let how = if on_purpose { "left" } else { "lost the connection" };
-                        self.say(format_args!("{name} {how} ({} here)", self.online.len()));
-                    }
-                    self.games.leave(account, on_purpose);
-                }
-                ServerEvent::Request { account, id, tx, action } => {
-                    let before = self.games.queued();
-                    let result = self.games.request(account, tx, action);
-                    self.deliver();
-                    if let Some((account, id, result)) = self.held.add((account, id, result), &before, self.games.queued()) {
-                        self.net.reply(account, id, result);
-                    }
-                    // They connect again by themselves, to a world that is new to them.
-                    for who in self.games.take_moved() {
-                        self.net.refuse(who, RefuseReason::Restarting);
-                    }
-                    // Only test worlds do this, and they have one copy.
-                    if self.game().take_jump() {
-                        for who in &self.online {
-                            self.net.refuse(*who, RefuseReason::Restarting);
-                        }
-                    }
-                }
+            if let Some(event) = self.queue.hold(event) {
+                self.take(event);
             }
-            // In order, so a `Leave` never overtakes what was said before it.
-            self.deliver();
+        }
+        let start = Instant::now();
+        while let Some(events) = self.queue.next(start.elapsed()) {
+            events.into_iter().for_each(|e| self.take(e));
         }
         let net = &self.net;
         self.games.step(|who, tick| net.take_input(who, tick));
@@ -268,6 +257,58 @@ impl Host {
                 }
             }
         }
+    }
+
+    /// Does what one event asks for, and sends what comes of it. In order, so a `Leave` never overtakes
+    /// what was said before it.
+    fn take(&mut self, event: ServerEvent) {
+        match event {
+            ServerEvent::Join { account, conn, name } => {
+                match self.games.join(account, &name, &Strangers) {
+                    Ok(_) => {
+                        self.net.accept(account, conn, self.games.tick());
+                        if self.online.insert(account) {
+                            self.say(format_args!("{name} joined ({} here)", self.online.len()));
+                        }
+                        self.names.insert(account, name);
+                    }
+                    Err(Refusal::NoSpace) => {
+                        self.net.refuse(account, RefuseReason::Full);
+                        self.say(format_args!("{name} could not join: the server is full"));
+                    }
+                    Err(Refusal::NotAllowed) => self.net.refuse(account, RefuseReason::NotAllowed),
+                    // Something here is broken for now; their client will try again.
+                    Err(_) => self.net.refuse(account, RefuseReason::Restarting),
+                }
+            }
+            ServerEvent::Leave { account, on_purpose } => {
+                if self.online.remove(&account) {
+                    let name = self.names.remove(&account).unwrap_or_default();
+                    let how = if on_purpose { "left" } else { "lost the connection" };
+                    self.say(format_args!("{name} {how} ({} here)", self.online.len()));
+                }
+                self.games.leave(account, on_purpose);
+            }
+            ServerEvent::Request { account, id, tx, action } => {
+                let before = self.games.queued();
+                let result = self.games.request(account, tx, action);
+                self.deliver();
+                if let Some((account, id, result)) = self.held.add((account, id, result), &before, self.games.queued()) {
+                    self.net.reply(account, id, result);
+                }
+                // They connect again by themselves, to a world that is new to them.
+                for who in self.games.take_moved() {
+                    self.net.refuse(who, RefuseReason::Restarting);
+                }
+                // Only test worlds do this, and they have one copy.
+                if self.game().take_jump() {
+                    for who in &self.online {
+                        self.net.refuse(*who, RefuseReason::Restarting);
+                    }
+                }
+            }
+        }
+        self.deliver();
     }
 
     fn say(&self, what: std::fmt::Arguments) {
@@ -332,6 +373,35 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rush_waits_its_turn_and_keeps_its_order() {
+        let (ann, bob, cat) = (AccountId(1), AccountId(2), AccountId(3));
+        let left = |account| ServerEvent::Leave { account, on_purpose: false };
+        let mut q = Queue::default();
+        let net = Server::start(ServerOptions { bind: ([127, 0, 0, 1], 0).into(), ..ServerOptions::new(Identity::generate().unwrap()) }).unwrap();
+        let knock = |who: &Identity| tl_net::Client::connect(tl_net::ConnectOptions::new(net.local_addr().unwrap().to_string(), "Ann", who.clone())).unwrap();
+        // A real one, because only the network makes them.
+        let who = Identity::generate().unwrap();
+        let _client = knock(&who);
+        let join = loop {
+            if let Some(e) = net.poll() {
+                break e;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let renamed = |account| match &join {
+            ServerEvent::Join { conn, name, .. } => ServerEvent::Join { account, conn: *conn, name: name.clone() },
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(q.hold(left(cat)), Some(left(cat)), "nobody waits who is inside");
+        assert!([renamed(ann), renamed(bob), left(ann), renamed(ann)].into_iter().all(|e| q.hold(e).is_none()));
+        assert_eq!(q.hold(left(cat)), Some(left(cat)), "nor because others wait");
+        assert_eq!(q.next(Duration::ZERO), Some(vec![renamed(ann), left(ann), renamed(ann)]));
+        assert_eq!(q.next(LET_IN), None, "bob waits for the next tick");
+        assert_eq!(q.next(Duration::ZERO), Some(vec![renamed(bob)]));
+        assert_eq!(q.next(Duration::ZERO), None);
+    }
 
     #[test]
     fn done_is_only_said_of_what_is_on_the_disk() {

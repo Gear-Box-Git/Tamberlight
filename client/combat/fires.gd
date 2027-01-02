@@ -9,6 +9,7 @@ const FLAMES := 18.0
 
 var _flames := MultiMesh.new()
 var _lights: Array[OmniLight3D] = []
+var _paint: ShaderMaterial
 ## Where each room's flames stand, in the ship's axes: smoke and embers rise from these.
 var _roots: Dictionary[int, PackedVector3Array] = {}
 
@@ -19,6 +20,7 @@ func _init() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://combat/shaders/flame.gdshader")
 	mesh.material = paint
+	_paint = paint
 	_flames.transform_format = MultiMesh.TRANSFORM_3D
 	_flames.use_colors = true
 	_flames.mesh = mesh
@@ -42,6 +44,7 @@ func _init() -> void:
 ## `rooms` is the list in the combat state, in the axes of the ship that `ship` places. `now` is in seconds.
 func show_rooms(rooms: Array, ship: Transform3D, now := Time.get_ticks_msec() * 0.001) -> void:
 	transform = ship
+	_paint.set_shader_parameter("pace", 0.35 if Soften.on() else 1.0)
 	_roots.clear()
 	var n := 0
 	var lit := 0
@@ -72,7 +75,7 @@ func show_rooms(rooms: Array, ship: Transform3D, now := Time.get_ticks_msec() * 
 		if lit < LIGHTS:
 			var l := _lights[lit]
 			# It wavers and leans as the flames do, and never jumps from one picture to the next.
-			var w := waver(now, i)
+			var w := Vector3.ZERO if Soften.on() else waver(now, i)
 			l.position = r["at"] + Vector3(w.y * 0.25, -half.y * 0.4 + w.z * 0.12, w.z * 0.25)
 			l.light_energy = (0.7 + 2.6 * fire) * (1.0 + 0.28 * w.x)
 			l.omni_range = 3.0 + half.length()

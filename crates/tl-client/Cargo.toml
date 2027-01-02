@@ -24,3 +24,8 @@ tl-residents.workspace = true
 tl-sim.workspace = true
 tl-systems.workspace = true
 tl-world = { workspace = true, features = ["godot"] }
+
+[dev-dependencies]
+tl-ledger.workspace = true
+tl-server = { path = "../tl-server" }
+tl-social.workspace = true

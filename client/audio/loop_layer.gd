@@ -6,6 +6,7 @@ const SILENT := 0.002
 
 var level := 0.0
 var player: Node
+var _id: String
 var _rise: float
 var _fall: float
 var _gain: float
@@ -14,6 +15,7 @@ var _gain: float
 ## `player` is an AudioStreamPlayer or AudioStreamPlayer3D. Times are seconds from nothing to full.
 func _init(parent: Node, id: String, placed := false, rise := 0.25, fall := 0.4) -> void:
 	var item := SoundBank.shared().items[id]
+	_id = id
 	_rise = rise
 	_fall = fall
 	_gain = item["gain"]
@@ -45,3 +47,6 @@ func to(target: float, dt: float, pitch := 1.0) -> void:
 		player.play(randf() * player.stream.get_length())
 	player.volume_db = AudioMix.to_db(level) + _gain
 	player.pitch_scale = maxf(pitch, 0.05)
+	if AudioDirector.current:
+		var at: Variant = (player as AudioStreamPlayer3D).global_position if player is AudioStreamPlayer3D else null
+		AudioDirector.current.describe(_id, at, player.volume_db)

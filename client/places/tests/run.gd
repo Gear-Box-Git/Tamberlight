@@ -363,6 +363,19 @@ func _glows() -> void:
 					given += more[i].x if more[i].y != 2.0 else 0.0
 				check(absf(given - area) < 0.01 * area, "%s gives as much light from far off, %.2f of %.2f" % [name, given, area])
 	check(lit >= 20, "many things have lights, %d" % lit)
+	# From far off every lit room was a cold white square, several times as bright as the room is from nearby.
+	for name: String in spec:
+		if spec[name].has("glow"):
+			var picture := (load("res://assets/places/tex/%s_a.jpg" % spec[name].glow) as Texture2D).get_image()
+			if picture.is_compressed():
+				picture.decompress()
+			var sum := Color(0, 0, 0)
+			for y in range(4, picture.get_height(), 8):
+				for x in range(4, picture.get_width(), 8):
+					sum += picture.get_pixel(x, y).srgb_to_linear()
+			sum /= (picture.get_height() / 8) * (picture.get_width() / 8)
+			var told := Color(spec[name].get("mean", "#FFFFFF") as String).srgb_to_linear()
+			check(absf(told.r - sum.r) + absf(told.g - sum.g) + absf(told.b - sum.b) < 0.05, "%s looks from far off as it does from nearby: %s, %s" % [name, told, sum])
 	# A pane is about a pixel over the size that is left out when the points are in, whatever the screen.
 	for tall: float in [504.0, 1080.0, 2160.0]:
 		for fov: float in [20.0, 60.0, 90.0]:
@@ -537,6 +550,18 @@ func _wear() -> void:
 	check(flat.is_empty(), "wear leaves the bumps below it as they were made: %s" % [flat])
 	for name: String in PlaceMaterials.COARSE + PlaceMaterials.COARSE_ROCK:
 		check(PlaceMaterials.worn(name).detail_normal != null, "%s has a grain up close" % name)
+	# The arrivals hall's white vault looked stained.
+	var darkest := func(name: String) -> float:
+		var over: Image = PlaceMaterials.worn(name).detail_albedo.get_image()
+		if over.is_compressed():
+			over.decompress()
+		var least := 1.0
+		for y in range(0, over.get_height(), 8):
+			for x in range(0, over.get_width(), 8):
+				least = minf(least, over.get_pixel(x, y).get_luminance())
+		return least
+	for name: String in PlaceMaterials.CLEAN:
+		check(darkest.call(name) > darkest.call("concrete") + 0.1, "%s is cleaner than a workshop" % name)
 	p.set_quality(1, 1, 1)
 	check(not own.any(worn), "no wear on Medium")
 	check(PlaceMaterials._worn.keys().all(func(n: String) -> bool: return is_equal_approx(PlaceMaterials._worn[n].normal_scale, PlaceMaterials.get_material(n).normal_scale)), "without wear the bumps are as made")

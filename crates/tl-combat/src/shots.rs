@@ -355,6 +355,7 @@ impl Combat {
     }
 
     pub(crate) fn launch_missiles(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
+        let raiders: Vec<_> = self.ships.iter().filter(|(_, h)| h.raider()).map(|(id, _)| *id).collect();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             let h = &self.ships[&id];
@@ -366,7 +367,7 @@ impl Combat {
             build(&mut h.lock, rate);
             build(&mut h.tube_lock, tube_rate);
             let target = h.target;
-            let auto = h.npc.as_ref().is_some_and(|n| n.beat.as_ref().is_none_or(|b| target.is_some_and(|t| b.may_fire(t))));
+            let auto = h.npc.as_ref().is_some_and(|n| n.beat.as_ref().is_none_or(|b| target.is_some_and(|t| b.may_fire(t, raiders.contains(&t)))));
             let go = std::mem::take(&mut h.launch) || auto;
             let go_tube = std::mem::take(&mut h.launch_tube) || auto;
             if let Some(r) = rack.filter(|_| go && h.lock >= 1.0) {
