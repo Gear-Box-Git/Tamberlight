@@ -28,7 +28,9 @@ pub struct Swing {
     from_normal: DVec3,
     /// Where it is heading; follows changes of mind smoothly. `None` until first aimed.
     goal: Option<DVec3>,
-    /// The part of that which keeps the foot off the edges of steps.
+    /// How the ground faces there, which it follows smoothly too: beside the foot of a bank it can change each frame.
+    normal: DVec3,
+    /// The part of the goal which keeps the foot off the edges of steps.
     nudge: DVec3,
     /// 1 to go up to a step, -1 down to one, 0 on the level.
     over: f32,
@@ -469,6 +471,7 @@ impl Gait {
                 let clear_of = |p: DVec3, room: f64| stood.map_or(DVec3::ZERO, |o| aside * apart((p - o).reject_from(up).length(), room * stature));
                 goal += clear_of(goal, 0.13);
                 let mut normal = up;
+                let fresh = s.goal.is_none();
                 // On steps it makes up its mind early, as the next step is another height.
                 if s.goal.is_none() {
                     s.steep = steep;
@@ -499,6 +502,10 @@ impl Gait {
                     goal -= up * (goal - old).dot(up) * (1.0 - ease(0.04, dt)) as f64;
                 }
                 s.goal = Some(goal);
+                if !fresh {
+                    normal = s.normal.lerp(normal, ease(0.05, dt) as f64).normalize_or(up);
+                }
+                s.normal = normal;
                 let rise = (goal - s.from).dot(up);
                 let over = ramp(0.02, 0.12, rise.abs() as f32) * rise.signum() as f32;
                 s.over = if s.t <= step {
@@ -616,6 +623,7 @@ impl Gait {
                 s.from = turn * s.from + shift;
                 s.goal = s.goal.map(|g| turn * g + shift);
                 s.nudge = turn * s.nudge;
+                s.normal = turn * s.normal;
                 s.from_dir = turn * s.from_dir;
                 s.from_normal = turn * s.from_normal;
             }
@@ -630,6 +638,7 @@ impl Swing {
             from_dir: f.yaw_dir,
             from_normal: f.normal,
             goal: None,
+            normal: f.normal,
             nudge: DVec3::ZERO,
             over: 0.0,
             t: 0.0,
