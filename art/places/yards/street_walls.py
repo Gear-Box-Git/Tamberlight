@@ -417,8 +417,14 @@ def picture(m, at, yaw=0.0, w=0.5, h=0.38, kind=0, frame="timber_dark"):
         n = max(4, int(w / 0.085))
         for i in range(n):
             x, t = -w * 0.42 + w * 0.84 * i / (n - 1), h * (0.0 + 0.05 * ((i * 5) % 3))
-            d.box(G, (w * 0.62 / n, h * 0.42, 0.002), (x, -h * 0.2 + t / 2, z + 0.0015), bevel=0, color=(dark, "#57503F", "#484236")[i % 3])
-            d.cyl(G, w * 0.2 / n + 0.008, 0.002, (x, h * 0.07 + t, z + 0.0005), rx(90), seg=8, color="#8E8068")
+            u, top, c = w * 0.42 / n, h * (0.02 + 0.03 * ((i * 7) % 3)) + t / 2, (dark, "#57503F", "#484236")[i % 3]
+            k = z + 0.0004 * (1 + i % 3)     # shoulder to shoulder, one a little before the next
+            VG.flat(d, G, [(x - u * 0.6, -h * 0.44), (x + u * 0.62, -h * 0.44), (x + u * 0.66, -h * 0.2), (x + u * 1.05, -h * 0.16), (x + u, top - h * 0.1), (x + u * 0.7, top - h * 0.03),
+                           (x + u * 0.2, top), (x - u * 0.2, top), (x - u * 0.7, top - h * 0.03), (x - u, top - h * 0.1), (x - u * 1.05, -h * 0.16), (x - u * 0.66, -h * 0.2)], 0.002, (0, 0, k), color=c)
+            a, y = min(u * 0.48, h * 0.075), top + h * 0.06
+            VG.flat(d, G, [(x + a * math.cos(q) * 0.82, y + a * math.sin(q) * 1.1) for q in np.linspace(0, 2 * math.pi, 11)[:-1]], 0.0026, (0, 0, k), color="#8E8068")
+            if i % 3 != 1:                   # a cap or a helmet
+                VG.flat(d, G, [(x - a * 1.05, y + a * 0.35), (x + a * 1.05, y + a * 0.35), (x + a * 0.75, y + a * 1.15), (x - a * 0.75, y + a * 1.15)], 0.003, (0, 0, k), color=c if i % 2 else "#A59A80")
     elif kind == 1:
         VG.flat(d, G, [(-w * 0.42, -h * 0.16), (w * 0.3, -h * 0.16), (w * 0.43, h * 0.02), (w * 0.28, h * 0.14), (-w * 0.1, h * 0.17), (-w * 0.42, h * 0.1)], 0.003, (0, 0, z), color=dark)
         for i in range(5):

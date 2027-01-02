@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ...print import sheet as paper
 from ..kit.mesh import I3, rx, ry, rz, text_width
 from ..kits.harrow import OLD, YEL
 from ..kits.props_stackhouse import Mesh   # the light one: few triangles for small things and for letters
@@ -388,9 +389,21 @@ def lite(q, cell, **by):
     return m
 
 
-def _box(m, w, h, d, c, label="#EDE6D2"):
+COUNT = {"carton": 8, "packet": 8, "med": 4}      # how many of each art/print/sets/goods.json has
+
+
+def _box(m, w, h, d, c, kind):
+    """A box or packet with its printed label, as large as its face allows. Each colour has a label of its own."""
+    sheet = f"{kind}_{sum(bytes(c, 'ascii')) % COUNT[kind]}"
     m.box(VG.G, (w, h, d), (0, h / 2, 0), bevel=0, color=c, skip="-y")
-    m.add(VG.G, [(-w * 0.34, h * 0.28, d / 2 + 0.002), (w * 0.34, h * 0.28, d / 2 + 0.002), (w * 0.34, h * 0.74, d / 2 + 0.002), (-w * 0.34, h * 0.74, d / 2 + 0.002)], [(0, 0, 1)] * 4, np.zeros((4, 2)), [(0, 1, 2), (0, 2, 3)], label)
+    a, b = paper.size("goods", sheet)
+    VG.label(m, sheet, min(h * 0.8, w * 0.84 * b / a), (0, h * 0.5, d / 2 + 0.002))
+
+
+def _rounds(m, c):
+    """A box of cartridges, with what is in it across the front."""
+    m.box(VG.G, (0.12, 0.075, 0.08), (0, 0.0375, 0), bevel=0, color=c, skip="-y")
+    m.text(VG.G, {"#A8392B": "SLUGS", "#3F6B58": "9 MM", "#C98A2E": "FLARES", "#3E5F78": "7 MM"}.get(c, "SHOT"), 0.024, (0, 0.028, 0.0415), depth=0, color="#EDE6D2")
 
 
 def _round(m, r, h, c, lid):
@@ -404,10 +417,10 @@ def _cloth(m, c):
 
 
 STOCK = {      # name -> (width, colours, drawing)
-    "box": (0.2, ("#C98A2E", "#8C6A3E", "#B08A58"), lambda m, c: _box(m, 0.19, 0.14, 0.15, c)),
-    "packet": (0.1, ("#A8392B", "#3F6B58", "#D8C9A4", "#3E5F78", "#C98A2E"), lambda m, c: _box(m, 0.095, 0.15, 0.06, c)),
-    "med": (0.16, ("#F2F0EA", "#DCE6E2"), lambda m, c: _box(m, 0.14, 0.085, 0.07, c, "#3F7A5C")),
-    "rounds": (0.13, ("#A8392B", "#3F6B58", "#C98A2E", "#3E5F78", "#3A332C"), lambda m, c: _box(m, 0.12, 0.075, 0.08, c)),
+    "box": (0.2, ("#C98A2E", "#8C6A3E", "#B08A58"), lambda m, c: _box(m, 0.19, 0.14, 0.15, c, "carton")),
+    "packet": (0.1, ("#A8392B", "#3F6B58", "#D8C9A4", "#3E5F78", "#C98A2E"), lambda m, c: _box(m, 0.095, 0.15, 0.06, c, "packet")),
+    "med": (0.16, ("#F2F0EA", "#DCE6E2"), lambda m, c: _box(m, 0.14, 0.085, 0.07, c, "med")),
+    "rounds": (0.13, ("#A8392B", "#3F6B58", "#C98A2E", "#3E5F78", "#3A332C"), lambda m, c: _rounds(m, c)),
     "jar": (0.11, ("#B5602F", "#6B7A3A", "#A8392B", "#C9A24A"), lambda m, c: _round(m, 0.045, 0.14, c, "#D8D2C4")),
     "flask": (0.12, ("#5A3216", "#6A4320"), lambda m, c: _round(m, 0.046, 0.18, c, "#2B2622")),
     "tin": (0.19, ("#3E5F78", "#A8392B", "#D8D6D0", "#3F6B58"), lambda m, c: _round(m, 0.085, 0.19, c, "#9A9C9C")),
