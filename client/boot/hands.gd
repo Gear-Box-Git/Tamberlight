@@ -35,8 +35,14 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
-## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
-const TRADES: Array[String] = ["corrin_hall", "vantry"]
+## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
+const TRADES: Array[String] = ["corrin_hall", "vantry",
+	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
+	"harrow_garage", "stack_halfway", "stack_pound", "stack_pithead", "stack_breakers", "stack_clinic",
+	"stack_greens", "stack_needle", "burrow_cellars", "picked_clean", "slow_puncture", "harrow_refinery",
+	"ostrell_bastion", "lantern_drum_two", "lantern_high_table", "reefwright_shell", "stackhouse", "odd_lot",
+	"false_bottom", "burrow", "burrow_hollow",
+]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
 const OUTFITTERS := ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.

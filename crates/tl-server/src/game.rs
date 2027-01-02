@@ -538,12 +538,20 @@ impl Town for Streets<'_> {
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
-        self.near.port(self.stations, who)
+        self.near.port(self.stations, who).or_else(|| {
+            let pose = self.here(who)?.pose();
+            let pose = match pose.frame {
+                FrameId::Interior(ship) => pose.out_of(&self.near.ships.get(&ship).filter(|s| s.state.is_down())?.state.pose),
+                _ => pose,
+            };
+            outpost_under(self.near.world, &pose, self.near.tick)
+        })
     }
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
         let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
         let bays = self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect());
-        Some((self.stations[s.at?].key, bays.unwrap_or_default()))
+        let at = s.at.map(|i| self.stations[i].key).or_else(|| outpost_under(self.near.world, &s.state.pose, self.near.tick).filter(|_| !s.in_store()))?;
+        Some((at, bays.unwrap_or_default()))
     }
     fn account(&self, id: EntityId) -> Option<AccountId> {
         self.near.people.iter().find(|(_, p)| p.id == id && p.gone.is_none()).map(|(a, _)| *a)

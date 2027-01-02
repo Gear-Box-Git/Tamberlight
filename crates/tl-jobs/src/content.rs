@@ -524,6 +524,8 @@ fn read_sites(data: &Path) -> Result<BTreeMap<String, Site>, ContentError> {
     }
     for o in crate::outposts::all() {
         sites.entry(o.scene.to_owned()).or_insert(Site { name: o.name.to_owned(), station: o.scene.to_owned() });
+        // Where crates wait beside its pad: in spots.ron.
+        sites.entry(format!("{}.pad", o.scene)).or_insert(Site { name: format!("Landing pad, {}", o.name), station: o.scene.to_owned() });
     }
     Ok(sites)
 }
