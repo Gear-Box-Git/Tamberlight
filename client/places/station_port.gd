@@ -55,7 +55,8 @@ func look_from(eye: Vector3) -> void:
 		return
 	var here := Bays.holding(bays, eye)
 	for h in bays:
-		Bays.show(h, h == here if here else h.to_local(eye).z < Bays.room_of(h).position.z + 3.0)
+		var seen := Bays.seen_from_above(h, eye) if h.place.begins_with("pit_") else h.to_local(eye).z < Bays.room_of(h).position.z + 3.0
+		Bays.show(h, h == here if here else seen)
 	hub.show_inside(here == null)
 
 
