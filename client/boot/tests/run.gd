@@ -174,6 +174,14 @@ func _run() -> void:
 			return ways.markers(on_foot, all, from, -1, false, [], mine)[0]["name"]
 		expect([size, first.call(hall_at, "Enter"), first.call(bay.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "")],
 			[size, "Lift", "Lift", "Your ship", "Job board" if size == "corrin_hangar" else "Lift"])
+		# The lifts stand in niches outside the rooms. The freight lift at Corrin counted as another hangar, so the
+		# marker led to the other lift.
+		var car: Dictionary = home.data["spawns"].filter(func(p: Dictionary) -> bool: return p["name"] == "car_ring")[0]
+		expect([size, first.call(home.to_global(Place._v(car["at"])), "Sit")], [size, "Your ship"])
+		for job: String in ways.DROPS:
+			for to: Array in ways.DROPS[job].filter(func(d: Array) -> bool: return d[0] == size):
+				on_foot.jobs = [{"goal": "Deliver", "to": job}]
+				expect([size, job, ways.markers(on_foot, all, home.to_global(Vector3(3, 1, 3)), -1, true, [], mine)[0]["name"]], [size, job, to[1]])
 		all.places.erase(hers)
 		home.queue_free()
 		hers += 1
