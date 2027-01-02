@@ -66,7 +66,7 @@
             ],
             done: [
                 (lines: [
-                    (id: "lo_approach_03", who: "bek", text: "Put us on the port side by the big hole. I want to come in by a door that's already broken. It feels politer."),
+                    (id: "lo_approach_03", who: "bek", text: "Take us round to starboard. The hangar door's been stuck open for nine years. I like a door that's already broken. It feels politer."),
                 ]),
             ],
             next: To("safe"),
@@ -80,7 +80,7 @@
             objective: "Vent and cap four live fuel lines",
             say: [
                 (lines: [
-                    (id: "lo_safe_01", who: "bek", text: "Stop. Hear that hiss? Four lines, still charged. Don't cut, don't spark, don't sneeze."),
+                    (id: "lo_safe_01", who: "bek", text: "Stop. Feel that hiss in the deck? Four lines, still charged. Don't cut, don't spark, don't sneeze."),
                     (id: "lo_safe_02", who: "bek", text: "Valve, vent, cap. In that order. I knew a man who did it in a different order. I knew him briefly."),
                 ]),
             ],

@@ -62,10 +62,10 @@ def valve(m, at, r=0.2, mat="red", spokes=5):
 
 
 def gauge(m, at, r=0.09, turn=40):
-    at = np.asarray(at, float)
-    m.cyl("steel_dark", r, 0.05, at, rx(90), seg=18)
-    m.cyl("gold_foil", r * 1.04, 0.012, at + [0, 0, 0.045], rx(90), seg=18)
-    m.cyl("paint_white", r * 0.88, 0.004, at + [0, 0, 0.056], rx(90), seg=18)
+    at, round_ = np.asarray(at, float), 18 if r < 0.15 else 48  # a big one is looked at from near
+    m.cyl("steel_dark", r, 0.05, at, rx(90), seg=round_)
+    m.cyl("gold_foil", r * 1.04, 0.012, at + [0, 0, 0.045], rx(90), seg=round_)
+    m.cyl("paint_white", r * 0.88, 0.004, at + [0, 0, 0.056], rx(90), seg=round_)
     m.box("black", (0.008, r * 0.8, 0.003), at + rz(turn) @ np.array([0, r * 0.3, 0.063]), rz(turn), bevel=0)
     for k in range(7):
         q = rz(-120 + 40 * k)
@@ -1067,7 +1067,7 @@ def hp_scale(m):
         m.box("yellow", (2.6, 0.012, 0.12), (0, 0.097, s * 1.22), bevel=0, color=YEL)
         m.box("yellow", (0.12, 0.012, 2.3), (s * 1.22, 0.097, 0), bevel=0, color=YEL)
     m.box("yellow", (0.3, 2.0, 0.2), (0, 1.0, -1.4), bevel=0.02, color=YEL)
-    gauge(m, (0, 2.3, -1.34), 0.5, 65)
+    gauge(m, (0, 2.1, -1.34), 0.46, 65)
     m.collide((2.6, 0.09, 2.6), (0, 0.045, 0)).collide((0.4, 2.8, 0.24), (0, 1.4, -1.4))
 
 
