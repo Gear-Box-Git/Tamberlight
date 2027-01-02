@@ -345,6 +345,29 @@ fn the_hangar_deck_of_the_wreck_is_clear_over_the_lift_engines() {
     }
 }
 
+/// Two rooms of First Landing are shut until somebody brings back the old power. Then people walk right in, and out again.
+#[test]
+fn the_old_doors_of_first_landing_hold_shut_and_let_people_through_open() {
+    let (world, all) = open();
+    let b = *all.iter().find(|b| b.name == "first_landing").unwrap();
+    let which = scene().iter().position(|o| o.name == b.name).unwrap();
+    for name in ["door_old_school", "door_old_store"] {
+        let door = b.place.point(name).unwrap().at;
+        let out = (door * DVec3::new(1.0, 0.0, 1.0)).normalize();
+        for (shut, way) in [(true, out), (false, out), (false, -out)] {
+            let mut doors = AllDoors::default();
+            doors.0[which].put(&b.place, name, !shut);
+            let mut me = FootState::new(b.pose.frame, door - way * 1.5 + DVec3::Y * 0.05, DVec3::Y, 0.0);
+            for t in 0..30 * 2 {
+                let input = FootInput { move_dir: DVec3::NEG_Z, yaw: (-way.x).atan2(-way.z), ..Default::default() };
+                step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), crates: vec![], tick: Tick(t) });
+            }
+            let through = (me.pos - door).dot(way) > 0.5;
+            assert!(through != shut, "{name}, shut: {shut}, and somebody walked to {:.1}", me.pos);
+        }
+    }
+}
+
 /// A story turns on it: First Landing's fifth wing was sealed on purpose with its people in it, its roof is sound, and nobody
 /// has been in since. So no way leads in, and there is no gap to look in by. A way does lead to its door.
 #[test]

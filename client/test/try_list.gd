@@ -59,7 +59,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
 	{"title": "First Landing", "about": "The ruins of the first people's camp on Oru, beside your ship.", "needs": "outposts",
 		"asks": [["ship", "first_landing"], ["foot", "first_landing"]],
-		"then": "Walk from the pad into each wing of the old lander."},
+		"then": "Walk from the pad into each wing. In the wing marked WORKS, throw the three old switches along the wall and start the generator. Then two doors that were shut can be opened: at the end of the sleeping wing and of the garden."},
 	{"title": "The wreck of the Patience", "about": "In the open hangar of the dead carrier, with your ship on its deck.", "needs": "outposts",
 		"asks": [["ship", "the_patience"], ["foot", "the_patience"]],
 		"then": "Climb the ladders up to the bridge, then fly out through the hangar door."},

@@ -16,6 +16,7 @@ use crate::{
     residents::Residents,
     tales::{self, Tales},
     traffic::Traffic,
+    old_power::{self, OldPower, KIND_OLD_POWER},
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
@@ -216,6 +217,7 @@ pub struct Game<S> {
     doors: AllDoors,
     /// Lifts to the arrivals hall that are on their way, by place in `tl_sim::ride::rides`.
     rides: BTreeMap<usize, rides::Ride>,
+    old_power: OldPower,
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
@@ -729,6 +731,7 @@ impl<S: Storage> Game<S> {
             buildings: Vec::new(),
             doors: AllDoors::default(),
             rides: BTreeMap::new(),
+            old_power: OldPower::default(),
             work,
             fight: None,
             strapped: Vec::new(),
@@ -782,6 +785,8 @@ impl<S: Storage> Game<S> {
         for item in items {
             game.add_ship(item, saved.get(&key(item)).map(Vec::as_slice))?;
         }
+        let old = game.jobs.ledger_mut().records(KIND_OLD_POWER).map_err(|e| e.to_string())?;
+        game.old_power = OldPower::open(old, &mut game.doors);
         game.free_caught_ships();
         game.with_crates(|work, jobs, near, next_id| {
             work.reload(jobs, near, next_id)?;
@@ -2422,7 +2427,10 @@ impl<S: Storage> Game<S> {
                 return Ok(());
             }
         }
-        let told = self.doors.get_mut(i).map_or(vec![], |(built, doors)| doors.use_point(&built.place, name));
+        let told = match self.doors.get_mut(i) {
+            Some((built, doors)) if old_power::moves(&built.place, doors, name)? => doors.use_point(&built.place, name),
+            _ => vec![],
+        };
         self.tell_points(target, told);
         Ok(())
     }
@@ -2832,6 +2840,9 @@ impl<S: Storage> Game<S> {
             self.find_open_ground();
             self.fill_on_pads();
             self.shut_empty_hangars();
+            for (i, off) in self.old_power.step(&mut self.doors, self.tick) {
+                self.tell_points(self.buildings[i], off);
+            }
             self.tend_embers();
             self.end_unused_loans();
             self.tend_prizes();
@@ -3359,6 +3370,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.fight.iter().flat_map(|f| f.records()));
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
+        records.extend(self.old_power.records(&self.doors));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
         records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));

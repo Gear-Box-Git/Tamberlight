@@ -312,6 +312,8 @@ func _is_clutter(longest: float, far: float) -> bool:
 func set_point(point: String, open: float, seconds := -1.0) -> void:
 	if not is_built:
 		_early[point] = open
+	if _groups.has("on_" + point):  # what burns only while a switch is on
+		_groups["on_" + point].visible = open > 0.5
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return
@@ -350,7 +352,8 @@ func _group(group: String) -> Node3D:
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
 		# So are the numbers of all but one of the hangars that this is a model of: Bays shows each its own.
-		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
+		# What belongs to a switch, `on_` and its name, waits for that.
+		n.visible = group != "standin_ship" and not group.begins_with("on_") and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
