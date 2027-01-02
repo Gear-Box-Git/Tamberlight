@@ -22,6 +22,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
 	{"title": "Calling a ship in Corrin's hall", "about": "In the arrivals hall at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hall/hall"]],
 		"then": "Use a ship desk and call her. When you are told her hangar number, take any lift."},
+	{"title": "Filling up from inside", "about": "In the air over Vantry, with a full tank.", "asks": [["mend"], ["empty"], ["model", "tern"], ["money", 50000], ["ship", "flight/vantry"]],
+		"then": "Call the tower and land on the pad it gives you. That uses some fuel. Stay in the seat and press the key for landing by itself to fill the tank, or stand up and do it at the engine switches."},
 	{"title": "Calling a ship in Vantry's hall", "about": "At the port at Vantry, with your ship left at Corrin.", "asks": [["mend"], ["ship", "pad/5/0"], ["foot", "vantry/arrive_1"]],
 		"then": "Walk to the ship hall, north of the street, and use a ship desk. When you are told her hangar number, take any lift."},
 	{"title": "Corrin's hangars", "about": "In the arrivals hall, with your ship in Hangar 7.", "asks": [["mend"], ["ship", "pad/5/6"], ["foot", "corrin_hall/hall"]],

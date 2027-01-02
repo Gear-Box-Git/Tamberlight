@@ -83,7 +83,7 @@ const ALL := {
 	"gear": ["pilot", "Landing gear", "key:G", "pad:down", "stick:b9"],
 	"panels": ["pilot", "Heat panels", "key:P", "pad:up", "stick:b8+b10"],
 	"lift_engines": ["pilot", "Lift engines", "key:L", "pad:left", "stick:b10"],
-	"autoland": ["pilot", "Land for me", "key:N", "pad:lb+down", "stick:b1+b9"],
+	"autoland": ["pilot", "Land for me, or fill up once down", "key:N", "pad:lb+down", "stick:b1+b9"],
 	"tower": ["pilot", "Call the tower", "key:T", "pad:right", "stick:b8+b9"],
 	"leave_seat": ["pilot", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
 	"fire": ["pilot", "Fire", "mouse:left", "pad:rb+rt+", "stick:b0"],

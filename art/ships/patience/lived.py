@@ -232,14 +232,16 @@ def helmet(mat=O.TAG):
     return m.join(v).join(K.box(0, .02, .20, .035, .25, .13, O.ORANGE))
 
 
-def papers(seed=0, n=3):
-    """A few sheets, a clipboard and a pen lying on a desk."""
+def papers(seed=0, n=3, away=False):
+    """A few sheets, a clipboard and a pen lying on a desk, to be read from -Y, or from +Y if away."""
     m, rng = K.box(0, 0, .004, .23, .32, .008, NET).join(K.box(0, .14, .014, .10, .03, .014, STEEL)), np.random.default_rng(seed)
-    m.join(K.box(0, -.01, .009, .21, .28, .003, PAPER))
-    for i in range(6):
-        m.join(K.box(-.01+(i % 2)*.01, .08-i*.032, .011, .15-(i % 3)*.02, .005, .001, O.DGREY))
+    def sheet(i):
+        return printed("forms", ("ost_watch", "ost_issued", "ost_kit", "ost_manifest", "ost_fines")[(seed+i) % 5], hold="flat", shadow=False).turned("x", -90)
+    m.join(sheet(0).at(0, -.01, .0095))
+    if away:
+        m = m.turned("z", 180)
     for i in range(n):
-        m.join(K.box(0, 0, .002+i*.002, .21, .30, .002, PAPER).turned("z", float(rng.uniform(-25, 25))).at(.30+i*.04, float(rng.uniform(-.05, .05)), 0))
+        m.join(sheet(i+1).turned("z", 180*away).turned("z", float(rng.uniform(-25, 25))).at(.30+i*.04, float(rng.uniform(-.05, .05)), .002+i*.002))
     return m.join(K.rod((.10, -.12, .017), (.16, .0, .017), .005, O.RED, 6))
 
 
@@ -296,7 +298,7 @@ def rack19(seed=1, h=1.9):
         m.join(K.box(0, -.296, z+u/2, .62, .012, u-.012, (O.BLACK, O.GREY, O.RIB)[k % 3]))
         if k % 4 == 2:
             for i in range(4):
-                m.join(K.quad(0, -.304, z+.05+i*.048, .44, .022, O.BLACK if k % 3 else O.DGREY))
+                m.join(K.box(0, -.305, z+.05+i*.048, .44, .008, .022, O.BLACK if k % 3 else O.DGREY))
         else:
             m.join(K.lamps([("lightgreen", "lightamber", "lightgreen", O.RED)[(i*k) % 4] for i in range(5)], .045, .014).at(-.12, -.304, z+u/2))
         for s in (-1, 1):
@@ -405,7 +407,7 @@ def lower(ship, dk, put, wreck):
     dk.keep(5.2, -66.0, D5+1.6, .8)
     # engine control
     put(K.table(1.5, .7, .76), -3.5, -71.45, D5, (1.5, .7, .8), 180)
-    ins.join(papers(1).at(-3.9, -71.45, D5+.76)).join(K.mug().at(-3.05, -71.3, D5+.76)).join(K.desk_lamp().turned("z", 200).at(-2.95, -71.62, D5+.76)).join(K.book().turned("z", 80).at(-3.45, -71.62, D5+.765))
+    ins.join(papers(1, away=True).at(-3.9, -71.45, D5+.76)).join(K.mug().at(-3.05, -71.3, D5+.76)).join(K.desk_lamp().turned("z", 200).at(-2.95, -71.62, D5+.76)).join(K.book().turned("z", 80).at(-3.45, -71.62, D5+.765))
     put(stool(), -3.4, -70.75, D5, (.36, .36, .46))
     dk.on_wall("y-", -72, -3.4, D5+1.75, sheets(1.6, .8, 9))
     dk.keep(-3.4, -71.8, D5+1.75, 1.0)

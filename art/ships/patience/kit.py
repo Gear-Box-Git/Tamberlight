@@ -172,10 +172,9 @@ def hatch(w=.7, h=.5, mat=O.GREY, handle=True, slots=0, label=None):
         m.add([(-x, -.031, z-.028), (x, -.031, z-.028), (x, -.047, z-.016), (-x, -.047, z-.016)], [(0, 1, 2, 3)], O.BLACK)
     if label is not None:
         from .outfit import words
-        for e in (-1, 1):                                        # hinges, the maker's plate, and what you will find
+        for e in (-1, 1):                                        # hinges, and what you will find
             m.join(quad(-w/2+.014, -.0325, e*h*.30, .022, .09, STEEL))
         m.join(words(f"{BEHIND[label % len(BEHIND)]} {label*7 % 40+1}", min(.055, h*.1), O.BLACK).turned("x", 90).at(0, -.0325, -h*.06 if slots else h*.20))
-        m.join(quad(w*.30, -.032, -h*.34, .13, .06, O.TAG)).join(quad(w*.30, -.0325, -h*.325, .10, .006, O.BLACK)).join(quad(w*.30, -.0325, -h*.355, .08, .006, O.BLACK))
     return m
 
 
@@ -611,7 +610,7 @@ def carton(w, d, h, mat, k=0, label=None):
             m.join(box(x, 0, h*.495, .03, d+.022, h*1.01, O.BLACK))
     elif kind == 1:                                              # a slatted crate: dark gaps and corner battens
         for z in (.18, .36, .68):
-            m.join(quad(w*.16, -d/2-.006, h*z, w*.56, h*.035, O.BLACK))
+            m.join(box(w*.16, -d/2-.003, h*z, w*.56, .006, h*.035, O.BLACK))
         for x in (-w/2+.022, w/2-.022):
             m.join(quad(x, -d/2-.008, h*.42, .044, h*.84, O.DGREY))
     else:                                                        # a case with a hand hold and steel corners

@@ -284,6 +284,8 @@ func _why_no_burn() -> String:
 ## The landing computer needs a pad from the tower, or a moon with open ground below. Left on, it would
 ## take the next one by surprise.
 func _watch_autoland() -> void:
+	if state.prompts.any(func(p: Dictionary) -> bool: return p.get("action") == "autoland"):
+		controls.autoland = false # down beside a pump, where hands.gd fills the tank with this key
 	var landing: String = state.landing.get("state", "")
 	var may: bool = state.context == "pilot" and landing in ["cleared", "open"] and not state.landing.get("leaving", false)
 	if controls.autoland and may and not _autoland and landing == "open":

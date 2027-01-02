@@ -28,6 +28,9 @@ const LADDER_REACH := 1.6
 ## From the feet to a seat of a rover, and to one that lies on its side.
 const ROVER_REACH := 1.5
 const OVER_REACH := 2.4
+## What the hatches of a ship's own tanks are for, in her file, and why they would not fill.
+const TANKS := ["tanks", "fuel"]
+const NO_FILL := {"TooFar": "No pump reaches the ship here. Land near one.", "NoSpace": "The tank is full.", "NotAllowed": "This is somebody else's ship."}
 const OUT := {"Busy": "Stop first.", "NoSpace": "There is no room to get out here."}
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
@@ -73,6 +76,7 @@ var more: Array[Callable] = []
 var use := {}
 var _me := -1
 var _marks: Array = []
+var _pump := {} # the pump that reaches the ship around you: {"ship", "price" or null}
 var _trade := false # shops and trade are switched on here
 ## What the repair desk beside you asks, as `Workshop` in crates/tl-client/src/combat.rs. Empty until it has said.
 var workshop := {}
@@ -95,12 +99,15 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	_me = me.get("id", -1)
 	_marks = me.get("marks", [])
 	_trade = me.get("deals", {}).get("open", false)
+	_pump = me.get("pump", {})
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
 		if _wrecked(me):
 			seated.push_front({"action": "tower", "text": "Call for a tow"})
 		elif me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
+		if me.has("pump") and not _wrecked(me):
+			seated.push_front({"action": "autoland", "text": _fill_words(me["pump"])})
 		return seated
 	if me["context"] == "drive":
 		return [{"action": "drive_leave", "text": "Get out"}, {"action": "drive_lamps", "text": "Lamps"}]
@@ -143,6 +150,10 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		var tower: int = me.get("tower", -1)
 		if pressed.call("tower") and (tower >= 0 or _wrecked(me)):
 			return {"type": "HailTower", "station": tower if tower >= 0 else CORRIN}
+		# There is nothing to land now, so the same key is free.
+		if me.has("pump") and not _wrecked(me) and pressed.call("autoland"):
+			use = {"action": _fill(me["pump"]), "why": NO_FILL}
+			return use["action"]
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "drive":
 		use = {"action": {"type": "LeaveSeat"}, "why": OUT}
@@ -315,7 +326,10 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 					out.append({"at": model.global_transform * l[end], "reach": LADDER_REACH, "text": "Climb the ladder", "action": _interact(id, l["name"])})
 		if ship != id or not hands_free:
 			continue
-		for t: Dictionary in model.data.raw.get("terms", []):
+		var terms: Array = model.data.raw.get("terms", [])
+		# A ship whose tanks have no hatch of their own is filled where her engines are seen to.
+		var tanks: Array = TANKS if terms.any(func(t: Dictionary) -> bool: return t.get("use") in TANKS) else ["engines"]
+		for t: Dictionary in terms:
 			if t["name"] == "term_fuses" and not fight.is_empty():
 				var panel := {"at": model.global_transform * t["pos"], "reach": 1.8, "text": "Work the fuse panel", "screen": "systems"}
 				if fight["role"] != "Engineer": # using it again would let go of it
@@ -323,6 +337,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append(panel)
 			elif t.get("use") == "map":
 				out.append({"at": model.global_transform * t["pos"], "reach": t["reach"], "text": "Look at the map", "screen": "map"})
+			elif t.get("use") in tanks and not _pump.is_empty():
+				out.append({"at": model.global_transform * t["pos"], "reach": t["reach"], "text": _fill_words(_pump), "action": _fill(_pump), "why": NO_FILL})
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
@@ -475,7 +491,16 @@ func _bed_near(feet: Vector3) -> int:
 	return -1
 
 
-## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
+## Filling up the ship around you from inside. `FILL` in crates/tl-server/src/rescue.rs answers.
+static func _fill(pump: Dictionary) -> Dictionary:
+	return _interact(int(pump["ship"]), "fill_tank")
+
+
+static func _fill_words(pump: Dictionary) -> String:
+	return "Fill the tank, up to 200 credits" if pump["price"] == null else "Fill the tank for " + UiWords.credits(int(pump["price"]))
+
+
+## The same names as `is_pump` in crates/tl-sim/src/scene.rs.
 static func _is_pump(point: String) -> bool:
 	return point.begins_with("term_fuel") or point == "term_ship"
 

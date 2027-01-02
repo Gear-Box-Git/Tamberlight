@@ -2,18 +2,16 @@
 //! that will not let anyone out, and dry tanks.
 
 use super::*;
-use tl_sim::ground_under;
+use tl_sim::{ground_under, FULL, HOSE, TANK};
 
 /// A ship hardly moving, m/s, and with its middle no more than this above what it stands on, metres,
 /// can be left by its outside doors even if it is not on its legs.
 const LEAVE_SPEED: f64 = 1.0;
 const LEAVE_HEIGHT: f64 = 8.0;
-/// What a whole tank costs. Whoever has no money still gets `TRIP_FUEL`.
-pub(super) const TANK: f64 = 200.0;
+/// What a ship is asked, as if it were one of her doors, to be filled up from inside.
+pub(super) const FILL: &str = "fill_tank";
 /// Lower than this a ship is about to land, metres.
 const LANDING: f64 = 12.0;
-/// A pump reaches this far, metres.
-const HOSE: f64 = 150.0;
 
 impl<S: Storage> Game<S> {
     /// Whether people can walk out of a ship here: it is on its legs, or it lies still near a floor.
@@ -95,10 +93,28 @@ impl<S: Storage> Game<S> {
         let at = self.in_system(&me.pose());
         let near = |s: &Ship| self.in_system(&s.state.pose).distance(at);
         let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && self.may_take(s.owner, who) && near(s) < HOSE);
-        let (id, s) = mine.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).ok_or(Refusal::TooFar)?;
-        let (id, tank, had) = (*id, self.specs[&s.model].fuel_capacity, s.state.fuel);
+        let id = *mine.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).ok_or(Refusal::TooFar)?.0;
+        self.fill(who, id)
+    }
+
+    /// The same from inside the ship, in a seat or on foot, while the hose of a pump reaches her.
+    pub(super) fn fill_aboard(&mut self, who: AccountId, id: EntityId) -> Result<(), Refusal> {
+        let (me, s) = (self.people.get(&who).ok_or(Refusal::Gone)?, self.ships.get(&id).ok_or(Refusal::Gone)?);
+        if me.pose().frame != FrameId::Interior(id) || !s.state.on_ground() || !tl_sim::pump_near(&self.world, &s.state.pose, self.tick) {
+            return Err(Refusal::TooFar);
+        }
+        if !self.may_fly(who, s.owner) || !self.may_take(s.owner, who) {
+            return Err(Refusal::NotAllowed);
+        }
+        self.fill(who, id)
+    }
+
+    /// Fills a tank for what this player can pay. Whoever has no money still gets `TRIP_FUEL`.
+    fn fill(&mut self, who: AccountId, id: EntityId) -> Result<(), Refusal> {
+        let s = self.ships.get(&id).ok_or(Refusal::Gone)?;
+        let (tank, had) = (self.specs[&s.model].fuel_capacity, s.state.fuel);
         let empty = 1.0 - had / tank;
-        if empty < 0.005 {
+        if empty < FULL {
             return Err(Refusal::NoSpace);
         }
         let price = (empty * TANK).ceil();
@@ -116,11 +132,6 @@ impl<S: Storage> Game<S> {
         }
         Ok(())
     }
-}
-
-/// Whether a terminal is a fuel pump. The hangar's own desk for the ship is one too.
-pub(super) fn is_pump(name: &str) -> bool {
-    name.starts_with("term_fuel") || name == "term_ship"
 }
 
 /// Sets a ship down somewhere as it is, at rest.

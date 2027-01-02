@@ -473,6 +473,11 @@ func test_landing_computer_only_with_a_pad() -> void:
 	ui.controls.autoland = true
 	await frames(2)
 	same([ui.controls.autoland, said.size()], [false, 1], "refused in words without a pad")
+	ui.state.prompts = [{"action": "autoland", "text": "Fill the tank for 96 credits"}]
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size()], [false, 1], "the same key fills the tank beside a pump, without a word")
+	ui.state.prompts = []
 	await at.call({"state": "cleared", "distance": 9000.0})
 	ui.controls.autoland = true
 	await frames(2)

@@ -226,6 +226,54 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
 }
 
 #[test]
+fn a_ship_by_a_pump_is_filled_from_inside_for_the_same_money() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    g.join(BOB, "Bob").unwrap();
+    fly(&mut g, 60, PilotInput { gear_down: true, ..Default::default() });
+    let (s, tank) = (item(&g, ANN), ShipSpec::tern().fuel_capacity);
+    let (id, down) = ship(&g, ANN);
+    let credits = |g: &Play, who| g.jobs().ledger().credits(who);
+    let fill = |g: &mut Play, who| ask(g, who, Action::Interact { target: id, point: "fill_tank".into() });
+    let inside = Pose { frame: FrameId::Interior(id), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY };
+
+    // From the pilot's seat, and then on foot.
+    for on_foot in [false, true] {
+        if on_foot {
+            ask(&mut g, ANN, Action::LeaveSeat).unwrap();
+            g.move_person(ANN, inside);
+        }
+        g.ship_mut(s).unwrap().fuel = tank * 0.5;
+        let before = credits(&g, ANN);
+        fill(&mut g, ANN).unwrap();
+        assert_eq!((ship(&g, ANN).1.fuel, before - credits(&g, ANN)), (tank, 100));
+        assert_eq!(fill(&mut g, ANN), Err(Refusal::NoSpace), "full");
+    }
+
+    // Not by a guest, nor from outside.
+    g.ship_mut(s).unwrap().fuel = tank * 0.5;
+    g.move_person(BOB, inside);
+    let before = (credits(&g, ANN), credits(&g, BOB));
+    assert_eq!(fill(&mut g, BOB), Err(Refusal::NotAllowed));
+    let hangar = &tl_sim::scene()[0];
+    let desk = hangar.place.point("term_ship").unwrap().at;
+    g.move_person(ANN, Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * desk, rot: hangar.pose.rot });
+    assert_eq!(fill(&mut g, ANN), Err(Refusal::TooFar), "not aboard");
+
+    // Nor in flight, nor down where there is no pump.
+    g.move_person(ANN, inside);
+    g.ship_mut(s).unwrap().pose.pos = down.pose.pos + down.pose.rot * DVec3::Y * 5.0;
+    g.ship_mut(s).unwrap().telemetry.feet_down = 0;
+    assert!(!ship(&g, ANN).1.on_ground());
+    assert_eq!(fill(&mut g, ANN), Err(Refusal::TooFar), "off the floor");
+    let state = g.ship_mut(s).unwrap();
+    (state.telemetry, state.pose) = (down.telemetry, Pose { pos: down.pose.pos + DVec3::X * 5_000.0, ..down.pose });
+    assert!(ship(&g, ANN).1.on_ground());
+    assert_eq!(fill(&mut g, ANN), Err(Refusal::TooFar), "no pump");
+    assert_eq!((credits(&g, ANN), credits(&g, BOB)), before, "nobody paid");
+}
+
+#[test]
 fn someone_who_dropped_out_makes_room_on_a_full_server_but_may_come_back_first() {
     let mut g = open(&MemoryStorage::new());
     g.join(ANN, "Ann").unwrap();
