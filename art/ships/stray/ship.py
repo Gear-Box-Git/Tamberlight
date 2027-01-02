@@ -60,7 +60,15 @@ def outside(ship, hull, sh, skin):
     if detail() < 2:
         n = 81 if fine() else 21
         for s, mat, r in ((1.95, STEEL, .035), (3.1, YELLOW, .05), (4.6, YELLOW, .05), (7.6, YELLOW, .05)):
-            out.join(P.tube([HULL.point(s, q, .01) for q in np.linspace(0, 1, n)], r, mat, 10))
+            run = []
+            for p in [HULL.point(s, q, .01) for q in np.linspace(0, 1, n)]+[None]:
+                # the hoop at the rear lift rockets stops short of their bells: it ends up in the box, and under the belly
+                if p is not None and not (s == 3.1 and -1.28 < p[2] < -.93 and abs(p[0]) > 1.29):
+                    run.append(p)
+                else:
+                    if len(run) > 1:
+                        out.join(P.tube(run, r, mat, 10))
+                    run = []
         for q in np.linspace(GLASS[2], GLASS[3], 6)[1:-1]:
             out.join(P.tube([HULL.point(s, q, .004) for s in np.linspace(GLASS[0], GLASS[1], 13)], .030, YELLOW, 10))
         for s in GLASS[:2]:
@@ -106,6 +114,7 @@ def outside(ship, hull, sh, skin):
     ship.lamp("light_nav_right", (1.05, y(4.2), 1.5), "#54F08A", .4, 5, "nav")
     ship.mark("tow_hook", (0, y(1.55)-2.0, 4.6))
     ship.mark("push_plate", (0, y(10), -.78))
+    ship.mark("cam_belly", (0, 0, -1.40))                     # the flight screen looks straight down from here
     entry(ship)
     ship.shape("hull", [HULL.point(s, q) for s in (1.2, 2, 7.5, 8.6, 9.3) for q in (0, .12, .25, .38, .5, .62, .75, .88)])
     ship.shape("buffer", [(x, y(s), z) for x in (-1.5, 1.5) for s in (9.7, 10) for z in (-1.43, -.11)])
@@ -224,8 +233,7 @@ def lifts(ship, sh):
             for e in (-.32, .32):                            # straps that hang the box on the hull
                 out.join(P.box(.62, .06, .012, STEEL, .002, (bx-sg*.02, y(s+e), z+.840))).join(P.box(.012, .06, .60, STEEL, .002, (bx+sg*.308, y(s+e), z+.53)))
                 out.join(P.box(.016, .10, .20, STEEL, .003, (sg*1.497, y(s+e), z+.93))).join(W.bolts([(y(s+e), z+v, 0) for v in (.90, .99)], .012, .010).moved(np.array([[0, 0, sg, sg*1.505], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
-            for k in range(6):                               # louvres on the outer face
-                out.join(P.box(.016, .36, .010, DARK, 0).turned("y", sg*30).at(bx+sg*.305, y(s), z+.36+k*.045))
+            out.join(P.box(.014, .32, .30, STEEL, .003, (bx+sg*.305, y(s-.03), z+.48)))     # a closed plate: slats over a rocket look like an intake
             out.join(P.tube([(bx+sg*.30, y(s+.20), z+.70), (bx+sg*.36, y(s+.20), z+.70), (bx+sg*.36, y(s+.20), z+.28), (bx+sg*.30, y(s+.20), z+.28)], .014, COPPER, 10, .04))
         ship.engine(f"engine_lift_{i+1}", (x, y(s), z), (0, 0, -1), .29, "lift")
 
@@ -455,12 +463,12 @@ def scrubber():
 def cabin(ship):
     ins = ship.inside
     # the helm: pilot left, one spare seat
-    W.helm(ship, -.5, y(7.35), FLOOR, lift=.2, style=(YELLOW, pal(W.GREEN, .9), "leather"))
+    W.helm(ship, -.5, y(7.35), FLOOR, lift=.2, style=(YELLOW, pal(W.GREEN, .9), "leather"), load=1)
     ins.join(W.pilot_seat(STEEL, pal(W.ORANGE, .9), "canvas").at(.68, y(7.15), FLOOR))
     ship.solid((.68, y(7.1), FLOOR+.3), (.56, .56, .6), kind="furniture")
     ship.seat("seat_tow", (.68, y(7.15), FLOOR+.52), (.68, y(7.23), FLOOR+1.24), "engineer")
     W.put(ship, W.console(.9, pal(W.ORANGE), seed=9), .74, y(8.13), FLOOR, 0, (.9, .5, .8))
-    W.screen(ship, "tow", .74, y(8.33), FLOOR+.95, 24, 0, .3)
+    W.screen(ship, "tow", .93, y(8.27), FLOOR+.95, 24, 0, .36)
     ship.term("term_crane", (.72, y(8.0), FLOOR+.8), "crane", (0, -1, 0))
     # left wall: galley the size of a suitcase, and a locker
     W.against(ship, W.galley(1.0, pal(W.TEAL, .6), False), -1.34, y(5.56), FLOOR, 90, (1.0, .6, .9))

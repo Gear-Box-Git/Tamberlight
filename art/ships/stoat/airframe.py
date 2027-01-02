@@ -192,7 +192,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         ship.lamp(f"light_nav_{tag}", (tip[0]*side*1.03, tip[1], tip[2]), "#54F08A" if side > 0 else "#FF3A26", .6, 5, "nav")
 
         # chin pod: gun in front, forward lift rocket behind it
-        xl, yl, rl = (1.32 if k < 1.2 else 1.40)*k, 3.06*k, .25*k      # the wider hull's belly reaches further out
+        xl, yl, rl = (1.45 if k < 1.2 else 1.40)*k, 3.06*k, .25*k      # clear of the belly armour, which reaches into a bell further in
         body = O.pod(h, 2.08*k, 2.2*k, 5.05*k, [(-1.0*k, .10*k, .25*k, 1.1*k), (-.52*k, 0, 0, 0), (.10*k, .22*k, .7*k, .9*k)], [O.DARK, O.GREY], .2*k)
         if lod < 2:
             lift = (xl-rl*1.04, xl+rl*1.04, yl-rl*1.04, yl+rl*1.04)
@@ -202,7 +202,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         tilt = np.array([.62, 0, .22])/math.hypot(.62, .22)
         if fine():
             face = lambda y, z, o=0: np.array([2.08*k-.22*k*(z*k+.52*k)/(.62*k), y*k, z*k])+tilt*o
-            out.join(fix(O.lay(O.louvre(.64*k, .30*k, 6), face(3.55, -.26), tilt, (0, 0, 1))))
+            out.join(fix(O.lay(O.bolted(.64*k, .30*k, O.DGREY, .014, .16), face(3.55, -.26), tilt, (0, 0, 1))))
             out.join(fix(O.lay(O.bolted(.52*k, .34*k, O.DGREY, .014, .16), face(2.86, -.28), tilt, (0, 0, 1))))
             out.join(O.lay(K.letters("LIFT HERE", .045, pal("#D9DAD6", .6), "Barlow-SemiBold.ttf"), mir(face(2.86, -.28, .0165)), mir(tilt), (0, 0, 1)))
         # wedge of armour the gun comes out of

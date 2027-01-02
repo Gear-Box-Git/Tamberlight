@@ -1184,8 +1184,9 @@ def console(w=1.2, mat=GREY, screens=2, seed=1):
     return m
 
 
-def screen(ship, name, x, y, z, tilt=20, turn=0, w=.34, frame=DARK):
-    """A 4:3 screen facing -Y (the pilot), lit by the interface, on a bolted arm that reaches down to the desk."""
+def screen(ship, name, x, y, z, tilt=20, turn=0, w=.34, frame=DARK, foot=0.0):
+    """A 4:3 screen facing -Y (the pilot), lit by the interface, on a bolted arm that reaches down to the desk.
+    foot: how far along X the foot of the arm stands from the screen, for one that hangs past the end of its desk."""
     h = w*.75
     part = ship.part("screen_"+name, (x, y, z), where="inside")
     m = Mesh().add([(-w/2, -.021, -h/2), (w/2, -.021, -h/2), (w/2, -.021, h/2), (-w/2, -.021, h/2)], [(0, 1, 2, 3)], "screen")
@@ -1201,8 +1202,8 @@ def screen(ship, name, x, y, z, tilt=20, turn=0, w=.34, frame=DARK):
     t = chain(rot("z", turn), rot("x", -tilt))
     m = m.moved(t)
     p = (t@np.array([0, .05, -.02, 1]))[:3]
-    m.join(P.tube([p, p+(0, .03, -.03), (p[0], p[1]+.02, -h/2-.13)], .016, STEEL, 10, .03))
-    m.join(P.cyl(.04, .02, STEEL, 14).at(p[0], p[1]+.02, -h/2-.13))
+    m.join(P.tube([p, p+(0, .03, -.03), (p[0]+foot, p[1]+.02, -h/2-.13)], .016, STEEL, 10, .03))
+    m.join(P.cyl(.04, .02, STEEL, 14).at(p[0]+foot, p[1]+.02, -h/2-.13))
     part.join(m)
     ship.screen("screen_"+name, part, (w, h))
 
@@ -1216,8 +1217,9 @@ def bellows(r=.045, h=.05, mat="rubber"):
     return P.lathe(p+[(r*.3, h+.006), (0, h+.006)], mat, 16)
 
 
-def helm(ship, x, y, z, role="pilot", style=(STEEL, "cloth", "leather"), frame=DARK, lift=0.0):
-    """Pilot's place facing +Y: seat, desk, stick, throttle, pedals and three screens. (x, y) is the hip point.
+def helm(ship, x, y, z, role="pilot", style=(STEEL, "cloth", "leather"), frame=DARK, lift=0.0, load=-1):
+    """Pilot's place facing +Y: seat, desk, stick, throttle, pedals and four screens, the flight one straight ahead.
+    load: the side (-1 left, 1 right) on which the load screen hangs, out past the course or systems screen. (x, y) is the hip point.
     lift: height of a plinth under it all, to see over the nose. The screens sit low for the same reason."""
     ins = ship.inside
     if lift:
@@ -1233,8 +1235,8 @@ def helm(ship, x, y, z, role="pilot", style=(STEEL, "cloth", "leather"), frame=D
     ship.seat("seat_"+role, (x, y, z+.52), (x, y+.08, z+1.24), role)
     ins.join(console(1.5, GREY, seed=5).at(x, y+.78, z-.15))      # low desk, so the screens clear it
     ship.solid((x, y+.78, z+.35), (1.5, .5, .7), kind="furniture")
-    for n, dx, a in (("course", -.40, 14), ("load", 0, 0), ("systems", .40, -14)):
-        screen(ship, n, x+dx, y+.99-abs(dx)*.12, z+.85, 24, a, .34, frame)
+    for n, dx, a in (("course", -.40, 14), ("main", 0, 0), ("systems", .40, -14), ("load", .81*load, -28*load)):
+        screen(ship, n, x+dx, y+.99-abs(dx)*.12, z+.85, 24, a, .34, frame, -.12*load if n == "load" else 0)
     for s in (-1, 1):                                         # pedals on a bar under the desk
         ins.join(P.box(.11, .02, .17, "rubber", .006).turned("x", -28).at(x+s*.13, y+.64, z+.12))
         ins.join(P.rod((x+s*.13, y+.642, z+.119), (x+s*.13, y+.74, z+.02), .012, STEEL, 10))

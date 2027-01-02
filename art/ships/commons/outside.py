@@ -521,6 +521,7 @@ def crane(ship, sh):
         c.join(W.claw(1.1).at(0, 23.2, 2.4))
     ship.moves(c, "crane", slide=26, axis="y")
     ship.mark("crane_hook", (0, 5.2, z+1.8))
+    ship.mark("cam_belly", (0, 20.0, -14.05))                 # the flight screen looks straight down from here
 
 
 def clutter(ship, sh):

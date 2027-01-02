@@ -601,3 +601,33 @@ def bogie(r, w, half=1.55, track=.56):
             if fine():
                 m.join(P.box(.06, .5, .09, STEEL, .01, (e*.22, y-math.copysign(.40, y), .16)))
     return m
+
+
+def bridge_dash(ship, at, floor, w=4.4, h=.37, depth=.4):
+    """The Dray board made for two: all five pictures in front of the pilot, near enough to read, course and flight again for the second.
+    at: middle of its lower edge."""
+    x0, y0, z0 = at
+    ins, tilt, sw, sh = ship.inside, 14, .35, .257
+    face = lambda x, z, out=0.0: chain(T(x0+x, y0, z0), rot("x", -tilt), T(0, -out, z))
+    ins.join(P.box(w, .05, h, PANEL, .01), face(0, h/2))
+    ins.join(D.pad(w+.06, depth, .06, "leather", .028, 0, 0, 3, 7).at(x0, y0+depth/2-.06, z0+h+.02))
+    grey = pal("#6A6A66", .7)
+    ins.join(P.box(w, .05, z0-floor+.02, grey, 0, (x0, y0+.18, (z0+floor)/2+.01))).join(P.box(w-.02, .22, .02, grey, 0, (x0, y0+.09, z0+.012)))
+    if fine():
+        for x in np.linspace(-w/2+.05, w/2-.05, round(w/.55)+1):
+            ins.join(P.box(.012, .012, z0-floor, DARK, 0, (x0+float(x), y0+.153, (z0+floor)/2)))
+    own = [(name, -1.12+.40*(k-2)) for k, name in enumerate(("systems", "map", "main", "load", "crew"))]
+    for name, x in own+[("main_2", 1.15), ("map_2", 1.55)]:
+        ins.join(P.box(sw+.035, .03, sh+.05, BLACK, .008), face(x, h*.54, .03))
+        p = ship.part(f"screen_{name}", face(x, h*.54, .049)[:3, 3], where="inside")
+        c = [(-sw/2, 0, -sh/2), (sw/2, 0, -sh/2), (sw/2, 0, sh/2), (-sw/2, 0, sh/2)]
+        p.add(c, [(0, 1, 2, 3)], "screen", [[(0, 0), (1, 0), (1, 1), (0, 1)]])
+        p.v = [tuple(q) for q in (np.asarray(p.v) @ rot("x", -tilt)[:3, :3].T)]
+        ship.screen(f"screen_{name}", p, (sw, sh))
+    if fine():
+        for x in (.03, .16, .29, .42, .55, .68, .81, 1.84, 1.97, 2.10):
+            for r in (0, 1):
+                ins.join(D.gauge(.045), chain(face(x, h*.36+r*.12, .025), rot("z", 180)))
+        for k in range(int(w/.09)):
+            m = face(-w/2+.06+k*.09, .033, .025)
+            ins.join(P.cyl(.009, .004, STEEL, 10).turned("x", 90), m).join(P.rod((0, 0, 0), (0, -.024, .008 if k % 3 else -.008), .0035, STEEL if k % 5 else RED, 8), m)

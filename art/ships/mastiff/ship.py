@@ -205,10 +205,13 @@ def corner_block(ship, sheet, parts, where, side):
     quad = [(xi, a, z), (xo, a, z), (xo, b, z), (xi, b, z)]
     pan = O.slab4(quad, .09, 0, O.DGREY)
     if fine():
-        n = 9
+        # a closed armour lid of bolted plates in the hull's colour: dark slats here looked like the mouth of a fan
+        n, w = 2, xo-xi-.3
+        d = (b-a-.3)/n
         for i in range(n):
-            yy = a+.2+(b-a-.4)*i/(n-1)
-            pan.join(P.box(xo-xi-.3, .10, .05, "darkmetal", 0, ((xi+xo)/2, yy, z+.11)))
+            yy = a+.15+d*(i+.5)
+            pan.join(P.box(w, d-.05, .05, "paint", .015, ((xi+xo)/2, yy, z+.11)))
+            pan.join(K.bolts([((xi+xo)/2+sx*(w/2-.12), yy+sy*(d/2-.14), z+.135) for sx in (-1, 1) for sy in (-1, 1)], .03, .012, washer=False))
     O.hinged(ship, f"panel_{tag}", mirrored(side, pan), (xi*side, a, z), (xi*side, b, z), "panels", -68*side)
     ship.outside.join(mirrored(side, P.box(xo-xi-.1, b-a-.1, .02, "bare", 0, ((xi+xo)/2, (a+b)/2, z-.01))))
     # small jets and lamps
