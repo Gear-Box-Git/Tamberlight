@@ -150,6 +150,8 @@ Known limits: a borrower who never lands keeps a lent ship until the owner comes
 
 `src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.
 
+Events can also be away from the ports, and one that is missed can grow into another: today at the wreck of the Patience, where hunger grows into an attack and an attack into raiders who stay. `src/siege.rs` takes in what players bring there and flies the raiders, only while a player's ship is near. How to write one is in `data/events/README.md`.
+
 ## Tests that every feature needs
 
 - With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.

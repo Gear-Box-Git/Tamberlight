@@ -340,13 +340,13 @@ impl<S: Storage> Game<S> {
             self.damper_struck(*victim);
         }
         match what {
-            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
+            Happened::Beaten { bounty, by, tag, .. } | Happened::Away { bounty, by, tag, .. } => {
                 let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
                     return;
                 }
-                self.beat_a_raider(&crew);
+                self.beat_one(&crew, tag);
                 let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
                 if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
                     log("a bounty", e);

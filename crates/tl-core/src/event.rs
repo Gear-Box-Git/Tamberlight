@@ -26,7 +26,7 @@ pub struct EventCard {
     pub counts: Counts,
     pub done: u32,
     pub goal: u32,
-    /// Seconds to go when this was sent, or since it ended.
+    /// Seconds to go when this was sent, or since it ended. `u32::MAX` to go is until somebody ends it.
     pub seconds: u32,
     /// How it ended: well, or not.
     pub ended: Option<bool>,

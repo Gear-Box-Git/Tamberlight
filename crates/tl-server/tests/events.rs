@@ -374,6 +374,22 @@ fn ships_lost_on_the_way_bring_a_scare_and_beaten_raiders_end_it() {
     adds_up(&disk, &g);
 }
 
+/// Both ports were promised that it counts wherever they are found.
+#[test]
+fn one_raider_beaten_counts_for_both_ports_that_fear_them() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk, None, true);
+    arrive(&mut g, ANN, MEDICINE, 0);
+    for port in ["vantry", "corrin_ring"] {
+        g.lose_a_ship(port);
+        g.lose_a_ship(port);
+    }
+    look(&mut g);
+    g.beat_a_raider(&[ANN]);
+    let all: Vec<_> = g.deals().unwrap().events().unwrap().live().iter().map(|l| (l.kind.as_str(), l.place.as_str(), l.done())).collect();
+    assert_eq!(all, [("pirate_scare", "vantry", 1), ("pirate_scare", "corrin_ring", 1)]);
+}
+
 #[test]
 fn every_kind_can_be_begun_in_a_test_world_and_ends_both_ways() {
     let disk = MemoryStorage::new();

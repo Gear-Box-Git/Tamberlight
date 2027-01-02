@@ -15,7 +15,17 @@
     voices: {
         "vantry": "Vantry port",
         "corrin_ring": "Corrin Ring harbour",
+        "patience": "Cutters at the Patience",
     },
+    // Where events can be besides the ports. `hands` is the box, in the axes of the building, in which ships
+    // hand over what they bring: here the hangar of the wreck. What happens there is heard by everyone.
+    grounds: [
+        (
+            place: "patience", name: "The Patience", built: "the_patience",
+            hands: ((0.0, -10.0, 31.0), (42.0, 6.5, 25.0)), from: 5500.0,
+            people: ["patchwork_wheel", "grindstone_station"], client: "union",
+        ),
+    ],
     // The first whose cause is there begins, so the rare ones come first.
     kinds: [
         (
@@ -81,6 +91,52 @@
                 half: "The market at {place} is still open. {done} of {good} gone, {left} to go. The band knows three songs, and you have now heard all of them.",
                 met: "That is the market over, and the warehouse doors shut. A good evening. Thank you for coming to {place}, and for carrying so much {good} home.",
                 missed: "The market at {place} is closing. We did not sell enough {good}, and some of it will not keep. If you smell something tomorrow, that is what it is.",
+            ),
+        ),
+        // At the wreck of the Patience. Hunger grows into an attack, and an attack that nobody stops into raiders
+        // who stay. `minutes: 0` is until somebody ends it.
+        (
+            id: "patience_hungry", at: "patience", goods: ["food"], lasts: true,
+            cause: Short, goal: Bring(share: 0.33, least: 4000, most: 8000), minutes: 90,
+            points: 10, mood: (met: 8, missed: -6), met: [Freighter(0.5)], missed: [Grows("patience_raid")],
+            title: "Hungry at the Patience",
+            helps: "Land in the Patience's hangar with {good} aboard and open a door of your ship. They carry it out and pay you.",
+            about: "The cutters who live off the wreck of the Patience are running out of {good}. So is everyone near them, and some of those have guns.",
+            lines: (
+                start: "This is the cutting crew at the Patience, to anyone with a hold. We are nearly out of {good}, and so are some people with guns. {goal} in her hangar would keep everybody polite.",
+                half: "The Patience again. {done} of {good} in, {left} to go. Somebody has been flying past with their lights off. Please do not be long.",
+                met: "The Patience here. The store has {good} in it again, and whoever was flying past has lost interest. Thank you. We are having a second helping.",
+                missed: "Patience to anyone. We had no {good} left to share, and now ships are coming in with their guns out. If you can fight, come to the wreck. We are putting the chairs against the door.",
+            ),
+        ),
+        (
+            id: "patience_raid", at: "patience", goods: ["food"], lasts: true,
+            ships: ["scrap", "digger", "scrap"],
+            cause: Grown, goal: Beat(3), minutes: 45,
+            points: 15, mood: (met: 10, missed: -12), met: [Freighter(0.5)], missed: [Spoil(0.8), Grows("patience_held")],
+            title: "Raiders at the Patience",
+            helps: "Fly to the wreck of the Patience and beat the raiders who come, or drive them off. Only those count.",
+            about: "The food ran out, and raiders have come to the wreck of the Patience for what the cutters had put by.",
+            lines: (
+                start: "Patience to anyone with guns. There are {goal} on their way in, and they have not come to talk. Anyone who can fight, please come to the wreck.",
+                half: "Still here at the Patience. {done} seen off, {left} to go. They keep asking us to open the door, and they have stopped saying please.",
+                met: "That is the last of them. The Patience is ours, for what she is worth. Thank you, all of you. There is soup, if you do not mind what is in it.",
+                missed: "They are in the hangar and they have the store. We are out and everybody is whole. Nobody goes near the Patience now unless they mean to take her back.",
+            ),
+        ),
+        (
+            id: "patience_held", at: "patience", goods: ["food"], lasts: true,
+            ships: ["digger", "scrap"],
+            cause: Grown, goal: Beat(2), minutes: 0,
+            points: 15, mood: (met: 12, missed: 0), met: [Freighter(0.5)], missed: [],
+            title: "Raiders hold the Patience",
+            helps: "Beat the raiders who lie off the wreck of the Patience, or drive them off. They stay until somebody does.",
+            about: "Nobody came in time. Raiders took the Patience's hangar and the cutters' food, and whoever flies near her meets them.",
+            lines: (
+                start: "This is the crew that used to work at the Patience. Raiders have her now. They lie off the wreck, {goal} of them, and wait for company. We would like to go back to work.",
+                half: "Raiders still have the Patience. {done} dealt with, {left} to go.",
+                met: "The Patience is free. We are back in her hangar and the kettle is on. They left the place a mess, but they left it. Thank you.",
+                missed: "The raiders have left the Patience. Nobody knows why, and nobody is going to ring and ask.",
             ),
         ),
     ],

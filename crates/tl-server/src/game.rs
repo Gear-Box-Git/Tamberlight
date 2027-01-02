@@ -27,6 +27,9 @@ mod combat;
 mod dampers;
 #[path = "hired.rs"]
 mod hired;
+/// Raiders who come for an event, and what players bring to it.
+#[path = "siege.rs"]
+mod siege;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
@@ -258,6 +261,8 @@ pub struct Game<S> {
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
+    /// Raiders of an event may be flying somewhere.
+    sieges: bool,
     wards: wards::Wards,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
@@ -746,6 +751,8 @@ impl<S: Storage> Game<S> {
             history_days: Some(HISTORY_DAYS),
             data: None,
             hired: Default::default(),
+            // None are flying yet, and it costs nothing to look once.
+            sieges: true,
             wards: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
@@ -1032,11 +1039,14 @@ impl<S: Storage> Game<S> {
         self.with_events(|d, jobs, _, _| d.ship_lost(jobs, place, now));
     }
     pub fn beat_a_raider(&mut self, crew: &[AccountId]) {
-        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew));
+        self.beat_one(crew, None);
+    }
+    fn beat_one(&mut self, crew: &[AccountId], tag: Option<u64>) {
+        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew, tag));
     }
     pub fn upset(&mut self, place: &str, by: i32) {
         if let Some(r) = &mut self.residents {
-            let (people, _) = r.cheered(place, by);
+            let (people, _) = r.cheered(&[place.to_owned()], by);
             r.adopt(people);
         }
     }
@@ -2796,6 +2806,7 @@ impl<S: Storage> Game<S> {
             self.spare_beginners();
             self.step_hired();
             self.step_wards();
+            self.step_sieges();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     // One that its owner has called is not in sight yet: `step_calls` goes on with it.
