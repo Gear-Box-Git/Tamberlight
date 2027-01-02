@@ -17,6 +17,7 @@ from ..kit.shell import boxes
 
 GROUND = {"oru": (drift.SAND, "blown_sand"), "sill": (drift.ICE, "blown_snow"), "hale": (drift.DUST, "blown_dust")}
 LAND = -0.2                     # the open ground, under a place's own zero
+CASE = (0.95, 0.5, 0.55)        # a case of stores: wide, high, deep
 LOOSE = ("light", "glass")
 
 
@@ -74,39 +75,48 @@ class Wreck:
                 one |= {"turn": [round(float(v), 6) for v in quat(r)], "at": [round(float(v), 4) for v in at]}
                 own = np.concatenate(shapes[part]).reshape(-1, 3) - home[part]
                 lo, hi = own.min(0), own.max(0)
-                p.collide(np.maximum(hi - lo, 0.1), r @ ((lo + hi) / 2) + at, r)
+                fits = list(boxes(own.reshape(-1, 3, 3), thick=0.2, pitch=0.5, full=0.8, least=0.8)) or [(np.maximum(hi - lo, 0.1), (lo + hi) / 2, np.eye(3))]
+                for size, mid, turn in fits:
+                    p.collide(size, r @ mid + at, r @ turn)
             p.ship["lost"].append(one)
+        self.solid = [(np.array(x["pos"]), np.array(x["half"]), spin(x["quat"])) for x in s["solids"] if x["door"] is None]
         # its rooms, without the walls that are gone
         for x in s["solids"]:
-            if x["door"] is None:
+            if x["door"] is None or x["when"] == "open":        # every door stands open, and its steps are out
                 self._solid(2 * np.array(x["half"]), np.array(x["pos"]), spin(x["quat"]))
         rooms = [(np.array(r["min"]), np.array(r["max"])) for r in s["rooms"]]
         skin = np.concatenate([t for n, ts in shapes.items() if n not in self.lost and not n.startswith("door_") for t in ts])
         mid = skin.mean(1)
         skin = skin[~np.any([((mid > a + 0.1) & (mid < b - 0.1)).all(1) for a, b in rooms], 0)]
         k = np.linspace(-0.5, 0.5, 7)
+        # Nothing stands in a doorway: what closes it is a door, and that is open.
+        self.ways = [(np.array(d["pos"]) + [0, d["size"][1] / 2, 0], d["size"]) for d in s["doors"]]
+        self.outer = [m for (m, _), d in zip(self.ways, s["doors"]) if "outside" in d["joins"]]
         for size, at, turn in boxes(skin, thick=0.2, pitch=0.6, full=0.88, least=1.2):
             spots = np.array([(a, 0, c) for a in k for c in k]) * size @ turn.T + at
             if not any(((spots > a + 0.25) & (spots < b - 0.25)).all(1).any() for a, b in rooms):
-                self._solid(size, at, turn)
+                self._solid(size, at, turn, self.ways)
 
-    def _solid(self, size, at, turn):
-        """One box, in smaller ones round a hole."""
-        size = np.asarray(size, float)
+    def _solid(self, size, at, turn, ways=()):
+        """One box, in smaller ones round a hole and round the doorways `ways`."""
+        size = np.array(size, float)      # a copy: it is halved below
         reach = np.linalg.norm(size) / 2
-        if not any(np.linalg.norm(at - np.array(b[:3])) < b[3] + reach for b in self.bites):
+        if not any(np.linalg.norm(at - np.array(b[:3])) < b[3] + reach for b in self.bites) and \
+                not any(np.linalg.norm(at - m) < reach + math.hypot(*wide) / 2 + 0.6 for m, wide in ways):
             self.p.collide(size, self.out(at), self.r @ turn)
             return
         k = int(np.argmax(size))
         if size[k] < 0.7:
-            if not self.gone(at)[0]:
+            half = np.abs(turn) @ (size / 2)
+            # A door is as wide along the ship as it is in `size`, and faces out to the side; the front and back ones the other way.
+            if not self.gone(at)[0] and not any((np.abs(at - m) - half < [wide[0] / 2, wide[1] / 2, wide[0] / 2]).all() for m, wide in ways):
                 self.p.collide(size, self.out(at), self.r @ turn)
             return
         step = np.zeros(3)
         step[k] = size[k] / 4
         size[k] /= 2
         for s in (-1, 1):
-            self._solid(size, at + turn @ (s * step), turn)
+            self._solid(size, at + turn @ (s * step), turn, ways)
 
 
     def _air(self):
@@ -165,15 +175,24 @@ class Wreck:
         g, r = self.g, ry(yaw)
         waves = [(*(g.normal(size=2) * s), g.random() * 6.28, a) for s, a in ((0.35, 0.07), (0.8, 0.035), (1.7, 0.012))]
 
+        # The wind keeps the ways in clear: round each low hole and each way out it has scoured the heap away.
+        open_at = [(self.out(b[:3]), b[3]) for b in self.bites] + [(self.out(m), 1.2) for m in self.outer]
+        open_at = [(c[[0, 2]], k) for c, k in open_at if c[1] - k < LAND + 1.8]
+
+        def clear(a, b):
+            q = (r @ [a * wide / 2, 0, b * deep / 2])[[0, 2]] + [x, z]
+            t = min((np.clip((np.linalg.norm(q - c) - 0.9 * k) / 1.8, 0, 1) for c, k in open_at), default=1.0)
+            return t * t * (3 - 2 * t)
+
         def top(a, b):
             k = math.hypot(a, b - lee * (1 - min(a * a, 1)) * 0.5)
             soft = max(1 - k * k, 0) ** 1.4
-            return high * soft * (1 + sum(w[3] * math.sin(w[0] * a * wide + w[1] * b * deep + w[2]) for w in waves)) - 0.06 * (1 - soft)
+            return high * soft * clear(a, b) * (1 + sum(w[3] * math.sin(w[0] * a * wide + w[1] * b * deep + w[2]) for w in waves)) - 0.06 * (1 - soft)
 
         def f(u, v):
             b, a = (2 * u - 1) * 1.15, (2 * v - 1) * 1.15
-            return a * wide / 2, top(a, b) + LAND, b * deep / 2
-        q = Mesh().sheet(mat, f, 34, 34, color=color, both=False, uv=None)
+            return a * wide / 2, self._outside(np.array([x, 0, z]) + r @ [a * wide / 2, top(a, b) + LAND, b * deep / 2]), b * deep / 2
+        q = Mesh().sheet(mat, f, 50, 50, color=color, both=False, uv=None)
         self.heaps += 1
         spot = np.array([x, 0.0, z])
         m = Mesh().merge(q, spot, r)
@@ -184,7 +203,8 @@ class Wreck:
             for j in range(n):
                 a, b = (2 * (i + 0.5) / n - 1), (2 * (j + 0.5) / n - 1)
                 h = top(a, b)
-                if h < 0.06:
+                lie = spot + r @ [a * wide / 2, h + LAND, b * deep / 2]
+                if h < 0.06 or self._outside(lie) < lie[1]:
                     continue
                 e = 1e-3
                 nx, nz = -(top(a + e, b) - top(a - e, b)) / (e * wide), -(top(a, b + e) - top(a, b - e)) / (e * deep)
@@ -196,21 +216,95 @@ class Wreck:
                 m.collide((cell[0] / 2 / max(side[0], 0.5) * 1.08, 0.5, cell[1] / 2 / max(up[1], 0.5) * 1.08), spot + r @ (c - up * 0.25), r @ rot)
         self.p.own_mesh(f"heap_{self.heaps}", m)
 
+    def _outside(self, at):
+        """How high sand that blew to here may lie: under her floor where it would else fill a room."""
+        y = at[1]
+        for room in sorted(self.ship["rooms"], key=lambda a: -a["min"][1]):
+            lo, hi = np.array(room["min"]) - [0.15, 0.25, 0.15], np.array(room["max"]) + [0.15, 0.2, 0.15]
+            a, along = (np.array([at[0], 0, at[2]]) - self.at) @ self.r, self.r[1]
+            # Where the upright line through here goes in and out of the room.
+            with np.errstate(divide="ignore"):
+                t = np.stack([(lo - a) / along, (hi - a) / along])
+            low, high = t.min(0).max(), t.max(0).min()
+            if low < high and y > low:
+                y = low
+        return y
+
     # ---- what is in it -----------------------------------------------------
     def log(self, seat="seat_pilot"):
         """The ship's last log, at the pilot's seat. data/world/wrecks.ron has the words."""
         s = next(x for x in self.ship["seats"] if x["name"] == seat)
-        room = min(self.ship["rooms"], key=lambda r: sum(max(r["min"][k] - s["pos"][k], 0, s["pos"][k] - r["max"][k]) for k in range(3)))
-        at = np.array(s["pos"], float) - 0.9 * np.array(s["faces"], float)          # behind it, where somebody can stand
-        self.p.point("term_log", "terminal", self.out((at[0], room["min"][1], at[2])), 2.0, label="Ship's log")
+        by = np.array(s["pos"], float) - 0.9 * np.array(s["faces"], float)
+        spots = [np.array([x, a["min"][1], z]) for a in self.ship["rooms"] if abs(a["min"][1] - s["pos"][1]) < 1.6
+                 for x in np.arange(a["min"][0] + 0.35, a["max"][0] - 0.3, 0.1) for z in np.arange(a["min"][2] + 0.35, a["max"][2] - 0.3, 0.1)]
+        # Behind it, as near as somebody can stand.
+        at = next(q for q in sorted(spots, key=lambda q: np.linalg.norm((q - by)[[0, 2]])) if self._free(q + [0, 0.95, 0], np.eye(3), (0.62, 1.5, 0.62)))
+        self.p.point("term_log", "terminal", self.out(at), 2.0, label="Ship's log")
         return self
 
-    def finds(self, *spots):
-        """Where crates may lie: on the ground (x, z), or adrift in the ship's own axes (x, y, z)."""
-        for i, q in enumerate(spots):
-            at = (q[0], LAND + 0.01, q[1]) if self.moon else self.out(q)
-            self.p.spawn(f"find_{i + 1}", at, float(self.g.integers(360)))
+    def finds(self, *outside, inside=1):
+        """Cases that somebody may open: on the ground at (x, z), and `inside` more on the floors of her rooms, where there is room
+        to stand before them: so many, or the names of the rooms. Each has a point `term_find_N`. The client shows the group `off_term_find_N` until it has been
+        opened and `on_term_find_N` after: crates/tl-server/src/wrecks.rs."""
+        spots = [(np.array([x, LAND, z]), ry(float(self.g.integers(360)))) for x, z in outside] + self._floor_spots(inside)
+        for i, (at, r) in enumerate(spots):
+            name = f"term_find_{i + 1}"
+            base, shut, ajar = Mesh(), Mesh(), Mesh()
+            w, h, d = CASE
+            for y, x, z, size in ((0.02, 0, 0, (w, 0.04, d)), (h / 2, 0, d / 2 - 0.02, (w, h, 0.04)), (h / 2, 0, 0.02 - d / 2, (w, h, 0.04)),
+                                  (h / 2, w / 2 - 0.02, 0, (0.04, h, d)), (h / 2, 0.02 - w / 2, 0, (0.04, h, d))):
+                base.box("hull_orange", size, (x, y, z), bevel=0.008, color=(0.72, 0.66, 0.6))
+            for x in (-0.3, 0.3):
+                base.box("steel_dark", (0.07, h * 0.96, d + 0.03), (x, h * 0.48, 0), bevel=0.008)
+            base.text("paint_white", "SALVAGE" if i % 2 else "STORES", 0.1, (0, h * 0.5, d / 2 + 0.003), depth=0.003)
+            lid = Mesh().box("hull_orange", (w + 0.03, 0.06, d + 0.03), (0, 0.03, 0), bevel=0.012, color=(0.72, 0.66, 0.6))
+            for x in (-0.3, 0.3):
+                lid.box("steel_dark", (0.075, 0.07, d + 0.05), (x, 0.03, 0), bevel=0.008)
+                lid.box("steel", (0.05, 0.1, 0.03), (x, -0.02, d / 2 + 0.03), bevel=0.005)
+            shut.merge(lid, (0, h, 0))
+            ajar.merge(lid, (0, h - 0.04, -d / 2 - 0.05), rx(-104))
+            for mesh, group in ((base, ""), (shut, f"off_{name}"), (ajar, f"on_{name}")):
+                self.p.own_mesh(f"{'case' if not group else group}_{i + 1}", Mesh().merge(mesh, at, r), group=group, far=90)
+            self.p.collide((w, h, d), at + r @ [0, h / 2, 0], r)
+            self.p.point(name, "terminal", at + r @ [0, 0, d / 2 + 0.5], 2.0, label="Salvage")
+            self.p.points[-1].update(moves=True, seconds=0.4, origin=at, turn=-104.0)
         return self
+
+    def _free(self, at, r, size):
+        """Is there room for this box, in the ship's axes, with her floor whole under it?"""
+        k = [np.linspace(-0.5, 0.5, 4) * s for s in size]
+        q = np.array([(a, b, c) for a in k[0] for b in k[1] for c in k[2]]) @ r.T + at
+        if self.gone(q + [0, -size[1] / 2, 0], 1.25).any():
+            return False
+        return not any((np.abs((q - c) @ t) < h).all(1).any() for c, h, t in self.solid)
+
+    def _floor_spots(self, n):
+        """Where a case fits on a floor of hers, in the rooms with the most space first, one in each while there are enough."""
+        doors = [np.array(d["pos"]) for d in self.ship["doors"]]
+        rooms = sorted((r for r in self.ship["rooms"] if not r["name"].startswith(("cockpit", "stairs", "lift", "wash"))),
+                       key=lambda r: -(r["max"][0] - r["min"][0]) * (r["max"][2] - r["min"][2]))
+        found = []
+        if not isinstance(n, int):
+            rooms = [next(r for r in rooms if r["name"] == name) for name in n]
+            n = len(n)
+        for lap in range(n):
+            for a in rooms:
+                if len(found) == n:
+                    return found
+                lo, hi = np.array(a["min"]), np.array(a["max"])
+                tries = [(x, z, yaw) for x in np.arange(lo[0] + 0.45, hi[0] - 0.4, 0.2) for z in np.arange(lo[2] + 0.45, hi[2] - 0.4, 0.2) for yaw in (0, 90, 180, 270)]
+                for i in self.g.permutation(len(tries)):
+                    x, z, yaw = tries[i]
+                    r, at = ry(yaw), np.array([x, lo[1], z])
+                    before = at + r @ [0, 0.95, CASE[2] / 2 + 0.4]
+                    if any(np.linalg.norm((d - at)[[0, 2]]) < 1.0 for d in doors) or any(np.linalg.norm(self.out(at) - f[0]) < 2.0 for f in found):
+                        continue
+                    if self._free(at + [0, 0.1 + CASE[1] / 2, 0], r, (CASE[0] + 0.06, CASE[1], CASE[2] + 0.1)) and self._free(before, r, (0.6, 1.5, 0.6)) \
+                            and (lo + 0.3 < before)[[0, 2]].all() and (before < hi - 0.3)[[0, 2]].all():
+                        found.append((self.out(at), self.r @ r))
+                        break
+        assert len(found) == n, f"{self.p.name}: room for {len(found)} of {n} cases"
+        return found
 
     def arrive(self, x, z, yaw):
         """Where somebody stands or floats who comes here in test mode."""

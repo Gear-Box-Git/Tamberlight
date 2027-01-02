@@ -10,4 +10,4 @@ def build():
     w.heap(3.5, -20.0, 17, 12, 2.0, -10)
     w.heap(6.5, 9.0, 13, 20, 1.3, 20)
     w.scatter(9, (3, -2), 17)
-    return w.log().finds((8.5, -3.5), (9.5, -1.0), (-9.0, -12.5)).arrive(16, -14, 135).done()
+    return w.log().finds((8.5, -3.5), inside=2).arrive(16, -14, 135).done()

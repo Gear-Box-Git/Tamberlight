@@ -15,7 +15,13 @@ use tl_world::data::Kind;
 use tl_world::World;
 
 /// The world with outposts, and the outposts themselves.
+/// Everything built by somebody, and so with a pad or a dock. The small wrecks have neither.
 fn open() -> (World, Vec<&'static Built>) {
+    let (world, all) = every();
+    (world, all.into_iter().filter(|b| !b.name.starts_with("wreck_")).collect())
+}
+
+fn every() -> (World, Vec<&'static Built>) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| tl_world::set_outposts(true));
     (World::current(), scene().iter().filter(|b| matches!(b.pose.frame, FrameId::Body(id) if id > tl_world::body::VANTRY)).collect())
@@ -69,7 +75,7 @@ fn land(world: &World, spec: &ShipSpec, frame: FrameId, start: Pose, vel: DVec3,
 #[test]
 fn every_outpost_is_built_and_has_a_pad() {
     let (world, all) = open();
-    let sites = world.bodies().iter().filter(|b| b.scene.is_some()).count();
+    let sites = world.bodies().iter().filter(|b| b.scene.as_ref().is_some_and(|s| !s.starts_with("wreck_"))).count();
     assert_eq!(all.len(), sites);
     each(&all, |b| (!berths(id(b)).is_empty()).then_some(()).ok_or("no pad and no port".into()));
 }
@@ -149,6 +155,8 @@ fn floors_and_frames_hold_at_outposts_from_any_frame() {
 const CELL: f64 = 0.25;
 /// The most a person steps up or down without jumping.
 const STEP: f64 = 0.36;
+/// How fast a jump leaves the floor, metres a second.
+const JUMP: f64 = 3.13;
 
 /// A person's idea of an outpost: walls and floors with every door open and every lift down, on
 /// level ground if it is on a moon.
@@ -158,6 +166,8 @@ struct Inside {
     blocks: Vec<Block>,
     bins: HashMap<(i32, i32), Vec<usize>>,
     ground: Option<f64>,
+    /// The most it goes up or down at once.
+    step: f64,
 }
 
 impl Inside {
@@ -185,15 +195,17 @@ impl Inside {
             "lift" => Some((p.origin, 1.5, p.origin + p.travel)),
             _ => None,
         });
-        Self { rides: rides.collect(), blocks, bins, ground: on_ground.then_some(-0.2) }
+        Self { rides: rides.collect(), blocks, bins, ground: on_ground.then_some(-0.2), step: STEP }
     }
     fn near(&self, x: f64, z: f64) -> impl Iterator<Item = &Block> {
         self.bins.get(&((x / 2.0).floor() as i32, (z / 2.0).floor() as i32)).into_iter().flatten().map(|i| &self.blocks[*i])
     }
+    fn floors(&self, x: f64, z: f64, y: f64) -> impl Iterator<Item = f64> + '_ {
+        self.near(x, z).filter_map(move |c| c.top(x, z)).chain(self.ground).filter(move |t| (t - y).abs() <= self.step)
+    }
     /// The floor a person standing at height `y` next door would step onto here.
     fn floor(&self, x: f64, z: f64, y: f64) -> Option<f64> {
-        let tops = self.near(x, z).filter_map(|c| c.top(x, z)).chain(self.ground);
-        tops.filter(|t| (t - y).abs() <= STEP).max_by(f64::total_cmp)
+        self.floors(x, z, y).max_by(f64::total_cmp)
     }
     fn fits(&self, feet: DVec3) -> bool {
         let clear = |c: &Block| (0..5).all(|i| match c.nearest(feet + DVec3::Y * (STEP + 0.31 + 0.27 * f64::from(i))) {
@@ -201,6 +213,59 @@ impl Inside {
             Nearest::Inside { .. } => false,
         });
         self.near(feet.x, feet.z).all(clear)
+    }
+    /// Everywhere somebody gets to from a floor with jumps, bent down where it is low.
+    fn climb(&self, from: DVec3) -> Vec<DVec3> {
+        /// A person fits through a door that leans, but only just.
+        const FINE: f64 = CELL / 3.0;
+        let wide = from.length() + 3.0;
+        let key = |p: DVec3| ((p.x / FINE).round() as i32, (p.z / FINE).round() as i32, (p.y / 0.25).round() as i32);
+        // A little slimmer than a person, who slides along a wall where this grid only sees it in the way.
+        let low = |feet: DVec3| [STEP + 0.31, 0.95].into_iter().all(|h| {
+            let p = feet + DVec3::Y * h;
+            self.near(p.x, p.z).all(|c| matches!(c.nearest(p), Nearest::Outside(q) if q.distance(p) > 0.24))
+        });
+        let mut seen = std::collections::HashSet::from([key(from)]);
+        let (mut next, mut all) = (VecDeque::from([(key(from), from)]), Vec::new());
+        while let Some((k, at)) = next.pop_front() {
+            all.push(at);
+            // Up on to something higher than a step from as near as it lets them stand: first straight up, then over it.
+            for (far, (dx, dz)) in (1..=4).flat_map(|far| [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|d| (far, d))) {
+                let (x, z) = (f64::from(k.0 + dx * far) * FINE, f64::from(k.1 + dz * far) * FINE);
+                if x.hypot(z) > wide {
+                    continue;
+                }
+                for y in self.floors(x, z, at.y) {
+                    let p = DVec3::new(x, y, z);
+                    if far > 1 && (y - at.y <= STEP || !low(DVec3 { y, ..at })) {
+                        continue;
+                    }
+                    if !seen.contains(&key(p)) && low(p) {
+                        seen.insert(key(p));
+                        next.push_back((key(p), p));
+                    }
+                }
+            }
+        }
+        all
+    }
+    /// Everywhere somebody can float to, curled up as small as a suit allows.
+    fn float(&self, from: DVec3) -> Vec<DVec3> {
+        let wide = from.length() + 3.0;
+        let key = |p: DVec3| (p / CELL).round().as_ivec3();
+        let free = |p: DVec3| self.near(p.x, p.z).all(|c| matches!(c.nearest(p), Nearest::Outside(q) if q.distance(p) > 0.4));
+        let mut seen = std::collections::HashSet::from([key(from)]);
+        let mut next = VecDeque::from([key(from)]);
+        while let Some(k) = next.pop_front() {
+            for way in [glam::IVec3::X, glam::IVec3::Y, glam::IVec3::Z].into_iter().flat_map(|a| [a, -a]) {
+                let p = (k + way).as_dvec3() * CELL;
+                if p.length() < wide && !seen.contains(&(k + way)) && free(p) {
+                    seen.insert(k + way);
+                    next.push_back(k + way);
+                }
+            }
+        }
+        seen.into_iter().map(|k| k.as_dvec3() * CELL).collect()
     }
     /// The shortest walk from a floor to somewhere `there` accepts.
     fn way(&self, from: DVec3, there: impl Fn(DVec3) -> bool) -> Result<Vec<DVec3>, usize> {
@@ -412,4 +477,45 @@ fn nobody_gets_into_the_fifth_wing_of_first_landing() {
             assert!(hit || way.y < 0.0, "a gap in the fifth wing: from {eye:.1} towards {way:.2}");
         }
     }
+}
+
+/// The log and the cases of each small wreck, from where somebody lands or lets go of their ship: on foot with jumps on the
+/// moons, and floating where there is no weight. Nobody has to squeeze through a gap narrower than a suit.
+#[test]
+fn every_log_and_case_in_the_small_wrecks_can_be_reached() {
+    let (world, all) = every();
+    let all: Vec<_> = all.into_iter().filter(|b| b.name.starts_with("wreck_")).collect();
+    assert_eq!(all.len(), 20);
+    each(&all, |b| {
+        let on_ground = world.body(id(b)).unwrap().kind == Kind::Site;
+        let inside = Inside { step: if on_ground { JUMP * JUMP / 2.0 / tl_world::Environment::sample(&world, &b.out(DVec3::ZERO, DQuat::IDENTITY), Tick(0)).gravity.length() - 0.1 } else { STEP }, ..Inside::new(b, on_ground) };
+        let start = b.place.spawn("arrive_1").unwrap().at;
+        let spots = if on_ground { inside.climb(start) } else { inside.float(start) };
+        let lost: Vec<_> = b.place.points.iter().filter(|p| p.name.starts_with("term_")).filter_map(|p| {
+            let near = spots.iter().min_by(|a, b| a.distance_squared(p.at).total_cmp(&b.distance_squared(p.at))).unwrap();
+            (near.distance(p.at) > p.radius - 0.2).then(|| format!("{} at {:.1}, only {near:.1}", p.name, p.at))
+        }).collect();
+        if lost.is_empty() { Ok(()) } else { Err(format!("no way to {}", lost.join(", "))) }
+    });
+}
+
+/// Where the ship leans, her stair is only just as wide as a person: somebody really walks it, from the ramp bay to her cab.
+#[test]
+fn the_steep_stair_of_the_long_haul_can_be_walked() {
+    let (world, all) = every();
+    let b = *all.iter().find(|b| b.name == "wreck_long_haul").unwrap();
+    // The stair itself: the one long narrow slope.
+    let stair = b.place.colliders.iter().find(|c| (c.half - DVec3::new(0.37, 0.04, 3.0022)).length() < 1e-3).unwrap();
+    let way = stair.rot * DVec3::Z * if (stair.rot * DVec3::Z).y > 0.0 { 1.0 } else { -1.0 };
+    let (foot, top) = (stair.at - way * 3.1 + DVec3::Y * 0.3, stair.at + way * 3.2);
+    let mut me = FootState::new(b.pose.frame, foot, DVec3::Y, 0.0);
+    for t in 0..30 * 20 {
+        let to = top - me.pos;
+        let input = FootInput { move_dir: DVec3::NEG_Z, yaw: (-to.x).atan2(-to.z), ..Default::default() };
+        step_person(&mut me, &input, &Around { world: &world, doors: &AllDoors::default(), ships: Vec::new(), crates: vec![], tick: Tick(t) });
+        if me.pos.y > top.y - 0.3 {
+            return;
+        }
+    }
+    panic!("from {foot:.1} to {top:.1}, and only got to {:.1}", me.pos);
 }

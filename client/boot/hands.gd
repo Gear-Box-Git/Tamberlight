@@ -35,8 +35,9 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
-## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
-const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs,
+## and the logs of crates/tl-server/src/wrecks.rs.
+const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news", "term_log": "Read the ship's log"}
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
@@ -236,6 +237,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "term_start":
 					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
+				elif p["name"].begins_with("term_find_"):
+					t["why"] = {"Busy": "Your hands are full. Put down what you carry first."}
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
@@ -331,6 +334,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			if p["name"] == "ride_ring":
 				return "Go up to the hall"
 			return "Go to your hangar" if p["name"].begins_with("ride_") else "Use the lift"
+		"terminal" when p["name"].begins_with("term_find_"):
+			return "" if place.point_open(p["name"]) > 0.5 else "Take what is in the case"
 		"terminal" when p.get("moves", false) and p["name"] == "term_start":
 			return "Start the old generator"
 		"terminal" when p.get("moves", false) and p["name"].begins_with("term_power_"):

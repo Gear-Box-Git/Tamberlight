@@ -373,6 +373,8 @@ func set_point(point: String, open: float, seconds := -1.0) -> void:
 		_early[point] = open
 	if _groups.has("on_" + point):  # what burns only while a switch is on
 		_groups["on_" + point].visible = open > 0.5
+	if _groups.has("off_" + point):
+		_groups["off_" + point].visible = open <= 0.5
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return

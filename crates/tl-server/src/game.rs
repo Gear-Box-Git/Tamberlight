@@ -86,6 +86,8 @@ mod hull_work;
 mod open_ground;
 #[path = "notices.rs"]
 mod notices;
+#[path = "wrecks.rs"]
+mod wrecks;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -220,6 +222,7 @@ pub struct Game<S> {
     /// Lifts to the arrivals hall that are on their way, by place in `tl_sim::ride::rides`.
     rides: BTreeMap<usize, rides::Ride>,
     old_power: OldPower,
+    wrecks: wrecks::Wrecks,
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
@@ -734,6 +737,7 @@ impl<S: Storage> Game<S> {
             doors: AllDoors::default(),
             rides: BTreeMap::new(),
             old_power: OldPower::default(),
+            wrecks: Default::default(),
             work,
             fight: None,
             strapped: Vec::new(),
@@ -789,6 +793,9 @@ impl<S: Storage> Game<S> {
         }
         let old = game.jobs.ledger_mut().records(KIND_OLD_POWER).map_err(|e| e.to_string())?;
         game.old_power = OldPower::open(old, &mut game.doors);
+        let searched = game.jobs.ledger_mut().records(wrecks::KIND_WRECK).map_err(|e| e.to_string())?;
+        let logs = game.jobs.ledger_mut().records(wrecks::KIND_LOGS).map_err(|e| e.to_string())?;
+        game.wrecks = wrecks::Wrecks::open(searched, logs, &mut game.doors)?;
         game.free_caught_ships();
         game.with_crates(|work, jobs, near, next_id| {
             work.reload(jobs, near, next_id)?;
@@ -1720,6 +1727,7 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if wrecks::has(&point) => self.search_wreck(who, ctx, target, &point),
             Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2846,6 +2854,7 @@ impl<S: Storage> Game<S> {
             for (i, off) in self.old_power.step(&mut self.doors, self.tick) {
                 self.tell_points(self.buildings[i], off);
             }
+            self.fill_cases();
             self.tend_embers();
             self.end_unused_loans();
             self.tend_prizes();
@@ -3374,6 +3383,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.old_power.records(&self.doors));
+        records.extend(self.wreck_records());
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
         records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));

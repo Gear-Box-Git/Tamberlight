@@ -520,6 +520,27 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
+    /// A new crate that somebody takes out of an old wreck, straight into their hands, which must be empty. Give the server's
+    /// record that it is gone from there with `ctx`.
+    pub fn found(&mut self, ctx: Ctx, who: AccountId, good: &str) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if !self.content.goods.get(good).is_some_and(|g| g.by_hand) || !self.players.contains_key(&who) {
+            return Err(Refusal::Invalid.into());
+        }
+        let hands = Place::Hands(who);
+        if self.ledger.items_at(&hands).next().is_some() {
+            return Err(Refusal::Busy.into());
+        }
+        let item = crate_id(ctx.tx);
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, hands), item));
+        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        c.notices.push(Notice::CrateMoved { item });
+        self.save(ctx.tx, c)
+    }
+
     /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who
     /// could have carried it. `ship` comes with how many crates it can hold. Two saves: repeating the
     /// request finishes a half-done one, unless the server restarted and put the crate down in between.

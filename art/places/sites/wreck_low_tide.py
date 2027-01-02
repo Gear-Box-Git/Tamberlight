@@ -10,4 +10,4 @@ def build():
     w.heap(7.5, 2.5, 13, 15, 2.1, 30)
     w.heap(-10.0, -1.0, 11, 10, 1.1, 50)
     w.scatter(5, (0, -6), 14, size=(0.4, 1.3), mat="ceramic_bone", color=0.9)
-    return w.log().finds((4.5, -7.5), (2.0, -9.0), (-4.5, -8.5)).arrive(8, -15, 150).done()
+    return w.log().finds((4.5, -7.5), inside=2).arrive(8, -15, 150).done()

@@ -7,4 +7,4 @@ def build():
               bites=[(-1.1, 0.5, 2.8, 1.0), (0.4, 1.3, -2.0, 0.8)],
               lost={"rudder_left": None, "panel_right_3": (4.5, 2.0, 3.0, 20, 40, 60)})
     w.scatter(6, (0, 0), 11, size=(0.25, 1.0), mat="ceramic_bone", color=0.95, clear=5)
-    return w.log().finds((0.3, 0.0, -1.5)).arrive(-8, -9, -140).done()
+    return w.log().finds(inside=1).arrive(-8, -9, -140).done()
