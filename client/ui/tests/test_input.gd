@@ -373,3 +373,235 @@ func test_the_key_that_sits_you_down_does_not_stand_you_up() -> void:
 	c.poll()
 	check(c.strength("leave_seat") > 0.5, "a new press does")
 	c.free()
+
+
+## Presses what a binding says on a made-up device, as the real thing would send it. Devices 7 and 8 are sticks.
+func _send(c: UiControls, binding: String, on: bool) -> void:
+	var p := UiBindings.parse(binding)
+	for input: String in [p["hold"], p["input"]] if on else [p["input"], p["hold"]]:
+		if input == "":
+			continue
+		var e: InputEvent
+		var pad: bool = p["device"] == "pad"
+		var from := UiSticks.split(input)
+		match p["device"]:
+			"key": e = key(UiBindings.key_code(input), on)
+			"mouse":
+				e = InputEventMouseButton.new()
+				e.button_index = UiBindings.MOUSE[input]
+				e.pressed = on
+			_:
+				if input.right(1) in ["+", "-"]:
+					var name: String = from[1].left(-1)
+					e = axis(UiBindings.PAD_AXES[name] if pad else int(name.substr(1)), (1.0 if input.right(1) == "+" else -1.0) if on else 0.0, pad)
+				else:
+					e = pad_button(UiBindings.PAD_BUTTONS[input] if pad else (UiBindings.HATS[from[1]] if UiBindings.HATS.has(from[1]) else int(from[1].substr(1))), on)
+					if not pad: e.remove_meta("pad")
+				e.device = 6 + from[0]
+		c.feed(e)
+
+
+func test_every_action_works_from_every_device() -> void:
+	# The real way in: the button itself, where it counts, and nothing else of the same moment with it.
+	for layout in [["keys", "standard"], ["keys", "left"], ["keys", "right"], ["pad", "standard"], ["stick", "standard"]]:
+		var b := UiBindings.shared()
+		b.reset(layout[0], layout[1])
+		for id: String in UiActions.ALL:
+			var c := _controls("foot" if UiActions.ALL[id][0] == "any" else UiActions.ALL[id][0])
+			_send(c, b.get_binding(id, layout[0]), true)
+			c.poll()
+			var late: bool = c._holds.has(b.get_binding(id, layout[0])) and not id in UiControls.HELD
+			if late:
+				_send(c, b.get_binding(id, layout[0]), false) # it may yet be half of a pair
+				c.poll()
+			check(c.strength(id) > 0.5, "%s does nothing on %s" % [id, layout])
+			for other: String in UiActions.ALL:
+				if other != id and c.strength(other) > 0.5 and UiActions.share_context(id, other):
+					check(false, "%s on %s also does %s" % [id, layout, other])
+			if not late:
+				_send(c, b.get_binding(id, layout[0]), false)
+			c.poll()
+			same(c.strength(id), 0.0, "%s on %s stops when let go" % [id, layout])
+			c.free()
+		b.reset(layout[0])
+
+
+func test_stick_throttle_and_pedals_are_told_apart() -> void:
+	var c := _controls("pilot")
+	UiSticks.order.clear()
+	# Plugged in with the throttle first, the stick is still number one.
+	UiSticks.look([[7, "TWCS Throttle", "t"], [8, "T16000M", "s"]])
+	same(UiSticks.here(), [[1, "T16000M"], [2, "TWCS Throttle"]], "the stick comes first")
+	c._use_device("stick")
+	c.feed(axis(0 as JoyAxis, 1.0, false)) # device 7, the throttle
+	c.poll()
+	same(c.pilot_input(0.0)["rotate"].z, 0.0, "the throttle's first axis does not roll the ship")
+	var b := UiBindings.shared()
+	b.bind("throttle_up", "stick", "stick:s2a0+")
+	same(UiBindings.describe("stick:s2a0+"), "Device 2, axis 1 +", "in words")
+	same(UiBindings.describe("stick:b1+s2b3"), "Button 2 + Device 2, button 4", "and as a pair across both")
+	same(c.pilot_input(0.0)["throttle"], 1.0, "but is the engine lever once bound")
+	# The same after a restart, in whatever order they are found, and with a third.
+	var kept := UiSticks.order.duplicate()
+	b.save_file()
+	UiSticks.order.clear()
+	b.load_file()
+	same(UiSticks.order, kept, "saved")
+	UiSticks.look([[0, "Rudder pedals", "p"], [1, "T16000M", "s"], [2, "TWCS Throttle", "t"]])
+	same([UiSticks.number(1), UiSticks.number(2), UiSticks.number(0)], [1, 2, 3], "each has its number")
+	# Two of a kind, and the other hand.
+	UiSticks.order.clear()
+	UiSticks.look([[0, "VKB Gladiator", "v"], [1, "VKB Gladiator", "v"]])
+	same([UiSticks.number(0), UiSticks.number(1)], [1, 2], "twins")
+	UiSticks.next_first()
+	same([UiSticks.number(0), UiSticks.number(1)], [2, 1], "changed over")
+	# More than there are numbers for.
+	UiSticks.order.clear()
+	UiSticks.look(range(6).map(func(i: int) -> Array: return [i, "Stick", str(i)]))
+	same(UiSticks.here().size(), UiSticks.MOST, "no more than four")
+	c.free()
+	UiSticks.order.clear()
+	UiSticks.look([])
+
+
+func test_half_of_a_pair_does_nothing_else() -> void:
+	var c := _controls("foot")
+	c.feed(pad_button(JOY_BUTTON_RIGHT_SHOULDER))
+	c.poll()
+	c.feed(pad_button(JOY_BUTTON_X))
+	c.poll()
+	same([c.strength("gun_1"), c.strength("strap")], [1.0, 0.0], "RB and X take the first gun without loading this one")
+	c.feed(pad_button(JOY_BUTTON_X, false))
+	c.feed(pad_button(JOY_BUTTON_RIGHT_SHOULDER, false))
+	c.poll()
+	same(c.strength("strap"), 0.0, "nor when let go")
+	c.feed(pad_button(JOY_BUTTON_RIGHT_SHOULDER))
+	c.poll()
+	c.feed(pad_button(JOY_BUTTON_RIGHT_SHOULDER, false))
+	c.poll()
+	same(c.strength("strap"), 1.0, "RB alone does")
+	c.poll()
+	same(c.strength("strap"), 0.0, "once")
+	c.free()
+
+
+func test_old_stick_buttons_that_the_hat_presses_are_given_up() -> void:
+	for id: String in UiActions.ALL:
+		var p := UiBindings.parse(UiActions.default_for(id, "stick"))
+		for input: String in [p["hold"], p["input"]]:
+			if input.begins_with("b") and not id in ["test_menu", "report"]:
+				check(int(input.substr(1)) <= 10, "%s needs more than eleven buttons and a hat: %s" % [id, input])
+	check(UiBindings.parse("stick:b12").is_empty(), "button 13 is the hat")
+	var f := ConfigFile.new()
+	f.set_value("bind_stick", "systems", "stick:b13") # as it came
+	f.set_value("bind_stick", "gear", "stick:b6") # chosen
+	f.set_value("bind_stick", "wrist", "stick:b8") # chosen
+	f.save("user://test_old.cfg")
+	var b := UiBindings.new()
+	b.path = "user://test_old.cfg"
+	b.load_file()
+	same(["systems", "gear", "wrist"].map(func(id: String) -> String: return b.get_binding(id, "stick")), ["stick:b1+b4", "stick:b6", "stick:b8"], "the new ones come, and what was chosen stays")
+	DirAccess.remove_absolute("user://test_old.cfg")
+
+
+func test_flight_gear_is_not_a_controller() -> void:
+	for name in ["T16000M", "T.16000M", "TWCS Throttle", "Thrustmaster HOTAS Warthog", "Logitech Extreme 3D", "VKBsim Gladiator NXT R", "VPC Stick WarBRD", "Saitek Pro Flight X-56 Rhino Stick", "T-Rudder", "WINWING Orion"]:
+		check(UiSticks.is_flight(name), name)
+	for name in ["Xbox Series Controller", "PS5 Controller", "DualSense Wireless Controller", "Steam Deck", "8BitDo Pro 2", "Nintendo Switch Pro Controller", "Logitech F310"]:
+		check(not UiSticks.is_flight(name), name)
+
+
+func test_an_unplugged_device_lets_go() -> void:
+	var c := _controls("foot")
+	c.feed(axis(JOY_AXIS_LEFT_Y, -1.0))
+	c.feed(key(KEY_D))
+	c.poll()
+	c._plugged(7, false)
+	c.poll()
+	same(c.foot_input(0.01)["move_dir"], Vector3(1, 0, 0), "the stick stops, the key stays")
+	c.free()
+
+
+func test_a_trembling_lever_does_not_take_over() -> void:
+	var c := _controls("pilot")
+	c.feed(axis(3 as JoyAxis, -1.0, false))
+	same(c.device, "stick", "moving it does")
+	c.feed(key(KEY_W))
+	for v in [-0.99, -1.0, -0.98]: c.feed(axis(3 as JoyAxis, v, false))
+	same(c.device, "keys", "resting at its end does not")
+	c.feed(axis(3 as JoyAxis, -0.6, false))
+	same(c.device, "stick", "until it is moved again")
+	c.free()
+
+
+func test_lever_has_no_dead_zone_and_reaches_its_ends() -> void:
+	var c := _controls("pilot")
+	UiSettings.shared().set_value("stick_deadzone", 0.3)
+	for pair in [[-0.98, 1.0], [0.0, 0.5], [0.98, 0.0]]:
+		c.feed(axis(3 as JoyAxis, pair[0], false))
+		same(c.pilot_input(0.01)["throttle"], pair[1], "lever at %s" % pair[0])
+	c.feed(axis(3 as JoyAxis, 0.1, false))
+	check(absf(c.pilot_input(0.01)["throttle"] - 0.448) < 0.01, "and all between: %s" % c.throttle)
+	UiSettings.shared().reset()
+	c.free()
+
+
+func test_gentle_middle() -> void:
+	var c := _controls("pilot")
+	UiSettings.shared().set_value("stick_deadzone", 0.0)
+	var turn := func(v: float) -> float:
+		c.feed(axis(0 as JoyAxis, v, false))
+		c.poll()
+		return c.pilot_input(0.0)["rotate"].z
+	same(turn.call(-0.5), 0.5, "straight to begin with")
+	UiSettings.shared().set_value("soft_middle", 1.0)
+	same(turn.call(-0.5), 0.125, "then gentle")
+	same(turn.call(-1.0), 1.0, "and as strong at the end")
+	same(turn.call(1.0), -1.0, "both ways")
+	UiSettings.shared().reset()
+	c.free()
+
+
+func test_press_once_instead_of_holding() -> void:
+	var c := _controls("foot")
+	c.floating = true
+	UiSettings.shared().set_value("hold_keys", false)
+	var tap := func() -> void:
+		c.feed(key(KEY_ALT))
+		c.poll()
+		c.feed(key(KEY_ALT, false))
+		c.poll()
+	tap.call()
+	check(c.foot_input(0.0)["hold"] and Input.is_action_pressed("grab"), "stays on")
+	tap.call()
+	check(not c.foot_input(0.0)["hold"] and not Input.is_action_pressed("grab"), "off again")
+	tap.call()
+	c.blocked = true
+	c.poll()
+	c.blocked = false
+	c.poll()
+	check(not c.foot_input(0.0)["hold"], "a menu ends it")
+	tap.call()
+	c.context = "pilot"
+	c.poll()
+	c.context = "foot"
+	c.poll()
+	check(not c.foot_input(0.0)["hold"], "and so does a seat")
+	UiSettings.shared().reset()
+	tap.call()
+	check(not c.foot_input(0.0)["hold"], "as usual, only while held")
+	c.free()
+
+
+func test_no_setting_is_forgotten() -> void:
+	# The field of view was one: a slider that nothing in the game read.
+	var all := ""
+	for folder in ["boot", "look", "audio", "ui/hud", "ui/input", "ui/settings", "ui/theme"]:
+		for f in DirAccess.get_files_at("res://" + folder):
+			if f.ends_with(".gd") and f != "ui_settings.gd":
+				all += FileAccess.get_file_as_string("res://%s/%s" % [folder, f])
+	all += FileAccess.get_file_as_string("res://ui/ui_root.gd")
+	for k: String in UiSettings.SPEC:
+		check("\"%s\"" % k in all, "nothing reads the setting " + k)
+	for k in ["fov", "bob"]:
+		check("camera.%s = UiSettings.shared().get_value(\"%s\")" % [k, k] in FileAccess.get_file_as_string("res://boot/boot.gd"), "the player's own view follows " + k)

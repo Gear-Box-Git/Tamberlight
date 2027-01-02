@@ -42,6 +42,9 @@ const OLD_DAMPENERS := "assist_drift"
 const OLD_DAMPENER_KEYS: Array[String] = ["key:B", "key:5", "key:Minus", "pad:lb+b", "stick:b1+b8"]
 const MOVED := {"talk": "key:Z", "tool_head": "key:Q"}
 
+## The usual stick buttons before those that the hat also presses were given up. From files with no "sticks" section.
+const OLD_STICK := {"systems": "stick:b13", "answer": "stick:b1+b14", "zoom_in": "stick:b1+b4", "zoom_out": "stick:b1+b11", "test_menu": "stick:b14", "report": "stick:b15", "strap": "stick:b8", "shoulder": "stick:b1+b2", "mend": "stick:b1+b12", "strike": "stick:b12", "grab": "stick:b11", "lamp": "stick:b1+b8", "kit": "stick:b1+b15", "helmet": "stick:b1+b13", "gear": "stick:b8", "panels": "stick:b9", "tower": "stick:b1+b13", "missile": "stick:b1+b8", "decoy": "stick:b12", "next_target": "stick:b1+b12", "fight_power": "stick:b1+b15", "damper": "stick:b16", "fire_stun": "stick:b11", "gun_stun": "stick:b11", "seat_decoy": "stick:b12", "seat_torpedo": "stick:b8", "seat_load": "stick:b9"}
+
 static var _shared: UiBindings
 
 var path := UiSettings.PATH
@@ -130,8 +133,9 @@ static func _known(device: String, input: String) -> bool:
 		"mouse": return MOUSE.has(input)
 		"pad": return PAD_BUTTONS.has(input) or (PAD_AXES.has(input.left(-1)) and input.right(1) in ["+", "-"])
 		"stick":
+			input = UiSticks.split(input)[1]
 			if HATS.has(input): return true
-			if input.begins_with("b"): return input.substr(1).is_valid_int()
+			if input.begins_with("b"): return input.substr(1).is_valid_int() and not int(input.substr(1)) in HATS.values() # those are the hat
 			return input.begins_with("a") and input.right(1) in ["+", "-"] and input.substr(1, input.length() - 2).is_valid_int()
 	return false
 
@@ -141,7 +145,8 @@ static func key_code(name: String) -> Key:
 
 
 ## The input an event stands for, as {"device", "input", "strength"}, or empty.
-static func read(event: InputEvent, joy_is_pad := true) -> Dictionary:
+static func read(event: InputEvent) -> Dictionary:
+	var joy_is_pad := (event is InputEventJoypadButton or event is InputEventJoypadMotion) and UiSticks.is_pad(event)
 	if event is InputEventKey:
 		if event.echo:
 			return {}
@@ -158,7 +163,7 @@ static func read(event: InputEvent, joy_is_pad := true) -> Dictionary:
 			b = n
 		else:
 			var h: Variant = HATS.find_key(event.button_index)
-			b = h if h != null else "b%d" % event.button_index
+			b = UiSticks.join(event.device, h if h != null else "b%d" % event.button_index)
 		return {"device": "pad" if joy_is_pad else "stick", "input": b, "strength": 1.0 if event.pressed else 0.0}
 	if event is InputEventJoypadMotion:
 		var axis: String
@@ -167,7 +172,7 @@ static func read(event: InputEvent, joy_is_pad := true) -> Dictionary:
 			if n == null: return {}
 			axis = n
 		else:
-			axis = "a%d" % event.axis
+			axis = UiSticks.join(event.device, "a%d" % event.axis)
 		return {"device": "pad" if joy_is_pad else "stick", "input": axis, "axis": true, "strength": event.axis_value}
 	return {}
 
@@ -190,6 +195,9 @@ static func _word(device: String, input: String) -> String:
 		"key": return KEY_WORDS.get(input, input)
 		"mouse": return MOUSE_WORDS[input]
 		"pad": return PAD_WORDS.get(input, input.to_upper())
+	var from := UiSticks.split(input)
+	if from[0] > 1:
+		return "Device %d, %s" % [from[0], _word(device, from[1]).to_lower()]
 	if HATS.has(input):
 		return {"h0u": "Hat up", "h0d": "Hat down", "h0l": "Hat left", "h0r": "Hat right"}[input]
 	if input.begins_with("b"):
@@ -201,6 +209,9 @@ func load_file() -> void:
 	var f := ConfigFile.new()
 	if f.load(path) != OK:
 		return
+	var sticks: Variant = f.get_value("sticks", "order", [])
+	if sticks is Array and sticks.size() <= UiSticks.MOST and sticks.all(func(g: Variant) -> bool: return g is String):
+		UiSticks.order.assign(sticks)
 	var fresh := [] # actions added to the game since this file was saved
 	for d in DEVICES:
 		if not f.has_section("bind_" + d):
@@ -209,7 +220,11 @@ func load_file() -> void:
 		var old := str(f.get_value("bind_" + d, OLD_DAMPENERS, ""))
 		if from_before and not old in OLD_DAMPENER_KEYS and not f.has_section_key("bind_" + d, "dampeners"):
 			f.set_value("bind_" + d, "dampeners", old) # the player had chosen this one
+		var old_stick: bool = d == "stick" and not f.has_section("sticks")
 		for id in UiActions.ALL:
+			if old_stick and OLD_STICK.has(id) and f.get_value("bind_stick", id, "") == OLD_STICK[id]:
+				fresh.append([d, id])
+				continue
 			if from_before and MOVED.has(id) and f.get_value("bind_" + d, id, "") == MOVED[id]:
 				fresh.append([d, id])
 				continue
@@ -219,6 +234,8 @@ func load_file() -> void:
 			var v: Variant = f.get_value("bind_" + d, id)
 			if v is String and (v == "" or not parse(v).is_empty()):
 				_map[d][id] = v
+			else:
+				fresh.append([d, id])
 	for n: Array in fresh:
 		_map[n[0]][n[1]] = "" # so that two that move at once do not stop each other
 	for n: Array in fresh:
@@ -232,6 +249,7 @@ func load_file() -> void:
 func save_file() -> Error:
 	var f := ConfigFile.new()
 	f.load(path) # keep the settings section
+	f.set_value("sticks", "order", UiSticks.order)
 	for d in DEVICES:
 		if f.has_section_key("bind_" + d, OLD_DAMPENERS):
 			f.erase_section_key("bind_" + d, OLD_DAMPENERS)

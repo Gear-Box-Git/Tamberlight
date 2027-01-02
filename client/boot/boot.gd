@@ -14,7 +14,6 @@ extends Node3D
 ##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
-const FOV := 75.0
 const READING := Vector2(-0.1, -0.36) ## where the raised slate is from straight ahead, in radians
 const WALK := 600.0 ## nobody is led further than this on foot, metres
 const EYES := 1.3 ## how high over the floor a corner of the way is marked
@@ -253,7 +252,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
-		camera.fov = FOV
+		camera.fov = UiSettings.shared().get_value("fov")
+		camera.bob = UiSettings.shared().get_value("bob")
 	if seated and outside and entities.ships.has(ship):
 		_box = entities.ships[ship].data.box
 		ui.controls.view = ShipView.size_of(entities.ships[ship].data.length)
@@ -267,7 +267,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	elif gunning:
 		entities.nodes[me["id"]].visible = false
 		camera.global_transform = fight.gunner_view()
-		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
+		camera.fov = lerpf(camera.fov, UiSettings.shared().get_value("fov") * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		var turn: Vector2 = ui.controls.around.clamp(-NECK, NECK)

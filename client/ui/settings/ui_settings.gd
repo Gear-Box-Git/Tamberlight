@@ -22,16 +22,20 @@ const SPEC := {
 
 	"flashes": ["Comfort", "Soften bright flashes", false, "switch", null, "Dims explosions and lightning."],
 	"grain": ["Comfort", "Film grain", 0.25, "range", [0.0, 1.0, 0.05, "%"], ""],
-	"fov": ["Comfort", "Field of view", 75.0, "range", [60.0, 110.0, 1.0, "°"], ""],
+	"fov": ["Comfort", "Field of view", 75.0, "range", [60.0, 110.0, 1.0, "°"], "How much you see at once, from top to bottom. Wider can help with motion sickness."],
+	"bob": ["Comfort", "View moves with your steps", 0.35, "range", [0.0, 1.0, 0.05, "%"], "At zero the view stays still while you walk, run, land and are hit."],
 
 	"layout": ["Controls", "Keyboard layout", "standard", "choice", {"standard": "Two hands", "left": "Left hand only", "right": "Right hand only"}, "One-handed layouts need no mouse. Choosing one replaces your keys."],
 	"mouse_look": ["Controls", "Mouse speed", 1.0, "range", [0.1, 3.0, 0.1, "%"], ""],
 	"stick_look": ["Controls", "Controller look speed", 1.0, "range", [0.1, 3.0, 0.1, "%"], ""],
 	"invert_look": ["Controls", "Flip up and down on foot", false, "switch", null, ""],
 	"invert_pitch": ["Controls", "Pull back to climb", true, "switch", null, "Applies to the mouse, controller and flight stick when flying."],
-	"deadzone": ["Controls", "Stick dead zone", 0.12, "range", [0.0, 0.5, 0.01, "%"], "Raise this if you drift with your hands off."],
+	"deadzone": ["Controls", "Controller dead zone", 0.12, "range", [0.0, 0.5, 0.01, "%"], "Raise this if you drift with your hands off."],
+	"stick_deadzone": ["Controls", "Flight stick dead zone", 0.05, "range", [0.0, 0.5, 0.01, "%"], "The same for a flight stick and pedals. An engine lever has none."],
+	"soft_middle": ["Controls", "Gentle middle when flying", 0.0, "range", [0.0, 1.0, 0.1, "%"], "Small movements of a stick turn the ship less. All the way over is as strong as ever."],
 	"hold_run": ["Controls", "Hold to run", true, "switch", null, "Off means press once to start, once to stop."],
 	"hold_crouch": ["Controls", "Hold to crouch", false, "switch", null, ""],
+	"hold_keys": ["Controls", "Hold to aim, grip and boost", true, "switch", null, "Off means press once to start, once to stop. Also for looking closer at a turret and flying back to the ship."],
 	"rumble": ["Controls", "Controller rumble", 1.0, "range", [0.0, 1.0, 0.1, "%"], "When something hits your ship."],
 
 	"assist_g": ["Flying", "Limit turning force", true, "switch", null, "Keeps you awake in hard turns."],
