@@ -1,5 +1,6 @@
 //! Gives those who stand about something to do. Run from the repository's top folder:
-//! `cargo run --release -p tl-residents --example busy`
+//! `cargo run --release -p tl-residents --example busy BUILDING...`
+//! for those buildings, or for all of them without any,
 //! writes `data/characters/setting/spots.ron` again, with the same spots: those who stand alone move a step to
 //! the nearest worktop or wall that is free, and everyone gets a `busy`. Then it writes
 //! `client/places/rounds.json`: people who walk from one thing to do to the next, in buildings that have spots
@@ -32,7 +33,7 @@ fn worktop(place: &Place, at: DVec3, yaw: f64) -> bool {
 fn wall(place: &Place, at: DVec3, yaw: f64) -> bool {
     let side = way(yaw).cross(DVec3::Y);
     [-0.2, 0.0, 0.2].iter().all(|x| {
-        [0.95, 1.2, 1.45].iter().all(|y| {
+        [0.95, 1.1, 1.2, 1.45].iter().all(|y| {
             let p = at + side * *x + DVec3::Y * *y;
             solid(place, p - way(yaw) * 0.385) && solid(place, p - way(yaw) * 0.48) && !solid(place, p - way(yaw) * 0.345)
         })
@@ -40,7 +41,7 @@ fn wall(place: &Place, at: DVec3, yaw: f64) -> bool {
 }
 
 fn usual(address: &str, n: usize) -> Busy {
-    let drinks = ["noodles", "tea_house", "ice_bar", "long_table", "the_thaw", "kitchen"];
+    let drinks = ["noodles", "tea_house", "ice_bar", "long_table", "the_thaw", "kitchen", "cafe", "canteen", "diner", "tables", "stove", "table"];
     match () {
         () if drinks.iter().any(|d| address.ends_with(d)) => [Busy::Drink, Busy::Drink, Busy::Wait][n % 3],
         () => [Busy::Read, Busy::Wait, Busy::Read][n % 3],
@@ -55,7 +56,12 @@ fn main() {
     let mut stands = library.setting.stands.clone();
     let old: Vec<(String, DVec3)> = stands.iter().map(|s| (building(s).to_string(), DVec3::from(s.spot.at))).collect();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    let only: Vec<String> = std::env::args().skip(1).collect();
+    let asked = |name: &str| only.is_empty() || only.iter().any(|o| o == name);
     for i in 0..stands.len() {
+        if !asked(&old[i].0) {
+            continue;
+        }
         let (name, at) = old[i].clone();
         let place = &tl_sim::scene().iter().find(|b| b.name == name).unwrap().place;
         let n = stands[..i].iter().filter(|s| s.address == stands[i].address).count();
@@ -107,7 +113,7 @@ fn main() {
     }
     out.push_str("    ],\n}\n");
     std::fs::write(data.join("characters/setting/spots.ron"), out).unwrap();
-    rounds(&data, &stages, &stands);
+    rounds(&data, &library, &stages, &stands, &asked);
 }
 
 fn building(s: &Stand) -> &str {
@@ -119,22 +125,29 @@ const CELL: f64 = 0.25;
 type At = (i32, i32);
 
 /// Walks for buildings where nobody has one.
-fn rounds(data: &Path, stages: &Stages, stands: &[Stand]) {
+fn rounds(data: &Path, library: &Library, stages: &Stages, stands: &[Stand], asked: &dyn Fn(&str) -> bool) {
     const DYES: [&str; 8] = ["#8FA6B8", "#C9CDD0", "#5E6B72", "#A9B7A4", "#6B5442", "#D8A24A", "#7A5C6E", "#4F6A5B"];
     let mut by: BTreeMap<&str, Vec<&Stand>> = BTreeMap::new();
     stands.iter().for_each(|s| by.entry(building(s)).or_default().push(s));
-    let mut out = BTreeMap::new();
+    let file = data.join("../client/places/rounds.json");
+    let mut out: BTreeMap<String, Vec<serde_json::Value>> = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     for (name, all) in by {
+        if !asked(name) {
+            continue;
+        }
+        out.remove(name);
         let text = std::fs::read_to_string(data.join(format!("../client/assets/places/{name}.json"))).unwrap();
         let drawn: serde_json::Value = serde_json::from_str(&text).unwrap();
         if drawn.get("residents").is_some() {
             continue;
         }
         let place = &tl_sim::scene().iter().find(|b| b.name == name).unwrap().place;
+        // No more of them than there are people to live there: an outpost is not a town.
+        let most = library.setting.home(name).map_or(5, |h| (h.residents as usize).div_ceil(6).min(5));
         let mut made = Vec::new();
         let mut used: Vec<DVec3> = Vec::new();
         for s in &all {
-            if made.len() >= 5 {
+            if made.len() >= most {
                 break;
             }
             let from = DVec3::from(s.spot.at);
@@ -209,7 +222,7 @@ fn rounds(data: &Path, stages: &Stages, stands: &[Stand]) {
         }
         eprintln!("{name}: {} walk about", made.len());
         if !made.is_empty() {
-            out.insert(name, made);
+            out.insert(name.into(), made);
         }
     }
     let mut text = String::from("{\n");
@@ -218,7 +231,7 @@ fn rounds(data: &Path, stages: &Stages, stands: &[Stand]) {
         writeln!(text, "  {name:?}: [\n{}\n  ]{}", rows.join(",\n"), if i + 1 < out.len() { "," } else { "" }).unwrap();
     }
     text.push_str("}\n");
-    std::fs::write(data.join("../client/places/rounds.json"), text).unwrap();
+    std::fs::write(file, text).unwrap();
 }
 
 fn round(x: f64) -> f64 {

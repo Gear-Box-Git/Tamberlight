@@ -96,7 +96,7 @@ def outside(ship, uv, regs):
         C.nav(ship, f"light_nav_{n}", (sg*tip[0], tip[1]-.3, tip[2]+.01), (sg, 0, 0), "lightgreen" if sg > 0 else "lightred", "#54F08A" if sg > 0 else "#FF3A26", .03)
     C.nav(ship, "light_nav_tail", (0, Y(1.6), HULL.params(1.6)[2]), (0, 0, 1), "light", "#FFF4E0", .03)
     C.jets(ship, HULL, [(f"{a}_{b}", s, v) for a, s in (("fore", 13.4), ("aft", 1.6)) for b, v in
-                        (("right", .2), ("left", .8), ("up_right", .4 if s < 9 else .13), ("up_left", .6 if s < 9 else .87))], .022)
+                        (("right", .2), ("left", .8), ("up_right", .46 if s < 9 else .13), ("up_left", .54 if s < 9 else .87))], .022)
     ship.shape("hull", [HULL.point(s, v) for s in (.7, 3, 7, 11, 13.5, 15) for v in (.02, .13, .25, .38, .5, .62, .75, .87)])
     for sg, n in ((1, "right"), (-1, "left")):
         ship.shape(f"wing_{n}", [(sg*p[0], p[1], p[2]+d) for l, t_, k in (WING[0], WING[2], WING[4]) for p in (l, t_) for d in (-k/2, k/2)])

@@ -569,7 +569,7 @@ def hangar_doors(ship, wreck):
     r = ship.part("door_ramp", (0, a, fl))
     r.join(P.box(2*w-.1, L-.1, .06, "deckdark", 0, (0, L/2, -.03))).join(P.box(2*w-.1, L-.1, 1.85, "armourbelly", .1, (0, L/2, -1.0)))
     for i in range(int(L/.8) if fine() else 0):
-        r.join(P.box(2*w-1.4, .08, .03, "bare", 0, (0, .6+i*.8, .012)))
+        r.join(P.box(2*w-1.4, .08, .016, O.DGREY, 0, (0, .6+i*.8, .004)))   # low and dull: bright ones broke into black blotches from across the hangar
     for e in (-1, 1):
         r.join(P.box(.25, L-.2, .02, O.YELLOW, 0, (e*(w-.45), L/2, .01)))
         if detail() < 2:                                         # beams under it, and hinges on the sill

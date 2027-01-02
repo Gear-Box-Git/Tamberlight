@@ -291,8 +291,9 @@ class Skin:
                         self.ship.outside.join(K.bolt(.009*self.big, .003, STEEL, False), on_hull(h, float(x), q))
 
     # -- things that fill a hole --
-    def cover(self, name, hole, group, turn, hinge, start=0.0, end=1.0, thick=.04, inner=DARK):
+    def cover(self, name, hole, group, turn, hinge, start=0.0, end=1.0, thick=.04, inner=DARK, step=.25):
         """A flush door over a hole. hinge: which edge stays put, 'fore', 'aft', 'low' or 'high' q.
+        step: metres between its points; coarse on a sharp curve, its edges cut across and gape.
         turn is how far it swings; the sign that opens outwards is worked out here."""
         h = self.hull
         s0, s1, q0, q1 = hole
@@ -303,7 +304,7 @@ class Skin:
         out = np.subtract(h.point((s0+s1)/2, (q0+q1)/2, .1), mid)
         sign = 1 if np.dot(np.cross(ax, mid-a), out) > 0 else -1
         part = self.ship.part(name, a)
-        m = h.patch(*hole, "paint", self.uv(s0), thick=thick, inner=inner, step=.25)
+        m = h.patch(*hole, "paint", self.uv(s0), thick=thick, inner=inner, step=step)
         if fine():                                                # pressed frame, ribs and bolts inside
             per, e = h.perimeter((s0+s1)/2), .02
             d, w = thick-.004, .035*self.big
@@ -327,7 +328,7 @@ class Skin:
         """Dark box behind a hole so you cannot see into the ship, with frames and pipes. depth in metres up from the belly."""
         h, (s0, s1, q0, q1) = self.hull, hole
         out = self.ship.outside
-        edge = h.jamb(*hole, .06, DARK)
+        edge = h.jamb(*hole, .06, DARK, .07)
         if q0 == 0 or q1 == 1:                                   # nothing along the keel, where the other half begins
             edge.f = [f for f in edge.f if max(abs(edge.v[k][0]) for k in f[0]) > .003]
         out.join(edge)
@@ -511,13 +512,16 @@ class Blade:
         return sorted(near | {float(v) for v in np.linspace(u0, u1, max(2, round((u1-u0)/(step*k))+1)) if min(abs(v-n) for n in near) > step*.2})
 
     def piece(self, u0, u1, c0, c1, mats=(INKP, "tile"), uv=None, edge=COMP, step=.5):
-        """Closed solid between two spans and two chord lines. uv(side, u, y) -> texture place."""
+        """Closed solid between two spans and two chord lines. uv(side, u, y) -> texture place. c1 may be a function of u."""
+        aft = c1 if callable(c1) else lambda u: c1
+        c1 = aft(u0)
         us, cs = self.us(u0, u1, step), self.cs(c0, c1)
+        col = lambda u, c: c0+(c-c0)*(aft(u)-c0)/(c1-c0)
         m = Mesh()
         nu, nc = len(us), len(cs)
         for side, mat in ((1, mats[0]), (-1, mats[1])):
-            v = [self.at(u, c, side) for u in us for c in cs]
-            w = [uv(side, *self.local(u, c)) for u in us for c in cs] if uv else None
+            v = [self.at(u, col(u, c), side) for u in us for c in cs]
+            w = [uv(side, *self.local(u, col(u, c))) for u in us for c in cs] if uv else None
             f = {}
             for i in range(nu-1):
                 for j in range(nc-1):
@@ -529,7 +533,7 @@ class Blade:
             for k, faces in f.items():
                 m.f += [(tuple(base+i for i in q), k, True, [w[i] for i in q] if w and k.startswith("paint") else None) for q in faces]
         def strip(pts):
-            n = len(pts)
+            n, pts = len(pts), [(u, col(u, c)) for u, c in pts]
             v = [self.at(u, c, 1) for u, c in pts]+[self.at(u, c, -1) for u, c in pts]
             m.add(v, [(j, j+1, n+j+1, n+j) for j in range(n-1)], edge)
         if c0 > 0:
@@ -605,20 +609,90 @@ def both(ship, make):
     make(-1, "left", lambda m: m.mirrored())
 
 
+def hinge(blade, u0, u1, c0):
+    """A straight hinge line from chord c0 at one end to c0 at the other, over any kink of the blade. Returns
+    section(u): its chord there, half the blade's thickness, and what a metre measured square to the line is in chord."""
+    y0, y1 = (blade.at(u, c0)[1] for u in (u0, u1))
+    square = (u1-u0)/math.hypot(u1-u0, y1-y0)
+
+    def section(u):
+        le, te, _ = blade.chord(u)
+        c = (y0+(y1-y0)*(u-u0)/(u1-u0)-le)/(te-le)
+        h = float(np.linalg.norm(np.subtract(blade.at(u, c, 1), blade.at(u, c))))
+        return c, h, 1/(square*abs(te-le))
+    return section
+
+
+def fixed(blade, u0, u1, hinges, uv, mats=(INKP, "tile")):
+    """The part of a wing or fin ahead of its hinged edges (hinges: (u0, u1, c0) as given to control). Along each it ends
+    in a cove, whose lips reach back over the round nose of the moving part: however that turns, no sky shows between."""
+    m, marks = Mesh(), sorted({u0, u1} | {u for a, b, _ in hinges for u in (a, b) if u0 < u < u1})
+    for p, q in zip(marks, marks[1:]):
+        on = [k for k in hinges if k[0] <= p+1e-6 and q <= k[1]+1e-6]
+        if not on or detail() == 2:
+            line = hinge(blade, *(on[0] if on else min(hinges, key=lambda k: abs(k[0]-q))))
+            m.join(blade.piece(p, q, 0, lambda u: line(u)[0], mats, uv))
+            continue
+        line = hinge(blade, *on[0])
+        cove = lambda u: line(u)[0]-(line(u)[1]+.02)*line(u)[2]
+        lip = lambda u: line(u)[0]-.52*line(u)[1]*line(u)[2]
+        m.join(blade.piece(p, q, 0, cove, mats, uv))
+        us = blade.us(p, q)
+        n = len(us)
+        for side, mat in ((1, mats[0]), (-1, mats[1])):
+            ring = [(u, f(u)) for f in (cove, lip) for u in us]
+            v = [blade.at(u, c, side) for u, c in ring]
+            w = [uv(side, *blade.local(u, c)) for u, c in ring] if mat.startswith("paint") else None
+            f = [(n+i, n+i+1, i+1, i) for i in range(n-1)]
+            for faces in (f, [k[::-1] for k in f]):             # both ways: its back shows down the cove
+                m.add(v, faces[::side], mat, w, smooth=True)
+    return m
+
+
 def control(ship, name, group, blade, sign, flip, u0, u1, c0, turn, uv, gap=.012, mats=(INKP, "tile"), rest=0):
-    """A hinged trailing edge. A negative turn lifts it, which is what flaps need: see art/ships/README.md."""
+    """A hinged trailing edge with a round nose about its hinge, to sit in the cove of `fixed`.
+    A negative turn lifts it, which is what flaps need: see art/ships/README.md."""
     pts = [np.array(blade.at(u, c0, 0)) for u in (u0, u1)]
     for p in pts:
         p[0] *= sign
     a, b = pts if sign > 0 else pts[::-1]
     part = ship.part(name, tuple(a))
-    m = blade.piece(u0+gap, u1-gap, c0+gap/2, 1, mats, uv)
-    if fine():                                                    # hinge lugs under the gap
-        n = max(2, round((u1-u0)/1.2))
-        for u in u0+(u1-u0)*(np.arange(n)+.5)/n:
-            t = blade.chord(u)[2]
-            p = np.array(blade.at(u, c0+.004, -1))
-            m.join(P.box(.05+t*.2, .16+t*.5, .02+t*.15, TITAN, .008), chain(T(*p), rot("y", -math.degrees(blade.cant)), T(0, 0, .002)))
+    line, us = hinge(blade, u0, u1, c0), blade.us(u0+gap, u1-gap)
+    back = [(c-c0)/(1-c0) for c in blade.cs(c0, 1)]
+    back = [0]+[t for t in back if .06 < t < 1]+[1]
+    turns = np.linspace(math.pi/2, -math.pi/2, (9, 5, 2)[detail()])
+    up = np.array([-math.sin(blade.cant), 0, math.cos(blade.cant)])
+    rings, spots = [], []
+    for u in us:
+        c, h, per = line(u)
+        r = h if detail() == 2 else max(h-.012, .6*h)
+        aft = [(c+(1-c)*t, None if t else r) for t in back]           # (chord, off the middle), None: on the blade
+        nose = [(c-r*math.cos(p)*per, r*math.sin(p)) for p in turns[1:-1]] if detail() < 2 else []
+        ring = [(k, n, 1) for k, n in aft[::-1]]+[(k, n, 0) for k, n in nose]+[(k, None if n is None else -n, -1) for k, n in aft]
+        rings.append([np.array(blade.at(u, k, side)) if n is None else np.array(blade.at(u, k))+n*up for k, n, side in ring])
+        spots.append([uv(side or 1, *blade.local(u, k)) for k, n, side in ring])
+    n, top = len(rings[0]), len(back)
+    m = Mesh()
+    base = [tuple(map(float, p)) for ring in rings for p in ring]
+    faces = {}
+    for i in range(len(us)-1):
+        for k in range(n):
+            q = (i*n+k, (i+1)*n+k, (i+1)*n+(k+1) % n, i*n+(k+1) % n)
+            mat = mats[0] if k < top-1 else mats[1] if n-top <= k < n-1 else COMP
+            faces.setdefault(mat, []).append(q)
+    for mat, f in faces.items():
+        w = [t for ring in spots for t in ring]
+        m.f += [(q, mat, True, [w[j] for j in q] if mat.startswith("paint") else None) for q in f]
+    m.v = base
+    for i, sg in ((0, -1), (len(us)-1, 1)):                           # the ends, fans about the hinge
+        c = line(us[i])[0]
+        mid = np.array(blade.at(us[i], c))
+        ring = rings[i]
+        v = [tuple(map(float, p)) for p in (mid, *ring)]
+        f = [(0, 1+k, 1+(k+1) % n) for k in range(n)]
+        out = sg*np.array([math.cos(blade.cant), 0, math.sin(blade.cant)])
+        turned = sum(np.cross(ring[k]-mid, ring[(k+1) % n]-mid) for k in range(n)) @ out < 0
+        m.add(v, [t[::-1] for t in f] if turned else f, COMP)
     part.join(flip(m).at(*-a))
     ship.moves(part, group, turn=turn, axis=tuple(b-a), rest=rest)
     return part

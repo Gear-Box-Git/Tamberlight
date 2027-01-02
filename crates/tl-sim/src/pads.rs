@@ -170,7 +170,7 @@ pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget
 }
 
 /// How far in front of a pad the door of its hangar is, metres. 0 without one.
-fn way_out(pad: &Pad) -> f64 {
+pub(crate) fn way_out(pad: &Pad) -> f64 {
     let Some(house) = pad.bay.map(|i| &scene()[i]) else { return 0.0 };
     let Some(door) = house.place.point("door_main_1") else { return 0.0 };
     // Its leaves stand one behind the other. Its switch may be anywhere.

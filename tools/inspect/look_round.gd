@@ -511,7 +511,9 @@ func _plan_ship(name: String) -> void:
 					var from := c + out.rotated(Vector3.UP if absf(out.y) < 0.7 else Vector3.RIGHT, side) * far
 					from.y = maxf(from.y, d.ground + 0.6)
 					eyes.append(from)
-			if room != "" or outside_door:
+			if room != "" and not outside_door and d.doors.any(func(e: Dictionary) -> bool: return e.group == g) and gb.size.y > minf(gb.size.x, gb.size.z):
+				eyes.append_array(_door_eyes(gb, far, solid))
+			elif room != "" or outside_door:
 				var r := d.room(room) if room != "" else {}
 				if not r.is_empty():
 					var away: Vector3 = (r.min + r.max) * 0.5 - c
@@ -1376,6 +1378,24 @@ func _solids_of(n: Node) -> PhysicsDirectSpaceState3D:
 
 func _hit(space: PhysicsDirectSpaceState3D, from: Vector3, way: Vector3, far: float) -> Dictionary:
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * far))
+
+
+## Where a person stands to look at a door from either side, on its own floor: a stair hall has its middle, and its
+## lowest floor, decks away from most of its doors.
+static func _door_eyes(door: AABB, far: float, solid: PhysicsDirectSpaceState3D) -> Array[Vector3]:
+	var way := Vector3.RIGHT if door.size.x < door.size.z else Vector3.BACK
+	var c := door.get_center()
+	var eyes: Array[Vector3] = []
+	for side: float in [1.0, -1.0]:
+		var from := Vector3(c.x, door.position.y + EYE, c.z) + way * side * 0.3
+		var room := far
+		if solid:
+			var hit := solid.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * side * far))
+			if not hit.is_empty():
+				room = from.distance_to(hit.position) - 0.25
+		if room > 0.6:         # with less room than that, nobody can stand there either
+			eyes.append(from + way * side * room)
+	return eyes
 
 
 func _outline(box: AABB, gap: float, step: float) -> Array[Vector3]:

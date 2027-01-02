@@ -269,6 +269,22 @@ func test_chat_is_trimmed() -> void:
 	l.free()
 
 
+func test_a_job_says_what_a_mistake_costs() -> void:
+	var was := tree.root.get_children()
+	var s := UiJobsScreen.new()
+	s.chosen = 11
+	preload("res://ui/tests/scenes_wrist.gd")._screen(tree.root, s)
+	await frames()
+	var told: Array = s._offer(11)["warnings"]
+	check(not told.is_empty(), "the demo job has a warning")
+	var words := s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	for warning: String in told:
+		check(warning in words, "shown before it is taken: " + warning)
+	for c in tree.root.get_children():
+		if c not in was:
+			c.queue_free()
+
+
 func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	var l := _link()
 	var said := []

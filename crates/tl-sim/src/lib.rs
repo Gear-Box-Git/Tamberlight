@@ -14,6 +14,7 @@ mod docks;
 mod frames;
 pub mod ride;
 mod hull;
+pub mod lamps;
 mod meet;
 mod near;
 mod outposts;

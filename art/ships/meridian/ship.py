@@ -167,19 +167,20 @@ def outside(ship, skin, wing_uv, fin_uv):
 
     def wing(sg, side, flip):
         uv = wing_uv(sg)
-        for u0, u1, c1 in ((0, 1.8, 1), (1.8, 19.6, .84), (19.6, WING.span, 1)):
-            out.join(flip(WING.piece(u0, u1, 0, c1, uv=uv, step=1.6)))
+        for u0, u1 in ((0, 1.8), (19.6, WING.span)):
+            out.join(flip(WING.piece(u0, u1, 0, 1, uv=uv, step=1.6)))
+        out.join(flip(V.fixed(WING, 1.8, 19.6, [(u0, u1, .84) for _, u0, u1 in FLAPS], uv)))
         for name, u0, u1 in FLAPS:
             V.control(ship, f"{name}_{side}", f"flap_{side}", WING, sg, flip, u0, u1, .84, -26, uv, .04)
         for k, p in enumerate(PANELS):
             V.heat_panel(ship, f"panel_{side}_{k+1}", WING, sg, flip, *p, uv, 26, big=2.6, ribs=18, text=None if k else "12")
-        out.join(flip(WING.lines((1.74, 4.8, 7.25, 10, 12.85, 15.8, 19.66), ((1.8, 19.6, .84),), (.25, .55), PANELS, 2.8, every=.16)))
-        out.join(flip(WING.say("NO STEP", 4.8, .82, .20, V.LINEP, sg, lift=.008)))
+        out.join(flip(WING.lines((1.74, 4.8, 7.25, 10, 12.85, 15.8, 19.66), ((1.8, 19.6, .81),), (.25, .55), PANELS, 2.8, every=.16)))
+        out.join(flip(WING.say("NO STEP", 4.8, .79, .20, V.LINEP, sg, lift=.008)))
         tip = WING.at(WING.span, .5)
         out.join(flip(V.tip_pod(.24, 9.5).at(*tip)))
         for d in (1, -1):
             ship.engine(f"engine_tip_{'up' if d > 0 else 'down'}_{side}", (sg*tip[0], tip[1], tip[2]+.24*d), (0, 0, d), .13, "small")
-        out.join(flip(FIN.piece(0, .8, .74, 1, INKS, fin_uv))).join(flip(FIN.piece(0, 7.45, 0, .74, INKS, fin_uv, step=1.5)))
+        out.join(flip(FIN.piece(0, .8, .74, 1, INKS, fin_uv))).join(flip(V.fixed(FIN, 0, 7.45, [(.8, 7.45, .74)], fin_uv, INKS)))
         out.join(flip(FIN.lines((.8, 3.2, 4.9), ((.8, 7.45, .74),), (.35,), sides=(-1, 1), big=2.6, every=.30))).join(flip(FIN.say("12", 5.55, .40, 1.05, V.PALE, sg, -1, .005, "y"))).join(flip(FIN.say("HALLORAN VOLT", 2.3, .37, .55, V.LINEP, sg, -1, .005, "y")))
         V.control(ship, f"rudder_{side}", f"rudder_{side}", FIN, sg, flip, .8, 7.45, .74, 25*sg, fin_uv, .03, mats=INKS)
         if detail() < 2:
