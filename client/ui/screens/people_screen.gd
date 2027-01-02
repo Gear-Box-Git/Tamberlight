@@ -28,6 +28,8 @@ const NO := {
 	"PayOut": {"NotAllowed": "That is more than your rank may take out in a day, or one of you teaches somebody in the company.", "NotEnoughMoney": "There is not that much in the bank."},
 	"Disband": {"NotAllowed": "Only the head can end the company, and not while they teach somebody in it."},
 	"AskMentor": {"NotAllowed": "Mentors are for those who have finished fewer than ten jobs."},
+	"Pay": {"TooFar": "Walk up to them first. Money can be given only from a few steps away.", "Gone": "They are not here any more.",
+		"NotAllowed": "You cannot give them that. A new account has to finish a job first, and until it has finished ten it can give away only a little each day. Nothing passes from a student to their mentor, during the lessons or the week after."},
 }
 ## What a rank allows, for those that do something already.
 const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank", "Remove": "Take ships from the company", "War": "Agree to wars"}
@@ -99,7 +101,9 @@ func _do(what: Variant, by_name := false) -> void:
 		return
 	named = by_name
 	_last = str(what["type"]) if what is Dictionary else str(what)
+	verb = "Deal" if _last == "Pay" else "Social" # money passes hand to hand as trade
 	ask(what)
+	verb = "Social"
 
 
 ## The server tells only those who have seen the list that it changed, so someone new to the company asks.
@@ -466,7 +470,23 @@ func _person(name: String, whom: Dictionary, r: Dictionary) -> void:
 		foot_button("Stop being friends", _ask_first.bind("Stop being friends?", "%s is not told, but no longer sees when you are online." % name, "Stop being friends", {"type": "Unfriend", "value": who}))
 	elif not friend:
 		foot_button("Ask to be friends", _do.bind({"type": "Befriend", "value": whom}))
+	if group == NEAR or friend or with_us:
+		_gift(name, r.get("body"))
 	_block_button(name, whom)
+
+
+## Credits for someone in sight. The server decides whether they are near enough.
+func _gift(name: String, body: Variant) -> void:
+	if body == null or int(body) == my_body() or not link.names.has(int(body)):
+		return
+	var trade: bool = state.deals.get("open", false)
+	_amount("Credits")
+	var what := {"type": "Pay", "to": int(body), "amount": amount}
+	var sum := UiWords.credits(amount)
+	foot_button("Give them %s" % sum, _ask_first.bind("Give %s %s?" % [name, sum], "Money you give is gone. Only they could give it back.", "Give it", what),
+		not trade or (state.money != null and amount > int(state.money)))
+	if not trade:
+		_foot.add_child(UiKit.wrapped("This server does not have trade yet.", "Quiet"))
 
 
 ## The party and our friends tell us which body is whose.
@@ -616,6 +636,7 @@ func _mate(m: Dictionary) -> void:
 				foot_button("Send their party its own way", _do.bind({"type": "Unlink", "value": p["id"]}))
 	if not me()["friends"].any(func(f: Dictionary) -> bool: return f["who"] == m["who"]):
 		foot_button("Ask to be friends", _do.bind({"type": "Befriend", "value": _known(m)}))
+	_gift(m["name"], m.get("body"))
 	_block_button(m["name"], _known(m))
 
 
@@ -747,6 +768,6 @@ func _process(dt: float) -> void:
 	super(dt)
 	_wait_for_list(dt)
 	var now := hash(link.names)
-	if group == NEAR and now != _near_seen:
+	if group in [NEAR, FRIENDS, PARTY] and now != _near_seen:
 		refresh()
 	_near_seen = now

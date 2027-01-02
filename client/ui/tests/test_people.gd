@@ -17,6 +17,17 @@ class FakeGame:
 		return 1
 
 
+## Keeps the whole request, to see what kind it was sent as.
+class GiftGame:
+	extends RefCounted
+	var sent: Array
+	func _init(into: Array) -> void:
+		sent = into
+	func request(a: Dictionary) -> int:
+		sent.append(a)
+		return sent.size()
+
+
 func _people(facts := UiDemo.social()) -> UiPeopleScreen:
 	var m: UiTest = Menus.new()
 	m.tree = tree
@@ -137,6 +148,64 @@ func test_blocking_asks_first() -> void:
 	same(_asked(s), null, "not yet")
 	s._confirm.yes.pressed.emit()
 	same(_asked(s), {"type": "Block", "who": {"type": "Near", "value": 14}, "yes": true}, "now")
+	_shut(s)
+
+
+func test_money_is_given_only_after_asking() -> void:
+	var s := await _people()
+	s.state.take({"deals": {"open": true}})
+	var sent: Array = []
+	s.link.game = GiftGame.new(sent)
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	_press(s, "Give them 100 credits")
+	same(sent, [], "not before they say yes")
+	s._confirm.yes.pressed.emit()
+	same(sent, [{"type": "Deal", "value": {"type": "Pay", "to": 14, "amount": 100}}], "sent as trade")
+	check(s.waiting, "waits for the answer")
+	s.link._on_reply(1, "")
+	check(not s.waiting, "a plain yes is an answer")
+	for refusal: Array in [["TooFar", "Walk up to them first."], ["NotAllowed", "You cannot give them that."], ["Gone", "They are not here any more."]]:
+		_press(s, "Give them")
+		s._confirm.yes.pressed.emit()
+		s.link._on_reply(2, refusal[0])
+		check(s.answer.begins_with(refusal[1]), "%s: %s" % [refusal[0], s.answer])
+	_shut(s)
+
+
+func test_money_goes_only_to_someone_in_sight() -> void:
+	var s := await _people()
+	s.state.take({"deals": {"open": true}})
+	s.link.names[102] = "Ari" # the demo's friend record has a body of its own
+	var offered := func() -> bool: return _buttons(s).any(func(b: String) -> bool: return b.begins_with("Give them"))
+	_go(s, UiPeopleScreen.FRIENDS, "who:2")
+	check(offered.call(), "a friend in sight")
+	_go(s, UiPeopleScreen.PARTY, "who:2")
+	check(offered.call(), "and in the party")
+	_go(s, UiPeopleScreen.PARTY, "who:1")
+	check(not offered.call(), "not yourself")
+	_go(s, UiPeopleScreen.FRIENDS, "who:4")
+	check(not offered.call(), "not a friend who is away")
+	_go(s, UiPeopleScreen.PARTY, "who:3")
+	check(not offered.call(), "nor a mate out of sight")
+	_shut(s)
+
+
+func test_giving_needs_the_money_and_trade() -> void:
+	var s := await _people()
+	var give := func() -> Button:
+		for c in s._foot.get_children():
+			if c is Button and c.text.begins_with("Give them"):
+				return c
+		return null
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	check(give.call().disabled, "trade is off here")
+	s.state.take({"deals": {"open": true}})
+	_go(s, UiPeopleScreen.FRIENDS)
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	check(not give.call().disabled, "trade is on")
+	s.state.take({"money": 50})
+	await frames(2)
+	check(give.call().disabled, "more than they have")
 	_shut(s)
 
 
