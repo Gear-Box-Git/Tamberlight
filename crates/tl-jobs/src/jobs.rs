@@ -1137,10 +1137,16 @@ impl<S: Storage> Jobs<S> {
             let def = self.content.def(&job.def);
             let step = job.wants(steps, |g| matches!(g, Goal::Do(v, t, _) if *v == verb && t == target));
             if let Some(i) = step {
+                // Begun, it is the step in hand: whatever was optional before it is left out.
+                if job.open_steps(steps).any(|o| usize::from(o) == i) {
+                    job.reached = job.reached.max(i as u8);
+                }
                 let done = job.progress.entry(i as u8).or_default();
                 *done = done.saturating_add(n);
                 if job.done(i, &steps[i]) {
                     job.passed(i, steps);
+                } else {
+                    job.restage(steps);
                 }
             }
             let hurt = def.and_then(|d| d.mishaps.iter().find(|m| m.when == verb && m.what == target));
@@ -1160,6 +1166,23 @@ impl<S: Storage> Jobs<S> {
                 break;
             }
         }
+        self.save(ctx.tx, c)
+    }
+
+    /// Takes back a deed, such as buying what has been sold to the same shop again.
+    pub fn undid(&mut self, ctx: Ctx, job: u64, verb: Verb, target: &str, n: u32) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        let steps = self.steps(&job);
+        let Some(i) = steps.iter().position(|s| matches!(&s.goal, Goal::Do(v, t, _) if *v == verb && t == target)) else { return Ok(Outcome::AlreadyApplied) };
+        let done = job.progress.entry(i as u8).or_default();
+        *done = done.saturating_sub(n);
+        job.restage(steps);
+        let mut c = Change::with(ctx.records);
+        self.announce(&job, &mut c);
+        c.jobs.insert(job.id, Some(job));
         self.save(ctx.tx, c)
     }
 

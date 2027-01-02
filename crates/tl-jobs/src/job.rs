@@ -88,6 +88,17 @@ impl Job {
         self.progress.get(&self.stage).copied().unwrap_or(0)
     }
 
+    /// The steps somebody can be doing now: the one in hand and, past each that is optional, the next.
+    pub fn open_steps<'a>(&self, steps: &'a [Step]) -> impl Iterator<Item = u8> + 'a {
+        let from = usize::from(self.stage);
+        let skips = steps.get(from..).unwrap_or_default().iter().take_while(|s| s.optional).count();
+        (from..=from + skips).filter(|i| *i < steps.len()).map(|i| i as u8)
+    }
+    /// How far along any step is.
+    pub fn count_at(&self, step: u8) -> u32 {
+        self.progress.get(&step).copied().unwrap_or(0)
+    }
+
     /// The first step that has to be finished before the job can end.
     fn blocked_at(&self, steps: &[Step]) -> usize {
         let open = |(i, s): (usize, &Step)| match s.goal {
@@ -236,11 +247,14 @@ pub struct ItemInfo {
     /// On sale at a stall, so it cannot be moved.
     #[serde(default)]
     pub listed: bool,
+    /// The port whose shop it was bought from. Selling it there again is no trade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bought: Option<String>,
 }
 
 impl ItemInfo {
     pub fn new(kind: ItemKind) -> Self {
-        Self { kind, condition: 1000, knocks: 0, share: None, listed: false }
+        Self { kind, condition: 1000, knocks: 0, share: None, listed: false, bought: None }
     }
 }
 

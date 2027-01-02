@@ -11,6 +11,8 @@ uniform vec3 fresh : source_color = vec3(0.51, 0.465, 0.42);
 uniform vec3 dust : source_color = vec3(0.47, 0.425, 0.38);
 uniform vec3 ore : source_color = vec3(0.47, 0.36, 0.28);
 uniform float smallest = 0.0032; // Radius over distance. Smaller rocks are points.
+// How much of the shape of the coarser piece before it a piece still has: see `Settling` in terrain.rs.
+instance uniform float still = 0.0;
 uniform float since = 0.0; // Seconds since the angles were worked out.
 
 varying vec3 place;
@@ -21,6 +23,11 @@ varying mat3 to_view; // From the rock's own axes.
 
 void vertex() {
 	bool copy = INSTANCE_CUSTOM.z > 0.0;
+	if (!copy && still > 0.0) {
+		VERTEX += CUSTOM0.xyz * still;
+		NORMAL = normalize(mix(NORMAL, normalize(CUSTOM1.xyz * 2.0 - 1.0), still));
+		COLOR = mix(COLOR, CUSTOM2, still);
+	}
 	place = VERTEX;
 	rock_normal = NORMAL;
 	ore_here = COLOR.a;

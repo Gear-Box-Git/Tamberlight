@@ -162,6 +162,8 @@ fn stray_shield_hits_are_forgiven_but_steady_fire_is_not() {
     assert_eq!(log.hit(me, you, Damage::Shield, open, 5), Verdict::Crime(Crime::Assault));
     assert_eq!(log.hit(me, you, Damage::Hull, open, 6), Verdict::Continuing, "one fight is one charge");
     assert_eq!(log.hit(you, me, Damage::Hull, open, 7), Verdict::Allowed, "self-defence");
+    assert_eq!(log.hit(me, you, Damage::Ship, open, 7), Verdict::Crime(Crime::Piracy), "stopping her is worse than holing her");
+    assert_eq!(log.hit(me, you, Damage::Ship, open, 8), Verdict::Continuing, "but once is once");
     assert_eq!(log.hit(me, you, Damage::Kill, open, 8), Verdict::Crime(Crime::Murder));
 
     let mut log = HitLog::default();

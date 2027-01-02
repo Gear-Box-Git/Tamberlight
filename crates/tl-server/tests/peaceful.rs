@@ -184,7 +184,8 @@ impl Play {
     }
 
     /// From every side and a little nearer or further, until it counts.
-    fn work(&mut self, who: AccountId, at: Pose, head: Option<ToolHead>, seconds: f64, radius: f64) -> bool {
+    /// A guard who sees them meanwhile only costs pay, but a wrong pick is over with that: `picks`.
+    fn work(&mut self, who: AccountId, at: Pose, head: Option<ToolHead>, seconds: f64, radius: f64, picks: bool) -> bool {
         let was = self.state();
         let lost = |p: &Play| p.g.jobs().job(p.job).map(|j| j.lost);
         let before = lost(self);
@@ -197,7 +198,7 @@ impl Play {
                 let input = FootInput { tool: head, trigger: head.is_some(), yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
                 for _ in 0..((seconds + 0.5) * 30.0) as u32 {
                     self.g.step(|a, _| if a == who { Control::Foot(input) } else { Control::None });
-                    if self.state() != was || lost(self) != before {
+                    if self.state() != was || picks && lost(self) != before {
                         return true;
                     }
                 }
@@ -209,15 +210,18 @@ impl Play {
         false
     }
 
+    fn aboard(&self, m: &Mark) -> Option<Pose> {
+        let (words, seat) = m.near.aboard()?.find();
+        let pos = tl_sim::cabin::cabin("tern").unwrap().spot(words, seat) + DVec3::from(m.at);
+        Some(Pose { frame: FrameId::Interior(self.hull), pos, rot: DQuat::IDENTITY })
+    }
+
     fn point(&mut self, m: &Mark) -> Result<(), String> {
         let was = self.state();
         let who = if matches!(m.by, By::Boarding) { ANN } else { self.hand() };
         // Kept moving by hand, so a part of what flows takes a part of the time.
         let most = m.seconds + 1.0;
-        let aboard = m.near.aboard().map(|s| {
-            let (words, seat) = s.find();
-            Pose { frame: FrameId::Interior(self.hull), pos: tl_sim::cabin::cabin("tern").unwrap().spot(words, seat) + DVec3::from(m.at), rot: DQuat::IDENTITY }
-        });
+        let aboard = self.aboard(m);
         match m.by {
             By::Ship => {
                 let speed = m.least.map_or(0.0, |l| l + 1.0);
@@ -234,14 +238,14 @@ impl Play {
                 self.wait(most);
             }
             By::Foot => match aboard {
-                Some(at) => drop(self.work(who, at, None, m.seconds, m.radius)),
+                Some(at) => drop(self.work(who, at, None, m.seconds, m.radius, false)),
                 None => {
                     let at = self.floor(m.pose());
                     self.g.move_person(who, at);
                     self.wait(most);
                 }
             },
-            By::Tool(head) => drop(self.work(who, aboard.unwrap_or_else(|| m.aim()), Some(head), m.seconds, m.radius)),
+            By::Tool(head) => drop(self.work(who, aboard.unwrap_or_else(|| m.aim()), Some(head), m.seconds, m.radius, false)),
         }
         if self.state() == was {
             return Err(format!("nobody can do the point {m:?}"));
@@ -264,7 +268,8 @@ impl Play {
             let was = self.state();
             match m.by {
                 By::Ship => self.fly(m.pose(), 0.0, m.seconds + 1.0),
-                By::Tool(head) => drop(self.work(self.crew[0], m.aim(), Some(head), m.seconds, m.radius)),
+                By::Tool(head) => drop(self.work(self.crew[0], self.aboard(&m).unwrap_or_else(|| m.aim()), Some(head), m.seconds, m.radius, true)),
+                _ if m.near.aboard().is_some() => drop(self.work(self.crew[0], self.aboard(&m).unwrap(), None, m.seconds, m.radius, true)),
                 _ => {
                     let at = self.floor(m.pose());
                     self.g.move_person(self.crew[0], at);
@@ -386,7 +391,15 @@ impl Play {
     }
 
     fn step(&mut self) -> Result<(), String> {
-        let (stage, done) = self.state().unwrap();
+        let was = self.state().unwrap();
+        // The careless leave out what they need not do.
+        let (stage, done) = match self.def.steps[usize::from(was.0)..].iter().position(|s| !s.optional) {
+            Some(n) if self.careless && n > 0 => {
+                let stage = was.0 + n as u8;
+                (stage, self.g.jobs().job(self.job).unwrap().count_at(stage))
+            }
+            _ => was,
+        };
         let goal = self.def.steps[usize::from(stage)].goal.clone();
         let (ship, content) = (self.ship, self.g.jobs().content().clone());
         let key = self.g.jobs().job(self.job).unwrap().def.clone();
@@ -420,7 +433,7 @@ impl Play {
                 } else if content.cases.contains_key(&key) && *verb == Verb::Accuse {
                     let who = self.g.cases().and_then(|c| c.culprit(self.job)).ok_or("nobody did it")?;
                     let m = content.cases[&key].people(stage, 5.0).nth(who).unwrap();
-                    self.work(ANN, m.aim(), Some(ToolHead::Scan), 5.0, m.radius);
+                    self.work(ANN, m.aim(), Some(ToolHead::Scan), 5.0, m.radius, true);
                 } else {
                     match verb {
                         // What was dug up by word alone cannot be sold over the counter either.
@@ -434,7 +447,9 @@ impl Play {
                 }
             }
         }
-        if self.state() == Some((stage, done)) {
+        // What was dug up lies there from the next tick on.
+        self.g.step(|_, _| Control::None);
+        if self.state() == Some(was) {
             return Err(format!("{goal:?} is not done after doing it"));
         }
         Ok(())
@@ -651,4 +666,29 @@ fn a_rough_ride_and_a_hot_hull_cost_pay() {
     // Hurt so badly that it is the job's mishap.
     fly(&mut p, 0.2, 400.0, 2);
     assert_eq!((care(&p), lost(&p)), (0.0, 25));
+}
+
+/// Or the bonus could be had for one crate bought and sold ten times, or without flying anything over.
+#[test]
+fn what_is_sold_back_to_the_same_shop_counts_for_no_trade() {
+    tl_world::set_outposts(true);
+    let mut c = Content::load(&data()).unwrap();
+    c.jobs.get_mut("trading_first_water").unwrap().after = None;
+    let mut p = Play::begin(&c, "trading_first_water", 1, false).unwrap();
+    let goods = |p: &Play| -> Vec<ItemId> { p.g.jobs().ledger().items_at(&tl_ledger::Place::Ship(p.ship)).collect() };
+    let (good, kg) = p.def.steps.iter().find_map(|s| if let Goal::Do(Verb::Buy, g, n) = &s.goal { Some((g.clone(), *n)) } else { None }).unwrap();
+    let step = p.def.steps.iter().position(|s| matches!(s.goal, Goal::Do(Verb::Buy, ..))).unwrap() as u8;
+    let count = |p: &Play| p.g.jobs().job(p.job).unwrap().count_at(step);
+    p.trade(Verb::Buy, &good, kg).unwrap();
+    assert_eq!(count(&p), kg);
+    let items = goods(&p);
+    p.ask(ANN, Action::Deal(DealAsk::Sell { items, at_least: 0 })).unwrap();
+    assert_eq!((count(&p), p.state().unwrap().0 <= step), (0, true));
+    // Bought where the job ends, and sold there.
+    p.def.from = p.def.to.clone();
+    p.trade(Verb::Buy, &good, kg).unwrap();
+    p.trade(Verb::Sell, &good, kg).unwrap();
+    let job = p.g.jobs().job(p.job).unwrap();
+    let counts: Vec<u32> = p.def.steps.iter().zip(0..).filter(|(s, _)| matches!(s.goal, Goal::Do(Verb::Buy | Verb::Sell, ..))).map(|(_, i)| job.count_at(i)).collect();
+    assert_eq!(counts, [0, 0]);
 }

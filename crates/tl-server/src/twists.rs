@@ -104,11 +104,16 @@ impl Twists {
         for job in jobs.with_twists() {
             let t = &jobs.content().twists[&job.def];
             let here = || job.crew.iter().filter_map(|c| Some((c.who, visitors.get(&c.who)?)));
-            if let Some(c) = t.choices.iter().find(|c| c.step == job.stage) {
-                let wrong = self.made.get(&job.id).map_or(&[][..], |m| &m.wrong);
+            let steps = &jobs.content().jobs[&job.def].steps;
+            let now_open: Vec<u8> = job.open_steps(steps).collect();
+            let wrong = self.made.get(&job.id).map_or(&[][..], |m| &m.wrong);
+            let on = t.choices.iter().filter(|c| now_open.contains(&c.step)).find_map(|c| {
                 let open = (0..c.options.len()).filter(|i| !wrong.contains(&(c.step, *i)));
-                let on = open.filter_map(|i| Some((i, c.mark(i)?))).find_map(|(i, m)| here().find(|(_, v)| v.is_at(&m, &into)).map(|(who, _)| (who, i)));
-                if let Some((who, i)) = on {
+                let at = open.filter_map(|i| Some((i, c.mark(i)?))).find_map(|(i, m)| here().find(|(_, v)| v.is_at(&m, &into)).map(|(who, _)| (who, i)))?;
+                Some((c, at))
+            });
+            {
+                if let Some((c, (who, i))) = on {
                     let spent = self.held.get(&job.id).filter(|h| h.0 == i).map_or(0.0, |h| h.1) + dt;
                     if spent >= c.seconds {
                         did.push(Did::Picked { who, job: job.id, step: c.step, pick: i });
@@ -121,7 +126,7 @@ impl Twists {
                 let c = self.cared.entry(job.id).or_insert_with(|| Cared { left: job.score.map_or(100.0, f64::from), hull: None, stage: job.stage });
                 let before = c.left;
                 if job.stage != c.stage {
-                    c.left += care.gains.iter().filter(|g| (c.stage..job.stage).contains(&g.0)).map(|g| g.1).sum::<f64>();
+                    c.left += care.gains.iter().filter(|g| (c.stage..job.stage).contains(&g.0) && job.count_at(g.0) > 0).map(|g| g.1).sum::<f64>();
                     c.stage = job.stage;
                 }
                 // Time stands still while nobody of the crew is there.

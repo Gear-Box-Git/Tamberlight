@@ -486,7 +486,7 @@ fn the_servers_own_records_are_saved_with_the_move() {
 #[test]
 fn bad_data_is_caught_when_loading() {
     let break_it = |f: fn(&mut Content)| {
-        let mut c = content();
+        let mut c = with_test_jobs();
         f(&mut c);
         c.check().unwrap_err()
     };
@@ -497,7 +497,7 @@ fn bad_data_is_caught_when_loading() {
     break_it(|c| drop(c.lines.remove("fd_load")));
     break_it(|c| drop(c.lines.remove("tower_vantry_queue")));
     break_it(|c| c.goods.get_mut("air_filters").unwrap().ruin_knock = f64::NAN);
-    const TILES: &str = "repair_loose_tiles";
+    const TILES: &str = "test_tiles";
     break_it(|c| c.jobs.get_mut(TILES).unwrap().setup.clear());
     break_it(|c| c.jobs.get_mut(TILES).unwrap().steps.last_mut().unwrap().optional = true);
     break_it(|c| c.jobs.get_mut(TILES).unwrap().mishaps[0].loses = 0);
@@ -518,8 +518,8 @@ fn work_that_is_not_open_is_not_offered() {
 
 #[test]
 fn mishaps_skipped_extras_and_scores_lower_the_pay() {
-    let mut c = content();
-    let tiles = c.jobs.get_mut("repair_loose_tiles").unwrap();
+    let mut c = with_test_jobs();
+    let tiles = c.jobs.get_mut("test_tiles").unwrap();
     tiles.steps[2].optional = true;
     tiles.steps[2].worth = 20;
     tiles.score = Some(Score { what: "Time, seconds".into(), lower_is_better: true, tiers: vec![(60, 100), (90, 50)], otherwise: 10 });
@@ -529,7 +529,7 @@ fn mishaps_skipped_extras_and_scores_lower_the_pay() {
         let mut j = Jobs::open(tl_ledger::Ledger::open(MemoryStorage::new()).unwrap(), c.clone()).unwrap();
         j.offer_all(true);
         j.new_player(ANN).unwrap();
-        let job = accept(&mut j, ANN, "repair_loose_tiles");
+        let job = accept(&mut j, ANN, "test_tiles");
         let before = j.ledger().credits(ANN);
         let mut did = |verb, what, n| j.did(ctx(&format!("{verb:?} {what} {n}")), ANN, None, verb, what, n).unwrap();
         did(Verb::Fit, "tile", 1);
@@ -585,9 +585,10 @@ fn clients_get_new_money_daily_but_never_more_than_they_started_with() {
 #[test]
 fn a_loss_costs_pay_but_never_blocks_a_job() {
     // Fourteen people on the ice. One is lost before boarding and one after.
-    let (_, mut j) = fresh();
+    let mut j = Jobs::open(tl_ledger::Ledger::open(MemoryStorage::new()).unwrap(), with_test_jobs()).unwrap();
+    j.offer_all(true);
     j.new_player(ANN).unwrap();
-    let job = accept(&mut j, ANN, "passengers_before_the_storm");
+    let job = accept(&mut j, ANN, "test_storm");
     let before = j.ledger().credits(ANN);
     let mut n = 0;
     let mut did = |j: &mut Jobs<MemoryStorage>, verb, what: &str, k| {

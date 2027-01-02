@@ -198,6 +198,10 @@ impl Near {
             Near::Aboard(_) => "",
         }
     }
+    /// How high a spot in its frame is: over the middle of the place, or over the datum of a world.
+    pub fn height(self, at: DVec3) -> f64 {
+        if let Near::Sky(s) = self { at.length() - s.over.body().1 } else { at.y }
+    }
     pub fn aboard(self) -> Option<Spot> {
         if let Near::Aboard(spot) = self { Some(spot) } else { None }
     }
@@ -289,6 +293,13 @@ fn one() -> u32 {
 }
 
 pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
+    for s in &def.steps {
+        if let Goal::Do(verb, target, _) = &s.goal {
+            if def.mishaps.iter().any(|m| m.when == *verb && m.what == *target) {
+                return Err(format!("doing {:?} would be a mishap too", s.title));
+            }
+        }
+    }
     for m in marks {
         let Some(step) = def.steps.get(usize::from(m.step)) else { return Err(format!("no step {}", m.step)) };
         let have: u32 = marks.iter().filter(|o| o.step == m.step).map(|o| o.counts).sum();

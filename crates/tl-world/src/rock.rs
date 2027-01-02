@@ -7,7 +7,7 @@
 use crate::belt::RockId;
 use crate::ground::{crater, scattered};
 use crate::noise::{hash, noise, smoothstep};
-use crate::terrain::{face_coordinates, face_direction, square, Piece, PieceId};
+use crate::terrain::{face_coordinates, face_direction, square, Before, Piece, PieceId};
 use glam::{DQuat, DVec3, Vec3};
 use std::cell::Cell;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -219,6 +219,7 @@ impl Rock {
         piece.normals = s.normals;
         piece.cover = s.skins.iter().map(cover).collect();
         piece.cover.iter_mut().for_each(|c| c[3] = self.grade as f32);
+        self.shape_before(&mut piece);
         piece.triangles.extend(squares(n, 0));
         piece.solid = piece.triangles.len();
         // Skirts hide the cracks between pieces of different depth.
@@ -237,6 +238,9 @@ impl Rock {
                 piece.texture.push(piece.texture[from] + drop);
                 piece.normals.push(piece.normals[from]);
                 piece.cover.push(piece.cover[from]);
+                if let Some(was) = piece.before.get(from).copied() {
+                    piece.before.push(was);
+                }
             }
             for k in 0..n {
                 let (a, b, c) = (edge(k) as u32, edge(k + 1) as u32, first + k as u32);
@@ -244,6 +248,26 @@ impl Rock {
             }
         }
         piece
+    }
+
+    /// Fills in `before`: the same points on the coarser piece that this is a quarter of.
+    fn shape_before(&self, piece: &mut Piece) {
+        let (id, n) = (piece.id, ROCK_CELLS);
+        let Some(whole) = id.parent() else { return };
+        let (half, x0, y0) = (n / 2, id.x as usize * n / 2, id.y as usize * n / 2);
+        let s = sheet(|dir, spacing| self.shape(dir, spacing), id.face, n << whole.depth, (x0, y0), half);
+        for (k, own) in piece.points.iter().enumerate() {
+            let (x, y) = (k % (n + 1), k / (n + 1));
+            // Halfway along an edge, or along the line a square is cut by, or on a corner, which is both.
+            let (a, b) = ((y / 2) * (half + 1) + x / 2, y.div_ceil(2) * (half + 1) + x.div_ceil(2));
+            let (c, d) = (cover(&s.skins[a]), cover(&s.skins[b]));
+            piece.before.push(Before {
+                normal: (s.normals[a] + s.normals[b]).normalize(),
+                up: 0.0,
+                by: ((s.points[a] + s.points[b]) * 0.5 - piece.origin).as_vec3() - *own,
+                cover: [(c[0] + d[0]) * 0.5, (c[1] + d[1]) * 0.5, (c[2] + d[2]) * 0.5, self.grade as f32],
+            });
+        }
     }
 
     /// Finest pieces that may come within `reach` of a place, for collision.
