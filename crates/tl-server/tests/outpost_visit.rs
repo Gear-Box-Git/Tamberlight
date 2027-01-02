@@ -192,13 +192,15 @@ fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
     if g.fighting().is_none() {
         g.turn_on(Preview::Fight).unwrap();
     }
+    let hurt = AccountId(7_050);
+    g.join(hurt, "Bo").unwrap();
     run(&mut g, 2);
     let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
-    g.move_person(ANN, camp.out(camp.place.point("term_jobs").unwrap().at, DQuat::IDENTITY));
+    g.move_person(hurt, camp.out(camp.place.point("term_jobs").unwrap().at, DQuat::IDENTITY));
     run(&mut g, 2);
     g.take_out();
-    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, tl_core::person::Limb::Head, 400.0));
-    let woke = (0..60).find_map(|_| {
+    g.with_fight(|f, h| f.harm_for_test(h, hurt, None, tl_core::person::Limb::Head, 400.0));
+    let woke = (0..20).find_map(|_| {
         run(&mut g, 1);
         g.take_out().into_iter().find_map(|(_, m)| match m {
             ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) => Some(place),

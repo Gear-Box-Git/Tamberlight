@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import rx, ry, rz, smooth_path
+from ..kit.mesh import rx, ry, rz, smooth_path, text_width
 from ..kit.place import Place
 from ..kit.screens import PAGES, page
 from ..kits import props_burrow as B
@@ -650,7 +650,10 @@ def outside(p):
         for s in (-0.8, 0.8):
             m.box("white", (0.14, 1.4, 0.14), (-19 + s, 4.2, -6.1), bevel=0, color=FRAME)
     for x, text in ((-5, "IN"), (5, "OUT"), (-19, "CLINIC"), (19, "CUTTERS")):
-        m.text("paint_white", text, 0.3, (x + 0.95, 2.75, -5.995), depth=0.02, track=0.1)
+        wide = text_width(text, 0.3, track=0.1) + 0.3
+        mid = x + 0.8 + wide / 2
+        m.box("steel_dark", (wide, 0.52, 0.1), (mid, 2.9, -5.95), bevel=0.01)
+        m.text("paint_white", text, 0.3, (mid, 2.75, -5.9), depth=0.01, track=0.1)
         m.box("steel_dark", (0.5, 0.14, 0.38), (x - 0.85, 2.95, -5.88), bevel=0.01)
         m.box("lamp_warm", (0.4, 0.03, 0.2), (x - 0.85, 2.87, -5.84), bevel=0)
         p.light((x - 0.85, 2.7, -5.2), WARM, 2.6, 7, far=180)
