@@ -69,11 +69,15 @@ struct Site {
     groups: Vec<Group>,
 }
 
-/// A few panes that are close together, and a ball that holds them.
+/// A ball that holds panes that are close together: a few of its own, or those of the smaller
+/// groups that follow it in the list.
 struct Group {
     at: DVec3,
     reach: f64,
+    /// Its own. None if it has smaller groups.
     panes: Range<usize>,
+    /// Where the list goes on after it and everything in it.
+    past: usize,
 }
 
 impl Group {
@@ -95,20 +99,34 @@ impl Site {
 
     /// The panes a line could touch, and where each is in the list.
     fn along(&self, a: DVec3, b: DVec3) -> impl Iterator<Item = (usize, &Pane)> {
-        self.groups.iter().filter(move |g| g.meets(a, b)).flat_map(|g| g.panes.clone().map(|i| (i, &self.panes[i])))
+        let mut next = 0;
+        // A moon has thousands of panes, and hardly any are near: what a line misses is left out whole.
+        let near = std::iter::from_fn(move || {
+            while let Some(g) = self.groups.get(next) {
+                let meets = g.meets(a, b);
+                next = if meets { next + 1 } else { g.past };
+                if meets && !g.panes.is_empty() {
+                    return Some(g);
+                }
+            }
+            None
+        });
+        near.flat_map(|g| g.panes.clone().map(|i| (i, &self.panes[i])))
     }
 }
 
-/// Sorts panes into groups by halving them along their longest side until few are left.
+/// Sorts panes into groups within groups by halving them along their longest side until few are left.
 fn halve(panes: &mut [Pane], first: usize, out: &mut Vec<Group>) {
     const FEW: usize = 8;
     let low = panes.iter().map(|p| p.at).fold(DVec3::INFINITY, DVec3::min);
     let high = panes.iter().map(|p| p.at).fold(DVec3::NEG_INFINITY, DVec3::max);
-    if panes.len() <= FEW {
-        let at = (low + high) * 0.5;
-        // The millimetre is for rounding.
-        let reach = panes.iter().map(|p| p.at.distance(at) + p.half.length()).fold(0.0, f64::max) + 0.001;
-        out.push(Group { at, reach, panes: first..first + panes.len() });
+    let at = (low + high) * 0.5;
+    // The millimetre is for rounding.
+    let reach = panes.iter().map(|p| p.at.distance(at) + p.half.length()).fold(0.0, f64::max) + 0.001;
+    let few = panes.len() <= FEW;
+    let me = out.len();
+    out.push(Group { at, reach, panes: first..if few { first + panes.len() } else { first }, past: me + 1 });
+    if few {
         return;
     }
     let long = (high - low).to_array();
@@ -118,6 +136,7 @@ fn halve(panes: &mut [Pane], first: usize, out: &mut Vec<Group>) {
     let (near, far) = panes.split_at_mut(mid);
     halve(near, first, out);
     halve(far, first + mid, out);
+    out[me].past = out.len();
 }
 
 fn sites() -> &'static [Site] {
@@ -380,6 +399,21 @@ mod tests {
         }
         println!("{plain} in plain view, {behind} behind a wall, {hidden} of those hidden");
         assert!(plain > 500 && hidden * 5 > behind * 2, "{plain} {behind} {hidden}");
+    }
+
+    #[test]
+    fn a_line_in_one_town_does_not_ask_about_the_walls_of_the_whole_moon() {
+        for site in sites().iter().filter(|s| s.groups.len() > 100) {
+            let at = site.panes[0].at;
+            let (a, b) = (at - DVec3::X * 20.0, at + DVec3::X * 20.0);
+            let (mut next, mut asked) = (0, 0);
+            while let Some(g) = site.groups.get(next) {
+                asked += 1;
+                next = if g.meets(a, b) { next + 1 } else { g.past };
+            }
+            println!("{asked} of {} groups, {} panes", site.groups.len(), site.panes.len());
+            assert!(asked * 3 < site.groups.len(), "{asked} of {}", site.groups.len());
+        }
     }
 
     #[test]

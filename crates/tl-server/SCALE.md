@@ -84,7 +84,7 @@ In a crowd each player hears every tick of the nearest 8 shots, any that pass wi
 
 So 100 in one hall and 500 in groups have plenty of room. 500 all shooting on one pad fit on average, with some late ticks.
 
-Measured again on 2 January 2027 with everything on, 100 on one pad take 7.7 ms and 500 on one pad about 45 ms, which is more than a tick has. What was added since has not been looked into.
+Measured again on 2 January 2027 with everything on, the world alone: 500 on one pad take 25 ms (36 for the slowest in a hundred) and 100 take 5.3. For a while it was 41 and 7.8, because every look asked about the walls of all outposts on the moon. They are kept in groups within groups now (`walls.rs`).
 
 Over real connections, with the pretend players on the same four cores:
 
