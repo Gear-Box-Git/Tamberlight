@@ -47,7 +47,7 @@ static func fading(of: StandardMaterial3D) -> StandardMaterial3D:
 static func show_wear(on: bool) -> void:
 	for m: StandardMaterial3D in _fading.values():
 		if m.detail_albedo:
-			m.detail_enabled = on
+			PlaceMaterials.show_over(m, on)
 
 
 ## Sets where lights hand over, from what the camera sees. Call it every frame: it hardly ever has anything to do.

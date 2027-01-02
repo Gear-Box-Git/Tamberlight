@@ -128,7 +128,7 @@ def outside(ship, skin, uvs, fin_uv):
             word = ("aft", "fore")[i]
             q = sorted((V.q_below(HULL, s, sg*(LIFT_X-.36)), V.q_below(HULL, s, sg*(LIFT_X+.36))))
             hole = skin.cut(s-.40, s+.40, *q)
-            out.join(HULL.jamb(*hole, .08, DARK))
+            skin.well(hole, 1, top=-.47)                               # a bay for the whole engine, up inside what covers it
             skin.cover(f"lift_cover_{word}_{side}", hole, "lift", 100, word)
             if detail() < 2:
                 out.join(V.lift_engine(.30, .92).at(sg*LIFT_X, y(s), -1.44))
@@ -136,11 +136,13 @@ def outside(ship, skin, uvs, fin_uv):
 
     def wing(sg, side, flip):
         ui, uo = uvs[0](sg), uvs[1](sg)
-        for u0, u1, c0, c1 in ((0, .55, 0, 1), (.55, 2.4, 0, .8), (2.4, ELBOW, 0, 1)):
-            out.join(flip(INNER.piece(u0, u1, c0, c1, uv=ui)))
+        for u0, u1 in ((0, .55), (2.4, ELBOW)):
+            out.join(flip(INNER.piece(u0, u1, 0, 1, uv=ui)))
+        out.join(flip(V.fixed(INNER, .55, 2.4, [(.55, 2.4, .8)], ui)))
         S = OUTER.span
-        for u0, u1, c0, c1 in ((0, .4, 0, 1), (.4, 3.4, 0, .78), (3.4, S, 0, 1)):
-            out.join(flip(OUTER.piece(u0, u1, c0, c1, uv=uo)))
+        for u0, u1 in ((0, .4), (3.4, S)):
+            out.join(flip(OUTER.piece(u0, u1, 0, 1, uv=uo)))
+        out.join(flip(V.fixed(OUTER, .4, 3.4, [(.4, 3.4, .78)], uo)))
         V.control(ship, f"flap_{side}", f"flap_{side}", INNER, sg, flip, .55, 2.4, .8, -26, ui)
         V.control(ship, f"flap_{side}_tip", f"flap_{side}", OUTER, sg, flip, .4, 3.4, .78, -26, uo)
         V.heat_panel(ship, f"panel_{side}_1", INNER, sg, flip, *IN_PANEL, ui, text="08")
@@ -159,7 +161,7 @@ def outside(ship, skin, uvs, fin_uv):
     V.both(ship, wing)
 
     S, both_ = FIN.span, (V.INKP, V.INKP)
-    out.join(FIN.piece(0, .45, .70, 1, both_, fin_uv)).join(FIN.piece(0, S, 0, .70, both_, fin_uv))
+    out.join(FIN.piece(0, .45, .70, 1, both_, fin_uv)).join(V.fixed(FIN, 0, S, [(.45, S, .70)], fin_uv, both_))
     V.control(ship, "rudder", "rudder_main", FIN, 1, lambda m: m, .45, S, .70, 25, fin_uv, mats=both_)
     out.join(FIN.lines((.42, 1.0), ((.45, S, .70),), (.38,), sides=(-1, 1), big=1.2))
     for sg in (1, -1):
@@ -397,7 +399,8 @@ def cabin(ship):
     washroom(ship)
     # galley: the counter is the cover of the front starboard lift engine, the port one is under the bunks
     f = R.panel_frame((1.86, y(18.42), FLOOR), (-1, 0, 0))
-    ins.join(R.cabinet(1.38, .82, .84, [(1, 3, "slats"), (.32, 3, "drawer")], top="bare", bowl=-.42), f)
+    case = R.cabinet(1.38, .82, .84, [(1, 3, "slats"), (.32, 3, "drawer")], top="bare", bowl=-.42).moved(f)
+    ins.join(R.over_engine(case, FLOOR, 1))
     ship.solid((1.44, y(18.42), FLOOR+.40), (.86, 1.40, .80), kind="furniture")
     ins.join(R.cabinet(1.34, .44, .32, [(1, 3, "door")], foot=0), R.panel_frame((1.76, y(18.42), .42), (-1, 0, 0)))
     ins.join(R.hob().turned("x", -90).at(.10, .82, .58), f)
@@ -406,7 +409,8 @@ def cabin(ship):
         ins.join(R.mug(m).moved(R.UPRIGHT).turned("y", -70+30*k).at(.26+.12*k, .82, .22), f)
     ship.term("term_galley", (1.15, y(18.4), FLOOR+.92), "kitchen", (-1, 0, 0))
     # bunks: one over the port lift engine, one above it
-    ins.join(R.cabinet(1.90, .80, .80, [(1, 3, "slats"), (.5, 3, "drawer")]), R.panel_frame((-1.86, y(18.32), FLOOR), (1, 0, 0)))
+    case = R.cabinet(1.90, .80, .80, [(1, 3, "slats"), (.5, 3, "drawer")]).moved(R.panel_frame((-1.86, y(18.32), FLOOR), (1, 0, 0)))
+    ins.join(R.over_engine(case, FLOOR, -1))
     for k, z in enumerate((-.34, .42)):
         ins.join(R.bunk(1.9, .72, pal(("#7A2A20", "#3C4650")[k], .95), 3+k).at(-1.41, y(18.32), z))
         ins.join(P.tube([(-1.045, y(17.92), z), (-1.045, y(17.92), z+.20), (-1.045, y(19.18), z+.20), (-1.045, y(19.18), z)], .013, V.TITAN, 12, .05))    # rail that keeps the sleeper in

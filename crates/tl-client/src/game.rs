@@ -593,6 +593,21 @@ impl Game {
         }
     }
 
+    /// The lights to follow to a pad or away from it, for `client/places/guide_lamps.gd`: the `body` they hang by, whether
+    /// the ship is `leaving`, and where they are from its middle: `rows` left and right by turns, the pad's end first, and
+    /// `edge` round the pad. Ask when `lamps` of `local_state` changes. Empty when that is 0.
+    #[func]
+    fn guide_lamps(&self) -> VarDictionary {
+        let Some((body, leaving, l)) = self.nav.lights() else { return VarDictionary::new() };
+        let put = |all: Vec<DVec3>| all.into_iter().map(|p| Vector3::new(p.x as f32, p.y as f32, p.z as f32)).collect::<PackedVector3Array>();
+        let mut d = VarDictionary::new();
+        d.set("body", i64::from(body));
+        d.set("leaving", leaving);
+        d.set("rows", &put(l.rows.into_iter().flatten().collect()));
+        d.set("edge", &put(l.edge));
+        d
+    }
+
     /// Whether a frame is an outpost's: something that is built when it comes into view.
     #[func]
     fn is_outpost(&self, body: i64) -> bool {

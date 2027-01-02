@@ -30,6 +30,8 @@ struct Line {
 
 /// One person seen stands for this many who are there.
 const EACH: usize = 6;
+/// But where so few live, as at an outpost, everybody who is up is seen.
+const FEW: u32 = 40;
 /// One spot in this many stays free, so that there is somewhere to walk to.
 const FREE: usize = 5;
 /// The chance, each minute of the town's, that somebody goes to see to something elsewhere in the building,
@@ -113,7 +115,8 @@ impl Crowd {
         }
         for (a, all) in wanted {
             let here = due.iter().filter(|(_, to)| **to == a).map(|(r, _)| *r);
-            let most = here.clone().count().div_ceil(EACH).min((all.len() - all.len() / FREE).max(1));
+            let few = a.split('/').next().and_then(|p| setting.home(p)).is_some_and(|h| h.residents < FEW);
+            let most = here.clone().count().div_ceil(if few { 1 } else { EACH }).min((all.len() - all.len() / FREE).max(1));
             let mut next: Vec<u32> = here.filter(|r| self.spot_of(*r).is_none()).collect();
             next.sort_by_key(|r| mix(u64::from(*r)));
             let free: Vec<u16> = all.into_iter().filter(|s| !self.0.contains_key(s)).collect();
