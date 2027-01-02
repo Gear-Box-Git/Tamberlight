@@ -5,8 +5,9 @@
 
 use super::*;
 use tl_core::test::{Hour, LawScene, TestAsk};
-use tl_jobs::{marks::{next, By}, Goal, Verb};
+use tl_jobs::Goal;
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
+use tl_jobs::{marks::{next, By}, Verb};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
 pub const NAME: &str = "test";
