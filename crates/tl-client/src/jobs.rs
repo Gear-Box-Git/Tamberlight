@@ -283,6 +283,8 @@ impl Jobs {
             "about": d.summary,
             "route": [{ "name": self.site(&d.from) }, { "name": self.site(&d.to) }],
             "terms": self.terms(d),
+            // What goes wrong and what it costs. Nobody takes a job without having been told.
+            "warnings": d.mishaps.iter().map(|m| m.warning.as_str()).collect::<Vec<_>>(),
         })
     }
 
@@ -345,6 +347,9 @@ impl Jobs {
         let mut t = vec![];
         if let Some(client) = self.content.clients.get(&d.client) {
             t.push(["Posted by".to_owned(), client.name.clone()]);
+        }
+        if d.trust > 0 {
+            t.push(["Trust needed".into(), format!("{} of 5", d.trust)]);
         }
         if d.crates > 0 {
             t.push(["Room needed".into(), count(d.crates, "crate")]);
@@ -522,6 +527,22 @@ mod tests {
         }
         let d = &jobs.content.jobs["courier_yusufs_glasses"];
         assert_eq!(jobs.job(&card(1, "courier_yusufs_glasses", 6), d)["drops"][0][2], json!([25.0, 1.2, -8.0]));
+    }
+
+    #[test]
+    fn a_job_says_what_a_mistake_costs_before_it_is_taken() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let all: Vec<(String, JobDef)> = jobs.content.jobs.iter().map(|(k, d)| (k.clone(), d.clone())).collect();
+        jobs.hear(&GameEvent::Jobs { offers: all.iter().zip(1..).map(|((k, _), id)| card(id, k, 0)).collect(), active: vec![], balance: 0 });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        let shown: BTreeMap<_, _> = v["offers"].as_array().unwrap().iter().map(|o| (o["id"].as_u64().unwrap(), o)).collect();
+        for ((key, d), id) in all.iter().zip(1..) {
+            let o = shown[&id];
+            assert_eq!(o["warnings"], json!(d.mishaps.iter().map(|m| &m.warning).collect::<Vec<_>>()), "{key}");
+            assert_eq!(o["terms"].as_array().unwrap().iter().any(|t| t[0] == "Trust needed"), d.trust > 0, "{key}");
+        }
+        assert!(all.iter().any(|(_, d)| !d.mishaps.is_empty() && d.trust > 0));
     }
 
     /// Boards offer the work of both ports, so a job can be taken 100 million metres from its first step.

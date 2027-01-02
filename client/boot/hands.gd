@@ -8,6 +8,8 @@ const FACING := 0.35
 ## What a story asks to be looked at comes before a board, a person or a door right beside it, which are
 ## there again once it is done, metres.
 const STORY_FIRST := 3.0
+## Whoever the story waits for comes before somebody else who stands with them, metres.
+const AWAITED_FIRST := 1.5
 const EYES := 1.6
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
@@ -35,6 +37,8 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
+const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
 ## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
 const TRADES: Array[String] = ["corrin_hall", "vantry",
 	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
@@ -248,7 +252,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_repair":
 				t["action"] = _interact(id, p["name"])
 				t["why"] = {"TooFar": "Your ship has to stand on the pad here.", "Gone": "Your ship needs no repairs.", "Busy": "They are working on your ship already.", "NotAllowed": "You cannot pay for this repair."}
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -316,7 +320,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else -AWAITED_FIRST if p.get("awaited", false) else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
@@ -344,6 +348,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Ship desk"
 		"terminal" when _trade and p["name"].begins_with("term_ships"):
 			return "Look at ships for sale"
+		"terminal" when NOTICES.has(p["name"]):
+			return NOTICES[p["name"]]
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):

@@ -67,6 +67,11 @@ func _open_world(from: Node) -> bool:
 	if DirAccess.dir_exists_absolute("user://test"):
 		print("PLAY JOBS: this player already has a test world, which would be lost. Use an empty XDG_DATA_HOME or APPDATA.")
 		return false
+	if OS.has_environment("PLAY_JOBS_TALK"):
+		boot.ui.state.notice.connect(func(text: String, _tone: String) -> void: print("        notice: %s. Hull %s, %s" % [text, boot.ui.state.ship.get("hull"), boot.ui.state.combat.get("status")]))
+		Game.combat.connect(func(e: Dictionary) -> void:
+			if e["type"] == "Happened":
+				print("        combat: ", e["text"]))
 	Game.replied.connect(func(_seq: int, why: String) -> void:
 		if why != "":
 			refused.append(why))
@@ -973,9 +978,10 @@ func _steer(ship: Transform3D, to: Vector3, stay: bool) -> void:
 	var closing := _coming(ship, to)
 	var ahead: bool = way.z < -0.95
 	if not stay:
-		var most := clampf(d * 0.25, 15.0, 120.0)
+		# Walls hurt. Slow enough at the gate to turn for the next one, and no speed while the nose comes round.
+		var most := clampf(d * 0.12, 15.0, 120.0)
 		_hold(KEY_W, ahead and closing < most)
-		_hold(KEY_S, ahead and closing > most * 1.3)
+		_hold(KEY_S, ahead and closing > most * 1.2 or not ahead and boot.ui.controls.throttle > 0.0)
 		return
 	var gap := d - (90.0 if _fights else 20.0)
 	var want := clampf(sqrt(maxf(gap, 0.0) * 8.0), 0.0, 300.0)

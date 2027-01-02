@@ -961,11 +961,16 @@ func _worn_rooms(m: ShipModel) -> void:
 		_ok(m._all_rooms.ambient_color_energy >= ShipModel.ROOM_SOFT * ShipModel.SOFTER.get(m.data.name, 1.0) - 0.001, "the rooms are darker than they should be")
 	if m._rooms == null:
 		return
+	for over: Texture2D in [ShipFiles.GRAIN, load(PlaceMaterials.DIR + "tex/wear_a.png")]:
+		var covers := over.get_image()
+		if covers.is_compressed():
+			covers.decompress()
+		_ok(absf(covers.get_pixel(9, 9).a - (1.0 - 1.0 / PlaceMaterials.UNDER)) < 0.02, "the joints between panels are hidden under %s" % over.resource_path)
 	var worn := 0
 	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
 		for i in g.mesh.get_surface_count():
 			var k := g.mesh.surface_get_material(i) as BaseMaterial3D
-			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.jpg"):
+			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.png"):
 				worn += 1
 				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
 	_ok((worn > 0) == (m.data.name not in ShipFiles.SPOTLESS), "the rooms are %s" % ("dirty" if worn else "all flat colours"))

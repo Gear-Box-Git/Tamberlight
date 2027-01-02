@@ -371,6 +371,19 @@ fn far_away_and_impossible_requests_are_refused() {
     assert_eq!(p.ask(StoryAsk::Choose { option: "offer".into() }), Err(Refusal::Invalid), "not asked yet");
 }
 
+/// The marshal has a part in this chapter of Find the Marrow. Her own story would take its place.
+#[test]
+fn whoever_is_in_the_chapter_does_not_offer_another_story() {
+    let mut p = Play::new();
+    p.g.play_story(ANN, "marrow", "hearing").unwrap();
+    p.run(5);
+    for who in ["ilse", "nadia"] {
+        p.news.clear();
+        talk(&mut p, who);
+        assert!(p.news.iter().any(|n| matches!(n, StoryNews::Talk { offer: None, .. })), "{who}: {:?}", p.news);
+    }
+}
+
 /// Bob joins, and Ann's party.
 fn party(p: &mut Play) {
     p.g.join(BOB, "Bob").unwrap();

@@ -15,15 +15,17 @@ fn people_can_walk_between_spots_and_through_nothing() {
         all.entry(name).or_default().push(s.spot.at.into());
     }
     let (mut wrong, mut found, mut asked) = (Vec::new(), 0, 0);
+    // The rooms of an outpost have shut doors between them, so its people keep to their rooms. Towns are open.
+    let small = |name: &str| library.setting.home(name).is_some_and(|h| h.residents < 40);
     for (name, stands) in &all {
         let place = &tl_sim::scene().iter().find(|b| b.name == *name).unwrap().place;
         let t = Instant::now();
         let ways = Ways::new(place, stands);
-        let (made, mut here, mut slow) = (t.elapsed(), 0, 0.0f64);
+        let (made, mut here, mut tried, mut slow) = (t.elapsed(), 0, 0, 0.0f64);
         for (i, a) in stands.iter().enumerate() {
             // One in three, which is enough to find a fault and quick.
             for b in stands.iter().skip(i + 1).chain(&ways.exits).step_by(3) {
-                asked += 1;
+                tried += 1;
                 let t = Instant::now();
                 let Some(way) = ways.way(*a, *b) else { continue };
                 slow = slow.max(t.elapsed().as_secs_f64());
@@ -45,7 +47,16 @@ fn people_can_walk_between_spots_and_through_nothing() {
             }
         }
         println!("{name}: {here} ways, {} exits, made in {made:.0?}, slowest way {:.0} ms", ways.exits.len(), slow * 1000.0);
-        found += here;
+        if small(name) {
+            // But each of them can at least walk to somebody else, or out.
+            for a in stands {
+                if !stands.iter().chain(&ways.exits).any(|b| b.distance(*a) > 0.5 && ways.way(*a, *b).is_some()) {
+                    wrong.push(format!("{name}: no way from {a:.2}"));
+                }
+            }
+            continue;
+        }
+        (found, asked) = (found + here, asked + tried);
     }
     println!("{found} of {asked}");
     wrong.dedup();

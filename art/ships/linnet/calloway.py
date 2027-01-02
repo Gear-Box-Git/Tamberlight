@@ -493,9 +493,142 @@ def paint_hull(reg, hull, seams):
     reg.streaks(a, .15, b, .85, 40, .3, "#9A8562", .05)
 
 
+_edge = {}
+
+
+def edge(hull, z):
+    """The curve where the dark belly at height z ends, as (s, q) on the starboard side. The tiles are cut and the gold line laid
+    along this same one: cut at one height, a coarse skin steps out in corners wherever the belly is shallow."""
+    key = (id(hull), z, detail())
+    if key not in _edge:
+        ss = np.linspace(hull.s0, hull.s1, 2000)
+        under = [s for s in ss if hull.params(s)[1] < z]
+        a, b = under[0], under[-1]
+        t = np.linspace(0, math.pi, (97, 49, 17)[detail()])          # closer together at the ends, where it turns in across the keel
+        s = a+(b-a)*(1-np.cos(t))/2
+        q = np.array([hull.q_at(v, z) for v in s])
+        q[0] = q[-1] = 0
+        flat = np.c_[s, [v*hull.perimeter(u) for u, v in zip(s, q)]]
+        keep = {0, len(s)-1}
+        def bend(i, j):                                               # keep only the points the curve bends at: every one of them cuts the skin
+            if j-i > 1:
+                a, v = flat[i], flat[j]-flat[i]
+                d = [abs(v[0]*(p[1]-a[1])-v[1]*(p[0]-a[0])) for p in flat[i+1:j]]
+                k = int(np.argmax(d))
+                if d[k]/np.linalg.norm(v) > hull.s1*5e-4:
+                    keep.add(i+1+k)
+                    bend(i, i+1+k)
+                    bend(i+1+k, j)
+        bend(0, len(s)-1)
+        keep = sorted(keep)
+        _edge[key] = s[keep], q[keep]
+    return _edge[key]
+
+
+def _q(hull, s, x, z):
+    """q (port and starboard alike) of the point of the section at s that lies nearest (x, z)."""
+    px, pz, d, _ = hull._half(float(np.clip(s, hull.s0, hull.s1)))
+    p, a = np.array((abs(x), z)), np.c_[px[:-1], pz[:-1]]
+    v = np.c_[px[1:], pz[1:]]-a
+    t = np.clip(((p-a)*v).sum(1)/np.maximum((v*v).sum(1), 1e-18), 0, 1)
+    i = int(np.argmin(((a+v*t[:, None]-p)**2).sum(1)))
+    return float(d[i]+(d[i+1]-d[i])*t[i])/2
+
+
+def _split(poly, vals, new):
+    """A polygon's corners where vals is at least 0, and where it is at most 0."""
+    hi, lo = [], []
+    for i, c in enumerate(poly):
+        j = (i+1) % len(poly)
+        if vals[i] >= 0:
+            hi.append(c)
+        if vals[i] <= 0:
+            lo.append(c)
+        if vals[i]*vals[j] < 0:
+            x = new(c, poly[j], vals[i]/(vals[i]-vals[j]))
+            hi.append(x)
+            lo.append(x)
+    return hi, lo
+
+
+def _union(pieces, v, old, es, eq):
+    """The slices of one face put together again, without the points along its own straight sides that only the slicing needed."""
+    side = {(a[0], b[0]): a for p in pieces for a, b in zip(p, p[1:]+p[:1]) if a[0] != b[0]}
+    rim = {a: (b, c) for (a, b), c in side.items() if (b, a) not in side}
+    if not rim:
+        return pieces
+    loop, k = [], next(iter(rim))
+    while k in rim:
+        k2, c = rim.pop(k)
+        loop.append(c)
+        k = k2
+    if rim:                                                           # in more than one part: leave it sliced
+        return pieces
+    i = 0
+    while len(loop) > 3 and i < len(loop):
+        a, b, c = loop[i-1], loop[i], loop[(i+1) % len(loop)]
+        u, w = np.subtract(v[b[0]], v[a[0]]), np.subtract(v[c[0]], v[b[0]])
+        if b[0] not in old and abs(float(np.interp(b[2], es, eq, 0, 0))-b[3]) > 1e-6 and np.linalg.norm(np.cross(u, w)) <= 1e-7*np.linalg.norm(u)*np.linalg.norm(w)+1e-12:
+            del loop[i]
+        else:
+            i += 1
+    return [loop]
+
+
 def tiled(m, hull, z, at=(0, 0, 0)):
-    """Dark heat tiles on everything painted below height z, with a clean edge. at: where the mesh's origin sits on the ship."""
-    parts.cut(m, "tile", ((0, 0, -1), at[2]-z))
+    """Dark heat tiles on everything painted below the belly's edge at height z. at: where the mesh's origin sits on the ship."""
+    if hasattr(hull, "x"):                                            # the liner's keels carry no line on the edge: one height does
+        parts.cut(m, "tile", ((0, 0, -1), at[2]-z))
+    es, eq = edge(hull, z) if not hasattr(hull, "x") else (None, None)
+    out, made, qs = [], {}, {}
+    def corner(k, uv):
+        if k not in qs:
+            x, y, h = np.add(m.v[k], at)
+            s = y+hull.o
+            qs[k] = s, _q(hull, s, x, h)
+        return k, uv, *qs[k]                                          # point, texture place, s, q
+    def new(a, b, t):
+        w = tuple(u+(v-u)*t for u, v in zip(m.v[a[0]], m.v[b[0]]))
+        key = tuple(round(float(c), 6) for c in w)
+        if key not in made:
+            made[key] = len(m.v)
+            m.v.append(w)
+        return (made[key], tuple(u+(v-u)*t for u, v in zip(a[1], b[1])) if a[1] else None, a[2]+(b[2]-a[2])*t, a[3]+(b[3]-a[3])*t)
+    def keep(poly, mat, smooth, uv):
+        ids = [c[0] for c in poly]
+        if len(set(ids)) > 2:
+            out.append((tuple(ids), mat, smooth, [c[1] for c in poly] if uv else None))
+    for ids, mat, smooth, uv in m.f:
+        if mat != "paint" or es is None:
+            out.append((ids, mat, smooth, uv))
+            continue
+        poly = [corner(k, u) for k, u in zip(ids, uv or [None]*len(ids))]
+        below = [float(np.interp(c[2], es, eq, 0, 0))-c[3] for c in poly]
+        lo, hi = min(c[2] for c in poly), max(c[2] for c in poly)
+        cuts = [float(v) for v in es if lo+1e-6 < v < hi-1e-6]
+        at_cuts = [float(np.interp(v, es, eq)) for v in cuts]
+        most, least = max(at_cuts, default=0), min(at_cuts, default=1)
+        if max(below) <= 1e-6 and most <= min(c[3] for c in poly)+1e-6:
+            out.append((ids, mat, smooth, uv))
+        elif min(below) >= -1e-6 and least >= max(c[3] for c in poly)-1e-6:
+            out.append((ids, "tile", smooth, uv))
+        else:
+            parts_ = {"tile": [], mat: []}
+            for cut_at in cuts+[None]:
+                if cut_at is None:
+                    piece, poly = poly, []
+                else:
+                    poly, piece = _split(poly, [c[2]-cut_at for c in poly], new)
+                if len(piece) < 3:
+                    continue
+                g = [float(np.interp(c[2], es, eq, 0, 0))-c[3] for c in piece]
+                dark, pale = _split(piece, g, new) if max(g) > 1e-6 else ([], piece)
+                parts_["tile"].append(dark)
+                parts_[mat].append(pale)
+            for name, pieces in parts_.items():
+                for p in _union([p for p in pieces if len({c[0] for c in p}) > 2], m.v, set(ids), es, eq):
+                    keep(p, name, smooth, uv)
+    m.f = out
     spots = {}
     def place(k):
         if k not in spots:
@@ -528,8 +661,40 @@ def trim(ship, hull, belt, belly, s0, s1, tail, holes, w=.016, out=.003):
     """Gold line with a thin copper one under it from s0 to s1, and a gold edge along the belly tiles."""
     stripe(ship, hull, belt, w, GILT, s0, s1, holes, out)
     stripe(ship, hull, belt-w*2.6, w*.42, COPPER, s0, s1, holes, out)
-    under = [s for s in np.linspace(tail, hull.s1, 400) if hull.params(s)[1] < belly-.02]
-    stripe(ship, hull, belly, w*.6, GILT, under[0], under[-1], holes, .004)
+    belly_line(ship, hull, belly, w*.6, tail, holes)
+
+
+def belly_line(ship, hull, z, w, tail, holes, out=.007):
+    """Gold line of even width on the edge of the belly tiles, from `tail` on, broken at the holes."""
+    if detail() == 2:
+        return
+    es, eq = edge(hull, z)
+    ss = sorted({float(v) for v in es if v > tail} | {float(v) for v in hull.lines(hull.s1/45*(1, 2)[detail()], (), max(tail, es[0]), es[-1])} | {float(e) for h in holes for e in h[:2] if max(tail, es[0]) < e < es[-1]} | {float(max(tail, es[0]))})
+    for side in (1, -1):
+        rows = []
+        for s in ss:
+            q = float(np.interp(s, es, eq))
+            p, near = np.array(hull.point(s, q)), []
+            for ds, dq in ((.01, 0), (0, .001)):                      # along the ship and round it: they give the skin's normal
+                near.append(np.subtract(hull.point(min(hull.s1, s+ds), q+dq), hull.point(max(hull.s0, s-ds), max(0, q-dq))))
+            n = np.cross(near[1], near[0])
+            n *= np.sign(n @ np.subtract(hull.point(s, q, 1.0), p))/(np.linalg.norm(n) or 1)
+            i = ss.index(s)
+            a, b = ss[max(0, i-1)], ss[min(len(ss)-1, i+1)]
+            across = np.cross(n, np.subtract(hull.point(b, float(np.interp(b, es, eq))), hull.point(a, float(np.interp(a, es, eq)))))
+            across /= np.linalg.norm(across) or 1
+            if q < 1e-6:                                              # where the sides meet under the keel both end on the same two points
+                across = np.array((0.0, math.copysign(1, across[1]), 0.0))
+            rows.append([(p+across*k*w/2+n*out)*(side, 1, 1) for k in (-1, 1)])
+        for (s, a), (t, b) in zip(zip(ss, rows), zip(ss[1:], rows[1:])):
+            mid, q = (s+t)/2, float(np.interp((s+t)/2, es, eq))
+            q = q if side > 0 else 1-q
+            if any(h[0] < mid < h[1] and h[2]-1e-6 <= q <= h[3]+1e-6 for h in holes):
+                continue
+            quad = [a[0], a[1], b[1], b[0]]
+            up = np.cross(quad[1]-quad[0], quad[3]-quad[0])+np.cross(quad[3]-quad[2], quad[1]-quad[2])
+            away = np.subtract(hull.point(mid, q), (0, mid-hull.o, hull.params(mid)[3]))
+            ship.outside.add([tuple(map(float, v)) for v in quad], [(0, 1, 2, 3) if up @ away > 0 else (3, 2, 1, 0)], GILT)
 
 
 def lettering(ship, hull, text, high, s, z, mat=INK, gap=" ", sides=(False, True), out=.004):
@@ -791,10 +956,12 @@ def main_engine(ship, i, x, y, z, r, length, thrust=1.0):
 
 
 def jets(ship, hull, spots, r=.05):
-    """Small thrusters: spots are (name, s, q). Four nozzles sunk in a brass plate that follows the skin."""
+    """Small thrusters: spots are (name, s, q). Four nozzles on a brass plate that lies on the skin, square to it."""
     for name, s, q in spots:
-        p, o = np.array(hull.point(s, q)), np.array(hull.point(s, q, 1.0))
-        n = (o-p)/np.linalg.norm(o-p)
+        p = np.array(hull.point(s, q))
+        along, round_ = (np.subtract(hull.point(s+a, q+b), hull.point(s-a, q-b)) for a, b in ((.05, 0), (0, .002)))
+        n = np.cross(round_, along)                                  # the hull narrows to its ends: square to the section is not square to the skin
+        n *= np.sign(n @ np.subtract(hull.point(s, q, 1.0), p))/np.linalg.norm(n)
         R = r*3.3
         m = P.lathe([(R, -R*.35), (R, .006), (R*.94, .012), (0, .012)], BRASS, 32 if furnish.SOFT else 24)
         if fine() or detail() == 1 and furnish.SOFT:

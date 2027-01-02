@@ -41,6 +41,11 @@ impl Fight {
         boarder.map_or(Holds::Nobody, |(a, _)| Holds::Boarders(*a))
     }
 
+    /// How many of her crew can still fight for her.
+    pub fn fighting(&self, ship: EntityId) -> usize {
+        self.crew(ship).filter(|(_, f)| f.body.is_up() && !f.given_up).count()
+    }
+
     /// Her crew, alive or not.
     pub fn crew(&self, ship: EntityId) -> impl Iterator<Item = (AccountId, &Fighter)> {
         self.fighters.iter().filter(move |(_, f)| matches!(&f.mind, Some(m) if matches!(m.of, npc::Of::Ship { ship: s, .. } if s == ship))).map(|(a, f)| (*a, f))

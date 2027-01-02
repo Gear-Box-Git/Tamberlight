@@ -12,6 +12,7 @@ class Cast extends Node:
 	var poses: Array = []
 	func story_scene(_keep: PackedStringArray) -> Array: return items
 	func story_poses() -> Array: return poses
+	func story_strolls() -> Array: return [] # nobody is on their way
 
 const LINE := "\\(near: Place\\(\"(\\w+)\"\\), at: \\(([-\\d.]+), ([-\\d.]+), ([-\\d.]+)\\), yaw: ([-\\d.]+), busy: (\\w+)\\)"
 

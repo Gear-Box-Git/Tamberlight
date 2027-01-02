@@ -137,20 +137,13 @@ static func _takes_wear(m: BaseMaterial3D) -> bool:
 
 
 static func _wear(m: BaseMaterial3D) -> void:
-	var made := m.albedo_color
-	m.albedo_color = Color(minf(made.r * PlaceMaterials.WEAR_BACK, 1.0), minf(made.g * PlaceMaterials.WEAR_BACK, 1.0), minf(made.b * PlaceMaterials.WEAR_BACK, 1.0))
-	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	m.detail_albedo = load(PlaceMaterials.DIR + "tex/wear_a.jpg")
-	m.uv2_triplanar = true
-	m.uv2_triplanar_sharpness = 4.0
-	m.uv2_scale = Vector3.ONE / ROOM_WEAR_SIZE
+	PlaceMaterials.lay_over(m, "wear", ROOM_WEAR_SIZE)
 	_follow_detail(m)
 
 
 static func _set_grain() -> void:
 	for m in _grained:
-		m.detail_enabled = Quality.level("detail") >= 2
+		PlaceMaterials.show_over(m, Quality.level("detail") >= 2)
 
 
 static func _shared(m: BaseMaterial3D, level: int) -> Material:

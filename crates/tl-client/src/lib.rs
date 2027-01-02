@@ -19,6 +19,7 @@ pub mod seam;
 pub mod social;
 mod strolls;
 pub mod tales;
+mod trams;
 mod variant;
 pub mod view;
 pub mod walker;
