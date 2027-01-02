@@ -75,6 +75,8 @@ pub enum LawScene {
     Marshal,
     /// This place goes into Lockdown.
     Lockdown,
+    /// A Crackdown here, and a checkpoint for the ship you fly.
+    Checkpoint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -13,6 +13,7 @@ from ..kit.waymarks import waymarks
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, SLOPE, TALL, armour, bx, plate
 from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..ostrell.common import DOOR_HOLE, chunk, deck, door, ground, inside, outer_door, pad, ramp, room, shell, slab
 
 WORN = dict(miss=0.13, tone=(0.35, 0.85), course=1.4)
@@ -131,6 +132,23 @@ def build():
     p.point("bed_1", "bed", (-0.4, 0, 1.7), 1.5, label="Sleep")
     shelf = Mesh().merge(OSTRELL.pieces["ob_p_shelf"], (0, 0, 0), scale=(1.0, 1.24, 0.9))
     p.moving("door_hidden", "door", shelf, (-0.8, 0, 7.05), (-1.05, 0, 0), 2.5, yaw=180, radius=1.6, use_at=(-0.8, 0, 6.2))
+    # what people live with here: rugs to keep the plate floor off the feet, what they own, and a second shelf behind the bar
+    k = Mesh()
+    D.rug(k, -0.2, 1.7, 1.5, 4.9, "#7E3A31", "#C9B295", across=True)
+    D.wall(k, -2.72, 3.45, 90, lambda w: (D.trunk(w, 0, color="#5B6250"), D.trunk(w, 0, 0.3, "#7A4A34", (0.5, 0.24, 0.34))), solid=(0.66, 0.56, 0.42))
+    D.wall(k, -2.72, 0.35, 90, lambda w: (D.boots(w, 0.0), D.bag(w, -0.52, "#5B6250")))
+    p.put("ob_p_shelf_b", (4.7, 0, 4.9), -90)
+    D.rug(k, -18.6, -16.0, 4.4, 6.4, "#5B6250", "#C9B295")
+    pb.cot(k, (-18.9, 0, 4.0), 90)
+    k.collide((0.9, 0.5, 2.0), (-18.9, 0.25, 4.0))
+    D.wall(k, -12.1, 3.1, -90, lambda w: (D.jerrycans(w, -0.2, 3, "#8A5A34"), D.trunk(w, 0.85, color="#5B6250")), solid=(1.9, 0.4, 0.4))
+    b = Mesh()  # flat on the leaning wall over them
+    pb.notice_board(b, (0, 0, 0), 0, ("b_ore", "b_cards", "b_map"), cols=3, w=1.1, h=0.5)
+    k.merge(b, (-12 - (1.85 - KNEE) * LEAN / (H - KNEE) - 0.004, 1.85, 2.0), ry(-90) @ rx(SLOPE))
+    b = Mesh()
+    D.picture(b, 0, 0, 1.0, 0.62, 1)
+    k.merge(b, (1.2, 1.9, 8.6 + (1.9 - KNEE) * LEAN / (H - KNEE) + 0.004), rx(SLOPE))
+    p.own_mesh("belongings", k, far=45, indoors=True)
     # stash
     for x, y, z, c, a in ((3.8, 0, 11.2, "white", 3), (3.8, 1.25, 11.2, "orange", -6), (2.3, 0, 11.6, "teal", 8), (4.2, 0, 9.6, "green", 0)):
         p.put(f"pr_crate_{c}", (x, y, z), a, tint="#A89A88")
