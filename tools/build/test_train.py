@@ -136,7 +136,7 @@ class Merging(unittest.TestCase):
         sweep.assert_not_called()
         self.assertEqual(api.call_args.args[-1], "inputs[only]=7 8")
 
-    def joined(self, *labels, pushed=0, hours=0):
+    def joined(self, *labels, pushed=0, hours=0, red=()):
         """Which pull requests a group takes, out of branches pr1, pr2 and so on with these labels. The last was labelled first."""
         given = (train.datetime.now(train.timezone.utc) - train.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
         for n in range(1, len(labels) + 1):
@@ -152,7 +152,9 @@ class Merging(unittest.TestCase):
             self.asked.append((path, *args))
             n = int(re.search(r"/(\d+)|$", path)[1] or 0)
             if path.startswith("pulls?"):
-                return [{"number": i, "title": "x", "draft": False, "labels": [{"name": l} for l in ls]} for i, ls in enumerate(labels, 1)]
+                return [{"number": i, "title": "x", "draft": False, "head": {"sha": str(i)}, "labels": [{"name": l} for l in ls]} for i, ls in enumerate(labels, 1)]
+            if path.startswith("commits/"):  # a label afterwards skips the job
+                return {"check_runs": [{"conclusion": c, "started_at": t} for c, t in (("skipped", "3"), ("failure" if n in red else "success", "2"), ("failure", "1"))]}
             if "/events" in path:
                 return [{"event": "labeled", "label": {"name": "land"}, "created_at": f"2027-01-01T0{9 - n}:00:00Z"}, {"event": "labeled", "label": {"name": "first"}, "created_at": given}]
             return [{"body": train.CLASHES}] * pushed if "/comments?" in path else []
@@ -168,6 +170,12 @@ class Merging(unittest.TestCase):
     def test_whoever_waits_longest_goes_first(self):
         self.three()
         self.assertEqual(self.joined(["land"], ["land"], ["land"]), "3 2")
+
+    def test_one_with_a_red_quick_check_stops_nobody(self):
+        """Three groups in two hours stopped on stand-in print in a model that one of them had just made."""
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["land"], red=(3,)), "2 1")
+        self.assertIn(("issues/3/labels/land", "-X", "DELETE"), self.asked)
 
     def test_nobody_pushes_out_the_one_that_is_first(self):
         """One pull request was pushed out four times in an evening, each time by work landing beside it."""
@@ -198,6 +206,15 @@ class Merging(unittest.TestCase):
 
 def pull(number, *labels):
     return {"number": number, "labels": [{"name": l} for l in ("land", *labels)]}
+
+
+class Waking(unittest.TestCase):
+    def test_a_label_pushes_no_waiting_group_aside(self):
+        """Ten that had to land for a release lost their turn to the label of an eleventh."""
+        for states, starts in (((), True), (("completed", "cancelled"), True), (("in_progress", "completed"), True), (("pending", "in_progress"), False), (("queued",), False)):
+            with mock.patch.object(train, "api", return_value={"workflow_runs": [{"status": s} for s in states]}), mock.patch.object(train, "again") as again, contextlib.redirect_stdout(io.StringIO()):
+                train.wake()
+            self.assertEqual(again.called, starts, states)
 
 
 class Blaming(unittest.TestCase):
@@ -331,6 +348,13 @@ class Areas(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 build.checked(stuck, 60, still=1)
         self.assertIn("a.jpg", said.getvalue())
+
+    def test_the_shares_of_the_still_tests_leave_nothing_out(self):
+        todo = [("a",), ("b", "x"), ("c",), ("d",), ("e",)]
+        one, two = build.share(todo, "still1"), build.share(todo, "still2")
+        self.assertEqual(sorted(one + two), todo)
+        self.assertLessEqual(len(one) - len(two), 1)
+        self.assertEqual([build.share(todo, part) for part in (None, "still")], [todo, todo])
 
     def test_the_shares_of_the_rust_tests_leave_nothing_out(self):
         for package, folder in (("tl-bots", "tests"), ("tl-server", "crates/tl-server/tests")):

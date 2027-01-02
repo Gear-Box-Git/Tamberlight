@@ -10,6 +10,12 @@ const GUARD := "Hire a bodyguard"
 const ESCORT := "Hire an escort"
 const GUNNER := "Hire a gunner"
 const BOUNTY := "Post a bounty"
+## How crates carried can be paid. Only they have something to sell afterwards, so only they can share it.
+const WAYS: Array[String] = ["Fixed pay", "Share of the profit", "Both"]
+const FIXED := 0
+const SHARE := 1
+const BOTH := 2
+const SHARE_DAYS := 14 ## as in crates/tl-jobs/src/contracts.rs
 ## People you can hire: the contract, what the row says, and what they do for the pay.
 const HIRES := {
 	GUARD: ["contract_guard", "Someone to look after you", "Paid for each minute they are close to you",
@@ -28,6 +34,10 @@ var pay := 0
 var bond := 0
 var hours := 24
 var minutes := 30
+var way := FIXED
+var percent := 25
+var least := 100
+var costs := 0
 
 
 ## People the law wants, whom a bounty can name.
@@ -43,6 +53,8 @@ func first_ask() -> void:
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["NotEnoughMoney"]:
 		return "You do not have enough credits. The pay, or the deposit, is set aside at once."
+	if group == SEND and way != FIXED and words == UiWords.REFUSALS["NotAllowed"]:
+		return "You can offer a share once you have finished ten jobs. Crates that already owe a share cannot owe another."
 	if group == GUNNER and words == UiWords.REFUSALS["NotAllowed"]:
 		return "None of your ships here has a turret."
 	if words == UiWords.REFUSALS["Gone"] and (group == BOUNTY or _bounty(_shown())):
@@ -118,7 +130,10 @@ func fill_lists() -> void:
 		else:
 			var c: Dictionary = r[1]
 			var line := "%s, from %s" % [UiWords.crates(c["count"], "minute"), c["from"]] if _by_minute(c) else "%s to %s, with %s" % [c["from"], c["to"], c["poster"]] if _escorts(c) else "Bring in %s alive" % c["about"] if _bounty(c) else "%s, %s to %s" % [_goods(c), c["from"], c["to"]]
-			list_row(r[0], c["title"], line, [["pay", UiWords.number(c["pay"])]], r[0] == chosen, _pick.bind(r[0]))
+			var facts := [["pay", UiWords.number(c["pay"])]] if c["pay"] > 0 else []
+			if c.get("share", 0.0) > 0.0:
+				facts.append(["share", UiWords.percent(c["share"])])
+			list_row(r[0], c["title"], line, facts, r[0] == chosen, _pick.bind(r[0]))
 
 
 ## Work that is about a person and paid by the minute.
@@ -179,12 +194,19 @@ func fill_detail() -> void:
 		facts.append(["Wanted", c["about"]])
 	elif not _escorts(c):
 		facts.append(["Cargo", _goods(c)])
-	facts.append(["Pays", "%s credits" % UiWords.number(c["pay"])])
+	var shares: bool = c.get("share", 0.0) > 0.0
+	facts.append(["Pays", "No fixed pay" if shares and c["pay"] == 0 else "%s credits" % UiWords.number(c["pay"])])
+	if shares:
+		facts.append(["Share of the profit", UiWords.percent(c["share"])])
+		facts.append(["At least", UiWords.credits(c["least_share"])])
+		facts.append(["Costs taken off first", UiWords.credits(c["costs"])])
 	for f: Array in facts:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if c["bond"] > 0:
 		_detail.add_child(UiKit.fact("Deposit they leave" if c["mine"] else "Deposit you leave", "%s credits" % UiWords.number(c["bond"])))
 	_detail.add_child(UiKit.fact("Time to finish", UiWords.crates(c["hours"], "hour")))
+	if shares:
+		_share_terms(c["mine"], c["pay"], roundi(c["share"] * 100), c["least_share"], c["costs"])
 	if c["mine"]:
 		foot_button("Take it down, and get the pay back", ask.bind({"type": "Unpost", "id": c["id"]}))
 	else:
@@ -194,7 +216,11 @@ func fill_detail() -> void:
 func _send(pile: Array) -> void:
 	var sites: Array = contracts().get("sites", [])
 	_detail.add_child(UiKit.wrapped("Have %s carried" % str(pile[0]["name"]).to_lower(), "Heading"))
-	_detail.add_child(UiKit.wrapped("Someone signs, loads your crates and flies them there. They are paid when the crates arrive. If they lose them, you keep their deposit."))
+	_detail.add_child(UiKit.wrapped(["Someone signs, loads your crates and flies them there. They are paid when the crates arrive. If they lose them, you keep their deposit.",
+		"Someone signs and flies your crates there. Nothing is paid for arriving. They get part of what you sell the crates for.",
+		"Someone signs and flies your crates there. They are paid when the crates arrive, and get part of what you sell them for."][way]))
+	if way != FIXED:
+		_share_terms(true, pay if way == BOTH else 0, percent, least, costs, true)
 	if sites.is_empty():
 		return
 	to = posmod(to, sites.size())
@@ -203,14 +229,40 @@ func _send(pile: Array) -> void:
 	foot_button("To: %s" % sites[to]["name"], func() -> void:
 		to += 1
 		_redraw())
+	foot_button("Paid by: %s" % WAYS[way], func() -> void:
+		way = (way + 1) % WAYS.size()
+		_redraw())
 	count = clampi(count, 1, pile.size())
 	_amount("Crates", 1, mini(24, pile.size()), count, false, func(n: int) -> void: count = n)
-	_amount("Pay in credits", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	if way != SHARE:
+		_amount("Pay in credits", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	if way != FIXED:
+		_amount("Share out of 100", 1, 90, percent, false, func(n: int) -> void: percent = n)
+		_amount("Share at least, in credits", 50, 1_000_000, least, true, func(n: int) -> void: least = n)
+		_amount("Your costs, in credits", 0, 1_000_000, costs, true, func(n: int) -> void: costs = n)
 	_amount("Deposit in credits", 0, 1_000_000, bond, true, func(n: int) -> void: bond = n)
 	_amount("Hours to finish", 1, 72, hours, false, func(n: int) -> void: hours = n)
 	var items := pile.slice(0, count).map(func(c: Dictionary) -> String: return c["item"])
 	_post_button({"type": "Post", "kind": "contract_haul", "about": "", "count": count, "from": "", "to": sites[to]["key"], "crates": items,
-		"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": bond, "hours": hours})
+		"flat": pay if way != SHARE else 0, "share_bp": percent * 100 if way != FIXED else 0, "least_share": least if way != FIXED else 0,
+		"costs": costs if way != FIXED else 0, "bond": bond, "hours": hours})
+
+
+## The same words for the one who posts and the one who signs: an example in credits first, then the rules.
+func _share_terms(mine: bool, flat: int, part: int, at_least: int, off: int, posting := false) -> void:
+	var seller := "you sell" if mine else "the poster sells"
+	var worker := "they get" if mine else "you get"
+	var sale := 1000 + off
+	var cut := (sale - off) * part / 100
+	var words := "Example: the crates sell for %s. Less %s of costs, %d%% is %s." % [UiWords.credits(sale), UiWords.credits(off), part, UiWords.credits(cut)]
+	words += (" That is under the least, so %s %s" if cut < at_least else " So %s %s") % [worker, UiWords.credits(maxi(cut, at_least))]
+	words += ", and %s for arriving." % UiWords.credits(flat) if flat > 0 else "."
+	_detail.add_child(UiKit.wrapped(words))
+	_detail.add_child(UiKit.wrapped("The share is paid as %s. Only sales within %d days of the work ending count. The share comes to at least %s, paid by the end of those days. If only some crates arrive, that least shrinks to match." \
+		% [seller, SHARE_DAYS, UiWords.credits(at_least)], "Quiet"))
+	_detail.add_child(UiKit.wrapped("Profit here is what the crates sell for after the port's cut, less the agreed costs. Each crate counts for at least its usual price, even if it is sold cheaply or given away.", "Quiet"))
+	if posting:
+		_detail.add_child(UiKit.wrapped("The least is set aside now. What your sales have already paid of it comes back to you after those days.", "Quiet"))
 
 
 func _hire() -> void:
@@ -251,8 +303,9 @@ func _price(w: Dictionary) -> void:
 
 ## The pay is set aside at once, so without it the button is off and says why.
 func _post_button(post: Dictionary) -> void:
-	var short: bool = state.money != null and pay > state.money
-	foot_button("Post it, and set %s aside" % UiWords.credits(pay), ask.bind(post), short)
+	var held: int = post["flat"] + post["least_share"]
+	var short: bool = state.money != null and held > state.money
+	foot_button("Post it, and set %s aside" % UiWords.credits(held), ask.bind(post), short)
 	if short:
 		_foot.add_child(UiKit.wrapped("You do not have enough credits for that pay.", "Quiet"))
 

@@ -10,10 +10,15 @@ const WHITE := Color(5, 4.8, 4.2)
 const ORANGE := Color(4.0, 1.5, 0.35)
 const SHIELD := Color(0.7, 1.9, 2.4)
 const STUN := Color(1.6, 2.2, 4.5)
+## Softened, a flash swells and fades over this long, and another starting in its place within half of it is
+## left out: the two halves add up to a steady glow.
+const SOFT_LIFE := 0.72
 
 var _dash: Batch
 var _flash: Batch
 var _smoke: Batch
+## Softened flashes that are still young: [at, velocity, size, age, whether it is a beam].
+var _young: Array[Array] = []
 
 
 func _ready() -> void:
@@ -51,11 +56,23 @@ func dash(at: Vector3, vel: Vector3, life: float, length: float, width: float, c
 
 ## A beam that is there at once and fades.
 func beam(from: Vector3, to: Vector3, width: float, colour: Color) -> void:
-	if from.distance_to(to) > 0.1:
-		_dash.add((from + to) / 2.0, Vector3.ZERO, 0.12, width, to - from, colour)
+	if from.distance_to(to) <= 0.1:
+		return
+	var life := 0.12
+	if Soften.on():
+		if _covered((from + to) / 2.0, Vector3.ZERO, width, true):
+			return
+		life = SOFT_LIFE
+		colour *= Soften.DIM
+	_dash.add((from + to) / 2.0, Vector3.ZERO, life, width, to - from, colour)
 
 
 func flash(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -> void:
+	if Soften.on():
+		if _covered(at, vel, size, false):
+			return
+		life = maxf(life, SOFT_LIFE)
+		colour *= Soften.DIM
 	_flash.add(at, vel, life, size, Vector3.UP, colour)
 
 
@@ -64,7 +81,18 @@ func smoke(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -
 	_smoke.add(at, vel, life, size, Vector3.UP, colour)
 
 
+## Whether a softened flash about as big is young where this one would be. Remembers it if not.
+func _covered(at: Vector3, vel: Vector3, size: float, line: bool) -> bool:
+	for y: Array in _young:
+		if y[4] == line and y[2] >= size * 0.7 and at.distance_to(y[0] + y[1] * y[3]) < maxf(size, 1.0):
+			return true
+	_young.append([at, vel, size, 0.0, line])
+	return false
+
+
 func burst(at: Vector3, vel: Vector3, count: int, speed: float, life: float, colour: Color, toward := Vector3.ZERO) -> void:
+	if Soften.on():
+		colour *= 0.5
 	for i in count:
 		var way := (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() + toward).normalized()
 		dash(at, vel + way * speed * randf_range(0.3, 1.0), life * randf_range(0.4, 1.0), 0.02 * speed, 0.05, colour)
@@ -74,9 +102,12 @@ func shift(by: Vector3) -> void:
 	for b: Batch in [_dash, _flash, _smoke]:
 		if b.multimesh.visible_instance_count > 0:
 			b.position += by
+	for y: Array in _young:
+		y[0] += by
 
 
 func clear() -> void:
+	_young.clear()
 	for b: Batch in [_dash, _flash, _smoke]:
 		b.clear()
 
@@ -87,8 +118,13 @@ func count() -> int:
 
 
 func _process(dt: float) -> void:
+	for y: Array in _young:
+		y[3] += dt
+	_young = _young.filter(func(y: Array) -> bool: return y[3] < SOFT_LIFE / 2.0)
 	for b: Batch in [_dash, _flash, _smoke]:
 		b.step(dt)
+	for b: Batch in [_dash, _flash]:
+		b.paint.set_shader_parameter("soft", 1.0 if Soften.on() else 0.0)
 	# One haze for all of them: toward the newest, as a fight is mostly in one place.
 	var camera := get_viewport().get_camera_3d()
 	if count() > 0 and camera and VfxRoot.current:

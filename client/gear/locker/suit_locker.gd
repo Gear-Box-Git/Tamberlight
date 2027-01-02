@@ -52,10 +52,10 @@ func arrange(v: VBoxContainer) -> void:
 	_fill_paints()
 
 
-## There is no keyboard on the screen, so a controller cannot type the number.
+## A controller's accept brings up keys on the screen, so only a keyboard is told to press Enter.
 func _number_words() -> String:
 	if controls != null and controls.device != "keys":
-		return "None. Up to 3 figures, typed on a keyboard"
+		return "None. Up to 3 figures"
 	return "None. Type up to 3 figures, then Enter"
 
 

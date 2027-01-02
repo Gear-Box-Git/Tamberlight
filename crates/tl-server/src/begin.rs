@@ -2,6 +2,8 @@
 //! in `data/jobs/starts.ron`, which brings a small ship of their own and is taken for them at once.
 
 use super::*;
+use std::sync::Mutex;
+use tl_sim::room_to_stand;
 
 /// Marks for people in the hall. `arrive_1` and so on are tried first, then these.
 const HALL: &str = "corrin_hall";
@@ -10,33 +12,63 @@ const MARKS: [&str; 2] = ["hall", "arrive"];
 /// Metres between two people who have just arrived.
 const APART: f64 = 1.5;
 
-impl<S: Storage> Game<S> {
-    /// A free spot in the hall where new players begin. `None` if there is no hall in this world.
-    pub(super) fn arrivals(&self) -> Option<FootState> {
-        self.arrivals_in(scene().iter().find(|b| b.place.name == HALL)?)
-    }
+/// Where people can be put in a hall, best first, and whether each spot is clear, once that is known.
+struct Floor(Vec<(FootState, Option<bool>)>);
 
-    /// A free spot in the hall of any port.
-    pub(super) fn arrivals_in(&self, hall: &Built) -> Option<FootState> {
+impl Floor {
+    fn new(hall: &Built) -> Self {
         let numbered = (1..).map_while(|i| hall.place.spawn(&format!("arrive_{i}")));
         let marks: Vec<_> = numbered.chain(MARKS.iter().filter_map(|m| hall.place.spawn(m))).map(|p| standing(&hall.out(p.at, p.rot()))).collect();
-        let around = self.around();
-        let free = |f: &FootState| !self.people.values().any(|p| p.foot.frame == f.frame && p.foot.pos.distance(f.pos) < APART);
-        // Everybody stands on the marks: beside them, in rings that grow.
-        let beside = marks.iter().flat_map(|f| {
-            (1..=6).flat_map(move |ring| (0..6 * ring).map(move |i| {
-                let way = DQuat::from_rotation_y(f64::from(i) / f64::from(6 * ring) * std::f64::consts::TAU) * DVec3::X;
-                FootState { pos: f.pos + f.basis * way * (APART * f64::from(ring)) + f.up() * 0.1, ..*f }
-            }))
-        });
-        // A ring round a mark near the wall reaches out through it.
+        // Beside the marks, in rings that grow. A ring round a mark near the wall reaches out through it.
         let rooms: Vec<_> = hall.place.volumes("interior").collect();
         let indoors = |f: &FootState| {
             let at = hall.pose.rot.inverse() * (f.pos - hall.pose.pos);
             rooms.iter().any(|r| (at - r.at).abs().cmplt(r.half).all())
         };
-        let found = marks.iter().copied().chain(beside).filter(free).find_map(|mut f| (indoors(&f) && make_room(&mut f, &around) && free(&f) && indoors(&f)).then_some(f));
-        found.or_else(|| marks.first().copied())
+        let beside = (1..=6).flat_map(|ring| marks.iter().flat_map(move |f| (0..6 * ring).map(move |i| {
+            let way = DQuat::from_rotation_y(f64::from(i) / f64::from(6 * ring) * std::f64::consts::TAU) * DVec3::X;
+            FootState { pos: f.pos + f.basis * way * (APART * f64::from(ring)) + f.up() * 0.1, ..*f }
+        })));
+        let mut out: Vec<(FootState, Option<bool>)> = Vec::new();
+        for f in marks.iter().copied().chain(beside).filter(indoors) {
+            // Rings of neighbouring marks cross.
+            if out.iter().all(|o| o.0.pos.distance(f.pos) > APART * 0.4) {
+                out.push((f, None));
+            }
+        }
+        Self(out)
+    }
+}
+
+impl<S: Storage> Game<S> {
+    /// A free spot in the hall where new players begin. `None` if there is no hall in this world.
+    pub(super) fn arrivals(&self, who: AccountId) -> Option<FootState> {
+        self.arrivals_in(who, scene().iter().position(|b| b.place.name == HALL)?)
+    }
+
+    /// A free spot in the hall of any port, or the emptiest when there is none.
+    pub(super) fn arrivals_in(&self, who: AccountId, at: usize) -> Option<FootState> {
+        let (hall, copy) = (&scene()[at], Some((at, self.copy_for(who, at).0)));
+        let around = self.around();
+        let here: Vec<_> = self.people.iter().filter(|(a, p)| **a != who && p.foot.frame == hall.pose.frame && !copies::parted(self.copies.of(**a), copy)).map(|(_, p)| p.foot.pos).collect();
+        let nearest = |f: &FootState| here.iter().map(|p| p.distance(f.pos)).fold(f64::INFINITY, f64::min);
+        static FLOORS: Mutex<BTreeMap<&str, Floor>> = Mutex::new(BTreeMap::new());
+        let mut floors = FLOORS.lock().unwrap_or_else(|e| e.into_inner());
+        let floor = floors.entry(&hall.place.name).or_insert_with(|| Floor::new(hall));
+        // Which spots are clear of walls and furniture is tried once for each. Crates may lie about now.
+        let empty = Around { world: &self.world, doors: &AllDoors::default(), ships: Vec::new(), crates: Vec::new(), tick: self.tick };
+        let mut best: Option<(f64, FootState)> = None;
+        for (f, clear) in &mut floor.0 {
+            let room = nearest(f);
+            if best.is_some_and(|b| b.0 >= room) || !*clear.get_or_insert_with(|| room_to_stand(f, &empty, true)) || !room_to_stand(f, &around, true) {
+                continue;
+            }
+            best = Some((room, *f));
+            if room >= APART {
+                break;
+            }
+        }
+        best.map(|b| b.1).or_else(|| floor.0.first().map(|f| f.0))
     }
 
     /// What they can choose from, or nothing once they have.

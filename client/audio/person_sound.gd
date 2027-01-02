@@ -192,6 +192,9 @@ func _on_footfall(_left: bool, at: Vector3, force: float, n: Near) -> void:
 	# An ordinary walk has a force of 0.38. Crouched steps come with much less.
 	var db := clampf(linear_to_db(force / (0.8 if run else 0.38)), -14.0, 2.0)
 	_step(n, "run" if run else "walk", at, db, force * 0.8)
+	# A guard or an enemy at your back. Residents, whom the server does not know, are only the crowd.
+	if n.id >= 0 and n.id != _me and _carry(n) > SILENT:
+		director.steps_behind(at, SoundBank.shared().items["step/concrete_walk"]["gain"] + db + _carry(n))
 	if randf() < (0.6 if run else 0.3):
 		_play(n, "foot/cloth", _hips(n), db - 4.0)
 

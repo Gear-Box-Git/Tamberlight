@@ -21,7 +21,7 @@ func _init() -> void:
 
 
 ## `strike` is one of World.surroundings.strikes, and the rest as seen from the camera.
-func show_strike(strike: Dictionary, up: Vector3, storm_at: Vector3, top: float) -> void:
+func show_strike(strike: Dictionary, light: float, up: Vector3, storm_at: Vector3, top: float) -> void:
 	if strike.id != _id:
 		_id = strike.id
 		mesh = shape(_id, top)
@@ -29,7 +29,7 @@ func show_strike(strike: Dictionary, up: Vector3, storm_at: Vector3, top: float)
 	back = (back - up * back.dot(up)).normalized()
 	position = strike.at
 	basis = Basis(up.cross(back), up, back)
-	paint.set_shader_parameter("light", float(strike.light))
+	paint.set_shader_parameter("light", light)
 	visible = true
 
 

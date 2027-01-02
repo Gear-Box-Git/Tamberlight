@@ -77,7 +77,6 @@ var _shelf := {}
 var _scars: Variant = null
 var _tried_at := {} ## the counter that a gun was taken to the range from
 var _from_bench := false ## and it was on the workbench there
-var _fov := 0.0
 var _let_go_first := false ## the trigger was pressed while stopped, and does nothing until let go
 
 
@@ -452,10 +451,9 @@ func _recoil(dt: float) -> void:
 
 
 func _zoom() -> void:
-	if _fov == 0.0:
-		_fov = _camera.fov
+	var fov: float = UiSettings.shared().get_value("fov")
 	var power: float = maxf(1.25, spec().get("zoom", 1.0))
-	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_fov) / 2.0) / lerpf(1.0, power, aimed)))
+	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) / 2.0) / lerpf(1.0, power, aimed)))
 
 
 # What is here to do

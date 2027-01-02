@@ -56,6 +56,16 @@ func wear_slate(it: UiWristSlate) -> void:
 		rig.cradle_mount().add_child(_straps)
 
 
+## Another player looks at their slate, or puts it away. Only that it is lit can be seen, never what is on it.
+func read(on: bool) -> void:
+	if slate == null or slate.raised() == on or (not on and slate.fold <= 0.0):
+		return
+	if on:
+		slate.open()
+	else:
+		slate.close()
+
+
 func _process(dt: float) -> void:
 	step(dt)
 
