@@ -467,6 +467,20 @@ fn large_ships_towed_to_the_ring_keep_clear_of_each_other() {
     }
 }
 
+/// The menu's wreck lies nine kilometres off, and her job is on the board.
+#[test]
+fn a_wreck_to_bring_in_can_be_had() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.turn_on(tl_server::preview::Preview::Combat).unwrap();
+    for kind in ["wren", "scrap"] {
+        ask(&mut game, TestAsk::Go { to: format!("wreck/{kind}"), ship: true }).unwrap();
+        wait(&mut game, 2.0, None);
+    }
+    let on: Vec<_> = game.jobs().offers(ANN).into_iter().map(|o| o.def).filter(|d| d.starts_with("wreck_")).collect();
+    assert_eq!(on, ["wreck_corrin_ring_stray", "wreck_corrin_ring_wren"]);
+    assert!(ask(&mut game, TestAsk::Go { to: "wreck/nobody".into(), ship: true }).is_err());
+}
+
 /// Testers look at places that are on no list: any spot on a moon, in a cave, or in the storm.
 #[test]
 fn any_spot_on_a_moon_can_be_typed_in() {
@@ -528,7 +542,7 @@ fn every_row_of_the_menu_leads_somewhere() {
                 model = to;
             }
             // Animals, beaten ships and stories are met where they are, and need more than a place.
-            let by_name = !["animal/", "beaten/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
+            let by_name = !["animal/", "beaten/", "wreck/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
             if !matches!(what, "foot" | "ship") || !by_name {
                 continue;
             }
