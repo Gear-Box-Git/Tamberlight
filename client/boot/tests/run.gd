@@ -98,6 +98,30 @@ func _run() -> void:
 	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
 
+	# First Landing: old switches, the generator and a door that needs it. None can be put back, so then nothing is offered,
+	# and its lamps burn only while the generator runs.
+	var ruin := Place.new()
+	ruin.place = "first_landing"
+	ruin.position = Vector3(0, 0, 9000)
+	all.add_child(ruin)
+	all.places[6] = ruin
+	for i in 600:
+		if ruin.is_built: break
+		await process_frame
+	for old: Array in [["term_power_2", "Throw the old switch", false], ["term_start", "Start the old generator", true], ["door_old_school", "Open the door", true]]:
+		var p: Dictionary = ruin.points().filter(func(q: Dictionary) -> bool: return q["name"] == old[0])[0]
+		var at := ruin.to_global(Place._v(p["at"]))
+		expect(offer(hands, me, -1, at + Vector3(0.3, 0, 0.1), ruin.to_global(Place._v(p["origin"]))), [old[1]])
+		expect(hands.press(me, -1, use), {"type": "Interact", "target": 6, "point": old[0]})
+		expect([old[0], hands.use.has("why")], [old[0], old[2]])
+		ruin.set_point(old[0], 1.0, 0.0)
+		expect([old[0], offer(hands, me, -1, at + Vector3(0.3, 0, 0.1), ruin.to_global(Place._v(p["origin"])))], [old[0], []])
+		expect([old[0], ruin.get_node("on_term_start").visible], [old[0], old[0] != "term_power_2"])
+	ruin.set_point("term_start", 0.0, 0.0)
+	expect(ruin.get_node("on_term_start").visible, false)
+	all.places.erase(6)
+	ruin.queue_free()
+
 	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
 	var number := 20
 	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:
@@ -267,12 +291,12 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
-	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	# An outpost's counter trades as well. Maps hang in some places and aboard some ships.
 	var outpost := Desks.new()
 	outpost.position = Vector3(0, 0, -3000)
 	all.add_child(outpost)
 	all.places[6] = outpost
-	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Buy and sell"])
 	# But a weather post can be read, and that asks the server.
 	outpost.desk = "term_weather"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Read the weather"])
@@ -806,7 +830,16 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "See to your ships", "Ship desk"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Ship desk"])
+	# A repair desk names the price once the server has said it, and not while the work is going on.
+	var shop := Place.new()
+	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
+		hands.on_combat({"type": "Workshop", "price": told[0], "left": told[1]})
+		expect(hands._point_words({"name": "term_repair", "kind": "terminal"}, shop), told[2])
+	shop.free()
+	# A shop desk sells wherever the server has a shop.
+	var shops := RegEx.create_from_string("outpost: \"([^\"]+)\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/market/outposts.ron")))
+	expect(hands.TRADES.slice(2), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))

@@ -109,6 +109,64 @@ fn every_pump_and_job_board_at_an_outpost_works() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A repair desk says what it would cost, takes that, and the ship is whole. It did nothing once.
+#[test]
+fn every_repair_desk_at_an_outpost_mends_a_ship() {
+    let mut g = open(&MemoryStorage::new());
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    let (ship, _) = g.ship(item).unwrap();
+    let mut places = HashMap::<String, EntityId>::new();
+    let (mut mended, mut bad) = (0, vec![]);
+    for b in scene().iter().filter(|b| b.is_outpost()) {
+        let Some(desk) = b.place.point("term_repair") else { continue };
+        let there = land(&mut g, b);
+        g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
+        let whole = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+        g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole * 0.9;
+        g.take_out();
+        run(&mut g, 2);
+        let mut price = None;
+        for (_, m) in g.take_out() {
+            match m {
+                ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } => drop(places.insert(name, id)),
+                ToClient::Combat(bytes) => {
+                    for t in tl_combat::decode_all::<tl_combat::Tell>(&bytes).unwrap() {
+                        if let tl_combat::Tell::Workshop(d) = t {
+                            price = d.map(|d| d.quote.price);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let desk = Action::Interact { target: places[b.name], point: "term_repair".into() };
+        if !there {
+            assert_eq!((price, ask(&mut g, desk)), (None, Err(Refusal::TooFar)), "{}: no ship is near", b.name);
+            g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole;
+            continue;
+        }
+        let had = g.jobs().ledger().credits(ANN);
+        let asked = ask(&mut g, desk.clone());
+        let paid = had - g.jobs().ledger().credits(ANN);
+        let again = ask(&mut g, desk.clone());
+        let mut hull = 0.0;
+        for _ in 0..60 {
+            run(&mut g, 1);
+            hull = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+            if hull >= whole {
+                break;
+            }
+        }
+        if asked.is_err() || paid <= 0 || price != Some(paid) || again != Err(Refusal::Busy) || hull < whole || ask(&mut g, desk) != Err(Refusal::Gone) {
+            bad.push(format!("{}: {asked:?}, {price:?} asked, {paid} paid, then {again:?}, hull {hull} of {whole}", b.name));
+        }
+        mended += 1;
+        let entry = tl_ledger::Entry::credits(tl_ledger::Holder::wallet(tl_ledger::MINT), tl_ledger::Holder::wallet(ANN), paid.max(0));
+        g.give(TxId(rand::random()), &entry);
+    }
+    assert!(mended > 22 && bad.is_empty(), "{mended} mended\n{}", bad.join("\n"));
+}
+
 /// The weather posts, relays and radios had screens that did nothing.
 #[test]
 fn every_weather_post_and_relay_has_something_to_say() {

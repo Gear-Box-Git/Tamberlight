@@ -89,7 +89,7 @@ func _slide() -> void:
 		var leaf: Node3D = model.leaves[id]
 		if not leaf.has_meta("shut"):
 			leaf.set_meta("shut", leaf.transform)
-		var open: float = _open.get(id, [0.0])[0]
+		var open := smoothstep(0.0, 1.0, _open.get(id, [0.0])[0])  # eased, as the doors of places are
 		var move := Transform3D(Basis.IDENTITY, Vector3(SLIDE * open, 0, 0))
 		if _rolls(id):  # up on to its drum
 			move = Transform3D(Basis.from_scale(Vector3(1, 1.0 - 0.94 * open, 1)), Vector3.ZERO)

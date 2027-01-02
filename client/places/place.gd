@@ -83,7 +83,8 @@ func _ready() -> void:
 		build()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_advance(delta)
 	PlaceGlow.tune(get_viewport())
 
 
@@ -324,18 +325,24 @@ func _is_clutter(longest: float, far: float) -> bool:
 func set_point(point: String, open: float, seconds := -1.0) -> void:
 	if not is_built:
 		_early[point] = open
+	if _groups.has("on_" + point):  # what burns only while a switch is on
+		_groups["on_" + point].visible = open > 0.5
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return
-	if m.tween:
-		m.tween.kill()
-	var t: float = (m.spec.seconds if seconds < 0.0 else seconds) * absf(open - m.open)
-	if t <= 0.0:
+	m.goal = open
+	m.seconds = m.spec.seconds if seconds < 0.0 else seconds
+	if m.seconds <= 0.0:
 		_pose(m, open)
-	else:
-		m.tween = create_tween()
-		m.tween.tween_method(func(v: float) -> void: _pose(m, v), m.open, open, t)
 	point_moved.emit(point, open)
+
+
+## Moves doors and lifts on their way, as the server does (Doors::step in crates/tl-sim/src/place.rs): a lift waits
+## until the doors at its landings have shut, or it left through them and through the floor under whoever rides it.
+func _advance(delta: float) -> void:
+	for m: Dictionary in _movers.values():
+		if m.open != m.goal and not m.landings.any(func(d: String) -> bool: return _movers[d].open > 0.0):
+			_pose(m, move_toward(m.open, m.goal, delta / m.seconds))
 
 
 func point_open(point: String) -> float:
@@ -362,7 +369,8 @@ func _group(group: String) -> Node3D:
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
 		# So are the numbers of all but one of the hangars that this is a model of: Bays shows each its own.
-		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
+		# What belongs to a switch, `on_` and its name, waits for that.
+		n.visible = group != "standin_ship" and not group.begins_with("on_") and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
@@ -546,11 +554,32 @@ func _own_models() -> void:
 func _take_movers() -> void:
 	for p: Dictionary in data.points:
 		if p.moves:
-			var m := {"node": null if hull else get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
+			var m := {"node": null if hull else get_node(NodePath(p.name)), "spec": p, "open": 0.0, "goal": 0.0, "seconds": 0.0, "landings": []}
 			_movers[p.name] = m
 			_pose(m, 0.0)
 			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
 				_light_car(m.node)
+	_take_landings()
+
+
+## Which lift each landing door (`door_lift*`) opens onto: the one with a floor nearest to it, as Place::landing in Rust.
+func _take_landings() -> void:
+	for door: String in _movers:
+		if not door.begins_with("door_lift"):
+			continue
+		var at := _v(_movers[door].spec.at)
+		var nearest := ""
+		var far := INF
+		for lift: String in _movers:
+			var s: Dictionary = _movers[lift].spec
+			if s.kind != "lift":
+				continue
+			for floor_at: Vector3 in [_v(s.origin), _v(s.origin) + _v(s.travel)]:
+				if floor_at.distance_squared_to(at) < far:
+					far = floor_at.distance_squared_to(at)
+					nearest = lift
+		if nearest != "":
+			_movers[nearest].landings.append(door)
 
 
 ## The lamps of a shaft stay behind, and a car between two floors was black. This one rides along.
@@ -586,7 +615,8 @@ func _is_mover(name: String) -> bool:
 func _pose(m: Dictionary, open: float) -> void:
 	m.open = open
 	var s: Dictionary = m.spec
-	var e := smoothstep(0.0, 1.0, open)
+	# A lift keeps to the server's steady pace, or whoever rides it floats over its floor or sinks through it.
+	var e := open if s.kind == "lift" else smoothstep(0.0, 1.0, open)
 	if m.node == null:  # the ship draws its own doors
 		hull.set_group(StringName(s.name), e)
 		return
