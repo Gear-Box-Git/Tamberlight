@@ -298,23 +298,73 @@ def window(w, h, frame=STEEL, glass="glass", depth=.05, r=.06, bar=.05):
     return m
 
 
-def _pull(s):
-    from .fittings import handle as bar
-    return bar(.24, RED, .010, .045).turned("y", 90).turned("z", -90*s)
+PROUD = .018                                             # nothing on a sliding leaf stands further out than this: it has to pass inside its wall
 
 
-def door_leaf(w, h, mat="lining", stripe=None, thick=.06, port=True):
-    """Inside door, centred on X, standing on z = 0, facing -Y and +Y."""
-    m = box(w, thick, h, mat, .015, (0, 0, h/2))
+def _pull(s, t, at):
+    """A cup let into the face of a leaf, with a bar across it to take hold of. s: which face, t: half the thickness, at: (x, z)."""
+    w, h, deep = .070, .200, min(.016, t*.75)
+    turn = lambda r, y: [(s*-x+at[0], s*y, z+at[1]) for x, z in r]
+    edge, lip, hole = rounded(w+.024, h+.024, .020), rounded(w+.018, h+.018, .017), rounded(w, h, .012)
+    rows = [turn(edge, t-.002), turn(edge, t+.0052), turn(lip, t+.0070), turn(hole, t+.0070), turn(hole, t-deep)]
+    n, m = len(edge), Mesh()
+    m.v = [p for r in rows for p in r]
+    for i, mat in enumerate((STEEL, STEEL, STEEL, DARK)):
+        m.f += [((i*n+k, (i+1)*n+k, (i+1)*n+(k+1) % n, i*n+(k+1) % n), mat, False, None) for k in range(n)]
+    m.f.append((tuple(range(4*n, 5*n))[::-1], BLACK, False, None))
+    m = m if _outward(m, n) else m.flipped()
+    return m.join(rod((at[0], s*(t-.001), at[1]-h/2-.002), (at[0], s*(t-.001), at[1]+h/2+.002), .0075, RED, 10))
+
+
+def _outward(m, n):
+    """True if the flat lip of a cup faces away from the leaf."""
+    a, b, c = (np.array(m.v[i]) for i in m.f[2*n][0][:3])
+    return np.cross(b-a, c-a)[1]*a[1] > 0
+
+
+def door_leaf(w, h, mat="lining", stripe=None, thick=.06, port=True, win=(.24, .34), wz=None, side=1):
+    """Inside door, centred on X, standing on z = 0, facing -Y and +Y. It slides into its wall, so the pull is let into it and nothing
+    stands further out than PROUD. The window goes right through. side: which edge the pull is near."""
+    t, wz, pz = thick/2, wz or h*.74, h*.74
+    out = [(-w/2, 0), (w/2, 0), (w/2, h), (-w/2, h)]
+    within = lambda d: [(-w/2+d, d), (w/2-d, d), (w/2-d, h-d), (-w/2+d, h-d)]
+    hole = lambda g: [(x, y+wz) for x, y in rounded(win[0]-2*g, win[1]-2*g, max(.01, .05-g))]
+    pull = (side*min(w*.40, w/2-.055), h*.5)
+    cup = [(x+pull[0], y+pull[1]) for x, y in rounded(.082, .212, .014)]
+    m, bev = Mesh(), .008 if fine() else 0
+    port = port and fine()
+    face = lambda outline, holes, y: [sheet(outline, holes, y, mat).turned("x", 90)]
     for s in (-1, 1):
-        for z in (h*.25, h*.74):
-            m.join(box(w*.78, .012, h*.36, mat, .005, (0, s*(thick/2+.004), z)))
-        if stripe:
-            m.join(box(w*.98, .006, .07, stripe, 0, (0, s*(thick/2+.004), h*.5)))
-        m.join(_pull(s).at(w*.40, s*thick/2, h*.5))
-    if port and fine():
-        for s in (-1, 1):
-            m.join(window(.24, .34, STEEL, "glass", .02, .05, .03).turned("x", -90*s).at(0, s*(thick/2+.014), h*.74))
+        def put(g, s=s):                                 # drawn for the face at -Y; the other is the same one turned over
+            m.join(g if s < 0 else g.moved(np.diag([1.0, -1, 1, 1])))
+        put(face(within(bev), ([hole(.01)] if port else [])+([cup] if fine() else []), t)[0])
+        for z in (h*.25, pz):
+            pw, ph = w*.78, h*.36
+            if z == pz and port:
+                o = [(x, y+pz) for x, y in ((-pw/2, -ph/2), (pw/2, -ph/2), (pw/2, ph/2), (-pw/2, ph/2))]
+                i = [(x-math.copysign(.005, x), y-math.copysign(.005, y-pz)) for x, y in o]
+                put(face(i, [hole(.01)], t+.010)[0])
+                v = [(x, -y, z_) for r, y in ((o, t-.002), (o, t+.005), (i, t+.010)) for x, z_ in r]
+                put(Mesh().add(v, [(4*j+k, 4*j+(k+1) % 4, 4*j+4+(k+1) % 4, 4*j+4+k) for j in (0, 1) for k in range(4)], mat))
+            else:
+                put(box(pw, .012, ph, mat, .005, (0, -(t+.004), z)))
+        if stripe:                                       # ends at the rim of the cup instead of running across it
+            x0, x1, rim = -w*.49, w*.49, .047
+            for a, b in ((x0, pull[0]-rim), (pull[0]+rim, x1)) if fine() else ((x0, x1),):
+                if b-a > .006:
+                    put(box(b-a, .006, .07, stripe, 0, ((a+b)/2, -(t+.001), h*.5)))
+        if fine():
+            m.join(_pull(s, t, pull))
+    edge = [(within(bev), -t), (out, -t+bev), (out, t-bev), (within(bev), t)] if bev else [(out, -t), (out, t)]
+    v = [(x, y, z) for r, y in edge for x, z in r]
+    m.add(v, [(4*j+k, 4*j+(k+1) % 4, 4*j+4+(k+1) % 4, 4*j+4+k)[::-1] for j in range(len(edge)-1) for k in range(4)], mat)
+    if port:
+        rim = [(hole(-.006), t+.008), (hole(-.006), t+.0145), (hole(-.003), t+.0165), (hole(.022), t+.0165), (hole(.024), t+.0145)]
+        rows = [(r, -y) for r, y in rim]+[(r, y) for r, y in rim[::-1]]
+        n = len(rows[0][0])
+        v = [(x, y, z) for r, y in rows for x, z in r]
+        m.add(v, [(j*n+k, j*n+(k+1) % n, (j+1)*n+(k+1) % n, (j+1)*n+k) for j in range(len(rows)-1) for k in range(n)], STEEL)
+        m.add([(x, 0, z) for x, z in hole(.020)], [tuple(range(n))], "glass")
     return m
 
 
