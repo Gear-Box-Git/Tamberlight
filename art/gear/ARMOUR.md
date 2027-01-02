@@ -7,7 +7,7 @@ Rules that let any piece go with any other:
 
 - Lay plates on the shared skins in `worn.py` (`TORSO_SKIN`, `limb()`, `shoulder()`), never at hand-typed places, which are measured from the game's own person in a pressure suit by `measure.py`. Run it again, then rebuild, if the people or their suit change.
 - Everything is on the node of the bone it rides on: `head chest spine hips`, `hose` (Harrow's air hoses, which ride on the chest) and, for each side, `shoulder upper_arm forearm hand thigh shin foot`. Nothing crosses a joint unless it is on the bone above and stands clear of the one below.
-- Shoulder caps go on `shoulder`, which turns only half as far forward as the arm (`shoulder_cap.gd`), so a cap stays on top when aiming. Plates lower on the arm go on `upper_arm`.
+- Shoulder caps go on `shoulder`, which turns only about a third as far forward as the arm (`shoulder_cap.gd`), so a cap stays on top when aiming. Plates lower on the arm go on `upper_arm`.
 - Straps over the shoulder use `harness()`, which lies on the measured suit and passes outside its neck ring. Belts and straps right round a limb use `band()`, which rides over pockets and the fullest of the four bodies.
 - A helmet's collar stands on the suit's neck ring through `seat()`. Hide the shared suit's `plates`, `pack`, `helmet`, `visor` and `boots` when armour is worn, and keep `suit_pressure`, `gloves` and `ring_neck`.
 - Space each slot may use, above the pressure suit:
@@ -20,12 +20,22 @@ Rules that let any piece go with any other:
 - A piece is under 24,000 triangles. Keep text small and rare.
 - A wearer can have a number from 0 to 999 on the chest, shoulders and pack. `digits.py` draws the figures, and `PACK_NUMBERS` and `CHEST_NUMBERS` in `client/gear/gear_look.gd` say where they go on each set. A new set needs a line in both.
 - `test_armour.py` runs the first half of `check_armour.py` with every landing that touches `art/`.
-- `check_armour.py` looks for pieces of different slots passing through each other, for every pair of makers, more than 5 mm deep. The powered suit is only worn whole, so it is left out. It also checks that a set's outline gives away its maker. It looks at the standing pose only.
+- `check_armour.py` looks for pieces of different slots passing through each other, for every pair of makers, more than 5 mm deep, standing as they were made. The powered suit is only worn whole, so it is left out. It also checks that a set's outline gives away its maker (that half needs `stand_in.py` to have been run).
+- `check_posed.py` does the same on all four bodies in the 13 poses people are seen in, with each part put where the game puts it (`client/gear/dev/posed.gd` runs PersonRig, ShoulderCap, KneeCap and HoseSwing), and counts a fault only where it can be seen. The whole of it takes about ten minutes; `--short` takes half a minute and runs from `posed_short.json.gz`. `test_armour.py` runs both short checks with every landing that touches `art/`. Both fail on a mix that is new to `posed_known.json` or deeper in it. After a change to the poses or to the code that hangs armour, run `--keep`; after mending or accepting faults, `--accept` and `--short --accept`.
+- `client/gear/dev/mixes.gd` takes contact sheets of any mix, pose and body, and of the two suits alone.
 - `check_worn.py` puts every set on all four bodies in seven poses and lists cloth above plates and plates of one set inside each other. Joints that overlap by design are listed too, so read it as a list of places to look at, not as pass or fail.
 
 `suit_look.gd` gives the shared pressure suit and skin suit each maker's own cloth.
 
-Known faults: with the arms hanging straight down, 2 of 225 chest and arm pairs, both of different makers, touch by up to 5 mm. Deep squats and raised arms let cloth fold over the edge of some plates.
+Known faults (2 January 2027). Standing as the models were made, `check_armour.py` finds none. As people move, 467 mixes of two pieces still show one piece more than 5 mm inside another on some body in some pose, 178 of them more than 10 mm and 47 more than 20 mm. The list with depths is `posed_known.json`.
+- **Pack and side belt, when aiming (worst, to 59 mm):** the chest turns about 55 degrees against the hips, and the lower corner of most packs goes through the pouches and plates on the left hip (chest's `hips` and `spine` parts). Mending it means narrower pack bottoms or no side pouches on the left, or less twist in the animation.
+- **Shoulder plates (to 51 mm):** with arms overhead or a rifle raised, some plates still meet a collar, mostly Ostrell heavy helmets with Reefwright arms. Raised arms also swallow part of the plate into the sleeve (left shoulder when aiming up, both when climbing).
+- **Powered suit (to 51 mm):** its own forearms meet its belly and hips, and its upper arms its collar.
+- **Hands (to 45 mm):** sitting or climbing, a hand can sink into a heavy thigh plate.
+- **Harrow hoses (to 15 mm):** they cross forearm and shoulder plates when aiming and climbing, and enter some collars.
+- **Bent hips (to 15 mm):** thigh plates run into belts when crouched or seated.
+- Deep squats and raised arms let cloth fold over the edge of some plates (`check_posed.py --cloth`).
+- The shared pressure suit and skin suit themselves pucker or show a little skin at the shoulder with an arm overhead. Those meshes belong to the characters.
 
 In the game:
 - **Neck:** `ArmourModel.wear` adds a cloth hood (`NeckSeal`) with every helmet, cut from the wearer's own neck, so no skin shows when they look down.
@@ -33,4 +43,4 @@ In the game:
 - **Sitting:** `PackStow` hangs the pack on the rear of the seat. `seat_room.py` measures the room behind every ship seat into `client/gear/seat_room.json`; run it again when a cabin changes. `client/gear/dev/seated.gd` takes pictures of someone sitting down.
 - **Hoses:** `HoseSwing` swings the `hose` node between its fixed ends, `hose_in` and `hose_out`, and moves it out of the way of a raised or aiming arm. `ArmourModel.wear` adds it.
 
-Shoulder plates of one maker meet helmets and collars of every other, so `client/gear/shoulder_cap.gd` rocks and slides a plate away from the helmet or collar beside it (`head_room.gd` measures how wide those are). A plate that should move like that belongs in the part named `shoulder`, and nothing that sits low on the arm does. Under an earned jacket the game leaves out the suit that `jacket_fit.gd` says is covered; `jacket.py` writes that file.
+Shoulder plates of one maker meet helmets, collars and chest plates of every other, so `client/gear/shoulder_cap.gd` rocks and slides a plate away from whatever is beside it (`head_room.gd` measures how wide those are). A plate that should move like that belongs in the part named `shoulder`, and nothing that sits low on the arm does. Under an earned jacket the game leaves out the suit that `jacket_fit.gd` says is covered; `jacket.py` writes that file.

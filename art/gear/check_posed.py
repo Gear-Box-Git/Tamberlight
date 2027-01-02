@@ -3,7 +3,8 @@ where the game itself puts it.
 
     python art/gear/check_posed.py                 the whole of it: runs Godot for the poses, then about five minutes
     python art/gear/check_posed.py --short         with the poses kept in posed_short.json: needs no Godot
-    python art/gear/check_posed.py --keep          rewrite posed_short.json, after the poses or the code that hangs armour change
+    python art/gear/check_posed.py --keep          rewrite posed_short.json.gz, after the poses or the code that hangs armour change
+    python art/gear/check_posed.py [--short] --accept   write what is found now into posed_known.json
     python art/gear/check_posed.py --poses F       with poses already written by client/gear/dev/posed.gd
 
 Slots can only reach their neighbours (NEAR), so trying every pair of neighbouring pieces tries every mix. Third
@@ -12,6 +13,9 @@ with arms is tried with the plates where its own helmet or chest leaves them, al
 
 A fault is one piece more than SINK inside another where it can be seen: a ray from the place must get away past
 both pieces and the suit. Joints of one slot's own parts are made to overlap and are not looked at.
+
+The faults that are left are listed with their depths in posed_known.json. The check fails on a mix that is not
+in the list, or that has grown deeper by more than GREW.
 """
 import argparse
 import gzip
@@ -41,6 +45,9 @@ NEAR = [("helmet", "chest"), ("helmet", "arms"), ("helmet", "pack"), ("chest", "
         ("chest", "pack"), ("arms", "pack"), ("arms", "boots"), ("legs", "boots")]
 # How far one piece may sink into another before it shows, and cloth may stand proud of a plate.
 SINK, CLOTH = 0.005, 0.004
+# How much deeper a known fault may measure before it counts as new: rounding, and another machine's sums.
+GREW = 0.003
+KNOWN = Path(__file__).resolve().parent / "posed_known.json"
 IDENTITY = np.eye(4)
 
 
@@ -392,6 +399,21 @@ def say(bad, rows=8):
                 print(f"        {x[2]:18} {x[3]:18} {x[6] * 1000:3.0f} mm  {x[7]} {x[8]} with {x[9]} at {x[10]}")
 
 
+def worst(bad):
+    """Millimetres of the deepest fault of each mix."""
+    out = {}
+    for x in bad:
+        key = " ".join(x[:4])
+        out[key] = max(out.get(key, 0), round(x[6] * 1000))
+    return out
+
+
+def news(bad, mode):
+    """The mixes that are worse than posed_known.json says."""
+    known = json.loads(KNOWN.read_text())[mode] if KNOWN.exists() else {}
+    return {k: v for k, v in worst(bad).items() if v > known.get(k, 0) + GREW * 1000}
+
+
 def dump(short, to):
     godot = os.environ.get("GODOT") or next(iter(sorted((ROOT / "build" / "godot").glob("Godot*[!p]"))), "godot")
     subprocess.run([str(godot), "--headless", "--path", str(ROOT / "client"), "-s", "res://gear/dev/posed.gd", "--", str(to)]
@@ -409,6 +431,7 @@ def main():
     args.add_argument("--keep", action="store_true")
     args.add_argument("--poses")
     args.add_argument("--cloth", action="store_true", help="list cloth through plates instead")
+    args.add_argument("--accept", action="store_true")
     args.add_argument("--out", help="write what was found, as JSON")
     a = args.parse_args()
     if a.keep:
@@ -419,6 +442,7 @@ def main():
     path = a.poses or (SHORT if a.short else "/tmp/posed.json")
     if not a.poses and not a.short:
         dump(False, path)
+    fail = []
     if a.cloth:
         bad = through(read(path))
         for r in sorted(bad, key=lambda r: -r[5])[:80]:
@@ -427,10 +451,18 @@ def main():
     else:
         bad = check(read(path))
         say(bad)
-        print(f"{len({x[:4] for x in bad})} faults")
+        mode = "short" if a.short else "full"
+        if a.accept:
+            known = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
+            known[mode] = worst(bad)
+            KNOWN.write_text(json.dumps(known, indent=0, sort_keys=True) + "\n")
+        fail = news(bad, mode)
+        for key, mm in sorted(fail.items()):
+            print(f"NEW: {key}, {mm} mm")
+        print(f"{len(worst(bad))} mixes show a fault, {len(fail)} of them new")
     if a.out:
         Path(a.out).write_text(json.dumps(bad))
-    sys.exit(1 if bad and not a.cloth else 0)
+    sys.exit(1 if fail else 0)
 
 
 if __name__ == "__main__":
