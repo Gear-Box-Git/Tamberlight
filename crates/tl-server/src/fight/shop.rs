@@ -34,8 +34,10 @@ impl Fight {
             r.left = Some(stock.unwrap_or(&Stock::default()).left(&r.id, r.price, h.now));
         }
         // What players made comes last: the others go by their place in the list.
-        let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(stored_card).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
+        let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(|s| stored_card(&self.cat, s)).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
         self.me(who, FightEvent::Shelf { rows, stored });
+        // Dirt builds up without a word, and the bench shows it.
+        self.fighters.get_mut(&who).expect("at a counter").untold = true;
         Ok(())
     }
 
@@ -45,7 +47,7 @@ impl Fight {
         let mut out = Vec::new();
         for w in wares {
             match w {
-                Ware::Guns => out.extend(self.cat.guns.iter().filter(|g| g.ammo.energy() != Energy::CuttingHeat).map(|g| {
+                Ware::Guns => out.extend(self.cat.guns.iter().map(|g| {
                     row(g.id.clone(), &g.name, "gun", g.price, format!("{} · {} rounds · {:.1} kg", g.maker.name(), g.capacity, g.weight_g / 1000.0))
                 })),
                 Ware::Parts => out.extend(self.cat.parts.iter().map(|p| row(p.id.clone(), &p.name, "part", p.price, p.line.clone()))),
@@ -330,6 +332,67 @@ impl Fight {
         let off = g.remove_part(&self.cat, slot).ok_or(Refusal::Gone)?;
         put_by(&mut kit, Stored::Part(off))?;
         self.rebuilt(h, who, tx, kit, Vec::new())
+    }
+
+    /// The gun that is on the bench: one carried or stored, never one still in the shop.
+    fn on_bench<'k>(kit: &'k mut Kit, which: &BuildFrom) -> Result<&'k mut gun::Gun, Refusal> {
+        match which {
+            BuildFrom::Carried(at) => kit.guns.get_mut(usize::from(*at)).ok_or(Refusal::Gone),
+            BuildFrom::Stored(at) => match kit.stored.get_mut(usize::from(*at)) {
+                Some(Stored::Gun(g)) => Ok(g),
+                _ => Err(Refusal::Gone),
+            },
+            BuildFrom::New(_) => Err(Refusal::Invalid),
+        }
+    }
+
+    pub(super) fn clean_gun(&mut self, h: &mut Here, who: AccountId, tx: TxId, which: BuildFrom) -> Result<(), Refusal> {
+        self.at_a_shelf(h, who)?;
+        let mut kit = self.fighters[&who].kit.clone();
+        let g = Self::on_bench(&mut kit, &which)?;
+        if g.dirt <= 0.0 {
+            return Err(Refusal::Invalid);
+        }
+        g.clean();
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
+    }
+
+    pub(super) fn repair_gun(&mut self, h: &mut Here, who: AccountId, tx: TxId, which: BuildFrom, at_most: i64) -> Result<(), Refusal> {
+        self.at_a_shelf(h, who)?;
+        let mut kit = self.fighters[&who].kit.clone();
+        let g = Self::on_bench(&mut kit, &which)?;
+        let spec = self.cat.gun(&g.spec).ok_or(Refusal::Invalid)?;
+        let price = gun::repair_price(g.condition, spec.price);
+        if price == 0 {
+            return Err(Refusal::Invalid);
+        }
+        if price > at_most {
+            return Err(Refusal::PriceMoved);
+        }
+        if h.books.credits(who) < price {
+            return Err(Refusal::NotEnoughMoney);
+        }
+        g.repair(spec, true);
+        let till = Holder::wallet(npc_account("corrin.outfitter"));
+        self.change(h, who, tx, kit, Entry::credits(Holder::wallet(who), till, price).into(), Vec::new())?;
+        Ok(())
+    }
+
+    /// Where they stand, without a bench: as far as its maker's promise goes. Harrow's goes furthest.
+    pub(super) fn mend_gun(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize) -> Result<(), Refusal> {
+        let f = &self.fighters[&who];
+        if f.hurt_by.is_some_and(|(_, t)| t.0 + 10 * SECOND > h.tick().0) || f.doing.is_some() {
+            return Err(Refusal::Busy);
+        }
+        let mut kit = f.kit.clone();
+        let g = kit.guns.get_mut(i).ok_or(Refusal::Gone)?;
+        let spec = self.cat.gun(&g.spec).ok_or(Refusal::Invalid)?;
+        if g.condition >= spec.maker.field_repair() - 0.005 {
+            return Err(Refusal::Invalid);
+        }
+        g.interrupt();
+        g.repair(spec, false);
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
     /// A gun that has just been worked on is on the bench, not in the hand.

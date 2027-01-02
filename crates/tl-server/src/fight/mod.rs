@@ -483,6 +483,7 @@ impl Fight {
         }
         self.land(h);
         self.work_guns(h);
+        self.find_ranges(h);
         self.fly(h);
         self.toss(h);
         self.live(h);
@@ -537,7 +538,7 @@ impl Fight {
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
         if f.told.holding.0.is_some() {
-            out.push(FightEvent::Holding { who: id, gun: f.told.holding.0.clone(), hold: f.told.holding.1 });
+            out.push(FightEvent::Holding { who: id, gun: f.told.holding.0.clone(), hold: f.told.holding.1, lit: f.told.holding.2 });
         }
         if self.wanted(*who) {
             out.push(FightEvent::Wanted { who: id, wanted: true });
@@ -634,6 +635,10 @@ impl Fight {
                 f.press.next_mode = true;
                 Ok(())
             }
+            A::Light { on } => {
+                f.lit = on;
+                Ok(())
+            }
             A::Clear => {
                 f.press.clear = true;
                 Ok(())
@@ -666,6 +671,9 @@ impl Fight {
             A::Rummage => self.near(h, who),
             A::Move { what, from, to, count, onto } => self.shift(h, who, tx, bag::Shift { what, from, to, count, onto }),
             A::Repack => self.repack(h, who, tx),
+            A::Clean { gun } => self.clean_gun(h, who, tx, gun),
+            A::Repair { gun, at_most } => self.repair_gun(h, who, tx, gun, at_most),
+            A::Mend { gun } => self.mend_gun(h, who, tx, gun.into()),
             A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
@@ -805,7 +813,9 @@ impl Fight {
             let gravity = f.pull(h.around);
             let g = &mut f.kit.guns[i];
             let dt = if g.reloading() { TICK_DT / s.slow_hands } else { TICK_DT };
-            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity, dust: 0.0 }, dt);
+            // Those the computer runs see to their own guns.
+            let dust = if f.mind.is_some() { 0.0 } else { care::dust_at(h.around, &f.foot, &self.data.grit) };
+            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity, dust }, dt);
             let cone = f.kit.guns[i].cone(&stats, f.hold.aimed) + f.hold.stray(&stats);
             for e in events {
                 let what = match e {
@@ -888,6 +898,32 @@ impl Fight {
             }
         }
         self.bullets.extend(shots);
+    }
+
+    /// What the sights are on, for those who aim with a range finder. Three times a second.
+    fn find_ranges(&mut self, h: &mut Here) {
+        /// Beyond this it reads nothing.
+        const REACHES: f64 = 1000.0;
+        let tick = h.tick();
+        if !tick.0.is_multiple_of(SECOND / 3) {
+            return;
+        }
+        let mut stood = shots::Stood::default();
+        let read: Vec<_> = self.fighters.iter().filter(|(_, f)| f.mind.is_none() && f.stats.is_some_and(|s| s.ranges)).map(|(who, f)| {
+            let aiming = f.hold.aimed > 0.5 && tick >= f.dead_power;
+            let frame = h.around.open_frame(&f.foot.pose());
+            let eye = Pose { frame: f.foot.frame, pos: f.eye(), rot: f.foot.view_rot() };
+            let metres = h.around.pose_in(&eye, frame).filter(|_| aiming).and_then(|p| {
+                let along = p.rot * DVec3::NEG_Z * REACHES;
+                let wall = h.around.struck(frame, p.pos, along).map(|s| s.part);
+                let person = stood.first(h.around, &self.fighters, *who, tick, frame, p.pos, along).map(|m| m.0);
+                wall.into_iter().chain(person).reduce(f64::min)
+            });
+            (*who, metres.map_or(0, |part| (part * REACHES).round() as u16))
+        }).collect();
+        for (who, range) in read {
+            self.fighters.get_mut(&who).expect("just seen").range = range;
+        }
     }
 
     fn fly(&mut self, h: &mut Here) {
@@ -1377,9 +1413,11 @@ impl Fight {
             }
             let gun = f.in_hand.and_then(|i| f.kit.guns.get(i)).map(|g| (g.spec.clone(), g.parts.clone()));
             let hold = if gun.is_some() && f.able(tick) { f.input.gun } else { GunHold::Lowered };
-            if f.told.holding.1 != hold || f.told.holding.0 != gun {
-                f.told.holding = (gun.clone(), hold);
-                seen(FightEvent::Holding { who: id, gun, hold });
+            let power = f.body.is_up() && tick >= f.dead_power;
+            let lit = f.lit && power && gun.is_some() && f.stats.is_some_and(|s| s.light_m > 0.0);
+            if f.told.holding.1 != hold || f.told.holding.0 != gun || f.told.holding.2 != lit {
+                f.told.holding = (gun.clone(), hold, lit);
+                seen(FightEvent::Holding { who: id, gun, hold, lit });
             }
             let npc = f.is_npc();
             let wanted = law.book.is_outlaw(*who);
@@ -1546,6 +1584,7 @@ fn hands(cat: &Catalogue, f: &Fighter, body: &BodySpec) -> Hands {
         reloading: g.reloading(),
         winded: r(f.hold.winded),
         rested: f.rested,
+        range: if stats.ranges { f.range } else { 0 },
     }
 }
 

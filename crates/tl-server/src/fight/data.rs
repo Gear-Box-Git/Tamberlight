@@ -103,6 +103,10 @@ pub struct FightData {
     pub air: f64,
     pub pack_waits: i64,
     pub hearing: f64,
+    /// Dust or ice in the open on each body, 0 to 1.
+    pub grit: BTreeMap<u16, f64>,
+    /// Seconds for one round of charge aboard one's own ship.
+    pub charge_s: u64,
     pub again: i64,
     pub dead_percent: i64,
     pub kinds: BTreeMap<String, KindSpec>,

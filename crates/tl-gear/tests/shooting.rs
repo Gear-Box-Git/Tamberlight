@@ -461,3 +461,33 @@ fn firing_fast_spreads_the_shots_and_a_pause_brings_them_back() {
     r.run(IDLE, 2.0);
     assert!(cone(&r) < first + 0.2, "{first} again, not {}", cone(&r));
 }
+
+#[test]
+fn a_storm_takes_many_minutes_to_make_a_gun_sound_rough_and_longer_to_jam_it() {
+    let storm = Around { gravity: 0.6, dust: 1.0 };
+    let mut r = Range::new("ostrell_p9");
+    let (mut rough, mut jammed) = (None, None);
+    // A shot every ten seconds in the worst of a storm, for an hour.
+    for i in 0..(3600.0 / TICK_DT) as u64 {
+        r.gun.mag = Some(Range::mag(&r.spec, 30));
+        let minutes = i as f64 * TICK_DT / 60.0;
+        for e in r.step(if i % 300 == 0 { PULL } else { IDLE }, storm) {
+            match e {
+                GunEvent::Rough => rough = rough.or(Some(minutes)),
+                GunEvent::Jammed => jammed = jammed.or(Some(minutes)),
+                _ => {}
+            }
+        }
+    }
+    let (rough, jammed) = (rough.expect("it warns"), jammed.unwrap_or(f64::MAX));
+    assert!(rough > 10.0, "rough after {rough} min");
+    assert!(jammed > rough + 2.0, "jammed at {jammed} min, rough at {rough}");
+}
+
+#[test]
+fn taking_the_wear_off_costs_by_the_wear() {
+    assert_eq!(tl_gear::gun::repair_price(1.0, 4200), 0);
+    assert_eq!(tl_gear::gun::repair_price(0.995, 4200), 0);
+    assert_eq!(tl_gear::gun::repair_price(0.5, 4200), 840);
+    assert_eq!(tl_gear::gun::repair_price(0.0, 4200), 1680);
+}

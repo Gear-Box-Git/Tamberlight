@@ -13,6 +13,11 @@
     pack_waits: 86400,
     // Shots and shouts carry this share of a gun's listed noise to the computer's people.
     hearing: 0.5,
+    // What blows about in the open, 0 to 1, on a still day, by body: Oru's dust, Sill's ice and Hale's
+    // metal dust. A storm adds its own. A gun in hand in a full storm sounds rough after 25 minutes.
+    grit: {2: 0.25, 3: 0.3, 4: 0.35},
+    // Aboard their own ship, each energy magazine a person carries gains one charge in this many seconds.
+    charge_s: 6,
     again: 72000,
     dead_percent: 40,
     kinds: {

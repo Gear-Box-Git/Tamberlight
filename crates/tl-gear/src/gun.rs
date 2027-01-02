@@ -206,6 +206,14 @@ pub const STILL_LOADED: f64 = 0.86;
 /// Seconds to work a pump or a lever.
 pub const WORK_S: f64 = 0.45;
 const COOLS_PER_S: f64 = 0.10;
+/// Share of a gun's price that taking all the wear off it costs.
+pub const REPAIR_SHARE: f64 = 0.4;
+
+/// Credits to take the wear off a gun that costs `price` new. Nothing for wear too small to see.
+pub fn repair_price(condition: f64, price: i64) -> i64 {
+    let worn = 1.0 - condition;
+    if worn < 0.01 { 0 } else { (worn * price as f64 * REPAIR_SHARE).ceil() as i64 }
+}
 
 impl Gun {
     pub fn new(spec: &GunSpec, seed: u64) -> Self {
@@ -250,6 +258,11 @@ impl Gun {
     pub fn clean(&mut self) {
         self.dirt = 0.0;
         self.warned = 0;
+    }
+
+    /// What it does for itself while nobody is using it.
+    pub fn rest(&mut self, spec: &GunSpec, seconds: f64) {
+        self.condition = (self.condition + spec.maker.mends_per_s() * seconds).min(1.0);
     }
 
     /// Mend it. Without a bench each maker has a limit; Harrow's is the highest.
