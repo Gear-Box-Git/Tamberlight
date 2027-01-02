@@ -97,7 +97,7 @@ def dress(p):
     p.put("pt_fuel_dolly", (-2.0, 0, -26.6), yaw=-6)
     p.point("term_fuel", "terminal", (0.4, 0, -25.0), 2.0, label="Fuel pump")
     p.put("pt_power_cart", (13.5, 0, -22.3), yaw=35)
-    p.put("pr_terminal", (31.5, 0, 9.0), yaw=-90)
+    p.put("pr_terminal_port", (31.5, 0, 9.0), yaw=-90)
     p.point("term_port", "terminal", (30.7, 0, 9.0), 1.6, label="Port office")
     hose = Mesh()
     hose.tube("plastic_orange", smooth_path([(13.62, 0.05, -21.49), (12.9, 0.05, -21.1), (11.8, 0.05, -20.4), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
