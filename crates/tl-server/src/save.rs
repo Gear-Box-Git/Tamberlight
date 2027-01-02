@@ -89,6 +89,9 @@ pub struct SavedPerson {
     /// Which of them they have on, a `tl_core::clothes::Outfit`. Loose, as the look is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outfit: Option<serde_json::Value>,
+    /// What is left in their hand tool, a `tl_gear::tool::ToolState`. Loose too: without it they have a full one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -54,6 +54,9 @@ const ALL: Array[Dictionary] = [
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
 		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},
+	{"title": "Hand tool", "about": "In the hold of a ship at Vantry with a crate, a torn suit and a small hole in the wall.", "needs": "fight", "file": "res://gear/tool_root.gd",
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "cold_medicine", 1], ["tear"]],
+		"then": "Take out the sealer and hold it on nothing to seal your suit, then on the wall to shut the hole. Pick the crate up and put it down loose, then lift it with the beam. Scan the walls, the crate and yourself with others about. The key for firing modes turns the tool to its next head."},
 	{"title": "Outposts", "about": "The gate of Rimwatch, a fort in Oru's canyon.", "needs": "outposts",
 		"asks": [["ship", "ostrell_canyon_fort"], ["foot", "ostrell_canyon_fort"]],
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
@@ -211,6 +214,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"tear": value = "Tear"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

@@ -154,14 +154,15 @@ fn others_see_the_tool_and_the_glow() {
 }
 
 #[test]
-fn switched_off_nobody_holds_a_tool() {
+fn switched_off_a_tool_works_no_rock() {
     let mut g = shut(&MemoryStorage::new(), 1_000);
     let ann = join(&mut g, ANN, stand());
     assert!(g.mining().is_none());
-    work(&mut g, ToolHead::Cutter, true, 1.0);
+    assert!(work(&mut g, ToolHead::Cutter, true, 1.0).is_empty());
+    // The hand tool itself is there from the first day.
     let snap = g.snapshot(ANN).unwrap().0;
     let me = snap.entities.iter().find(|e| e.id == ann);
-    assert!(!format!("{me:?}").contains("Cutter"));
+    assert!(format!("{me:?}").contains("Cutter"));
 }
 
 /// Every seam in the cutting at Vantry can be worked by somebody standing at it, and its crate lands

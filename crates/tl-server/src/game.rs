@@ -79,6 +79,9 @@ mod patrols;
 mod boarding;
 #[path = "airlock.rs"]
 mod airlock;
+/// The beam, patch, scan and med heads of the hand tool.
+#[path = "handtool.rs"]
+mod handtool;
 #[path = "hull_work.rs"]
 mod hull_work;
 #[path = "open_ground.rs"]
@@ -327,6 +330,8 @@ struct Person {
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
+    /// What is in that tool and what it is doing.
+    kit: handtool::Held,
     /// The air here without a helmet, looked at a few times a second.
     outside: Outside,
 }
@@ -1430,7 +1435,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), clothes, astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), clothes, astray: None, homing: None, at_door: None, tool: None, kit: self.saved_tool(who), outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1564,7 +1569,7 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
+        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()), tool: p.kit.saved() };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -1717,6 +1722,7 @@ impl<S: Storage> Game<S> {
             }
             Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
+            Action::Place { strap, .. } if self.work.beamed_by(who).is_some() => self.place_beamed(who, ctx, strap),
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),
             Action::PickUp { .. } | Action::Place { .. } if self.crates_lost => Err(Refusal::Busy),
@@ -2982,13 +2988,9 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining,
-    /// stories or animals are on.
+    /// Shows the tools in people's hands and works with them.
     fn use_tools(&mut self, walks: &HashMap<AccountId, FootInput>) {
-        if self.mining.is_none() && self.tales.is_none() && self.animals.is_none() {
-            return;
-        }
-        let full: HashSet<AccountId> = self.work.crates().filter_map(|(_, c)| c.held).collect();
+        let full: HashSet<AccountId> = self.work.crates().filter(|(id, _)| self.work.floating(*id).is_none()).filter_map(|(_, c)| c.held).collect();
         let mut workers = Vec::new();
         for (who, p) in &mut self.people {
             let busy = self.fight.as_ref().is_some_and(|f| f.gun_out(*who) || !f.may_act(*who, self.tick));
@@ -3000,6 +3002,7 @@ impl<S: Storage> Game<S> {
                 workers.push(Worker { who: *who, tool, eyes });
             }
         }
+        self.step_hand_tools();
         self.tell_stories(&workers);
         self.live_here();
         self.scan_animals(&workers);
@@ -3174,7 +3177,7 @@ impl<S: Storage> Game<S> {
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
         for (who, foot, outside, (pressure, foul), puffing, homing, lost) in moved {
-            let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
+            let held = self.work.carried_by(who).filter(|id| self.work.floating(*id).is_none()).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
             let held = held.map(|(id, _)| id);
             let Some(p) = self.people.get_mut(&who) else { continue };
@@ -3399,7 +3402,7 @@ impl<S: Storage> Game<S> {
         for (id, glow) in self.wicks.iter().flat_map(Wicks::embers) {
             all.add(Kind::Ember, sight::still(id, Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY }));
         }
-        let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
+        let held: HashMap<AccountId, EntityId> = self.work.crates().filter(|(id, _)| self.work.floating(*id).is_none()).filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
             let helmet = p.suit.helmet || self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
             let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), ..p.foot.visible(helmet) };
@@ -3408,7 +3411,8 @@ impl<S: Storage> Game<S> {
         }
         for (id, _) in self.work.crates() {
             if let Some(pose) = self.work.pose(id, &self.near()) {
-                all.add(Kind::Crate, sight::still(id, pose));
+                let vel = Velocity { linear: self.work.floating(id).map_or(DVec3::ZERO, |f| f.vel), ..Default::default() };
+                all.add(Kind::Crate, EntityState { vel, ..sight::still(id, pose) });
             }
         }
         for (id, _, pose, foot) in self.fight.iter().flat_map(|f| f.others()) {
@@ -3522,7 +3526,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn introduce(&mut self, who: AccountId, about: EntityId) {
-        for event in self.fight.as_ref().map(|f| f.intro(about)).unwrap_or_default() {
+        for event in self.fight.as_ref().map(|f| f.intro(about)).unwrap_or_default().into_iter().chain(self.beam_of(about)) {
             self.send(who, ToClient::Event(event));
         }
     }

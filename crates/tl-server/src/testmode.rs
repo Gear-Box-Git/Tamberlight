@@ -18,6 +18,8 @@ const NEXT: &str = "story";
 const BEATEN: &str = "beaten/";
 /// How far ahead a raider who runs is put, metres.
 const AHEAD: f64 = 8_000.0;
+/// Square metres of a hole that the hand tool can shut.
+const TEAR: f64 = 0.004;
 /// Steps in which the sun is looked for, seconds.
 const LOOK: u64 = 15;
 
@@ -82,6 +84,19 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
+            TestAsk::Tear => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let (Some(c), Some(f)) = (&mut self.combat, &mut self.fight) else { return Err(Refusal::NotAllowed) };
+                let hold = c.systems(id).and_then(|(_, spec)| spec.rooms.iter().position(|r| r.name == "hold")).ok_or(Refusal::Invalid)?;
+                c.systems_mut(id).ok_or(Refusal::Gone)?.rooms[hold].breach = TEAR;
+                f.tear(who);
+                let room = self.ships.get(&id).and_then(|s| cabin(&s.model)).and_then(|c| c.rooms.iter().find(|r| r.name == "hold")).ok_or(Refusal::Invalid)?;
+                let pos = DVec3::new(0.0, room.min.y, (room.min.z + room.max.z) * 0.5);
+                self.stand_up(who);
+                let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+                (me.foot, me.fell_from) = (standing(&Pose { frame: FrameId::Interior(id), pos, rot: DQuat::IDENTITY }), None);
+                Ok(())
+            }
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
             TestAsk::Jail { at } => {
                 self.stand_up(who);

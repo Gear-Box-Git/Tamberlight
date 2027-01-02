@@ -8,10 +8,12 @@
     name: "Hand tool",
     weight_g: 1450,
     swap: 0.35,
-    // Charge is in units. Heads spend it per second of use; a ship or bench socket refills it.
+    // Charge is in units. Heads spend it per second of use. Any ship with power and any room in a building refills it,
+    // and brings a new cartridge every refill_s seconds.
     cell: 600.0,
     recharge: 12.0,
     filler: 20,
+    refill_s: 10.0,
     heads: [
         (kind: Beam, name: "Beam", line: "Lifts and steers loose things", opens: None, range: 4.0, drain: 1.5,
          work: Beam(force: 1500.0, mass_1g: 140.0, mass_0g: 2500.0, speed: 2.5)),
@@ -24,6 +26,6 @@
         (kind: Drill, name: "Drill", line: "Takes samples and small ore", opens: Some(Mining), range: 1.2, drain: 5.0,
          work: Drill(kg_per_s: 0.35)),
         (kind: Med, name: "Med", line: "Closes wounds, slowly", opens: Some(Medical), range: 1.5, drain: 3.0,
-         work: Med(health_per_s: 6.0)),
+         work: Med(health_per_s: 1.5, wound_s: 8.0)),
     ],
 )

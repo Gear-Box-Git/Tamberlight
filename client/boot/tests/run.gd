@@ -494,13 +494,15 @@ func _run() -> void:
 	expect(ember.modulate.a, 0.5)
 	ember.free()
 
-	# The hand tool: only where shops are switched on and with both hands free.
+	# The hand tool: with both hands free, and the heads for work where shops are switched on.
 	var tools := ToolChoice.new()
 	var change := func(id: String) -> bool: return id == "tool_head"
 	var nothing := func(_id: String) -> bool: return false
 	var trigger := func(id: String) -> bool: return id == "tool_use"
 	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}}
+	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
 	expect(tools.input(me, change, trigger), {"tool": null, "trigger": false})
+	_tool_heads(me.duplicate(true), change, nothing)
 	me["deals"] = {"open": true}
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	var rock := SeamRock.create(1)
@@ -898,3 +900,50 @@ func _lying_view() -> void:
 	expect(absf(go.call()) < 0.05, true)
 	rig.queue_free()
 	camera.queue_free()
+
+
+## The head for what is in front comes first, and a second button turns to any head.
+func _tool_heads(me: Dictionary, change: Callable, nothing: Callable) -> void:
+	var tools := ToolChoice.new()
+	var news: Node3D = load("res://gear/tool_root.gd").new() # by name, it would load before there is a Game
+	tools.news = news
+	me["id"] = 4
+	var view := Transform3D()
+	var hints := func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
+	var turn := func(id: String) -> bool: return id == "gun_mode"
+	expect(hints.call(), [])
+	tools.front = "Beam"
+	expect(hints.call(), ["Take out the beam"])
+	tools.input(me, change, nothing)
+	expect(tools.head, "Beam")
+	news.hear({"type": "Aim", "on": {"type": "Crate", "value": 9}, "no": null})
+	expect(hints.call(), ["Lift the crate (hold)", "Put the tool away", "Turn to the sealer"])
+	news.hear({"type": "Aim", "on": {"type": "Crate", "value": 9}, "no": "Strapped"})
+	expect(hints.call()[0], "Lift the crate: strapped down, pick it up by hand")
+	news.hear({"type": "Beam", "who": 4, "on": 9})
+	expect(hints.call(), ["Let go to set it down", "Put the tool away"])
+	news.hear({"type": "Beam", "who": 4, "on": null})
+	# Without trade the heads for work stay shut, and with it they are there.
+	var round_it := func(n: int) -> Array: return range(n).map(func(_i: int) -> String:
+		tools.input(me, turn, nothing)
+		return tools.head)
+	expect(round_it.call(3), ["Patch", "Scan", "Beam"])
+	me["deals"] = {"open": true}
+	expect(round_it.call(6), ["Patch", "Scan", "Cutter", "Drill", "Med", "Beam"])
+	round_it.call(1)
+	# From a head that only the second button gives, the first goes to what is in front, or puts it away.
+	expect(tools._next(me), "Beam")
+	tools.front = ""
+	expect(tools._next(me), "")
+	news.hear({"type": "Aim", "on": {"type": "Person", "value": 4}, "no": null})
+	expect(hints.call()[0], "Seal your suit (hold)")
+	news.hear({"type": "Aim", "on": {"type": "Person", "value": 7}, "no": "NoFiller"})
+	expect(hints.call()[0], "Seal their suit: no sealant, it fills aboard a ship or indoors")
+	news.hear({"type": "Aim", "on": null, "no": null})
+	expect(hints.call()[0], "Seal a tear or a hole: nothing to seal here")
+	tools.head = "Scan"
+	for on: Variant in [{"type": "Ship", "value": 3}, {"type": "Part", "value": "Reactor"}, "Rock"]:
+		news.hear({"type": "Aim", "on": on, "no": null})
+		expect(hints.call()[0], "Scan it (hold)")
+	news.panel.free()
+	news.free()
