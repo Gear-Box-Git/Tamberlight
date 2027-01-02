@@ -137,10 +137,15 @@ static func _read(of: String) -> Dictionary:
 	return out
 
 
+## For another thread. It belongs to no place: one that is taken away at once leaves its thread nothing to miss.
+static func _read_into(of: String, out: Array) -> void:
+	out.append(_read(of))
+
+
 ## Reads the files on other threads, so that nobody notices.
 func _fetch() -> void:
 	var out := []
-	var task := WorkerThreadPool.add_task(func() -> void: out.append(_read(place)))
+	var task := WorkerThreadPool.add_task(_read_into.bind(place, out))
 	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)

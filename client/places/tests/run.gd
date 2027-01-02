@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_hills()
 	await _wreck()
 	await _left_half_built()
+	await _left_at_once()
 	_numbers()
 	_vantry()
 	_stations()
@@ -48,6 +49,30 @@ func _initialize() -> void:
 	_noses()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Hears errors on every thread. One from another thread stops nothing, and would not be noticed.
+class Faults extends Logger:
+	var heard := PackedStringArray()
+	func _log_error(_f: String, _file: String, _line: int, code: String, why: String, _e: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
+		heard.append(why if why else code)
+
+
+## Places that go again before another thread has come to read their files leave it nothing to trip over.
+func _left_at_once() -> void:
+	var ears := Faults.new()
+	OS.add_logger(ears)
+	for i in 60:
+		var p := Place.new()
+		p.place = "burrow"
+		p.slowly = true
+		root.add_child(p)
+		p.free()
+	for i in 20:
+		await process_frame
+		OS.delay_msec(50)
+	OS.remove_logger(ears)
+	check(ears.heard.is_empty(), "a place that goes at once troubles nobody: %d times, %s" % [ears.heard.size(), ears.heard.slice(0, 1)])
 
 
 ## Every car, door and gate that the rules move is there to be drawn, and no car moves with its doors open.
