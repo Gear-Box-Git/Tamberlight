@@ -2,6 +2,9 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
 
+// Less than 1 with "Soften bright flashes": the tongues move slowly, so that none of them flickers.
+uniform float pace = 1.0;
+
 varying float seed;
 
 float hash(vec2 p) {
@@ -24,7 +27,7 @@ void vertex() {
 
 void fragment() {
 	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y); // up from the deck
-	float t = TIME * 1.7 + seed;
+	float t = TIME * 1.7 * pace + seed;
 	float n = noise(vec2(q.x * 2.2 + seed, q.y * 2.6 - t * 1.6)) * 0.65 + noise(vec2(q.x * 5.0 - seed, q.y * 5.5 - t * 3.0)) * 0.35;
 	float lean = (noise(vec2(seed, t * 0.8)) - 0.5) * q.y * 0.9;
 	float wide = mix(0.75, 0.05, pow(q.y, 0.8));

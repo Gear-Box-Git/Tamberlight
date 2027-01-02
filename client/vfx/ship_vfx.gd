@@ -609,6 +609,7 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 	plumes.visible = n > 0
 	if n > 0:
 		_param(plumes, "air", air)
+		_param(plumes, "flutter", 0.0 if Soften.on() else 0.05)
 
 	var sh := shimmer.multimesh
 	var k := 0

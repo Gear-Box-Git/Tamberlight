@@ -567,6 +567,8 @@ func _show_lamp(i: int) -> void:
 	var group := StringName(data.lamps[i].group)
 	_lamps[i].visible = _lights_on[group] and (group != BLINKING or _blink_lit) and (room < 0 or _in_sight[room] == 1)
 	var energy: float = data.lamps[i].energy * _still_lit(data.lamps[i].pos.z)
+	if group == BLINKING and Soften.on():
+		energy *= Soften.DIM
 	if room >= 0 and _in_sight.has(0):
 		energy *= _make_up[room]
 	_lamps[i].light_energy = energy * (PANEL_FILL if _panels.has(i) else 1.0)
@@ -738,7 +740,7 @@ func _light(group: StringName, lit: bool) -> void:
 		if data.lamps[i].group == group:
 			_show_lamp(i)
 			if i < MAX_LAMPS:
-				_lamp_levels[i] = 1.0 if lit else 0.0
+				_lamp_levels[i] = (Soften.DIM if group == BLINKING and Soften.on() else 1.0) if lit else 0.0
 	for f in _lamp_faces:
 		f.set_shader_parameter(&"levels", _lamp_levels)
 		if group == ALARM:

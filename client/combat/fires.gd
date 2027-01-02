@@ -7,6 +7,7 @@ const LIGHTS := 3
 
 var _flames := MultiMesh.new()
 var _lights: Array[OmniLight3D] = []
+var _paint: ShaderMaterial
 
 
 func _init() -> void:
@@ -15,6 +16,7 @@ func _init() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://combat/shaders/flame.gdshader")
 	mesh.material = paint
+	_paint = paint
 	_flames.transform_format = MultiMesh.TRANSFORM_3D
 	_flames.use_colors = true
 	_flames.mesh = mesh
@@ -37,6 +39,7 @@ func _init() -> void:
 ## `rooms` is the list in the combat state, in the axes of the ship that `ship` places.
 func show_rooms(rooms: Array, ship: Transform3D) -> void:
 	transform = ship
+	_paint.set_shader_parameter("pace", 0.35 if Soften.on() else 1.0)
 	var n := 0
 	var lit := 0
 	for i in rooms.size():
@@ -48,7 +51,7 @@ func show_rooms(rooms: Array, ship: Transform3D) -> void:
 		if lit < LIGHTS:
 			var l := _lights[lit]
 			l.position = r["at"] - Vector3(0, half.y * 0.4, 0)
-			l.light_energy = (0.6 + 2.4 * fire) * randf_range(0.8, 1.0)
+			l.light_energy = (0.6 + 2.4 * fire) * (0.9 if Soften.on() else randf_range(0.8, 1.0))
 			l.omni_range = 3.0 + half.length()
 			lit += 1
 		# The same places every time, more of them as it grows.

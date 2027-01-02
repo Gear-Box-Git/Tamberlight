@@ -31,6 +31,7 @@ var _speeds: Dictionary[int, Vector3] = {} # of those things
 var _knocked: Dictionary[int, float] = {} # seconds since they last did
 var _brief: Array = [] # [node, seconds left, seconds in all, light or null, energy]
 var _flares: Array = [] # [node, up, age]
+var _soft: Array[Dictionary] = [] # softened flashes: {"node", "on", "glow", "peak"}
 var _streak_mesh: BoxMesh
 var _fire_mesh: SphereMesh
 var _glows: Dictionary[Color, StandardMaterial3D] = {}
@@ -65,6 +66,9 @@ func clear() -> void:
 	for b: Array in _brief:
 		_drop(b[0])
 	_brief.clear()
+	for s: Dictionary in _soft:
+		_drop(s["node"])
+	_soft.clear()
 	for f: Array in _flares:
 		_drop(f[0])
 	_flares.clear()
@@ -113,6 +117,7 @@ func _process(dt: float) -> void:
 	_fly(dt)
 	_drop_cases(dt)
 	_toss(dt)
+	_swell(dt)
 	for i in range(_brief.size() - 1, -1, -1):
 		var b: Array = _brief[i]
 		b[1] -= dt
@@ -130,7 +135,8 @@ func _process(dt: float) -> void:
 		var node: Node3D = f[0]
 		# Up fast, then hanging and drifting down.
 		node.global_position += f[1] * (22.0 * exp(-f[2] * 0.9) - 0.6) * dt
-		(node.get_child(0) as OmniLight3D).light_energy = 9.0 * clampf(FLARE_FOR - f[2], 0, 1) * randf_range(0.85, 1.0)
+		# Softened it takes light slowly and burns without a flicker, no dimmer: it is there to see by.
+		(node.get_child(0) as OmniLight3D).light_energy = 9.0 * clampf(FLARE_FOR - f[2], 0, 1) * (0.92 * minf(f[2], 1.0) if Soften.on() else randf_range(0.85, 1.0))
 		if f[2] > FLARE_FOR:
 			node.queue_free()
 			_flares.remove_at(i)
@@ -361,6 +367,17 @@ func _streak(on: Node3D, colour: Color) -> MeshInstance3D:
 
 
 func _beam(on: Node3D, from: Vector3, to: Vector3, colour: Color) -> void:
+	if Soften.on():
+		# One that goes where the last went keeps that one lit.
+		for s: Dictionary in _soft:
+			if is_instance_valid(s["node"]) and s["on"] == on and s.has("from") and s["from"].distance_to(from) < 0.5 and s["to"].distance_to(to) < 1.0:
+				_lay(s["node"], from, to)
+				s["glow"].feed()
+				return
+		var line := _streak(on, colour)
+		_lay(line, from, to)
+		_add_soft(line, on, colour * 3.0).merge({"from": from, "to": to})
+		return
 	var node := _streak(on, colour)
 	_lay(node, from, to)
 	_brief.append([node, 0.07, 0.07, null, 0.0])
@@ -410,12 +427,20 @@ func _impact(at: Vector3, normal: Vector3, energy: String, ship: int, loud: bool
 
 ## Fire at the end of the barrel, for a moment.
 func _fire(muzzle: Node3D, colour: Color, size: float) -> void:
+	if Soften.on():
+		for s: Dictionary in _soft:
+			if is_instance_valid(s["node"]) and s["on"] == muzzle:
+				s["glow"].feed()
+				return
 	var m := MeshInstance3D.new()
 	m.mesh = _fire_mesh
 	m.material_override = _glow(colour * 5.0)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	muzzle.add_child(m)
 	m.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * clampf(size, 0.3, 1.6) * randf_range(0.8, 1.2)), Vector3(0, 0, -0.09))
+	if Soften.on():
+		_add_soft(m, muzzle, colour * 5.0)
+		return
 	_brief.append([m, 0.035, 0.035, null, 0.0])
 
 
@@ -439,6 +464,8 @@ func thrown(e: Dictionary) -> void:
 	shape.height = 0.24
 	ball.mesh = shape
 	ball.material_override = _glow(Color("ff6a48") * 12.0)
+	if Soften.on():
+		ball.material_override = _glow(Color("ff6a48") * 3.0)
 	node.add_child(ball)
 	add_child(node)
 	node.global_position = e["place"]
@@ -550,6 +577,14 @@ func _cloud(on: Node3D, at: Transform3D) -> void:
 
 
 func _flash(on: Node3D, at: Vector3, colour: Color, energy: float, seconds: float, reach := 9.0) -> void:
+	if Soften.on():
+		# A flash near one that still glows is that one again, moved there.
+		for s: Dictionary in _soft:
+			if is_instance_valid(s["node"]) and s["node"] is OmniLight3D and s["on"] == on and s["node"].light_color == colour and s["node"].global_position.distance_to(at) < 2.5:
+				s["node"].global_position = at
+				s["peak"] = maxf(s["peak"], energy * Soften.DIM)
+				s["glow"].feed()
+				return
 	var l := OmniLight3D.new()
 	l.light_color = colour
 	l.light_energy = energy
@@ -560,7 +595,43 @@ func _flash(on: Node3D, at: Vector3, colour: Color, energy: float, seconds: floa
 		l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	on.add_child(l)
 	l.global_position = at
+	if Soften.on():
+		l.light_energy = 0.0
+		var s := {"node": l, "on": on, "glow": Soften.Glow.new(), "peak": energy * Soften.DIM}
+		s["glow"].fall = maxf(Soften.FALL, seconds * 2.0)
+		s["glow"].feed()
+		_soft.append(s)
+		return
 	_brief.append([l, seconds, seconds, l, energy])
+
+
+## A glowing shape that swells and fades, dimmer than `colour`.
+func _add_soft(node: MeshInstance3D, on: Node3D, colour: Color) -> Dictionary:
+	var m := _glow(colour).duplicate() as StandardMaterial3D
+	m.albedo_color = Color.BLACK # it adds to what is behind, so black is nothing
+	node.material_override = m
+	var s := {"node": node, "on": on, "glow": Soften.Glow.new(), "peak": Soften.DIM, "colour": colour}
+	s["glow"].feed()
+	_soft.append(s)
+	return s
+
+
+func _swell(dt: float) -> void:
+	for i in range(_soft.size() - 1, -1, -1):
+		var s := _soft[i]
+		if not is_instance_valid(s["node"]):
+			_soft.remove_at(i)
+			continue
+		var glow: Soften.Glow = s["glow"]
+		var level: float = glow.step(dt) * s["peak"]
+		if s["node"] is OmniLight3D:
+			s["node"].light_energy = level
+		else:
+			var c: Color = s["colour"] * level
+			(s["node"].material_override as StandardMaterial3D).albedo_color = Color(c.r, c.g, c.b)
+		if glow.done():
+			s["node"].queue_free()
+			_soft.remove_at(i)
 
 
 ## Dust off a surface, away from it. In a ship it has to fly along with her.
