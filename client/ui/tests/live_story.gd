@@ -93,7 +93,7 @@ func _tune() -> void:
 		_say(ui.state.objective != before, "done. Now: %s" % [ui.state.objective["steps"][-1]["text"]])
 	_say(heard.size() > 0, "Rosa spoke: %s" % [heard])
 	await _walk(mark.call()["position"], 1.4)
-	_say(_offered("use") == "Set the balance at the ship's panel", "offered: %s" % _offered("use"))
+	_say(_offered("use") == "Read the docket at the end of the bench", "offered: %s" % _offered("use"))
 	await _tap(KEY_F)
 	await _until(func() -> bool: return _tale()["notes"] != null and not _tale()["notes"].is_empty(), 5)
 	_say(not _tale()["notes"].is_empty(), "found: %s" % [_tale()["notes"]])
