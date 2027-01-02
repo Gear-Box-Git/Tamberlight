@@ -23,6 +23,9 @@ impl Work {
         if c.held.is_some() {
             return Some(ToolNo::InUse);
         }
+        if jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand) {
+            return Some(ToolNo::TooHeavy);
+        }
         if c.strapped {
             return Some(ToolNo::Strapped);
         }
@@ -32,10 +35,7 @@ impl Work {
             Some(job) => jobs.job(*job).is_some_and(|j| j.has(who)),
             None => jobs.ledger().holder(c.item).is_some_and(|h| h.owner == who),
         };
-        if !theirs || listed {
-            return Some(ToolNo::NotYours);
-        }
-        jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand).then_some(ToolNo::TooHeavy)
+        (!theirs || listed).then_some(ToolNo::NotYours)
     }
 
     /// Takes a crate off the floor in a beam. The caller has made sure that the beam reaches it.

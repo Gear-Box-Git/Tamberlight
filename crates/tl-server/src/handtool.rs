@@ -383,11 +383,10 @@ impl<S: Storage> Game<S> {
                 (along > 0.0 && along < wall + ACROSS_PART && miss < ACROSS_PART).then_some((miss, b.part, along))
             });
             let part = near.min_by(|a, b| a.0.total_cmp(&b.0));
-            return Some(match part {
+            return (wall < range).then(|| match part {
                 Some((_, part, along)) => found(ToolAt::Part(format!("{part:?}")), u64::MAX - part as u64, along),
                 None => found(ToolAt::Ship(ship), ship.0, 0.0),
-            })
-            .filter(|_| wall < range);
+            });
         }
         let hull = self.ships.iter().filter(|(id, s)| !s.in_store() && p.known.binary_search(id).is_ok()).filter_map(|(id, s)| {
             let c = cabin(&s.model)?;
@@ -449,7 +448,7 @@ impl<S: Storage> Game<S> {
         let feet = self.people.values().map(|p| p.pose()).chain(self.fight.iter().flat_map(|f| f.bodies()).map(|(_, foot)| foot.pose()));
         for who in feet {
             let same = who.frame == frame || who.frame == p.foot.frame || matches!(who.frame, FrameId::Interior(_) | FrameId::Beside(_));
-            let Some(who) = Some(who).filter(|_| same).and_then(|w| seen_from(around, &w, frame)).filter(|w| w.pos.distance(middle) < 4.0) else { continue };
+            let Some(who) = same.then_some(who).and_then(|w| seen_from(around, &w, frame)).filter(|w| w.pos.distance(middle) < 4.0) else { continue };
             let off = from_spine(spine(&who), middle);
             let next = from_spine(spine(&who), middle + vel * TICK_DT);
             if next.length() < room && next.length() < off.length() {
@@ -467,7 +466,7 @@ impl<S: Storage> Game<S> {
                 break;
             }
             let from = Pose { frame, pos: middle, rot: at.rot };
-            let Some(hit) = first_hit(around, &from, left, half * 0.92) else {
+            let Some(hit) = first_hit(around, &from, left, half - 0.005) else {
                 middle += left;
                 break;
             };
@@ -542,7 +541,8 @@ impl<S: Storage> Game<S> {
         let looked = turn.found.is_some();
         let found = turn.found.flatten();
         let target = found.as_ref().map(|f| f.target);
-        let no = found.as_ref().and_then(|f| {
+        // Rocks are worked in `mining.rs`, which asks for no charge.
+        let no = found.as_ref().filter(|f| f.at != ToolAt::Rock || turn.head == HeadKind::Scan).and_then(|f| {
             f.no.or_else(|| {
                 // What pulling the trigger would come to, tried on a copy.
                 let mut trial = ToolState { head: turn.head, swapping: 0.0, spent: false, ..kit.state.clone() };

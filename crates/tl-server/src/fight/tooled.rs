@@ -25,11 +25,11 @@ impl Fight {
         (worst, f.body.harm(worst), f.body.bleed_rate() > 0.0)
     }
 
-    /// Whether the med head can do anything for them. `None` for the dead and for who is not here.
+    /// Whether the med head can do anything for somebody hurt. `None` for the dead, the sound and who is not here.
     pub fn can_mend(&self, on: EntityId) -> Option<bool> {
         let f = self.fighters.values().find(|f| f.id == on && !f.body.is_dead())?;
         let (_, harm, bleeds) = Self::worst(f);
-        Some(bleeds || harm > self.body.field_limit)
+        (bleeds || harm >= 1.0).then_some(bleeds || harm > self.body.field_limit)
     }
 
     pub fn bleeds(&self, on: EntityId) -> bool {
