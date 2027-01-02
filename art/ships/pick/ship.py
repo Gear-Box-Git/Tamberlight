@@ -205,12 +205,12 @@ def runners(ship, plate):
     # In this order the first and last leg are on one side, which the facing check needs to see a straight line.
     for x, y in ((1, 0), (-1, 0), (-1, 1), (1, 1)):
         H.leg(ship, f"gear_{'right' if x > 0 else 'left'}_{'front' if y else 'rear'}",
-              x*FOOT_X, FOOT_Y[y], RZ0, GROUND, pad=.42, strut=.11)
+              x*FOOT_X, FOOT_Y[y], RZ0, GROUND, RZ1-RZ0, pad=.42, strut=.11)
     i = 0
     for x in (1, -1):
         for y in LIFT_Y:
             i += 1
-            H.lift_engine(ship, i, x*LIFT_X, y, RZ0, LIFT_R)
+            H.lift_engine(ship, i, x*LIFT_X, y, RZ0, LIFT_R, tuck=-(x > 0 and y > 0))    # the door gap is just aft
     rails = [(1, [(1.62, 4.25), (3.24, 4.25), (3.24, 1.48)]), (1, [(3.24, .22), (3.24, -4.25), (1.62, -4.25)]),
              (-1, [(1.62, 4.25), (3.24, 4.25), (3.24, .5)]), (-1, [(3.24, -.1), (3.24, -4.25), (1.62, -4.25)])]
     for s, pts in rails:
@@ -274,8 +274,8 @@ def tail(ship):
         o.join(P.nav_light("lightred" if s < 0 else "lightgreen", .05).turned("y", 90*s).at(s*(RX1+.008), 4.0, -.2))
         ship.lamp(f"nav_{'right' if s > 0 else 'left'}", (s*3.5, 4.0, -.2), "#54F08A" if s > 0 else "#FF3A26", .4, 5, "nav")
     ship.lamp("tail", (0, -5.1, .78), "#FF3A26", .4, 5, "nav")
-    H.small_thrusters(ship, HULL, [(11.0, HULL.face(SIDE, .22)), (11.0, HULL.face(SIDE, .22, True)), (1.33, HULL.face(SIDE, .86)),
-                                   (1.33, HULL.face(SIDE, .86, True)), (1.33, .5), (9.7, HULL.face(BELLY, .1)), (2.0, HULL.face(BELLY, .1))], .045, .13)
+    H.small_thrusters(ship, HULL, [(11.0, HULL.face(SIDE, .22)), (11.0, HULL.face(SIDE, .22, True)), (1.27, HULL.face(SIDE, .86)),
+                                   (1.27, HULL.face(SIDE, .86, True)), (1.33, .5), (9.7, HULL.face(BELLY, .1)), (2.0, HULL.face(BELLY, .1))], .045, .13)
 
 
 def nose(ship):

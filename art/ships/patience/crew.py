@@ -110,9 +110,13 @@ def fit(ship, wreck):
     for z, port, star in ((D5, "FUEL DOCK", "MAGAZINE"), (D4, "READY ROOM", "FLIGHT CONTROL"), (D3, "GALLEY", "STORES"), (D2, "BUNKS", "SICK BAY")):
         dk.on_wall("x-", -5, -57.1, z+2.42, sign(port))
         dk.on_wall("x+", 5, -58.2, z+2.42, sign(star))
+        dk.keep(-4.8, -57.1, z+2.42, .9)                         # no pipe up across a sign
+        dk.keep(4.8, -58.2, z+2.42, .9)
     dk.on_wall("y+", -56, 0, D5+2.72, sign("HANGAR"))
     dk.on_wall("y-", -66, 0, D5+2.62, sign("ENGINES"))
     dk.on_wall("y-", -66, 0, D2+2.42, sign("WASHROOM"))
+    for y, z in ((-56.2, D5+2.72), (-65.8, D5+2.62), (-65.8, D2+2.42)):
+        dk.keep(0, y, z, .9)
     for z in (D4, D2):
         dk.on_wall("y-", -66, -3.4, z+1.65, directory())
         put(K.bench(1.6), -3.4, -65.70, z, (1.6, .36, .46))
@@ -149,6 +153,7 @@ def fit(ship, wreck):
     ship.ladder("ladder_bridge", (-1.35, -61.2, CAP), (-.45, -61.2, BRIDGE), (-1, 0, 0))
 
     dk.on_wall("x-", -2, -64.6, CAP+2.42, sign("CAPTAIN"))
+    dk.keep(-1.8, -64.6, CAP+2.42, .9)
     dk.on_wall("x-", -2, -62.5, CAP+1.75, sign("BRIDGE  UP"))
     put(K.lockers(1.6, 1.9, .42, 4, 2), .1, -65.74, CAP, (1.6, .42, 1.9), 180)
     put(K.bench(1.6), .35, -60.28, CAP, (1.6, .36, .46))
@@ -654,13 +659,16 @@ def middle_decks(ship, dk, put, wreck):
             part(.04, 1.72, 2.0, x+1.225, -73.04, .12)
         for u, v in ((a, x-.42), (x+.42, b)):                    # the front, with a door folded in against its wall
             part(v-u, .04, 2.0, (u+v)/2, -72.2, .12)
-        ins.join(P.box(b-a, .06, .05, STEEL, 0, ((a+b)/2, -72.2, z+2.02)))
+        ins.join(P.box(b-a, .07, .06, O.DGREY, 0, ((a+b)/2, -72.2, z+2.03)))
         d = P.box(.80, .03, 1.80, "sage", .008, (.40, 0, 1.08)).join(K.pull(.12, STEEL, .03).turned("y", 90).at(.70, -.016, 1.05)).join(K.disc(.03, .012, STEEL, 12).at(.70, -.015, 1.25))
         for zz in (.45, 1.7):
             d.join(K.cyl(.014, .12, STEEL, 8).at(0, 0, zz))
         ins.join(d.turned("z", -98).at(x+.43, -72.23, z))
         for u in (a+.06, x-.42, x+.42, b-.06):
-            ins.join(K.rod((u, -72.2, z), (u, -72.2, z+.13), .016, STEEL, 8))
+            ins.join(P.box(.05, .065, 2.0, O.DGREY, 0, (u, -72.2, z+1.0))).join(P.box(.10, .11, .012, STEEL, 0, (u, -72.2, z+.006)))
+        if i < 3:                                                # the wall between two stands on feet as well
+            for y in (-73.75, -72.95):
+                ins.join(P.box(.05, .05, .13, O.DGREY, 0, (x+1.225, y, z+.065))).join(P.box(.10, .10, .012, STEEL, 0, (x+1.225, y, z+.006)))
     for y in (-71.0, -69.6, -68.2):                              # showers
         for s in (-1, 1):
             ins.join(K.shower(s, 1.34).at(s*4.455, y, z)).join(K.rail(1.34, .82).at(s*3.98, y, z+2.10)).join(K.curtain(.62, 1.95, 5, K.CLOTH, int(y*-10)).at(s*3.98, y-.33, z+2.10))

@@ -268,5 +268,6 @@ static func offers() -> Array:
 		"about": "Medicine for the port clinic. Keep the crates below 4°C and don't drop them.",
 		"route": [{"name": "Corrin Ring", "note": "Bay 6"}, {"name": "Raiders seen", "note": "2 today", "tone": "danger"}, {"name": "Pad 14, Vantry", "note": "22 min away"}],
 		"terms": [["Posted by", "Port Clinic, Vantry"], ["Room needed", "12 crates, 20 free"], ["They trust you", "2 of 5, needs 2"],
-			["Pay if all arrive", "6,200"], ["Each broken crate", "Lose 700"], ["If you drop the job", "Lose 1 trust"], ["Share with crew", "Up to 4, split evenly"]]}, true)
+			["Pay if all arrive", "6,200"], ["Each broken crate", "Lose 700"], ["If you drop the job", "Lose 1 trust"], ["Share with crew", "Up to 4, split evenly"]],
+		"warnings": ["If you leave the clinic's launch behind, you lose a fifth of the pay each time."]}, true)
 	return out
