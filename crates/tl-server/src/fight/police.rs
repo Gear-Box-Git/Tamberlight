@@ -338,7 +338,7 @@ impl Fight {
 
     /// A marshal stops someone. Without a cause it is refused, and counts against the marshal.
     pub(super) fn stop(&mut self, h: &mut Here, who: AccountId, on: EntityId, hot: Option<Load>) -> Result<(), Refusal> {
-        let on = self.who(on)?;
+        let on = self.beside(who, on)?;
         let (me, them) = (&self.fighters[&who], &self.fighters[&on]);
         if on == who || them.is_npc() || apart(h.around, &me.foot.pose(), &them.foot.pose()) > STOP_REACH {
             return Err(Refusal::TooFar);
@@ -653,7 +653,7 @@ impl Fight {
         self.police.suspects.retain(|m, _| duty.contains(m));
         for m in duty {
             let me = &self.fighters[&m];
-            let near = self.fighters.iter().filter(|(w, f)| **w != m && !f.is_npc() && f.online && !f.seated && apart(h.around, &me.foot.pose(), &f.foot.pose()) < STOP_REACH && in_view(h.around, &me.foot, &f.foot));
+            let near = self.fighters.iter().filter(|(w, f)| **w != m && !f.is_npc() && f.online && !f.seated && !parted(f.copy, me.copy) && apart(h.around, &me.foot.pose(), &f.foot.pose()) < STOP_REACH && in_view(h.around, &me.foot, &f.foot));
             let now: BTreeMap<_, _> = near.filter_map(|(w, f)| Some((f.id, self.why(m, *w, self.area_of(h, *w))?))).collect();
             let was = self.police.suspects.insert(m, now.clone()).unwrap_or_default();
             for (id, why) in now.iter().filter(|(id, why)| was.get(id) != Some(why)) {

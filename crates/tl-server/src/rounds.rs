@@ -116,8 +116,8 @@ impl<S: Storage> Game<S> {
         sent
     }
 
-    /// For test worlds: the next round comes by this player's ship.
-    pub(super) fn round_now(&mut self, who: AccountId) {
+    /// For tests and test worlds: the next round comes by this player's ship.
+    pub fn round_now(&mut self, who: AccountId) {
         if let Some((ship, ..)) = self.in_flight().into_iter().find(|f| f.2 == who) {
             self.rounds.due.insert(ship, 0);
         }

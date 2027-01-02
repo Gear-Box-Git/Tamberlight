@@ -239,7 +239,7 @@ def hose_reel(w, x, y=1.2, color="#B8923A"):
         for z in (0.085, 0.13):
             w.tube("plastic", [(x + r * math.cos(t), y + r * math.sin(t), z) for t in a], 0.021, 6, color=color, caps=False)
     w.tube("plastic", [(x + 0.17, y, 0.11), (x + 0.19, y - 0.25, 0.11), (x + 0.16, y - 0.48, 0.12)], 0.021, 8, color=color)
-    w.lathe("steel_clean", [(0.024, -0.1), (0.027, -0.02), (0.022, 0)], (x + 0.16, y - 0.48, 0.12), seg=12)
+    w.lathe("steel_clean", [(0, -0.1), (0.024, -0.1), (0.027, -0.02), (0.022, 0)], (x + 0.16, y - 0.48, 0.12), seg=12)
 
 
 def toolboard(w, x, y, width=1.8, height=0.95):

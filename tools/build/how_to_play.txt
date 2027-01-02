@@ -39,6 +39,9 @@ is up at any hour. At weather posts a screen tells when the next storm comes, an
 one tells what is running short and what pays. Many have a desk that buys and sells, and
 many can repair your ship. Crates you buy wait beside the pad.
 
+There are six stories, in any order. Open the slate (Tab) and choose Stories: it says who
+begins each and where they are, and can lead you there. Every story has three endings.
+
 You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
 a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:
 small ones cost a fine, and for the worst you are wanted. Then guards come on foot and patrol ships

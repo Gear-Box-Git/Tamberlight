@@ -27,6 +27,13 @@ impl Halls {
     /// if one of them is inside already, the rest follow, or if that copy is full all move to one
     /// with room. A group larger than a copy gets one to itself.
     pub fn enter(&mut self, group: &[AccountId], ties: &impl Ties) -> usize {
+        let to = self.choose(group, ties);
+        self.put(to, group);
+        to
+    }
+
+    /// Where [`Halls::enter`] would put them.
+    pub fn choose(&self, group: &[AccountId], ties: &impl Ties) -> usize {
         let room = |c: &BTreeSet<AccountId>| c.len() + group.iter().filter(|w| !c.contains(w)).count() <= self.most;
         let score = |c: &BTreeSet<AccountId>| {
             let mut n = [0usize; crate::Tie::KINDS];
@@ -41,13 +48,16 @@ impl Halls {
         };
         let open = self.copies.iter().enumerate().filter(|(_, c)| room(c));
         let best = open.max_by_key(|(i, c)| (score(c), std::cmp::Reverse(*i))).map(|(i, _)| i);
-        let to = best.or_else(|| self.copies.iter().position(|c| c.is_empty())).unwrap_or(self.copies.len());
-        if to == self.copies.len() {
+        best.or_else(|| self.copies.iter().position(|c| c.is_empty())).unwrap_or(self.copies.len())
+    }
+
+    /// Into this copy, whether or not there is room.
+    pub fn put(&mut self, to: usize, group: &[AccountId]) {
+        while self.copies.len() <= to {
             self.copies.push(BTreeSet::new());
         }
         group.iter().for_each(|w| self.leave(*w));
         self.copies[to].extend(group);
-        to
     }
 
     pub fn leave(&mut self, who: AccountId) {

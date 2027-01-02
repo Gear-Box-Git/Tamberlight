@@ -394,16 +394,20 @@ impl Play {
         self.g.jobs().ledger().items_at(&Place::Ship(item)).count()
     }
     /// Bob is far away, and a patrol comes by Ann's ship. What the scanner shows is up to luck, so this
-    /// goes on until she is told to stop.
+    /// goes on until she is told to stop. The clock on the wall stands still meanwhile: the goods are
+    /// nothing to hide once her job has lapsed.
     fn stopped(&mut self) -> StopWhy {
         self.put(BOB, FrameId::Body(body::CORRIN), OUTSIDE * 4.0);
-        for _ in 0..12 {
+        for _ in 0..40 {
             self.told.clear();
-            self.later(2_000);
+            self.g.round_now(ANN);
             for _ in 0..90 {
                 self.rest(1);
                 if let Some(why) = self.fights(ANN).find_map(|e| if let FightEvent::Stopped { why, .. } = e { Some(*why) } else { None }) {
                     return why;
+                }
+                if self.radio(ANN).iter().any(|t| t.contains("All in order")) {
+                    break;
                 }
             }
         }
