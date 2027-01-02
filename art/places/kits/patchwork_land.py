@@ -169,6 +169,65 @@ def gable(m, r, z, door=None, mat=PAINT, color=1.0, t=0.2, cy=0.0):
     return m
 
 
+def lining(m, r, z0, z1, seed, every=4.0, courses=9, color=0.5, high=3.4):
+    """Riveted sheets on the inside of a barrel, one bay of its ribs at a time, with the barrel dark in the joints. Heads only where
+    somebody stands, up to `high`."""
+    g = np.random.default_rng(seed)
+    n = round((z1 - z0) / every)
+    for i in range(n):
+        a, b = z0 + (z1 - z0) * i / n + 0.075, z0 + (z1 - z0) * (i + 1) / n - 0.075
+        for k in range(courses):
+            t0, t1 = math.pi * k / courses + 0.006 / r, math.pi * (k + 1) / courses - 0.006 / r
+            half = [(a, b)] if g.random() < 0.35 else [(a, (a + b) / 2 - 0.006), ((a + b) / 2 + 0.006, b)]
+            for lo, hi in half:
+                c = color * (0.8 + 0.45 * g.random())
+                mat = PAINT if g.random() < 0.12 else "steel"
+                tone = paint("#6B655E") * 0.7 if mat == PAINT else c
+                m.sheet(mat, lambda u, v: ((r - 0.022) * math.cos(t0 + (t1 - t0) * u), (r - 0.022) * math.sin(t0 + (t1 - t0) * u), lo + (hi - lo) * v), 4, 1, color=tone, both=True)
+                for t in (t0 + 0.07 / r, t1 - 0.07 / r):
+                    if r * math.sin(t) < high:
+                        q = rz(math.degrees(t) + 90)
+                        for z in np.linspace(lo + 0.08, hi - 0.08, max(2, round((hi - lo) / 0.4))):
+                            m.cyl("steel_satin", 0.016, 0.008, ((r - 0.022) * math.cos(t), (r - 0.022) * math.sin(t), z), q, seg=6, color=0.7)
+    return m
+
+
+def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5):
+    """Riveted plates on a gable's face, which looks along Z by `way`, cut round its door."""
+    g = np.random.default_rng(seed)
+    rows = [0.0, 1.25, door[1] + 0.34]
+    while rows[-1] + 1.5 < r - 0.3:
+        rows.append(rows[-1] + 1.5)
+    q = ry(0 if way > 0 else 180)
+    for y0, y1 in zip(rows, rows[1:]):
+        x = math.sqrt(max(r * r - y1 * y1, 0)) - 0.12
+        spans = [(-x, -door[0] / 2 - 0.34), (door[0] / 2 + 0.34, x)] if y0 < door[1] else [(-x, x)]
+        for a, b in spans:
+            n = max(1, round((b - a) / 2.3))
+            for i in range(n):
+                x0, x1 = a + (b - a) * i / n + 0.006, a + (b - a) * (i + 1) / n - 0.006
+                m.box("steel", (x1 - x0, y1 - y0 - 0.012, 0.018), ((x0 + x1) / 2, (y0 + y1) / 2, z + 0.009 * way), bevel=0.003, color=color * (0.75 + 0.5 * g.random()))
+                if y0 < high:
+                    for u in np.linspace(x0 + 0.08, x1 - 0.08, max(2, round((x1 - x0) / 0.45))):
+                        for v in (y0 + 0.08, y1 - 0.08):
+                            m.cyl("steel_satin", 0.016, 0.008, (u, v, z + 0.018 * way), q @ rx(90), seg=6, color=0.7)
+    return m
+
+
+def floor_plates(m, y, xs, zs, skip=(), seed=1, color=0.6):
+    """Deck plates with their joints and countersunk heads on a slab whose top is at y. `skip` holds (x, z) places left open."""
+    g = np.random.default_rng(seed)
+    for x0, x1 in zip(xs, xs[1:]):
+        for z0, z1 in zip(zs, zs[1:]):
+            if any(x0 < a < x1 and z0 < b < z1 for a, b in skip):
+                continue
+            m.slab("steel", x0 + 0.005, x1 - 0.005, y, y + 0.006, z0 + 0.005, z1 - 0.005, bevel=0.002, color=color * (0.8 + 0.4 * g.random()))
+            for a in (x0 + 0.09, x1 - 0.09):
+                for b in (z0 + 0.09, z1 - 0.09):
+                    m.cyl("steel_dark", 0.018, 0.001, (a, y + 0.006, b), seg=8)
+    return m
+
+
 def pad(p, m, name, x, z, r=9.0, size=(26, 24, 26), y=0.0):
     """Painted landing circle, its lamps and the volume ships use."""
     ring = lambda q: [(q * math.cos(t), q * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)]
@@ -1020,6 +1079,32 @@ def shaft(m, x0, x1, z0, z1, y0, y1, t=0.1, mat="steel_dark"):
     return m
 
 
+def shaft_plates(m, x0, x1, z0, z1, y0, y1, seed=1, color=0.85, stripe=True):
+    """Bolted plates 12 mm thick inside a shaft whose opening is given, with a warning band round its top edge."""
+    g = np.random.default_rng(seed)
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    for k in range(4):
+        q = ry(90 * k)
+        half, off = ((x1 - x0) / 2, (z1 - z0) / 2) if k % 2 == 0 else ((z1 - z0) / 2, (x1 - x0) / 2)
+        f = lambda u, v, w: np.array([cx, 0, cz]) + q @ np.array([u, v, -off + w])
+        top = y1 - 0.26 if stripe else y1
+        rows, cols = max(1, round((top - y0) / 0.95)), max(1, round(2 * half / 1.35))
+        for i in range(rows):
+            for j in range(cols):
+                h, w = (top - y0) / rows, 2 * half / cols
+                u, v = -half + w * (j + 0.5), y0 + h * (i + 0.5)
+                m.box("steel", (w - 0.01, h - 0.01, 0.012), f(u, v, 0.006), q, bevel=0.002, skip="-z", color=color * 0.55 * (0.75 + 0.5 * g.random()))
+                for a in (-1, 1):
+                    for b in (-1, 1):
+                        m.cyl("steel_satin", 0.014, 0.006, f(u + a * (w / 2 - 0.07), v + b * (h / 2 - 0.07), 0.012), q @ rx(90), seg=6, color=0.7)
+        if stripe:
+            n = max(2, round(2 * half / 0.3))
+            for j in range(n):
+                w = 2 * half / n
+                m.box("yellow" if j % 2 else "black", (w, 0.24, 0.012), f(-half + w * (j + 0.5), y1 - 0.13, 0.006), q, bevel=0, skip="-z-x+x")
+    return m
+
+
 def porch(m, at, yaw, length, w=2.2, h=2.6, floor=False):
     """Lined passage from a room's door to the outer skin, running along +Z from `at`."""
     t, q = Mesh(), ry(yaw)
@@ -1110,7 +1195,7 @@ def board(m, words, at, yaw=0.0, size=0.5, back=GREEN, ink=CREAM, tilt=0.0, seed
     """Painted name board, facing +Z before `yaw`. `gap`: how far its back is from the wall it is bolted to."""
     q = ry(yaw) @ rz(tilt)
     adv = [_layout(c, SANS, 0)[1] / 700 * size if c != " " else size * 0.35 for c in words]
-    w = sum(adv) + 0.08 * size * (len(words) - 1) + 0.9 * size
+    w = sum(adv) + 0.11 * size * (len(words) - 1) + 0.9 * size
     m.box(PAINT, (w, size * 1.6, 0.06), np.asarray(at, float), q, bevel=0.01, color=paint(back))
     hand(m, words, size, np.asarray(at, float) + q @ np.array([0, -size / 2, 0.03]), q, color=ink, seed=seed)
     if gap > 0.1:

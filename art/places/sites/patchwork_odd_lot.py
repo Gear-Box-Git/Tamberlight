@@ -417,6 +417,8 @@ def hold(p):
     for a, b, c, d in ((-2.2, 2.2, 7.9, 8.0), (-2.2, 2.2, 12.0, 12.1), (-2.1, -2.0, 8, 12), (2.0, 2.1, 8, 12),  # lift shaft
                        (3.2, 4.8, 5.2, 5.3), (3.2, 4.8, 6.7, 6.8), (3.2, 3.3, 5.3, 6.7), (4.7, 4.8, 5.3, 6.7)):  # ladder shaft
         m.slab("steel_dark", a, b, y + 3.985, top, c, d, bevel=0, solid=True)
+    pl.shaft_plates(m, -2.0, 2.0, 8, 12, y + 4.0, top, 3)
+    pl.shaft_plates(m, 3.3, 4.7, 5.3, 6.7, y + 4.0, top, 4, stripe=False)
     for a, b, c, d in ((2, 3.2, 4, 8), (4.8, 6, 4, 8), (3.2, 4.8, 4, 5.2), (3.2, 4.8, 6.8, 8)):
         m.slab("steel_dark", a, b, y + 4.02, y + 4.12, c, d, bevel=0, solid=True)
     m.merge(pw.ladder(Mesh(), 7.0, (4.3, 7)), (4.5, y, 6), ry(-90))

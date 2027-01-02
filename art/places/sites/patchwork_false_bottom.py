@@ -10,7 +10,7 @@ import numpy as np
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_patchwork as sv
-from ..kits.patchwork import DOORS, GREEN, GREY, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
+from ..kits.patchwork import DARK, DOORS, GREEN, GREY, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
 from ..kits.station import KIT as STATION
 
 SITE = dict(space="grindstone", radius=120.0, type="smugglers' den")
@@ -135,12 +135,16 @@ def mouth(p):
     # deck, with a square left out for the loose plate
     hx, hz = HATCH
     pl.holed_floor(m, 0, -RI, RI, Z0, -5.0, hx - 0.7, hx + 0.7, hz - 0.7, hz + 0.7, t=0.4, mat="steel", color=0.7)
+    pl.lining(m, RI, Z0 + 2, ZB - 0.3, 7)
+    pl.gable_plates(m, RI, ZB - 0.15, DOORS["ostrell"][:2], 8)
+    pl.floor_plates(m, 0, [*np.linspace(-RI, hx - 0.7, 5), *np.linspace(hx + 0.7, RI, 5)],
+                    [*np.linspace(Z0 + 0.66, hz - 0.7, max(2, round((hz - 0.7 - Z0) / 2.6) + 1)), *np.linspace(hz + 0.7, -5.0, max(2, round((-5.7 - hz) / 2.6) + 1))], ((hx, hz),))
     for i in range(16):
         m.box("yellow" if i % 2 else "black", (1.32, 0.02, 0.5), (-9.9 + 1.32 * i, 0.01, Z0 + 0.4), bevel=0)
     for s in (-1, 1):
         pl.rail(m, (s * (RI - 0.3), 0, Z0 + 0.2), (s * (RI - 0.3), 0, Z0 + 2.4))
     pl.board(m, "JUNK", (0, 5.1, ZB - 0.25), 180, 1.4, back=ORANGE, seed=4, gap=0.07)
-    hand(m, "HONEST PRICES", 0.42, (0, 2.95, ZB - 0.152), ry(180), seed=5)
+    hand(m, "HONEST PRICES", 0.42, (0, 2.95, ZB - 0.17), ry(180), seed=5)
     # the plate itself, propped open against its rail
     c, q = np.array([hx, 0.74, hz + 0.93]), rx(76)
     m.box("steel", (1.42, 0.05, 1.46), c, q, bevel=0.01, color=0.7)
@@ -161,7 +165,7 @@ def mouth(p):
     p.point("term_fuel", "terminal", (-8.0, 0, -15), 1.8, label="Fuel")
     for x, z, c in ((9.2, -14.6, "teal"), (9.3, -16.0, "orange"), (9.2, -30.6, "green"), (-9.2, -30.2, "white")):
         p.put(f"pr_crate_{c}", (x, 0, z), 4)
-    p.put("pr_locker", (4.2, 0, ZB - 0.41), 180)
+    p.put("pr_locker", (4.2, 0, ZB - 0.43), 180)
     p.spawn("pad", (0, 0, -13), 180)
     for x in (-6, 6):
         p.light((x, 7.2, -12), "#FFB070", 8.0, 16, far=200, shadow=x > 0)
@@ -192,7 +196,7 @@ def junk(p):
     shelf_door(p, k)
     s = Mesh()
     for i, r_ in enumerate((0, 0.12, 0.2)):
-        s.box("steel_bright", (2.6, 0.004, 0.02), (-1.9, 0.004, 6.35 + r_), ry(0.6 * i), bevel=0)
+        s.box("steel_bright", (2.6, 0.004, 0.02), (-1.9, 0.004, 6.3 + r_), ry(0.6 * i), bevel=0)
     pl.board(s, "NO REFUNDS", (2.6, 3.3, 6.71), 180, 0.42, back=GREEN, seed=9, gap=0.26)
     p.own_mesh("junk_fit", s)
     p.put("pw_stall", (2.8, 0, 3.4), 180, tint="#E8E0D0")
@@ -212,7 +216,7 @@ def junk(p):
 
 def shelf_door(p, k):
     m = Mesh().merge(k, (0, 0, 0), ry(180))
-    p.moving("door_false_wall", "door", m, (-4, 0, 6.95), (2.6, 0, 0), 2.6, use_at=(-4, 0, 5.6))
+    p.moving("door_false_wall", "door", m, (-4, 0, 6.72), (2.6, 0, 0), 2.6, use_at=(-4, 0, 5.6))
 
 
 def back_room(p):
@@ -226,7 +230,7 @@ def back_room(p):
     m.merge(stairs_for(-LOW, RUN), (SX, LOW, ST + RUN))
     pl.rail(m, (a - 0.12, 0, ST), (a - 0.12, 0, ST + 3.9))
     pl.rail(m, (a - 0.12, 0, ST + 3.93), (b, 0, ST + 3.93))
-    hand(m, "MIND YOUR HEAD  AND YOUR MOUTH", 0.17, (0, 2.6, 15.984), ry(180), color=ORANGE, seed=11)
+    pl.board(m, "MIND YOUR HEAD AND YOUR MOUTH", (0, 2.6, 15.93), 180, 0.17, back=DARK, seed=11, gap=0.05)
     p.own_mesh("stairwell", m)
     p.put("pw_bunk", (-5.4, 0, 12.6), 90)
     p.point("bed_1", "bed", (-4.5, 0, 12.6), 1.5, label="Sleep")
@@ -320,6 +324,7 @@ def crawl(p):
     for x, z, c, e in ((2.2, -8.7, "#FF8A60", 3.4), (-3.0, -8.7, "#FFC98A", 3.0)):  # work lamps on the wall, one by the crates and one across from the door
         g = Mesh()
         g.box("steel_dark", (0.3, 0.14, 0.05), (x, LOW + 2.5, -8.93), bevel=0.01)
+        g.box("steel", (0.12, 0.08, 0.06), (x, LOW + 2.5, -8.975), bevel=0.004)  # its foot on the wall
         g.box("lamp_warm", (0.24, 0.09, 0.04), (x, LOW + 2.5, -8.9), bevel=0.01, color=0.8)
         p.own_mesh(f"crawl_lamp_{x > 0:d}", g, far=40)
         p.light((x, LOW + 2.45, z + 0.2), c, e, 7, far=40)
