@@ -267,7 +267,12 @@ func haze_between(eye: Vector3, at: Vector3) -> float:
 	var path := away - low * (0.92 * away * exp(-away / 1.2) + 0.6 * far * far / (far + 3.0))
 	var top: float = around["scale_height"] * 0.001
 	var air := HAZE_AIR * away * _mean_density(from / top, to / top)
-	return around["air_thickness"] * (HAZE_DUST * pow(40.0, dust) * path * _mean_density(from / HAZE_TOP, to / HAZE_TOP) + air) / away * 0.001
+	var thick := HAZE_DUST * path * _mean_density(from / HAZE_TOP, to / HAZE_TOP)
+	if dust > 0.0:
+		var storm: Dictionary = World.STORMS[around.get("storm_kind", 0)]
+		var high: float = float(around.get("storm_top", 9000.0)) * 0.00055
+		thick += HAZE_DUST * (storm.gain - 1.0) * dust * dust * dust * away * _mean_density(from / high, to / high)
+	return around["air_thickness"] * (thick + air) / away * 0.001
 
 
 ## Mean of exp(-h) between two heights.
@@ -594,7 +599,8 @@ func _blow(dt: float) -> void:
 	var eye := camera.global_position
 	var up := up_at(eye)
 	var blowing := _axes(around.get("wind", Vector3.ZERO))
-	var want := WindVfx.strength(blowing.length(), float(around.get("dust", 0.0)), LOOSE.get(around["planet"], 1.0))
+	var dust := float(around.get("dust", 0.0))
+	var want := WindVfx.strength(blowing.length(), dust, LOOSE.get(around["planet"], 1.0))
 	var feet: Variant = null
 	var model := _aboard()
 	if model:
@@ -608,7 +614,14 @@ func _blow(dt: float) -> void:
 		if below.get("indoors", false):
 			want = 0.0
 		feet = _feet(eye, up, below)
-	wind.blow(dt, eye, feet, up, blowing, want, ground_colour())
+	var kind: int = around.get("storm_kind", 0)
+	wind.blow(dt, eye, feet, up, blowing, want, ground_colour().lerp(World.STORMS[kind].near, smoothstep(0.1, 0.6, dust)), dust if kind == 2 else 0.0,
+			World.storm_light(around) * dust, _axes(_lean()) if want > 0.0 else Vector3.ZERO)
+
+
+func _lean() -> Vector3:
+	var world: Variant = get_parent().get("world") if get_parent() else null
+	return world.ground_lean() if world is World else Vector3.ZERO
 
 
 ## The ground under a camera on foot: a floor, or where its own person stands.

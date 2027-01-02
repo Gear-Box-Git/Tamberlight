@@ -483,3 +483,27 @@ fn any_spot_on_a_moon_can_be_typed_in() {
         assert!(ask(&mut game, TestAsk::Go { to: to.into(), ship: false }).is_err(), "{to}");
     }
 }
+
+/// WLD-010: dust that nobody can breathe shuts the helmet and uses up a suit's air. Clear air and a ship's cabin do not.
+#[test]
+fn a_storm_drains_the_suit_of_whoever_stands_out_in_it() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let own = |g: &World_| g.snapshot(ANN).unwrap().0.own_person.unwrap();
+    // The same flat of Oru, far from the storm and then inside it.
+    go(&mut game, "at/2/10/20", false);
+    wait(&mut game, 60.0, None);
+    let clear = own(&game);
+    assert_eq!((clear.air, clear.outside), (1.0, tl_core::person::Outside::Safe), "clear air costs nothing");
+    go(&mut game, "storm", false);
+    wait(&mut game, 60.0, None);
+    let blown = own(&game);
+    assert_eq!(blown.outside, tl_core::person::Outside::Bad, "the suit says to shut the helmet");
+    assert!(me(&game).person.unwrap().helmet_on, "the helmet shuts by itself");
+    assert!((0.80..0.97).contains(&blown.air), "{}", blown.air);
+    wait(&mut game, 60.0, None);
+    assert!(own(&game).air < blown.air - 0.02, "and it goes on");
+    // Aboard, in the thick of it, the suit fills again.
+    go(&mut game, "flight/storm", true);
+    wait(&mut game, 30.0, None);
+    assert_eq!(own(&game).air, 1.0, "a cabin keeps the dust out");
+}
