@@ -54,12 +54,12 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
-    /// New crates in a ship's hold, if there is room for all of them. `capacity` is how many it holds.
+    /// New crates in a ship's hold or on a rover, if there is room for all of them. `capacity` is how many it holds.
     pub fn stock(&mut self, ctx: Ctx, who: AccountId, good: &str, count: u8, ship: ItemId, capacity: usize) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
-        self.ship(ship)?;
+        self.ship(ship).or_else(|_| self.rover(ship))?;
         if count == 0 || !self.content.goods.contains_key(good) {
             return Err(Refusal::Invalid.into());
         }
@@ -75,6 +75,11 @@ impl<S: Storage> Jobs<S> {
             c.notices.push(Notice::CrateMoved { item });
         }
         self.save(ctx.tx, c)
+    }
+
+    /// A rover for nothing, out in the world at once.
+    pub fn give_rover(&mut self, ctx: Ctx, who: AccountId, model: &str) -> Result<Outcome, JobError> {
+        self.new_rover(ctx, who, model, 0, Place::Loose)
     }
 
     /// Makes a ship another model. It stays the same item, so jobs and whoever owns it still know it.

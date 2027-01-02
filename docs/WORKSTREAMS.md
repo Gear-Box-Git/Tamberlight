@@ -26,6 +26,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
 | **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
 | **R. Foot combat and law** | `crates/tl-body`, `crates/tl-server/src/fight`, `crates/tl-sim/src/shot.rs`, `crates/tl-core/src/fight.rs`, `client/fight`, `data/body`, `data/fight` |
+| **U. Ground vehicles** | `crates/tl-sim/src/rover.rs`, `crates/tl-server/src/rovers.rs`, `crates/tl-client/src/rovers.rs`, `data/vehicles`, `art/vehicles`, `client/vehicles` |
 | **Q. Look** | `client/look`, `tools/look` |
 | **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
 | **T. Installing and updating** | `crates/tl-update`, `.cargo` |

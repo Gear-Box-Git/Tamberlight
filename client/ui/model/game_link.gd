@@ -113,7 +113,7 @@ func pull() -> void:
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
 			var now := translate(d)
-			if now.get("context") == "foot":
+			if now.get("context") in ["foot", "drive"]:
 				now.erase("markers") # boot.gd adds its own to these
 			state.take(now)
 

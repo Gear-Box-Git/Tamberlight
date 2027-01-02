@@ -64,7 +64,7 @@ static func of(s: UiState) -> Array:
 		if v.get("panels_lost", false): mild.append("Heat panels torn off. No long burns")
 		if v.get("flap_jammed", false): mild.append("A flap is jammed. Steer gently")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
-	elif s.context == "foot":
+	elif s.in_the_open():
 		var p := s.person
 		var outside: String = p.get("outside", "")
 		if outside in ["none", "bad"] and p.has("helmet") and not p["helmet"]: bad.append("Put your helmet on")

@@ -205,3 +205,17 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 `src/game.rs` is shared by five threads. Keep each change to it small, put your hooks in one pull request of their own, and merge main just before you open it. Do not run `cargo fmt`: it rewrites the whole repository.
 
 Questions go to the multiplayer server thread.
+
+## Rovers
+
+`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. The ship seller at Corrin sells them (`data/market/rovers.ron`), and test worlds hand them out (`TestAsk::Rover`).
+
+- A rover is an item in the ledger. Nothing moves it but `crates/tl-jobs/src/yard.rs`, and where it stands is a record written in the same transaction. A player may own four.
+- A new one waits in store. `BringRover` puts it beside their ship in the hangar at Corrin, `StoreRover` puts it away. That is free when it is at Corrin and costs a twentieth of its price from anywhere else, so none is ever lost. One that left the world with a ship comes back the same way, and a crate on it goes to the yard at Corrin. It is sold back from the store for 60 %.
+- Its bed takes one crate that a person can carry. In the ledger that crate is in the rover; in the world `Crate::on` ties it to the bed. Only those who may drive it may load it, and a loaded one can't be put away or sold. Loading a rover does not count as loading the ship of a job.
+
+- Its owner drives, and so may whoever may fly their ships. Anyone may sit beside the driver. Nobody gets out above 2.5 m/s.
+- Somebody in a seat is measured from the same thing as the rover, never from the rover itself. Each tick puts them where their seat is, and the client draws them where it draws the rover.
+- It changes frame on a ramp as people do. In a hold it adds its weight to the ship, charges, and keeps the door from shutting on it.
+- It is saved with its ship. While she is out of the world, in a store, so is the rover.
+- It fits up the ramps of the Tern, Relay, Shoal, Gannet and Commons. The Drudge's hold is 35 cm too short and the Mastiff's door too narrow.

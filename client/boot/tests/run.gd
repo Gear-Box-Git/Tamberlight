@@ -8,6 +8,7 @@ var checks := 0
 
 class Things:
 	extends Node3D
+	var rovers := {}
 	var nodes := {}
 	var places := {}
 	var bases := {}
