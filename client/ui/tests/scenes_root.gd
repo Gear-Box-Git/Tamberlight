@@ -195,8 +195,13 @@ static func root_stopped_wanted(root: Window) -> void:
 	_stopped(root, "Wanted", 12000)
 
 
-static func _stopped(root: Window, why: String, fine: int) -> void:
-	var ui := _root(root, "foot")
+## By a patrol ship, in the pilot's seat.
+static func root_stopped_flying(root: Window) -> void:
+	_stopped(root, "Goods", 1500, "Without Prejudice")
+
+
+static func _stopped(root: Window, why: String, fine: int, ship := "") -> void:
+	var ui := _root(root, "foot" if ship == "" else "pilot")
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.make_current()
@@ -206,7 +211,7 @@ static func _stopped(root: Window, why: String, fine: int) -> void:
 	fight.kit["in_hand"] = 0
 	fight.hands.merge({"loaded": 12, "spare": 48, "raised": 1.0, "cone": 1.0}, true)
 	fight.doing = {"work": "Dressing", "seconds": 6.0, "gone": 2.0}
-	fight.stopped = {"by": 7, "why": why, "seconds": 20.0, "fine": fine, "left": 13.0, "sent": 0.0}
+	fight.stopped = {"ship": ship, "by": 7, "why": why, "seconds": 20.0, "fine": fine, "left": 13.0, "sent": 0.0}
 	ui.link.names[7] = "Marshal Ines Okoro"
 	ui.state.take({"money": 400, "fight": {"stopped": true},
 		"prompts": fight.prompts([{"action": "use", "text": "Open the door"}, {"action": "put_down", "text": "Put down"}, {"action": "strap", "text": "Strap it down"}])})

@@ -139,11 +139,14 @@ Known limits: nobody but marshals looks into a ship. What a marshal finds in a s
 Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship combat has to say, `src/fight/ships.rs` knows who is wanted and what a blow costs, and `crates/tl-combat/src/police.rs` flies them. Their ships are `patrols` in `data/combat/raiders.ron`.
 
 - **Where there is law:** `area_at` in `police.rs`. In open space the nearest town's law holds as far as its level sends patrols: 50 km, 3,000 km, 15,000 km or everywhere, and never in the middle of the Grindstone. Patrols that are on to somebody follow past that line.
-- **Patrols:** one fighter, two, a gunship and a fighter, or two of each, after the level's `arrive` seconds. They hail, wait 15 seconds and fire. Every 75 seconds of firing brings one more, as long as the area has any to spare. Whoever holds still for 20 seconds, or lies dead in space, goes to Hale, and the ship to Corrin for 400 credits. Paying the fines sends them home. Near a port every gun is locked, so they wait outside.
+- **Patrols:** one fighter, two, a gunship and a fighter, or a warship of 300 m with a gunship and two fighters, after the level's `arrive` seconds. They hail, wait 15 seconds and fire. Every 75 seconds of firing brings one more, as long as the area has any to spare. Whoever holds still for 20 seconds, or lies dead in space, goes to Hale, and the ship to Corrin for 400 credits. Paying the fines sends them home. Near a port every gun is locked, so they wait outside.
 - **Crimes between ships:** hull damage is assault, a ship left dead in space is piracy, and whoever dies aboard was murdered. The ship that was hit calls for help herself. A freighter that somebody was hired to rob is jammed, so only other pilots and patrols within 10 km can tell.
 - **Outlaws are fair game.** Every ship with one aboard is `Side::Wanted` to all who see her. Mark her, stop her and clamp on to bring them in alive for the whole bounty. Blowing her up pays two fifths, and they stay wanted.
 
-Known limits: there is no warship at Lockdown, and patrols come only for the wanted. They do not fly rounds, scan holds or stop anybody over goods.
+- **Rounds (`src/rounds.rs`):** every so often (`rounds` in `data/law/law.ron`: 20 minutes on average when it is calm, 4 in a Lockdown) a patrol comes past a ship in flight and scans her for 8 seconds. Hot engines and open crates show, hidden ones less. If something shows, or at any time in a Crackdown or worse, she is told to stop, and her pilot answers from the seat with the same four answers as on foot. They act on it once she has held still for 8 seconds. Who flies on for 45 seconds is running: that goes on record, and they fire until she stops or is away. Nobody is looked over near a port, within 30 seconds of a shot, or within ten minutes of the last search.
+- **Ships for marshals (`src/patrol_loans.rs`):** on shift and at a port a marshal can borrow a Stoat, and from the rank of officer a Mastiff. They are `lent`: never saved, no cargo, no Wick. They go back when the shift ends and nobody is aboard, or after standing empty for 15 minutes.
+
+Known limits: whoever comes aboard at the end of a stop or a chase is not seen doing it. Stolen crates that a patrol finds in a hold stay there, and only the fine is paid.
 
 ## Desks at the outposts
 

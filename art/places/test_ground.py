@@ -203,3 +203,59 @@ class BurrowWalls(unittest.TestCase):
             t = triangles(m, "cloth")
             self.assertLess(np.abs(t[..., 0]).max(), 0.3551, props_burrow.SAYINGS[k])
             self.assertLess(np.abs(t[..., 1]).max(), 0.27)
+
+
+class SmallOutpostRooms(unittest.TestCase):
+    """Rooms and corners of the small outposts that had nothing in them."""
+
+    def test_no_walk_in_the_needles_tower_is_bare_at_eye_height(self):
+        """Each landing was 12 m of empty plaster with a number on it."""
+        from .sites import stack_needle as site
+        out = []
+        site.landings(SimpleNamespace(own_mesh=lambda n, m, **k: out.append(m)))
+        q = np.vstack([t[i].reshape(-1, 3) for part in out[0].parts.values() for t, _, _, _, i in part])
+        for y, door in ((4, [-4.6, -3.4]), (8, [3.4, 4.6]), (12, [])):
+            on = q[(q[:, 2] > site.CZ + 1.5) & (q[:, 1] > y + 1.2) & (q[:, 1] < y + 2.3)][:, 0]
+            self.assertLess(np.diff(np.sort(np.concatenate([on, door, [-5.8, 1.8, 5.8]]))).max(), 2.6, f"{y} m up")
+            deep = q[(abs(q[:, 0]) < 5.2) & (q[:, 2] > site.CZ + 0.8) & (q[:, 1] > y) & (q[:, 1] < y + 2.3)][:, 2].min()
+            self.assertGreater(deep, site.CZ + 1.2, "the walk past it is 1.2 m wide")
+            for a, b in [door] if door else []:
+                self.assertFalse(((on > a) & (on < b)).any(), "something hangs across a door")
+
+    def test_the_listeners_hall_has_something_in_every_corner(self):
+        from .kit.borrow import Model
+        from .test_places import corners
+        q = corners(Model("assets/places/burrow_listener.glb"), "hall_walls").reshape(-1, 3) - [0, 0, 8]
+        q = q[(q[:, 1] > 1.2) & (q[:, 1] < 2.3)]
+        for side in (0, 2):
+            for s in (-1, 1):
+                for e in (-1, 1):
+                    if (side, s, e) != (2, -1, 1):  # the coats hang there, which are a piece of their own
+                        self.assertTrue(((q[:, side] * s > 3.7) & (q[:, 2 - side] * e > 2.4)).any(), (side, s, e))
+
+    def test_sleepers_at_the_fan_have_a_screen_behind_them(self):
+        """Two bunks stood in the open on bare ground."""
+        from .kit.borrow import Model
+        from .test_places import corners
+        q = corners(Model("assets/places/reefwright_fan.glb"), "sleepers").reshape(-1, 3)
+        with open("client/assets/places/reefwright_fan.json") as f:
+            beds = [p["at"] for p in json.load(f)["points"] if p["kind"] == "bed"]
+        self.assertEqual(len(beds), 2)
+        for b in beds:
+            d = q - b
+            self.assertTrue(((d[:, 0] < -1.9) & (d[:, 0] > -2.9) & (abs(d[:, 2]) < 1) & (d[:, 1] > 1.5)).any(), "no screen")
+            self.assertTrue(((np.hypot(d[:, 0], d[:, 2]) < 1) & (d[:, 1] < 0.03)).any(), "no rug")
+
+    def test_people_who_sleep_at_an_ostrell_post_have_their_own_things_there(self):
+        """The bunks at Cold Battery and High Watch stood on bare plate floor with nothing near them."""
+        from .kit.borrow import Model
+        from .test_places import corners
+        for name in ("ostrell_cold_battery", "ostrell_high_watch"):
+            q = corners(Model(f"assets/places/{name}.glb"), "belongings").reshape(-1, 3)
+            with open(f"client/assets/places/{name}.json") as f:
+                beds = [p["at"] for p in json.load(f)["points"] if p["kind"] == "bed"]
+            for b in beds:
+                d = q - b
+                near = (np.hypot(d[:, 0], d[:, 2]) < 3.2) & (d[:, 1] > -0.01)
+                self.assertTrue((near & (d[:, 1] > 0.3)).any(), f"{name}: no trunk or bag")
+                self.assertTrue((near & (d[:, 1] < 0.03)).any(), f"{name}: no rug")

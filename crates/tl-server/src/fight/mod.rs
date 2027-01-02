@@ -16,6 +16,7 @@ pub mod moving;
 mod npc;
 mod police;
 pub mod ships;
+pub use police::ShipStop;
 mod prison;
 mod range;
 mod shop;
@@ -649,6 +650,10 @@ impl Fight {
             }
             // A pilot with a patrol behind them may pay from the seat.
             A::PayFines => self.pay_fines(h, who, tx),
+            // So may one whom a patrol ship has stopped answer.
+            A::Answer { how } if f.seated => {
+                if self.flying_stopped(who) { self.answer(h, who, tx, how) } else { Err(Refusal::NotAllowed) }
+            }
             _ if f.seated => Err(Refusal::NotAllowed),
             A::Range { target, point, gun } => self.enter_range(h, who, target, &point, gun),
             A::LeaveRange => self.leave_range(h, who),
@@ -697,9 +702,12 @@ impl Fight {
             A::Favour { to, seconds } => {
                 let to = self.who(to)?;
                 self.law.unsaved = true;
-                self.law.prison.favour(who, to, seconds.into(), h.now).map_err(|_| Refusal::NotAllowed)
+                self.law.prison.favour(who, to, seconds.into(), h.now).map_err(|_| Refusal::NotAllowed)?;
+                let by = self.fighters[&who].id;
+                self.me(to, FightEvent::Favour { by, seconds });
+                Ok(())
             }
-            A::Press { .. } | A::Flare | A::LetGo | A::GiveUp | A::Forgive { .. } => Err(Refusal::Invalid),
+            A::Press { .. } | A::Flare | A::LetGo | A::GiveUp | A::Forgive { .. } | A::Borrow { .. } => Err(Refusal::Invalid),
         }
     }
 

@@ -577,10 +577,11 @@ def low_station(ship, role, x, y, z, raise_=0.0, w=1.3):
             ship.solid((x, y+oy, z+h/2), (sx, sy, h), kind="floor")
     O.put(ship, K.seat(), x, y, z+raise_, (.5, .55, .55))
     O.put(ship, K.console(w, h=.78+up), x, y+.92, z, (w, .45, .9+up))
+    wide, apart = (.50, .59) if raise_ else (.44, .51)            # a pilot has to read the small print too; far enough apart that no rim hides the next one
     for i, e in enumerate((-1, 0, 1) if w > 1.2 else (-.5, .5)):
-        s = (x+e*.42, y+1.08, z+up+.99)
-        O.screen(ship, f"screen_{role}_{i+1}", s, (-e*.35, -1, .5), .39, .26)
-        arm(ins, (x+e*.42, y+1.10, z+up+.79), (s[0], s[1]+.05, s[2]-.03))
+        s = (x+e*apart, y+1.08, z+up+(1.11 if raise_ else 1.07))
+        O.screen(ship, f"screen_{role}_{i+1}", s, (-e*.45, -1, .5), wide, wide*2/3)
+        arm(ins, (x+e*min(apart, w/2-.06), y+1.10, z+up+.79), (s[0], s[1]+.05, s[2]-.03))
     ship.seat(f"seat_{role}", (x, y, z+raise_+.52), (x, y+.05, z+raise_+1.25), "crew")
 
 
