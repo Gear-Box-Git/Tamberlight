@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, name_board, rooms, scatter, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, name_board, rocks, rooms, scatter, step
 from ..kits.station import KIT as STATION
 from ..vantry import goods as VG
 
@@ -274,7 +274,7 @@ def forecourt(p):
         p.put("hx_silo_white", (x, 0, z))
     p.put("hx_ball_rust", (22, 0, -17)).put("hx_skip", (-34, 0, 2), 80)
     scatter(p, ["pr_crate_orange", "pr_crate_white", "pr_crate_green"], [(-33, -4), (-33.2, -2.4), (4, -13), (32, -6), (33.4, -6.2)], 8, tint=(0.7, 0.9))
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-50, 20), (-44, 36), (46, 6), (48, 30), (40, 46), (-24, -34), (30, -34), (-52, -24)], 3, (0.6, 2.0), (1, 1))
+    rocks(p, "oru", [(-50, 20), (-44, 36), (46, 6), (48, 30), (40, 46), (-24, -34), (30, -34), (-52, -24)], 3, (0.6, 2.0))
     mast_light(p, -34, 14, (-14, 0))
 
 
