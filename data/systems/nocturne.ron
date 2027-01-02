@@ -17,41 +17,41 @@
     ),
     shield: (sides: 4, strength: 890.0, regen: 75.7),
     rooms: [
-        (name: "works", at: (0.0, -8.0, 31.0), half: (9.94, 1.6, 7.0)), // 0
+        (name: "works", at: (0.0, -8.0, 31.0), half: (9.45, 1.6, 7.0)), // 0
         (name: "hold", at: (0.0, -8.0, 15.0), half: (10.35, 1.6, 9.0)), // 1
-        (name: "arrivals", at: (0.0, -8.0, -8.4), half: (10.35, 1.6, 14.4)), // 2
+        (name: "arrivals", at: (0.0, -7.99, -8.4), half: (10.35, 1.61, 14.4)), // 2
         (name: "passage_right", at: (8.3, -4.2, 6.0), half: (0.85, 1.6, 12.8)), // 3
-        (name: "cabin_right_1", at: (11.32, -4.2, 15.6), half: (2.08, 1.6, 3.15)), // 4
-        (name: "cabin_right_2", at: (11.32, -4.2, 9.2), half: (2.08, 1.6, 3.15)), // 5
-        (name: "cabin_right_3", at: (11.32, -4.2, 2.8), half: (2.08, 1.6, 3.15)), // 6
-        (name: "cabin_right_4", at: (11.32, -4.2, -3.6), half: (2.08, 1.6, 3.15)), // 7
+        (name: "cabin_right_1", at: (11.78, -4.2, 15.6), half: (2.53, 1.6, 3.15)), // 4
+        (name: "cabin_right_2", at: (11.78, -4.2, 9.2), half: (2.53, 1.6, 3.15)), // 5
+        (name: "cabin_right_3", at: (11.78, -4.2, 2.8), half: (2.53, 1.6, 3.15)), // 6
+        (name: "cabin_right_4", at: (11.78, -4.2, -3.6), half: (2.53, 1.6, 3.15)), // 7
         (name: "passage_left", at: (-8.3, -4.2, 6.0), half: (0.85, 1.6, 12.8)), // 8
-        (name: "cabin_left_1", at: (-11.32, -4.2, 15.6), half: (2.08, 1.6, 3.15)), // 9
-        (name: "cabin_left_2", at: (-11.32, -4.2, 9.2), half: (2.08, 1.6, 3.15)), // 10
-        (name: "cabin_left_3", at: (-11.32, -4.2, 2.8), half: (2.08, 1.6, 3.15)), // 11
-        (name: "cabin_left_4", at: (-11.32, -4.2, -3.6), half: (2.08, 1.6, 3.15)), // 12
+        (name: "cabin_left_1", at: (-11.78, -4.2, 15.6), half: (2.53, 1.6, 3.15)), // 9
+        (name: "cabin_left_2", at: (-11.78, -4.2, 9.2), half: (2.53, 1.6, 3.15)), // 10
+        (name: "cabin_left_3", at: (-11.78, -4.2, 2.8), half: (2.53, 1.6, 3.15)), // 11
+        (name: "cabin_left_4", at: (-11.78, -4.2, -3.6), half: (2.53, 1.6, 3.15)), // 12
         (name: "clinic", at: (0.0, -4.2, 12.4), half: (7.35, 1.6, 6.35)), // 13
         (name: "galley", at: (0.0, -4.2, -0.4), half: (7.35, 1.6, 6.35)), // 14
-        (name: "stair_hall", at: (0.0, -4.2, -14.8), half: (14.2, 1.6, 8.0)), // 15
-        (name: "dining", at: (0.0, 0.6, 7.6), half: (14.41, 2.6, 14.4)), // 16
-        (name: "grand_hall", at: (0.0, 0.6, -14.8), half: (14.69, 2.6, 8.0)), // 17
-        (name: "card_room", at: (0.0, 0.6, -34.2), half: (13.47, 2.6, 11.4)), // 18
-        (name: "saloon", at: (0.0, 0.6, -58.8), half: (9.56, 2.6, 13.2)), // 19
-        (name: "library", at: (0.0, 5.35, -16.4), half: (14.36, 1.55, 9.6)), // 20
-        (name: "garden", at: (0.0, 5.35, -35.8), half: (12.95, 1.55, 9.8)), // 21
-        (name: "bridge", at: (0.0, 5.35, -53.3), half: (10.12, 1.55, 7.7)), // 22
+        (name: "stair_hall", at: (0.0, -4.19, -14.8), half: (14.65, 1.61, 8.0)), // 15
+        (name: "dining", at: (0.0, 0.6, 7.6), half: (13.85, 2.6, 14.4)), // 16
+        (name: "grand_hall", at: (0.0, 0.61, -14.8), half: (13.85, 2.61, 8.0)), // 17
+        (name: "card_room", at: (0.0, 0.6, -34.2), half: (13.85, 2.6, 11.4)), // 18
+        (name: "library", at: (0.0, 5.35, -16.4), half: (12.85, 1.55, 9.6)), // 19
+        (name: "garden", at: (0.0, 5.35, -35.8), half: (12.85, 1.55, 9.8)), // 20
+        (name: "bridge", at: (0.0, 5.35, -53.3), half: (10.12, 1.55, 7.7)), // 21
+        (name: "saloon", at: (0.0, 2.45, -58.8), half: (10.12, 4.45, 13.2)), // 22
     ],
-    doors: [(0, 1), (1, 2), (8, 15), (14, 15), (3, 15), (3, 13), (3, 4), (3, 5), (3, 6), (3, 7), (8, 13), (8, 9), (8, 10), (8, 11), (8, 12), (16, 17), (17, 18), (20, 21), (21, 22)],
-    passages: [(18, 19), (1, 3), (3, 16), (16, 20)],
+    doors: [(0, 1), (1, 2), (8, 15), (14, 15), (3, 15), (3, 13), (3, 4), (3, 5), (3, 6), (3, 7), (8, 13), (8, 9), (8, 10), (8, 11), (8, 12), (16, 17), (17, 18), (19, 20), (20, 21)],
+    passages: [(18, 22), (20, 22), (2, 3), (15, 16)],
     bays: [
-        (part: Reactor, room: 0, at: (5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Cooler, room: 0, at: (-5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Shield, room: 0, at: (-5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: LongDrive, room: 0, at: (5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: AirPlant, room: 0, at: (2.6, -8.6, 36.1), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Scanner, room: 22, at: (-4.5, 4.8, -47.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Engines, room: 0, at: (5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Tanks, room: 0, at: (-5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Reactor, room: 0, at: (5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (5.265, -8.39, 26.96), faces: (-1.0, 0.0, 0.0), wide: 0.8, deep: 0.42))),
+        (part: Cooler, room: 0, at: (-5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (-5.265, -8.29, 27.08), faces: (1.0, 0.0, 0.0), wide: 0.55, deep: 0.35, foot: 0.999))),
+        (part: Shield, room: 0, at: (-5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (-5.265, -8.39, 31.04), faces: (1.0, 0.0, 0.0), wide: 0.8, deep: 0.45, foot: 0.054))),
+        (part: LongDrive, room: 0, at: (5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (5.265, -8.39, 30.96), faces: (-1.0, 0.0, 0.0), wide: 0.8, deep: 0.42))),
+        (part: AirPlant, room: 0, at: (2.6, -8.6, 36.1), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (3.668, -9.11, 36.4), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: Scanner, room: 21, at: (-4.5, 4.8, -47.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (-4.5, 4.79, -46.991), faces: (0.0, 0.0, -1.0), wide: 0.8, deep: 0.17))),
+        (part: Engines, room: 0, at: (5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (5.265, -8.27, 34.99), faces: (-1.0, 0.0, 0.0), wide: 0.5, deep: 0.32, foot: 1.038))),
+        (part: Tanks, room: 0, at: (-5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4), hatch: Some((at: (-5.265, -8.39, 35.04), faces: (1.0, 0.0, 0.0), wide: 0.8, deep: 0.45, foot: 0.805))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -90.0), hp: 340.0, stops: 0.19, mass: 7534.0, drag: 61.7),
@@ -78,10 +78,10 @@
         (name: "belly 3", at: (0.0, -16.0, 60.0), hp: 340.0, stops: 0.19, mass: 7534.0, drag: 61.7),
     ],
     seats: [
-        (name: "seat_pilot", role: Pilot, room: 22),
+        (name: "seat_pilot", role: Pilot, room: 21),
         (name: "seat_engineer", role: Engineer, room: 0),
-        (name: "seat_scanner", role: Scanner, room: 22),
-        (name: "seat_watch", role: Loader, room: 22),
+        (name: "seat_scanner", role: Scanner, room: 21),
+        (name: "seat_watch", role: Loader, room: 21),
     ],
     hardpoints: [
         (name: "turret 1", mount: Remote, size: 6, at: (0.0, 16.0, -22.5), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Fine Line", size: 4))),

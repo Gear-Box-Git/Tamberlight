@@ -1,7 +1,7 @@
 //! Ship combat as the player sees it: what the crew's reports say, who is a raider, where to aim,
 //! and which bursts to draw. No Godot here. Silent for good on a server with combat switched off.
 
-use crate::view::View;
+use crate::{engineering, view::View};
 use glam::DVec3;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use tl_systems::{ShieldNow, ShieldOut,
     crew::fix_here,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
-    spec::{Hardpoint, Mount, Plate, Preset},
+    spec::{Gun, Hardpoint, Mount, Plate, Preset},
     Damage, HullJob, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
@@ -31,6 +31,8 @@ pub struct Combat {
     contacts: HashMap<EntityId, Contact>,
     report: Option<Report>,
     specs: HashMap<String, Option<SystemsSpec>>,
+    /// The layout of ships with other guns than their model's.
+    fitted: HashMap<EntityId, SystemsSpec>,
     /// Ship model by entity, from its spawn.
     models: HashMap<EntityId, String>,
     /// Where each gun of a ship points, ship axes.
@@ -62,6 +64,7 @@ impl Combat {
                 self.contacts.remove(id);
                 self.models.remove(id);
                 self.aims.remove(id);
+                self.fitted.remove(id);
                 self.prizes.remove(id);
             }
             ToClient::Combat(bytes) => return decode_all(bytes).unwrap_or_default().into_iter().filter_map(|t| self.told(t)).collect(),
@@ -74,10 +77,13 @@ impl Combat {
         Some(match t {
             Tell::Contact(c) => {
                 let id = c.ship;
+                self.fit(id, &c.guns);
                 self.contacts.insert(id, c);
                 self.look(id)?
             }
             Tell::Report(r) => {
+                let guns: Vec<_> = r.systems.mounts.iter().map(|m| m.gun.clone()).collect();
+                self.fit(r.ship, &guns);
                 self.report = Some(*r);
                 return None;
             }
@@ -207,7 +213,35 @@ impl Combat {
         Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks, "bare": bare.collect::<Vec<_>>(), "mend": mend.collect::<Vec<_>>() }))
     }
 
+    /// Puts the guns a ship really has into her layout. None at all are those of her model.
+    fn fit(&mut self, ship: EntityId, guns: &[Option<Gun>]) {
+        let Some(stock) = self.models.get(&ship).and_then(|m| self.specs.get(m)?.as_ref()) else { return };
+        if guns.len() != stock.hardpoints.len() || stock.hardpoints.iter().map(|h| &h.fitted).eq(guns) {
+            self.fitted.remove(&ship);
+        } else if !self.fitted.get(&ship).is_some_and(|s| s.hardpoints.iter().map(|h| &h.fitted).eq(guns)) {
+            let mut own = stock.clone();
+            own.hardpoints.iter_mut().zip(guns).for_each(|(h, g)| h.fitted.clone_from(g));
+            self.fitted.insert(ship, own);
+        }
+    }
+
+    /// What the dock sells for the ship this player is in, or nothing away from one.
+    pub fn offers(&self, view: &View, you: EntityId) -> Value {
+        let Some((r, spec)) = self.aboard(view, you).filter(|(r, _)| r.docked.is_some()) else { return Value::Null };
+        engineering::offers(&r.systems, spec)
+    }
+
+    /// How that ship flies as she is, or with `what` changed.
+    pub fn flies(&self, view: &View, you: EntityId, what: Option<tl_systems::Refit>) -> Value {
+        let Some((r, spec)) = self.aboard(view, you) else { return Value::Null };
+        let model = self.models.get(&r.ship).map_or("", String::as_str);
+        engineering::flies(&r.systems, spec, model, what).unwrap_or(Value::Null)
+    }
+
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
+        if let Some(own) = self.fitted.get(&ship) {
+            return Some(own);
+        }
         self.specs.get(self.models.get(&ship)?)?.as_ref()
     }
 
@@ -462,6 +496,7 @@ impl Combat {
         into["combat"]["clamp_drift"] = json!(beaten.map(|b| b.1));
         into["combat"]["clamp_slow"] = json!(SLOW);
         into["combat"]["repairs"] = repairs.into();
+        engineering::show(s, spec, r.ship, you, feet, &mut into["combat"]);
     }
 
     pub fn advance(&mut self, dt: f64) {
@@ -572,11 +607,11 @@ fn shield_words(n: ShieldNow, s: &Systems, spec: &SystemsSpec) -> Option<(String
 }
 
 /// Read by `variant.rs`.
-fn vec3(v: DVec3) -> Value {
+pub(crate) fn vec3(v: DVec3) -> Value {
     json!({ "Vector3": [v.x, v.y, v.z] })
 }
 
-fn kind(d: Damage) -> &'static str {
+pub(crate) fn kind(d: Damage) -> &'static str {
     match d {
         Damage::Shell => "shell",
         Damage::Beam => "beam",
@@ -585,7 +620,7 @@ fn kind(d: Damage) -> &'static str {
     }
 }
 
-fn part(k: PartKind) -> &'static str {
+pub(crate) fn part(k: PartKind) -> &'static str {
     match k {
         PartKind::Reactor => "Reactor",
         PartKind::Cooler => "Cooler",
@@ -610,7 +645,7 @@ fn consumer(c: Consumer) -> &'static str {
 }
 
 /// `engineer` is the engine room; the rest are plain words already.
-fn room_words(name: &str) -> String {
+pub(crate) fn room_words(name: &str) -> String {
     match name {
         "engineer" => "engine room".into(),
         "suits" => "suit room".into(),
@@ -620,17 +655,21 @@ fn room_words(name: &str) -> String {
 }
 
 /// The request that starts a job, as the client writes requests.
-fn job_order(j: Job) -> Value {
+pub(crate) fn job_order(j: Job) -> Value {
     let job = match j {
         Job::SwapFuse(k) => json!({ "type": "SwapFuse", "value": format!("{k:?}") }),
         Job::PatchPart(k) => json!({ "type": "PatchPart", "value": format!("{k:?}") }),
         Job::LoadTube(t) => json!({ "type": "LoadTube", "value": t }),
+        Job::OpenBay(k) => json!({ "type": "OpenBay", "value": format!("{k:?}") }),
+        Job::ShutBay(k) => json!({ "type": "ShutBay", "value": format!("{k:?}") }),
+        Job::PullPart(k) => json!({ "type": "PullPart", "value": format!("{k:?}") }),
+        Job::FitPart(k) => json!({ "type": "FitPart", "value": format!("{k:?}") }),
         j => json!(format!("{j:?}")),
     };
     json!({ "type": "Order", "value": { "type": "Start", "value": job } })
 }
 
-fn job_words(j: Job) -> String {
+pub(crate) fn job_words(j: Job) -> String {
     match j {
         Job::SwapFuse(k) => format!("Swap a fuse for the {}", part(k).to_lowercase()),
         Job::PatchPart(k) => format!("Patch the {}", part(k).to_lowercase()),
@@ -640,6 +679,10 @@ fn job_words(j: Job) -> String {
         Job::LoadTube(_) => "Load the tube".into(),
         Job::StopReactor => "Shut down the reactor".into(),
         Job::BraceHull => "Brace the hull".into(),
+        Job::OpenBay(k) => format!("Open the {} hatch", part(k).to_lowercase()),
+        Job::ShutBay(k) => format!("Shut the {} hatch", part(k).to_lowercase()),
+        Job::PullPart(k) => format!("Pull out the {}", part(k).to_lowercase()),
+        Job::FitPart(k) => format!("Fit the {}", part(k).to_lowercase()),
     }
 }
 
@@ -686,7 +729,7 @@ mod tests {
             assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), Vec::<Value>::new());
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
-        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default() }));
+        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default(), guns: vec![] }));
         let spec = SystemsSpec::tern();
         let mut systems = Systems::new(&spec, 0);
         systems.board(ME, spec.seats[seat].room);
@@ -767,6 +810,100 @@ mod tests {
         assert_eq!(note(|s| s.part_mut(PartKind::Shield).health = 0.0), ("Shield generator is broken. Patch it in the engine room".into(), "not charging".into()));
     }
 
+    /// Somebody at the Tern's cooler, with what `f` has done to her, and what they are offered there.
+    fn at_bay(k: PartKind, f: impl FnOnce(&mut Systems, &SystemsSpec)) -> Value {
+        let (mut c, mut v) = scene(0, DVec3::NEG_Z * 900.0);
+        let spec = SystemsSpec::tern();
+        let bay = spec.bay(k);
+        let s = &mut c.report.as_mut().unwrap().systems;
+        s.leave(ME);
+        s.board(ME, bay.room);
+        f(s, &spec);
+        let pose = Pose { frame: FrameId::Interior(SHIP), pos: bay.at + DVec3::new(0.0, -1.0, 0.9), rot: DQuat::IDENTITY };
+        v.spawn(EntityState { id: ME, pose, vel: Velocity::default(), ship: None, person: None }, Tick(0));
+        let mut out = json!({ "context": "foot", "ship": {} });
+        c.show(&v, ME, &mut out);
+        out["combat"].take()
+    }
+
+    #[test]
+    fn sys_001_each_bay_offers_the_next_step_in_taking_it_apart() {
+        let words = |f: fn(&mut Systems, &SystemsSpec)| {
+            let out = at_bay(PartKind::Cooler, f);
+            let bay = &out["bays"][PartKind::Cooler as usize];
+            assert!(bay["hatch"]["at"].is_object(), "{bay}");
+            for a in bay["acts"].as_array().unwrap() {
+                crate::wire::from_script::<tl_combat::Ask>(a["order"].clone()).expect("the server can read it");
+            }
+            bay["acts"].as_array().unwrap().iter().map(|a| a["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        fn open(s: &mut Systems) -> &mut tl_systems::state::PartState {
+            let p = s.part_mut(PartKind::Cooler);
+            p.open = true;
+            p
+        }
+        fn run(s: &mut Systems, spec: &SystemsSpec, j: Job) {
+            order(s, spec, ME, Order::Start(j)).unwrap();
+            for _ in 0..200 {
+                tl_systems::step(s, spec, &Default::default(), 0.05, &mut Vec::new());
+            }
+        }
+        assert_eq!(words(|_, _| {}), ["Open the cooler hatch"]);
+        assert_eq!(words(|s, _| s.part_mut(PartKind::Cooler).fuses = 0x7F), ["Swap a fuse for the cooler", "Open the cooler hatch"]);
+        assert_eq!(words(|s, _| open(s).patched = false), ["Pull out the cooler", "Shut the cooler hatch"]);
+        assert_eq!(words(|s, _| open(s).temp = 480.0), ["Shut the cooler hatch"], "too hot to touch");
+        assert_eq!(words(|s, spec| { open(s); run(s, spec, Job::PullPart(PartKind::Cooler)) }), ["Fit the cooler", "Shut the cooler hatch"]);
+        let out = at_bay(PartKind::Cooler, |s, spec| { open(s); run(s, spec, Job::PullPart(PartKind::Cooler)) });
+        assert_eq!((&out["carried"]["name"], &out["loose"][0]["mine"]), (&json!("Cooler"), &json!(true)));
+        assert_eq!(out["bays"][PartKind::Cooler as usize]["out"], true);
+        assert!(out["first"].as_array().unwrap()[0]["text"].as_str().unwrap().contains("Fit the cooler"), "{}", out["first"]);
+    }
+
+    /// The totals on the fitting screen are the server's own: the same rules on the same ship.
+    #[test]
+    fn shp_007_the_fitting_screen_says_what_the_server_will_do() {
+        let (mut c, v) = scene(0, DVec3::NEG_Z * 900.0);
+        assert!(c.offers(&v, ME).is_null(), "no dock, nothing for sale");
+        let r = c.report.as_mut().unwrap();
+        r.systems.docked = true;
+        r.docked = Some(tl_combat::Docked { quote: tl_systems::dock::quote(&r.systems, &SystemsSpec::tern()), left: None });
+        let was = c.report.as_ref().unwrap().systems.clone();
+        let offers = c.offers(&v, ME);
+        let flight = tl_sim::cabin::ship_spec("tern").unwrap();
+        assert_eq!(c.flies(&v, ME, None)["kg"], json!(flight.dry_mass), "as she was built");
+        let mut seen = 0;
+        for slot in offers["bays"].as_array().unwrap().iter().chain(offers["mounts"].as_array().unwrap()) {
+            for row in slot["rows"].as_array().unwrap().iter().filter(|r| r["price"].is_number()).step_by(5) {
+                let what = engineering::read(row["what"].clone()).unwrap();
+                let (mut s, mut spec) = (was.clone(), SystemsSpec::tern());
+                assert_eq!(json!(s.refit_price(&spec, what).unwrap()), row["price"]);
+                let built = spec.guns_mass();
+                s.refit(&mut spec, what, DVec3::ZERO).unwrap();
+                let kg = flight.dry_mass + s.extra_mass(&spec) + spec.guns_mass() - built;
+                let now = c.flies(&v, ME, Some(what));
+                assert!((now["kg"].as_f64().unwrap() - kg).abs() < 1e-6, "{row}");
+                s.use_preset(&spec, Preset::Work);
+                assert_eq!(now["power"], json!(s.supply(&spec)), "{row}");
+                assert!(!now["words"].as_str().unwrap().is_empty());
+                seen += 1;
+            }
+        }
+        assert!(seen > 80, "{seen}");
+    }
+
+    #[test]
+    fn a_shot_is_drawn_from_the_gun_she_really_has() {
+        let (mut c, _) = scene(0, DVec3::NEG_Z * 900.0);
+        let stock = SystemsSpec::named("stray").unwrap();
+        let mut guns: Vec<_> = stock.hardpoints.iter().map(|h| h.fitted.clone()).collect();
+        guns[0] = Some(Gun { model: "Hush".into(), size: 1 });
+        let tell = |guns| Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default(), guns });
+        c.hear(&ToClient::Combat(encode(&tell(guns))));
+        assert_eq!(kind(stats(&c.spec(RAIDER).unwrap().hardpoints[0]).unwrap().kind), "stunner");
+        c.hear(&ToClient::Combat(encode(&tell(vec![]))));
+        assert_eq!(c.spec(RAIDER).unwrap(), &stock);
+    }
+
     /// Every part of every ship is offered to somebody who stands by it, and only then, and the
     /// request is one the server knows.
     #[test]
@@ -845,7 +982,7 @@ mod tests {
             let pose = v.pose(RAIDER).unwrap();
             v.spawn(EntityState { id: RAIDER, pose, vel: Velocity { linear: DVec3::X * speed, angular: DVec3::ZERO }, ship: None, person: None }, Tick(0));
             assert_eq!(clamp(&c, &v), Value::Null, "she still fights");
-            let now = |status, side| Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side, status, running: false, look: Default::default() });
+            let now = |status, side| Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side, status, running: false, look: Default::default(), guns: vec![] });
             tell(&mut c, now(Status::Disabled, Side::Raider));
             assert_eq!(clamp(&c, &v), words);
             tell(&mut c, now(Status::Disabled, Side::Trader));

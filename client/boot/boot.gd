@@ -108,6 +108,7 @@ func _ready() -> void:
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	hands.more.append(fight.outside_work)
+	add_child(EngineeringRoot.new(ui, entities))
 	hands.more.append(fight.nets.offers)
 	add_child(marks)
 	add_child(eyes)
@@ -388,7 +389,7 @@ func _lead_nowhere(feet: Vector3) -> void:
 
 ## Marks where to go next, by the way that leads there: round corners, through doors and up ramps.
 func _lead(me: Dictionary, ship: int, feet: Vector3) -> void:
-	var to := Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])), me)
+	var to := Guide.markers(ui.state, entities, feet, ship, hands.has_crate(me), me.get("markers", me.get("leads", [])), me)
 	var spots: PackedVector3Array = []
 	var up: Vector3 = Game.transform_of(me["id"]).basis.y
 	if not to.is_empty() and to[0].get("goal", false) and to[0]["distance"] < WALK and me["person"].get("stance", "") != "Float":

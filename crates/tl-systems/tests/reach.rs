@@ -16,13 +16,13 @@ const STAND: &[(&str, PartKind, (f64, f64))] = &[
     ("arc_44", Engines, (0.00, 3.75)),
     ("arc_44", Tanks, (-0.35, 2.30)),
     ("commons", Reactor, (0.00, 53.85)),
-    ("commons", Cooler, (4.70, 2.50)),
-    ("commons", Shield, (4.70, -6.00)),
-    ("commons", LongDrive, (6.60, 52.60)),
-    ("commons", AirPlant, (4.70, -13.60)),
-    ("commons", Scanner, (6.95, -28.50)),
-    ("commons", Engines, (-6.60, 52.60)),
-    ("commons", Tanks, (4.70, 9.50)),
+    ("commons", Cooler, (4.70, 3.50)),
+    ("commons", Shield, (4.70, -8.90)),
+    ("commons", LongDrive, (6.60, 54.00)),
+    ("commons", AirPlant, (4.70, -15.10)),
+    ("commons", Scanner, (6.95, -30.80)),
+    ("commons", Engines, (-6.60, 54.00)),
+    ("commons", Tanks, (4.70, 9.70)),
     ("conger", Reactor, (-0.70, 6.40)),
     ("conger", Cooler, (0.70, 6.40)),
     ("conger", Shield, (-0.70, 7.45)),
@@ -61,7 +61,7 @@ const STAND: &[(&str, PartKind, (f64, f64))] = &[
     ("gannet", LongDrive, (5.90, 23.00)),
     ("gannet", AirPlant, (-5.90, 32.00)),
     ("gannet", Scanner, (3.95, -37.80)),
-    ("gannet", Engines, (0.00, 32.60)),
+    ("gannet", Engines, (0.00, 33.00)),
     ("gannet", Tanks, (-5.90, 27.80)),
     ("linnet", Reactor, (0.25, 2.35)),
     ("linnet", Cooler, (-0.25, 2.35)),
@@ -172,7 +172,7 @@ const STAND: &[(&str, PartKind, (f64, f64))] = &[
     ("tern", Shield, (1.25, 4.60)),
     ("tern", LongDrive, (0.95, 5.10)),
     ("tern", AirPlant, (1.25, 4.60)),
-    ("tern", Scanner, (0.00, -17.15)),
+    ("tern", Scanner, (0.90, -15.95)),
     ("tern", Engines, (0.00, 5.10)),
     ("tern", Tanks, (-0.35, 5.10)),
     ("wren", Reactor, (0.00, 2.70)),
@@ -180,7 +180,7 @@ const STAND: &[(&str, PartKind, (f64, f64))] = &[
     ("wren", Shield, (-0.85, 3.15)),
     ("wren", LongDrive, (-0.70, 3.15)),
     ("wren", AirPlant, (0.50, 2.70)),
-    ("wren", Scanner, (0.00, -2.70)),
+    ("wren", Scanner, (0.00, -2.25)),
     ("wren", Engines, (-0.70, 3.15)),
     ("wren", Tanks, (-0.80, 3.15)),
 ];
@@ -218,4 +218,64 @@ fn sys_001_every_part_is_in_reach_of_somebody_standing() {
     }
     let ships: std::collections::BTreeSet<_> = STAND.iter().map(|s| s.0).collect();
     assert_eq!((ships.len(), STAND.len()), (22, 22 * PartKind::ALL.len()));
+}
+
+/// Where the service hatches are. That each lies flat on what is drawn there and opens freely is for
+/// `layouts/build.py --check`, which has the models.
+#[test]
+fn sys_001_every_part_has_a_hatch_that_somebody_standing_reaches() {
+    for (model, part, (x, z)) in STAND {
+        let spec = SystemsSpec::named(model).unwrap();
+        let bay = spec.bay(*part);
+        let hatch = bay.hatch.unwrap_or_else(|| panic!("{model}: no hatch for the {part:?}"));
+        let room = &spec.rooms[bay.room];
+        let (deck, who) = (room.at.y - room.half.y, format!("{model} {part:?}: {hatch:?}"));
+        assert!((hatch.faces.length() - 1.0).abs() < 1e-3, "{who}");
+        assert!((0.4..=0.9).contains(&hatch.wide), "{who}");
+        let way = (DVec3::new(*x, 0.0, *z) - hatch.at).with_y(0.0);
+        assert!(way.length() <= 1.3, "{who} is {:.2} m from the feet", way.length());
+        // Upright and turned to them, or a lid on something low.
+        let lid = hatch.faces.y > 0.9;
+        assert!(lid || (hatch.faces.y.abs() < 0.5 && way.dot(hatch.faces) > 0.1), "{who} looks away");
+        let high = hatch.at.y - deck;
+        assert!((0.45..=if lid { 1.2 } else { 1.9 }).contains(&high), "{who} is {high:.2} m above the deck");
+        assert!((hatch.at - room.at).abs().cmple(room.half + 0.2).all(), "{who} is outside the {}", room.name);
+        // Whoever stands in front of it can still be working on the part.
+        let out = if lid { way.normalize() } else { hatch.faces.with_y(0.0).normalize() };
+        let spots = (6..=18).flat_map(|o| (-3..=3).map(move |s| (o as f64 * 0.05, s as f64 * 0.1)));
+        let near = spots.map(|(o, s)| hatch.at + out * o + DVec3::Y.cross(out) * s).any(|p| Job::PatchPart(*part).in_reach(&spec, p, false, 0.02));
+        assert!(near, "{who}: too far from the part");
+    }
+}
+
+/// The corners of a hatch's frame as a box: its middle, its three directions and half its size along each.
+fn frame(h: &tl_systems::Hatch) -> ([DVec3; 3], DVec3) {
+    if h.faces.y > 0.9 {
+        return ([DVec3::X, DVec3::NEG_Z, DVec3::Y], DVec3::new(h.wide / 2.0, h.wide / 2.0, 0.03)); // whichever way it is turned
+    }
+    let up = (DVec3::Y - h.faces * h.faces.y).normalize();
+    ([up.cross(h.faces), up, h.faces], DVec3::new(h.wide / 2.0, h.wide * 0.375, 0.03))
+}
+
+fn overlap(a: &tl_systems::Hatch, b: &tl_systems::Hatch) -> bool {
+    let ((fa, ha), (fb, hb)) = (frame(a), frame(b));
+    let reach = |f: &[DVec3; 3], half: DVec3, along: DVec3| (0..3).map(|i| f[i].dot(along).abs() * half[i]).sum::<f64>();
+    let crossed = fa.iter().flat_map(|p| fb.iter().map(|q| p.cross(*q))).filter(|c| c.length() > 1e-3).map(DVec3::normalize);
+    !fa.iter().copied().chain(fb).chain(crossed).any(|x| (b.at - a.at).dot(x).abs() >= reach(&fa, ha, x) + reach(&fb, hb, x) + 0.049)
+}
+
+#[test]
+fn sys_001_no_hatch_lies_on_another() {
+    let mut hatches = 0;
+    for spec in SystemsSpec::builtin() {
+        let all: Vec<_> = spec.bays.iter().filter_map(|b| Some((b.part, b.hatch?))).collect();
+        hatches += all.len();
+        for (i, (part, a)) in all.iter().enumerate() {
+            assert!(overlap(a, a));
+            for (other, b) in &all[..i] {
+                assert!(!overlap(a, b), "{}: the hatches of {part:?} and {other:?} are less than 5 cm apart", spec.name);
+            }
+        }
+    }
+    assert_eq!(hatches, 22 * PartKind::ALL.len());
 }

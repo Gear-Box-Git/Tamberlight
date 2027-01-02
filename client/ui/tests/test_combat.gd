@@ -15,14 +15,16 @@ static func fight() -> Dictionary:
 		"power": [{"id": "Guns", "name": "Guns", "blocks": 5, "normal": 4, "most": 6}, {"id": "Shield", "name": "Shield", "blocks": 6, "normal": 5, "most": 8}, {"id": "Engines", "name": "Engines", "blocks": 6, "normal": 6, "most": 10},
 			{"id": "LongDrive", "name": "Long drive", "blocks": 0, "normal": 4, "most": 6}, {"id": "Air", "name": "Air", "blocks": 2, "normal": 2, "most": 3}, {"id": "Cooling", "name": "Cooling", "blocks": 5, "normal": 5, "most": 8}],
 		"spare": 2,
-		"parts": [{"name": "Reactor", "state": 1.0, "note": "", "at": Vector3(-0.6, -1.05, 4.3), "room": 0}, {"name": "Cooler", "state": 0.3, "note": "3 of 8 fuses, hot", "at": Vector3(1.58, -1.72, 5.4), "room": 0}, {"name": "Scanner", "state": 0.7, "note": "patched", "at": Vector3(0, 1.93, -17.16), "room": 10}],
+		"parts": [{"name": "Reactor", "state": 1.0, "note": "", "at": Vector3(-0.6, -1.05, 4.3), "room": 0}, {"name": "Cooler", "state": 0.3, "note": "3 of 8 fuses, hot", "at": Vector3(1.58, -1.72, 5.4), "room": 0}, {"name": "Scanner", "state": 0.7, "note": "patched", "at": Vector3(0, 1.93, -17.16), "room": 10},
+			{"name": "Shield", "state": 1.0, "note": "", "at": Vector3(1.58, -1.14, 4.62), "room": 0}, {"name": "Long drive", "state": 1.0, "note": "", "at": Vector3(0.95, -0.9, 5.55), "room": 0}, {"name": "Air plant", "state": 1.0, "note": "", "at": Vector3(1.58, -0.55, 4.62), "room": 0},
+			{"name": "Engines", "state": 0.75, "note": "6 of 8 fuses", "at": Vector3(0, -1.3, 5.54), "room": 0}, {"name": "Tanks", "state": 1.0, "note": "", "at": Vector3(-1.54, -1.3, 5.36), "room": 0}],
 		"rooms": [
 			{"name": "engine room", "at": Vector3(0, -0.97, 4.1), "half": Vector3(2.56, 1.07, 1.8), "fire": 0.6, "air": 0.9, "smoke": 0.3, "breach": false, "vent": false, "people": 1},
 			{"name": "hold", "at": Vector3(0, -0.97, -4.1), "half": Vector3(2.56, 1.07, 6.4), "fire": 0.0, "air": 0.8, "smoke": 0.0, "breach": true, "vent": false, "people": 0},
 			{"name": "galley", "at": Vector3(0, 1.4, -2.7), "half": Vector3(2.6, 1.15, 1.5), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 0},
 			{"name": "cockpit", "at": Vector3(0, 2.26, -16.7), "half": Vector3(2.48, 1.11, 2.3), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 2}],
 		"half": Vector3(11.65, 4.1, 20.0), "stores": {"fuses": 9, "patches": 12}, "runaway": null, "fix": null, "doing": null, "docked": null,
-	}
+	}.merged(UiDemo.engineering())
 
 
 ## A ship out of view has an arrow at the edge of the sights. Its words are beside it, never across it.
@@ -172,7 +174,7 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	tree.root.add_child(screen)
 	await frames()
 	check(screen._rows["Guns"].more.disabled and not screen._presets["Fight"].disabled, "a pilot has the presets only")
-	s.take({"combat": f.merged({"role": "Engineer", "status": "Disabled", "docked": {"price": 1234, "seconds": 40, "left": null}}, true)})
+	s.take({"combat": f.merged({"role": "Engineer", "fine": true, "status": "Disabled", "docked": {"price": 1234, "seconds": 40, "left": null}}, true)})
 	await frames()
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
@@ -199,7 +201,7 @@ func test_a_burning_room_can_be_vented() -> void:
 	check("Press again" in b.text, "somebody is in it: %s" % b.text)
 	f["role"] = null
 	await frames()
-	check(b.disabled, "not from another room")
+	check(b.disabled and "from inside the room" in screen._vent_why.text, "not from another room, and it says so")
 	f["rooms"][0]["here"] = true
 	f["rooms"][0]["vent"] = true
 	await frames()
@@ -324,3 +326,27 @@ func test_marks_keep_off_the_words() -> void:
 		for m: Vector2 in cut.marks:
 			check(not word.grow(6).has_point(m), "the mark at %s is on the word at %s" % [m, word])
 	screen.free()
+
+
+## Aboard a real ship the engineer sees her cut open: her picture, with every room inside it, drawn a few times and then left alone.
+func test_the_ship_is_cut_open() -> void:
+	var s := UiState.new()
+	var f := fight()
+	f["ship"] = 7
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var link := UiGameLink.new(s)
+	link.ships[7] = {"model": "tern", "state": {}}
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, link, null)
+	tree.root.add_child(screen)
+	await frames(8)
+	var side: ShipSide = screen._cut.side
+	check(side.box.has_volume(), "there is no picture of the Tern")
+	for r: Dictionary in ShipData.load_ship("tern").rooms:
+		check(side.box.grow(0.3).encloses(AABB(r.min, r.max - r.min)), "the %s sticks out of the picture" % r.name)
+	check(side._due == 0, "the picture is still being drawn")
+	screen._refresh()
+	await frames(2)
+	check(side._due == 0, "the same ship is drawn again at each update")
+	screen.free()
+	link.free()

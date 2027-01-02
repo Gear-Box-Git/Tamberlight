@@ -257,7 +257,7 @@ impl<S: Storage> Game<S> {
     /// To wherever the story in hand goes on.
     fn go_on(&mut self, who: AccountId) -> Result<(), Refusal> {
         let from = self.visitor(who, &[]).ok_or(Refusal::Gone)?.feet;
-        let full = self.work.carried_by(who).is_some();
+        let full = self.hands_full(who);
         let next = self.tales.as_ref().and_then(|t| t.next(&self.work, &self.world, self.tick, who, &from, full)).ok_or(Refusal::Invalid)?;
         let (at, within, person) = match next {
             tales::Next::Walk { at, within, person } => (at, within, person),

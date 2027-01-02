@@ -136,7 +136,7 @@ class Merging(unittest.TestCase):
         sweep.assert_not_called()
         self.assertEqual(api.call_args.args[-1], "inputs[only]=7 8")
 
-    def joined(self, *labels, pushed=0, hours=0, red=()):
+    def joined(self, *labels, pushed=0, hours=0, red=(), only=()):
         """Which pull requests a group takes, out of branches pr1, pr2 and so on with these labels. The last was labelled first."""
         given = (train.datetime.now(train.timezone.utc) - train.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
         for n in range(1, len(labels) + 1):
@@ -159,7 +159,7 @@ class Merging(unittest.TestCase):
                 return [{"event": "labeled", "label": {"name": "land"}, "created_at": f"2027-01-01T0{9 - n}:00:00Z"}, {"event": "labeled", "label": {"name": "first"}, "created_at": given}]
             return [{"body": train.CLASHES}] * pushed if "/comments?" in path else []
         with mock.patch.object(train, "old_rules", return_value=False), mock.patch.object(train, "api", api), mock.patch.object(train, "unlabel") as self.unlabel, mock.patch.object(train, "say") as said, contextlib.redirect_stdout(io.StringIO()):
-            train.join(())
+            train.join(only)
         return said.call_args.kwargs["numbers"]
 
     def three(self):
@@ -182,6 +182,11 @@ class Merging(unittest.TestCase):
         self.three()
         self.assertEqual(self.joined(["land"], ["land"], ["first"]), "2")  # not ready yet, but 1 would clash with it
         self.assertFalse([a for a in self.asked if a[0] == "issues/1/comments"])  # and 1 just waits
+
+    def test_a_named_group_waits_for_nobody(self):
+        """Taxis, and with them the mend of a fault that stopped one group in four, stayed out of a group that named them."""
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["first"], only=(1, 2)), "2 1")
 
     def test_first_is_not_for_ever(self):
         self.three()
