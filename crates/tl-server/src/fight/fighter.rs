@@ -446,6 +446,8 @@ pub struct Told {
     pub record: RecordCard,
     pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
+    /// Dirt and condition of each carried gun, as last told.
+    pub care: Vec<(u32, u32)>,
     pub wanted: bool,
     pub prison: Option<i64>,
     /// Which edition of the wanted list.
@@ -575,6 +577,11 @@ impl Fighter {
             self.pull = (Tick(around.tick.0 + 15), self.foot.frame, g);
         }
         self.pull.2
+    }
+
+    /// Dirt and condition of each carried gun, in hundredths.
+    pub fn care(&self) -> Vec<(u32, u32)> {
+        self.kit.guns.iter().map(|g| ((g.dirt * 100.0) as u32, (g.condition * 100.0) as u32)).collect()
     }
 
     /// The guns on their back or hip.

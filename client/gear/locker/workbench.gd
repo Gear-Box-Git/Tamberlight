@@ -7,6 +7,8 @@ extends GearScreen
 
 const PLACES := {"gun": "Which gun", "sight": "Sight", "muzzle": "Muzzle", "barrel": "Barrel", "shroud": "Front end", "frontgrip": "Front grip",
 	"light": "Light or laser", "stock": "Stock", "magazine": "Magazine", "handle": "Handle"}
+## Dirt at which a gun sounds rough, as the rules have it.
+const ROUGH := 0.6
 ## The marker on the gun for each place.
 const MARKS := {"frontgrip": "mount_front_grip"}
 
@@ -23,6 +25,8 @@ var _heading: Label
 var _range: Button
 var _buy: Button
 var _reset: Button
+var _clean: Button
+var _repair: Button
 var _bill: Label
 var _paid := -1 ## how many guns like this one the player had when they paid, or -1
 var _said := "" ## what came of paying
@@ -69,6 +73,9 @@ func arrange(v: VBoxContainer) -> void:
 		_put(_owned_parts(from))
 		open_slot(""))
 	_reset.text = "Undo changes"
+	_clean = _button(does, "clean", func() -> void: _care({"type": "Clean"}))
+	_clean.text = "Clean it"
+	_repair = _button(does, "repair", func() -> void: _care({"type": "Repair", "at_most": int(_thing(from)["repair"])}))
 
 
 func _button(to: Container, key: String, pressed: Callable) -> Button:
@@ -124,7 +131,7 @@ func refresh() -> void:
 	# Buying or trying does not take the player back to the list.
 	var held := get_viewport().gui_get_focus_owner() as Button if is_inside_tree() else null
 	super()
-	if held in [_buy, _range, _reset] and held.is_visible_in_tree() and not held.disabled:
+	if held in [_buy, _range, _reset, _clean, _repair] and held.is_visible_in_tree() and not held.disabled:
 		held.grab_focus.call_deferred()
 
 
@@ -193,7 +200,7 @@ func _fill_guns() -> void:
 
 
 func preview() -> void:
-	for b: Button in [_range, _buy, _reset]:
+	for b: Button in [_range, _buy, _reset, _clean, _repair]:
 		b.visible = not from.is_empty()
 	_bill.visible = not from.is_empty()
 	if from.is_empty():
@@ -226,6 +233,31 @@ func preview() -> void:
 		said.push_front(a["why"])
 	say(said)
 	_show_bill()
+	_show_care()
+
+
+## How worn and dirty an owned gun is, in words.
+static func state_of(t: Dictionary) -> String:
+	var worn := roundi((1.0 - float(t.get("condition", 1.0))) * 100.0)
+	var dirt := float(t.get("dirt", 0.0))
+	var out := "Wear %d%%. Dirt %d%%." % [worn, roundi(dirt * 100.0)]
+	return out + (" It sounds rough and may jam. Clean it." if dirt >= ROUGH else "")
+
+
+## Cleaning is free. Taking the wear off costs what the server says.
+func _show_care() -> void:
+	var t := _thing(from)
+	var owned: bool = from["type"] != "New"
+	var price := int(t.get("repair", 0))
+	_clean.visible = owned and float(t.get("dirt", 0.0)) >= 0.005
+	_repair.visible = owned and price > 0
+	if _repair.visible:
+		_repair.text = "Repair for %s" % UiWords.number(price)
+		_repair.disabled = money != null and float(money) < price
+
+
+func _care(ask: Dictionary) -> void:
+	asked.emit(ask.merged({"gun": {"type": from["type"], "value": from["value"]}}))
 
 
 ## What this build takes: `buy` is the counter's goods, `total` their price, `own` parts from the locker, `off` parts
@@ -269,6 +301,9 @@ func _show_bill() -> void:
 		said.append(b["no"])
 	if not changed:
 		said.append(_said if _said else "Choose a place to change what is on it." if slot == "" else "Nothing is paid for until you say so.")
+	# An owned gun says how it is, where it can be read without turning the page.
+	if from["type"] != "New":
+		said.push_front(state_of(_thing(from)))
 	_bill.text = " ".join(said)
 	_buy.text = "Put it together" if b["total"] == 0 else "%s for %s" % ["Buy it" if from["type"] == "New" else "Buy and fit", UiWords.number(b["total"])]
 	_buy.visible = changed

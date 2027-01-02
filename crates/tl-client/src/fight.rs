@@ -118,6 +118,7 @@ impl Fight {
             "raise_s": s.raise_s, "loose": feel.loose, "back": feel.back, "settle_s": feel.settle_s, "shove": feel.shove, "lag_s": feel.lag_s,
             "burst": g.modes.iter().find_map(|m| if let FireMode::Burst(n) = m { Some(*n) } else { None }).unwrap_or(0),
             "feed": format!("{:?}", g.feed), "ammo": format!("{:?}", g.ammo), "reload": s.reload, "pellets": g.pellets,
+            "warm": s.sees_heat, "ranges": s.ranges, "light": s.light_m, "field": g.maker.field_repair(),
             "slots": g.slots.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
         }))
     }
@@ -187,7 +188,7 @@ mod tests {
 
         let mut f = Fight::default();
         let mut none = Value::Null;
-        f.hear(&FightEvent::Holding { who, gun: Some(("ostrell_p9".into(), vec![])), hold: Default::default() }, &around, &view, &mut none);
+        f.hear(&FightEvent::Holding { who, gun: Some(("ostrell_p9".into(), vec![])), hold: Default::default(), lit: false }, &around, &view, &mut none);
         let down = hangar.pose.rot * DVec3::NEG_Y;
         let shot = FightEvent::Shots { who, burst: Burst { round: Default::default(), kick: 1.0, cone: 0.1, seed: u64::MAX, from: feet.pos, shots: vec![Fired::new(0, down)] } };
         let mut told = json!({ "type": "Fight", "value": { "burst": { "shots": [{}] } } });

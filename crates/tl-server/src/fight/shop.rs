@@ -36,8 +36,10 @@ impl Fight {
         // What players made comes last: the others go by their place in the list.
         let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(|s| stored_card(&self.cat, s)).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
         self.me(who, FightEvent::Shelf { rows, stored });
-        // Dirt builds up without a word, and the bench shows it.
-        self.fighters.get_mut(&who).expect("at a counter").untold = true;
+        // Dirt builds up without a word, and the bench shows it. Only when it has changed: a client at a
+        // counter asks again whenever its kit is told.
+        let f = self.fighters.get_mut(&who).expect("at a counter");
+        f.untold |= f.care() != f.told.care;
         Ok(())
     }
 

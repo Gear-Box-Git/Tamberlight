@@ -188,7 +188,7 @@ fn others_see_a_lit_gun_lamp_and_a_range_finder_reads_the_distance() {
     let ann = id(&g, ANN);
     let lit = |g: &mut G| {
         rest(g, 3);
-        heard(g, BOB).into_iter().filter_map(|e| if let FightEvent::Holding { who, lit, .. } = e { (who == ann).then_some(lit) } else { None }).last()
+        heard(g, BOB).into_iter().filter_map(|e| if let FightEvent::Holding { who, lit, .. } = e { (who == ann).then_some(lit) } else { None }).next_back()
     };
     take_up(&mut g, ANN, "ostrell_p9", &["light_torch"]);
     assert_eq!(lit(&mut g), Some(false));
@@ -271,4 +271,22 @@ fn energy_magazines_fill_slowly_aboard_ones_own_ship_only() {
     let (loaded, belt) = held(&g, ANN);
     assert!((4..=6).contains(&loaded) && belt.iter().all(|n| *n == loaded), "{loaded} {belt:?}");
     assert_eq!(held(&g, BOB), (0, vec![0; 12]), "it is not his ship");
+}
+
+/// A client at a counter asks again each time its kit is told, so looking must not tell it the kit for ever.
+#[test]
+fn looking_at_the_bench_tells_the_kit_only_when_the_gun_has_changed() {
+    let disk = MemoryStorage::new();
+    let (mut g, hangar) = at_bench(&disk);
+    let kits = |g: &mut G| {
+        g.take_out();
+        ask(g, ANN, FightAction::Browse { target: hangar, point: "term_guns".into() }).unwrap();
+        rest(g, 2);
+        heard(g, ANN).iter().filter(|e| matches!(e, FightEvent::Kit(_))).count()
+    };
+    kits(&mut g);
+    assert_eq!(kits(&mut g), 0);
+    wear(&mut g, 0.5, 0.9);
+    assert_eq!(kits(&mut g), 1);
+    assert_eq!(kits(&mut g), 0);
 }

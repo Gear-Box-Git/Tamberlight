@@ -16,6 +16,7 @@ var _scope: ScopeView
 var _gun: VBoxContainer
 var _rounds: Label
 var _mode: Label
+var _metres: Label
 var _busy: VBoxContainer
 var _busy_words: Label
 var _busy_bar: UiBar
@@ -57,6 +58,8 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	add_child(_cross)
+	_metres = _label("Small")
+	add_child(_metres)
 	_gun = _stack()
 	_rounds = _label("Heading")
 	_mode = _label("Small")
@@ -162,6 +165,7 @@ func _process(dt: float) -> void:
 	_cross.visible = foot and not down and not quiet
 	_cross.queue_redraw()
 	_scope.closeness = 0.0 if down or quiet else fight.scoped
+	_scope.warm = fight.spec().get("warm", false)
 	if _scope.closeness > 0.0:
 		_scope.off = _wander()
 	var wanted: bool = fight.prison.is_empty() and fight.record.get("wanted", false)
@@ -177,6 +181,7 @@ func _process(dt: float) -> void:
 		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY) # between the corners of the HUD
 		_middle(_mine, size, size.y - 71 - _mine.get_combined_minimum_size().y) # below the rounds, clear of the notices above
 	_show_gun(size, foot and not down and not quiet)
+	_show_metres(size, foot and not down and not quiet)
 	_show_stop(size, foot, fight.is_stopped() and not down and not quiet)
 	_show_busy(size, not dead)
 	_down.visible = down and not quiet
@@ -248,6 +253,16 @@ func _show_gun(size: Vector2, on: bool) -> void:
 	var words: String = FightWords.MODES.get(modes[g["mode"]], "") if modes.size() > g["mode"] else ""
 	_mode.text = "%s. %s" % [g["name"], "Too hot" if h["heat"] > 0.95 else "Resting on something, steady" if h["rested"] else words]
 	_middle(_gun, size, minf(size.y - 92, _mine.position.y if _mine.visible else INF) - _gun.get_combined_minimum_size().y)
+
+
+## What the range finder reads, beside what the sights are on.
+func _show_metres(size: Vector2, on: bool) -> void:
+	var far: int = fight.hands.get("range", 0)
+	_metres.visible = on and far > 0 and fight.spec().get("ranges", false)
+	if _metres.visible:
+		_metres.text = "%d m" % far
+		_metres.size = _metres.get_combined_minimum_size()
+		_metres.position = size / 2.0 + Vector2(28, 18)
 
 
 func _show_busy(size: Vector2, on: bool) -> void:

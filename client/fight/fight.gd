@@ -19,7 +19,7 @@ const LET_GO_HOLD := 1.5
 ## Screens that show a counter or a locker, and are kept up to date from the server.
 const COUNTERS := ["shelf", "suit_locker", "workbench"]
 const HELPLESS := ["Down", "Pressing", "Still"]
-const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0, "rested": false}
+const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0, "rested": false, "range": 0}
 
 var _me := -1
 var on := false
@@ -60,6 +60,7 @@ var people: FightPeople
 var fx: FightFx
 var hud: FightHud
 var lane: FiringRange
+var warm := WarmSight.new()
 var _camera: Camera3D
 var _entities: Node3D
 var _spec := {}
@@ -263,6 +264,7 @@ func foot(input: Dictionary, dt: float) -> Dictionary:
 
 func _process(dt: float) -> void:
 	if not on:
+		UiSuitLamp.on_gun = false
 		# Looks earned by teaching are worn without any fighting too.
 		people.step(dt, -1, [], _camera)
 		return
@@ -285,7 +287,26 @@ func _process(dt: float) -> void:
 	aimed = people.aimed_of(me()) if state["context"] == "foot" else 0.0
 	scoped = ScopeView.closeness_for(spec().get("zoom", 1.0), aimed) if people.from_the_eyes(me(), _camera) else 0.0
 	people.scoped(me(), scoped > 0.0)
+	UiSuitLamp.on_gun = has_lamp()
+	warm.show(scoped > 0.0 and spec().get("warm", false), _warm_things(), _camera.global_position)
 	_zoom()
+
+
+## Everyone but the player, and the animals.
+func _warm_things() -> Array:
+	var out: Array = []
+	if scoped <= 0.0 or not spec().get("warm", false):
+		return out
+	for id: int in _entities.people:
+		if id != me():
+			out.append(_entities.people[id])
+	out.append_array(_entities.nodes.values().filter(func(n: Node3D) -> bool: return n is Animal))
+	return out
+
+
+## The gun in hand has a lamp on it, so that the lamp button is for that one.
+func has_lamp() -> bool:
+	return on and not gun().is_empty() and float(spec().get("light", 0.0)) > 0.0
 
 
 func _count_down(dt: float) -> void:
@@ -331,6 +352,8 @@ func _keys(state: Dictionary, dt: float) -> void:
 		return
 	if Input.is_action_just_pressed("mend"):
 		_mend(state)
+	if Input.is_action_just_pressed("lamp") and has_lamp():
+		ask({"type": "Light", "on": not people.is_lit(me())})
 	if is_stopped():
 		return # no shot, throw, blow or change of gun while the law waits
 	if Input.is_action_just_pressed("strap") and not gun().is_empty():
@@ -356,6 +379,13 @@ func _mend(state: Dictionary) -> void:
 		ask({"type": "Treat", "who": me()})
 	elif leaking:
 		ask({"type": "PatchSuit", "who": me()})
+	elif can_mend():
+		ask({"type": "Mend", "gun": in_hand()})
+
+
+## The gun in hand is worn further than its maker lets it be mended where one stands.
+func can_mend() -> bool:
+	return not gun().is_empty() and float(gun().get("condition", 1.0)) < float(spec().get("field", 0.0)) - 0.02
 
 
 ## What `ToolChoice` may take out besides tools.
@@ -544,6 +574,10 @@ func prompts(rest: Array) -> Array:
 			out.append({"action": "strap", "text": "Clear the jam"})
 		elif loaded() == 0 and hands["spare"] > 0:
 			out.append({"action": "strap", "text": "Reload"})
+	if has_lamp():
+		out.append({"action": "lamp", "text": "Gun lamp off" if people.is_lit(me()) else "Gun lamp on"})
+	if can_mend() and not hurt["bleeding"].has(true) and not ui.state.person.get("suit_leak", false):
+		out.append({"action": "mend", "text": "Mend the gun"})
 	if is_stopped():
 		return out.filter(func(p: Dictionary) -> bool: return p.get("action") not in ["put_down", "strap", "tool_use", "tool_head", "gun_mode", "strike"])
 	return out
@@ -687,7 +721,7 @@ func _on_event(event: Dictionary) -> void:
 		"Went":
 			fx.went(e)
 		"Holding":
-			people.hold(e["who"], e["gun"], e["hold"])
+			people.hold(e["who"], e["gun"], e["hold"], e["lit"])
 		"Wearing":
 			people.wear(e["who"], e["pieces"], GearLook.paint_from(e["paint"]), GearLook.number_from(e["paint"]))
 			_scarred(e["who"], e["scars"], e["who"] == mine)
