@@ -1226,6 +1226,8 @@ impl<S: Storage> Game<S> {
         let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
         let had: Vec<_> = self.people.keys().filter(|_| pays).map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
         let done = self.with_circles(|c, jobs, near| c.ask(jobs, near, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        // At once, or somebody could call a ship that is not the company's any more.
+        self.move_won_ships();
         for (to, before) in had {
             let balance = self.jobs.ledger().credits(to);
             if balance != before {

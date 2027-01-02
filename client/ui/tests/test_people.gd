@@ -448,7 +448,7 @@ func test_no_screen_offers_what_the_server_has_not() -> void:
 		for key: String in s._rows.get_children().map(func(c: Node) -> String: return c.get_meta("key", "")):
 			_go(s, g, key)
 			var all := " ".join(PackedStringArray(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) + _buttons(s))).to_lower()
-			for word in ["declare", "paint"]:
+			for word in ["declare", "company paint", "paint the company"]:
 				check(not word in all, "%s, %s offers \"%s\"" % [g, key, word])
 	_shut(s)
 

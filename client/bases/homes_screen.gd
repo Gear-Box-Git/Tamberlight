@@ -65,8 +65,6 @@ func first_ask() -> void:
 
 
 func _look_down() -> void:
-	if state.social.get("company") == null:
-		for_company = false
 	link.request({"type": "Make", "value": {"type": "Survey", "heading": float(state.heading), "company": for_company}})
 
 
@@ -229,6 +227,9 @@ func _base(c: Dictionary) -> void:
 
 
 func _ground() -> void:
+	if for_company and state.social.get("company") == null: # left it since
+		for_company = false
+		_look_down()
 	var s: Dictionary = state.making.get("survey", {})
 	if s.is_empty():
 		_detail.add_child(UiKit.wrapped("Stand on the ground of a moon to see what is under it."))

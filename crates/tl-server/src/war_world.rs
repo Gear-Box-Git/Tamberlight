@@ -141,7 +141,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Ships that were staked or won and do not wait in a store: the world has them as the books do.
-    fn move_won_ships(&mut self) {
+    pub(super) fn move_won_ships(&mut self) {
         for item in self.circles.as_mut().map(Circles::take_moved).unwrap_or_default() {
             if self.dock(item) {
                 continue;

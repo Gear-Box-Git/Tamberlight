@@ -482,6 +482,7 @@ fn only_the_remove_right_takes_a_ship_out_and_anyone_in_it_may_give_one() {
     p.rights(&[Right::Remove]);
     let again = Action::Social(take(dans));
     p.act_as(BOB, 42, again.clone()).unwrap();
+    assert!(p.game.ship(dans).is_none(), "gone at once, before anybody else can call it");
     p.act_as(BOB, 42, again.clone()).unwrap();
     p.game.save();
     let mut p = p.crash();

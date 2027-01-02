@@ -18,6 +18,13 @@ class Errors:
 			seen.append("%s:%d %s %s" % [file, line, code, why])
 
 
+## Takes requests and answers none.
+class Asked:
+	extends RefCounted
+	func request(_a: Dictionary) -> int:
+		return 1
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -512,9 +519,10 @@ func _ground_for_a_company() -> void:
 	var state := UiState.new()
 	state.making = _made([{"id": 9, "name": "Lamp House", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": null, "company": "Lamp and Line"}])
 	var s := HomesScreen.new()
-	await _open(s, state, false)
+	await _open(s, state)
 	check("Belongs to" in _texts(s) and "Lamp and Line" in _texts(s), "whose base it is")
 	state.making["survey"] = {"water": 50, "ore": 50, "quality": 500, "danger": 100, "fee": 4000, "fit": true, "why_not": null}
+	s.link.game = Asked.new()
 	s._pick_group(HomesScreen.GROUND)
 	check(not "It will belong to" in _texts(s), "no question without a company")
 	state.social = {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}}
@@ -527,7 +535,7 @@ func _ground_for_a_company() -> void:
 	s.refresh()
 	check("Your rank does not let you" in _texts(s), "why not")
 	state.social = {}
-	s._look_down()
+	s.refresh()
 	check(not s.for_company, "nobody claims for a company they have left")
 	await _close(s)
 
