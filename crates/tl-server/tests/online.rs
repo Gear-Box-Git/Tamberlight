@@ -14,7 +14,7 @@ use tl_net::{
     *,
 };
 use tl_sim::{ships_agree, step_ship, AllDoors, Own};
-use tl_server::preview::Preview;
+use tl_server::{preview::Preview, save::Kind};
 use tl_world::World;
 
 struct Folder(PathBuf);
@@ -588,10 +588,11 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     server.close();
 }
 
-/// Trade, fights, the law, bases and the rest of `OPEN` are finished, so nobody has to ask for them: in new worlds, in ones saved before it, and online as alone.
+/// What is finished nobody has to ask for, in new worlds and in old ones. Friends and parties are for shared
+/// worlds only.
 #[test]
 fn every_world_has_what_is_finished_and_nothing_else() {
-    for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {
+    for (how, old, kind) in [(vec![], true, Kind::Online), (vec!["--solo"], false, Kind::Solo), (vec!["--preview", "trade"], false, Kind::Online)] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
         if old {
@@ -612,7 +613,7 @@ fn every_world_has_what_is_finished_and_nothing_else() {
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
         // Ship combat has no switch any more, and comes first.
-        let open: Vec<_> = ["combat"].into_iter().chain(Preview::OPEN.map(Preview::name)).collect();
+        let open: Vec<_> = ["combat"].into_iter().chain(Preview::open_in(kind).map(Preview::name)).collect();
         assert_eq!(told.unwrap(), open, "{how:?}");
         drop(me);
         server.close();

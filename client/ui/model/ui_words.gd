@@ -181,6 +181,13 @@ static func lesson(news: Dictionary) -> Array:
 	return ["", ""]
 
 
+## News of a ship that is not flown by its owner: [words, tone].
+static func loan(news: Dictionary) -> Array:
+	if news["type"] == "Over":
+		return ["%s wants their ship back. Land within %d minutes, or it is towed to a port and you pay for it" % [news["owner"], news["minutes"]], "attention"]
+	return ["Your ship was towed to a port. Nobody brought it back in time" if news["yours"] else "%s's ship was towed to a port, with you in it" % news["owner"], "attention"]
+
+
 const ASKED := {
 	"Friend": "would like to be friends",
 	"Party": "asks you to join their party",
