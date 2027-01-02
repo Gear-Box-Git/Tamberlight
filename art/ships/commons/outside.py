@@ -414,7 +414,7 @@ def ramp(ship, sh):
     if detail() < 2:
         for sg in (-1, 1):
             out.join(P.box(.5, .5, RAMP_H+.5, YELLOW, .04, (sg*(RAMP_W/2+.27), BOW+.2, HOLD_Z+RAMP_H/2)))
-            out.join(P.cyl(.3, .8, DARK, 12).turned("y", 90).at(sg*(RAMP_W/2+.1)-.4, hy, hz))
+            out.join(P.cyl(.3, .6, DARK, 12).turned("y", 90).at(sg*(w/2+.31)-.3, hy, hz))   # beside the leaf: inside its width it would cut the grate
             out.join(P.rod((sg*4.1, BOW+.1, HOLD_Z+RAMP_H-.2), (sg*4.1, BOW+.1, -.5), .12, STEEL, 6))
         out.join(P.box(RAMP_W+1.6, .4, .5, YELLOW, .04, (0, BOW+.05, HOLD_Z+RAMP_H+.25)))
     out.join(P.box(RAMP_W, .22, .2, "darkmetal", 0, (0, BOW-.07, HOLD_Z-.105)))       # sill

@@ -41,6 +41,7 @@ impl Preview {
     /// Finished. They keep their names, so that tests can run without them and the game can ask.
     pub const OPEN: &[Self] = &[
         Self::Trade,
+        Self::Fight,
         Self::Outposts,
         Self::Bases,
         Self::Social,

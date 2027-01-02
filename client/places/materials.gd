@@ -5,6 +5,15 @@ const DIR := "res://assets/places/"
 const WEAR_SIZE := 5.3  ## Metres. Not a multiple of any tile's size.
 const TURF_BACK := Color(2.3, 1.95, 2.45)  ## What the picture of grass takes from the sod's own colour, and a little less green.
 const WEAR_BACK := 1.045  ## Makes up for what it darkens.
+## What is laid over a material hides this much of its own bumps (kit/overlays.py), so they are made so much stronger.
+## At first it hid all of them, and every wall and floor was smooth on High and Ultra.
+const UNDER := 2.0
+## These have pictures so wide that they blur at your feet or an arm away. They get a grain up close.
+const COARSE: Array[String] = ["floor_polished", "grown_floor", "apron", "apron_dry", "pad_slab", "pad_dry"]
+const COARSE_ROCK: Array[String] = ["hill_rock", "hill_stone", "cliff", "strata", "strata_near", "rock"]
+const FLOOR_BACK := 1.08
+const ROCK_SIZE := 1.7  ## Metres.
+const ROCK_BACK := 1.05
 const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
 static var _made: Dictionary = {}
@@ -89,18 +98,36 @@ static func worn(name: String) -> StandardMaterial3D:
 	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or s.is_empty() or s.emit > 0.0 or s.has("glow") or s.has("maps"):
 		return m
 	m = m.duplicate()
-	var made := m.albedo_color
-	m.albedo_color = Color(minf(made.r * WEAR_BACK, 1.0), minf(made.g * WEAR_BACK, 1.0), minf(made.b * WEAR_BACK, 1.0), made.a)
-	m.detail_enabled = _shows_wear
-	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-	m.detail_albedo = load(DIR + "tex/wear_a.jpg")
-	m.uv2_triplanar = true
+	if name in COARSE_ROCK:
+		lay_over(m, "grain_rock", ROCK_SIZE, ROCK_BACK, true)
+	elif name in COARSE:
+		lay_over(m, "grain_floor", WEAR_SIZE, FLOOR_BACK, true)
+	else:
+		lay_over(m, "wear", WEAR_SIZE)
 	m.uv2_world_triplanar = true
-	m.uv2_triplanar_sharpness = 4.0
-	m.uv2_scale = Vector3.ONE / WEAR_SIZE
+	show_over(m, _shows_wear)
 	_worn[name] = m
 	return m
+
+
+## Lays a picture `size` metres wide over `m`, from the sides and above. It shows after `show_over`.
+static func lay_over(m: BaseMaterial3D, picture: String, size: float, back := WEAR_BACK, bumps := false) -> void:
+	var made := m.albedo_color
+	m.albedo_color = Color(made.r * back, made.g * back, made.b * back, made.a)
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_albedo = load(DIR + "tex/%s_a.png" % picture)
+	if bumps:
+		m.detail_normal = load(DIR + "tex/%s_n.jpg" % picture)
+	m.uv2_triplanar = true
+	m.uv2_triplanar_sharpness = 4.0
+	m.uv2_scale = Vector3.ONE / size
+
+
+static func show_over(m: BaseMaterial3D, on: bool) -> void:
+	if on != m.detail_enabled:
+		m.detail_enabled = on
+		m.normal_scale *= UNDER if on else 1.0 / UNDER
 
 
 ## It is read three times for each dot of the screen, so only High and Ultra have it.
@@ -108,7 +135,7 @@ static func show_wear(on: bool) -> void:
 	if on != _shows_wear:
 		_shows_wear = on
 		for m: StandardMaterial3D in _worn.values():
-			m.detail_enabled = on
+			show_over(m, on)
 		PlaceGlow.show_wear(on)
 
 

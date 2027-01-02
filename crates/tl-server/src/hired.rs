@@ -54,6 +54,11 @@ impl<S: Storage> Game<S> {
         })
     }
 
+    /// The ship the crew flies, or holds the job's freighter with while they are all on their feet.
+    fn ship_of(&self, job: &Job) -> Option<EntityId> {
+        self.flown_by(job).map(|(_, s)| s).or_else(|| self.holder_for(job.id))
+    }
+
     fn deed(&mut self, job: u64, verb: Verb, target: &str) {
         let Some(who) = self.jobs.job(job).map(|j| j.leader) else { return };
         if let Err(e) = self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, target, 1) {
@@ -132,7 +137,7 @@ impl<S: Storage> Game<S> {
     /// Being with the freighter, leaving her, and lying alongside once she has stopped.
     fn look_after(&mut self, job: &Job, fight: &Fight) {
         let Some(f) = &fight.freighter else { return };
-        let Some((_, ship)) = self.flown_by(job) else { return };
+        let Some(ship) = self.ship_of(job) else { return };
         let Some((_, at, vel)) = self.combat.as_ref().and_then(|c| c.convoy_pose(job.id)) else { return };
         let Some((mine, my_vel)) = self.ships.get(&ship).and_then(|s| self.world.change_frame(&s.state.pose, &s.state.vel, at.frame, self.tick)) else { return };
         let far = mine.pos.distance(at.pos);
@@ -154,7 +159,10 @@ impl<S: Storage> Game<S> {
     fn bring_across(&mut self) {
         let robbed: Vec<_> = self.jobs.with_fights().filter(|j| self.fight_of(j).is_some_and(|f| f.freighter.as_ref().is_some_and(|f| !f.friendly))).cloned().collect();
         for job in robbed {
-            let Some((who, ship)) = self.flown_by(&job).and_then(|(w, s)| Some((w, self.ships.get(&s)?.item))) else { continue };
+            let free = |who: &AccountId| self.people.get(who).is_some_and(|p| p.gone.is_none()) && self.work.carried_by(*who).is_none();
+            let who = self.flown_by(&job).map(|(w, _)| w).or_else(|| job.crew.iter().map(|c| c.who).find(free));
+            let ship = self.ship_of(&job).and_then(|s| self.ships.get(&s)).filter(|s| !s.lent).map(|s| s.item);
+            let Some((who, ship)) = who.zip(ship) else { continue };
             for item in job.waiting() {
                 let place = self.jobs.ledger().holder(item).map(|h| h.place.clone());
                 if place == Some(Place::Site(job.from.clone())) && self.jobs.content().jobs[&job.def].steps[usize::from(job.stage)].goal == Goal::Load {

@@ -34,7 +34,7 @@ impl<S: Storage> Game<S> {
         let ItemKind::Crate { job, .. } = &self.jobs.item(item)?.kind else { return None };
         match job {
             Some(job) => self.jobs.content().def(&self.jobs.job(*job)?.def)?.illegal.then_some(Hot::Smuggled),
-            None => self.jobs.ledger().holder(item).is_some_and(|h| h.owner != who && !friends(h.owner)).then_some(Hot::Strangers),
+            None => self.jobs.ledger().holder(item).is_some_and(|h| h.owner != who && h.owner != tl_jobs::finders_keepers() && !friends(h.owner)).then_some(Hot::Strangers),
         }
     }
 

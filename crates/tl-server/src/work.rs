@@ -730,7 +730,15 @@ impl Work {
                 let frame = FrameId::Interior(ship);
                 let free = || {
                     let hold = around.hold(ship)?;
-                    let first = Pose { frame, pos: hold.bays.first()?.pos, rot: DQuat::IDENTITY };
+                    let Some(first) = hold.bays.first() else {
+                        // No place meant for it: on the floor of the largest room that has space.
+                        let mut rooms: Vec<_> = hold.rooms.iter().collect();
+                        let wide = |r: &Room| (r.max.x - r.min.x) * (r.max.z - r.min.z);
+                        rooms.sort_by(|a, b| wide(b).total_cmp(&wide(a)));
+                        let floor = |r: &&Room| Pose { frame, pos: ((r.min + r.max) / 2.0).with_y(r.min.y + 0.05), rot: DQuat::IDENTITY };
+                        return rooms.iter().find_map(|r| self.free_spot(around, &floor(r), edge, |_| true)).map(|p| (p, false));
+                    };
+                    let first = Pose { frame, pos: first.pos, rot: DQuat::IDENTITY };
                     Some((hold.bays.iter().find_map(|b| self.bay(ship, hold, &Pose { pos: b.pos, ..first }, edge)).unwrap_or(first), true))
                 };
                 known.filter(|k| k.0.frame == frame).or_else(free).map(|(p, s)| (p, s, None))

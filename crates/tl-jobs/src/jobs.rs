@@ -5,6 +5,7 @@ use std::{
     fmt,
 };
 use tl_core::{msg::{GameEvent, JobCard, Refusal}, AccountId, ItemId, TxId};
+use std::collections::BTreeSet;
 use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerError, Outcome, Place, RecordChange, Storage, AWAY, MINT, SCRAP};
 
 pub const KIND_JOB: &str = "job";
@@ -178,6 +179,8 @@ pub struct Jobs<S> {
     pub(crate) listings: BTreeMap<u64, Listing>,
     pub(crate) orders: BTreeMap<u64, Order>,
     pub(crate) notices: Vec<Notice>,
+    /// Ships that players have taken, which are not items.
+    pub(crate) prizes: BTreeSet<ItemId>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
     offer_all: bool,
@@ -207,6 +210,7 @@ impl<S: Storage> Jobs<S> {
             listings: BTreeMap::new(),
             orders: BTreeMap::new(),
             notices: Vec::new(),
+            prizes: BTreeSet::new(),
             loaded: None,
             offer_all: false,
             offer_trials: false,
@@ -582,6 +586,7 @@ impl<S: Storage> Jobs<S> {
     pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),
+            _ if self.prizes.contains(&id) => Ok(()),
             _ => Err(Refusal::Gone.into()),
         }
     }
@@ -942,7 +947,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::NotAllowed.into());
         }
         // While a job lasts, only its crew may move the crates, not even the player who owns them.
-        if !job.as_ref().map_or(at.owner == who, |j| j.has(who)) {
+        if !job.as_ref().map_or(at.owner == who || at.owner == crate::finders_keepers(), |j| j.has(who)) {
             return Err(Refusal::NotAllowed.into());
         }
         let hands = Place::Hands(who);
@@ -950,7 +955,8 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::Busy.into());
         }
         let mut c = Change::with(ctx.records);
-        c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, hands), item));
+        let owner = if at.owner == crate::finders_keepers() { who } else { at.owner };
+        c.entries.extend(Entry::item(at.clone(), Holder::new(owner, hands), item));
         let flew = matches!(at.place, Place::Ship(s) if self.rover(s).is_err());
         if let Some(mut job) = job.filter(|_| flew) {
             // Taken off again before the destination: the guide goes back to loading.
