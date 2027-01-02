@@ -24,6 +24,8 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 | Air mode with speed | Stick pulls and banks. Centred, it holds the path. Pulling back on `translate.z` opens the air brakes |
 | Lift engines on, fast | The wings carry what they can and the engines fill in the rest |
 
+Changing mode takes `limits.mode_time`: 2.5 to 4 s in small and medium ships, 8 s in large ones. Travel mode also waits for the heat panels (`limits.panel_time`: 5 s, or 10 s in large ships), and air mode until they are shut. In air they stay shut and travel mode is refused.
+
 Easy settings also protect the ship: `limit_g` eases the throttle when air at speed has heated the hull near its limit, because the main engine alone can melt it on the way up.
 
 With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall, over-pull and drift freely.
