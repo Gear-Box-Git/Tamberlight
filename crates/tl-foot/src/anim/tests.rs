@@ -554,15 +554,16 @@ fn stairs_and_ramps_need_no_climbing_speed() {
                 let way = if up > 0.0 { "up" } else { "down" };
                 let what = format!("{name}, {kind}, {speed} m/s {way}");
                 let start = if up > 0.0 { 1.5 } else { -10.0 * run - 1.5 };
-                let (last, lag) = (std::cell::Cell::new(None), std::cell::Cell::new(0.0));
+                let lag = std::cell::Cell::new(super::Lag::default());
                 let frames = play(&rig, (10.0 * run + 3.0) / speed, &ground, |t| {
                     let z = start - speed * up * t;
                     // The body is round underneath, so it goes over edges a little early.
                     let y = height(z - 0.1 * up.max(0.0)).max(height(z + 0.1 * up.min(0.0)));
-                    lag.set((lag.get() + last.get().map_or(0.0, |l| l - y)) * (-DT / 0.09).exp());
-                    last.set(Some(y));
+                    let mut shown: super::Lag = lag.get();
+                    shown.step(DVec3::new(0.0, y, z), DVec3::new(0.0, 0.0, -speed * up), DVec3::Y, DT as f32);
+                    lag.set(shown);
                     AnimInput {
-                        pos: DVec3::new(0.0, y + lag.get(), z),
+                        pos: DVec3::new(0.0, y, z) + shown.off,
                         rot: DQuat::from_rotation_y(if up > 0.0 { 0.0 } else { TAU / 2.0 }),
                         vel: DVec3::new(0.0, 0.0, -speed * up),
                         ..standing()
@@ -2008,6 +2009,17 @@ mod live {
                 w.ramp(DVec3::new(0.0, 0.0, 5.0), 0.35, 14.0, 24.0);
                 w.water.push(Water { centre: DVec3::new(0.0, 1.5, 0.0), half: DVec3::new(12.0, 1.5, 12.0), rot: DQuat::IDENTITY, flow: DVec3::ZERO });
             }
+            "hills" => {
+                // Slabs tipped every way, half in the ground, at the weight of a small moon.
+                w.room(DVec3::new(0.0, 5.0, 0.0), DVec3::new(12.0, 5.0, 12.0));
+                for k in 0..90 {
+                    let k = f64::from(k);
+                    let at = DVec3::new((k * 7.31) % 22.0 - 11.0, -0.35 - 0.1 * (k * 0.7).sin(), (k * 4.17) % 22.0 - 11.0);
+                    let tip = DQuat::from_rotation_y(k * 2.4) * DQuat::from_rotation_x(0.12 + 0.4 * ((k * 0.37) % 1.0));
+                    w.turned_block(at, DVec3::new(2.2, 0.5, 2.2), tip);
+                }
+                w.gravity = Gravity::Uniform(DVec3::NEG_Y * 3.0);
+            }
             _ => {
                 w.room(DVec3::new(0.0, 5.0, 0.0), DVec3::new(8.0, 5.0, 8.0));
                 w.gravity = Gravity::None;
@@ -2024,7 +2036,7 @@ mod live {
         let mut dice = Dice(seed * 7919 + 13);
         let mut i = FootInput::default();
         let mut a = Animator::new(rig.clone());
-        let (mut next, mut lag, mut expected) = (1.0, DVec3::ZERO, None::<DVec3>);
+        let (mut next, mut lag) = (1.0, super::super::Lag::default());
         let (mut last, mut since) = ("start".to_string(), 0);
         let mut more = standing();
         let mut pitch = 0.0;
@@ -2045,7 +2057,7 @@ mod live {
                         let deg = dice.one(&[0.0, 0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]);
                         i.run = dice.roll() < 0.5;
                         i.move_dir = heading(deg) * k;
-                        if kind != "land" {
+                        if kind == "water" || kind == "air" {
                             i.move_dir.y = dice.one(&[0.0, 0.0, 0.7, -0.7]);
                             i.move_dir = i.move_dir.clamp_length_max(1.0);
                         }
@@ -2107,11 +2119,9 @@ mod live {
                 let v = s.visible(false);
                 let pos = old.pos.lerp(s.pos, k);
                 let vel = old.vel.lerp(s.vel, k);
-                lag += expected.map_or(DVec3::ZERO, |e| e - pos);
-                lag *= (-DT / 0.09).exp();
-                expected = Some(pos + vel * DT);
+                lag.step(pos, vel, s.up(), DT as f32);
                 let input = AnimInput {
-                    pos: pos + lag,
+                    pos: pos + lag.off,
                     rot: old.body_rot().slerp(s.body_rot(), k),
                     vel,
                     floor_vel: s.floor_vel,
@@ -2134,7 +2144,7 @@ fn people_who_do_anything_at_any_moment_never_twist_or_snap() {
     use crate::Collision;
     let mut faults = Faults::default();
     for (rig_no, (name, rig)) in rigs().into_iter().enumerate() {
-        for (kind, hands) in [("land", false), ("land", true), ("water", false), ("air", false)] {
+        for (kind, hands) in [("land", false), ("land", true), ("hills", false), ("hills", true), ("water", false), ("air", false)] {
             let world = live::world(kind);
             // How often, in frames: knees, elbows and feet turn fast now and then, and never often.
             let (mut frames, mut jumps, mut flips, mut inside, mut through) = (0, 0, 0, 0, 0);
@@ -2170,8 +2180,10 @@ fn people_who_do_anything_at_any_moment_never_twist_or_snap() {
             }
             let what = format!("{name}, {kind}{}", if hands { " with things in hand" } else { "" });
             let share = |n: usize| n as f64 / frames as f64;
-            faults.check(share(flips) < 0.0003, || format!("{what}: a joint snaps round in {flips} of {frames} frames, by {:.0} degrees at {}", worst.0, worst.1));
-            faults.check(share(jumps) < 0.002, || format!("{what}: a joint jumps in {jumps} of {frames} frames"));
+            // Slabs with edges up to the knee, gone over at a run: a little more.
+            let rough = if kind == "hills" { 2.0 } else { 1.0 };
+            faults.check(share(flips) < 0.0003 * rough, || format!("{what}: a joint snaps round in {flips} of {frames} frames, by {:.0} degrees at {}", worst.0, worst.1));
+            faults.check(share(jumps) < 0.002 * rough, || format!("{what}: a joint jumps in {jumps} of {frames} frames"));
             faults.check(share(inside) < 0.003, || format!("{what}: a hand is in the body in {inside} of {frames} frames"));
             faults.check(share(through) < 0.002, || format!("{what}: a foot is in a wall in {through} of {frames} frames"));
         }
@@ -2197,4 +2209,60 @@ fn a_hand_that_works_the_bolt_leaves_the_gun_where_it_is() {
         assert!(palm.distance(want) < 0.03, "{name}: the hand misses the bolt by {:.3} m", palm.distance(want));
         assert!(worst_pop(&frames[60..]).0 < 0.03, "{name}: {:?}", worst_pop(&frames[60..]));
     }
+}
+
+/// The server's speed is level on a slope, whatever way it goes. Drawn from that alone, people ran a hand's
+/// breadth over the way down.
+#[test]
+fn people_are_drawn_on_a_slope_and_not_above_it() {
+    for (speed, fall) in [(5.5, -0.35), (1.5, -0.35), (5.5, 0.35), (5.5, 0.0)] {
+        let mut lag = super::Lag::default();
+        let (mut worst, mut last) = (0.0f64, 0.0);
+        for n in 0..120 {
+            // Level, then the slope, then level.
+            let far = f64::from(n) * DT * speed;
+            let y = (far - 1.0).clamp(0.0, 1.5 * speed) * fall;
+            lag.step(DVec3::new(0.0, y, -far), DVec3::new(0.0, 0.0, -speed), DVec3::Y, DT as f32);
+            worst = worst.max((lag.off.y - last).abs() / DT);
+            last = lag.off.y;
+            assert!(lag.off.length() < 0.06, "{speed} m/s, {fall}: {:.3} m off", lag.off.y);
+            assert!(!(60..=85).contains(&n) || lag.off.length() < 0.01, "{speed} m/s, {fall}: {:.3} m off well down the slope", lag.off.y);
+        }
+        assert!(worst < 2.0, "{speed} m/s, {fall}: shown to jump at {worst:.1} m/s");
+    }
+    // A step is still gone up smoothly, and not past.
+    let mut lag = super::Lag::default();
+    let (mut shown, mut most) = (vec![], 0.0f64);
+    for n in 0..60 {
+        let y = if n < 10 { 0.0 } else { 0.19 };
+        lag.step(DVec3::Y * y, DVec3::ZERO, DVec3::Y, DT as f32);
+        shown.push(y + lag.off.y);
+        most = most.max(y + lag.off.y);
+    }
+    assert!(shown.windows(2).all(|w| w[1] - w[0] < 0.07), "a step of 0.19 m is jumped: {shown:.3?}");
+    assert!(most < 0.24, "drawn {most:.3} m up a step of 0.19 m");
+}
+
+/// Beside a bank feet stay on the ground next to it, and no ankle lies a boot on its side.
+#[test]
+fn no_boot_lies_on_its_side_along_a_bank() {
+    let mut faults = Faults::default();
+    for bank in [0.3, 0.7, 0.9, 1.2f64] {
+        // It goes up to the right from close beside the way, all along it.
+        let foot = 0.12;
+        let height = |x: f64| (x - foot).max(0.0) * bank.tan();
+        let ground = |from: DVec3, reach: DVec3| {
+            let y = height(from.x);
+            let n = if from.x > foot { DVec3::new(-bank.sin(), bank.cos(), 0.0) } else { DVec3::Y };
+            (from.y >= y && from.y + reach.y <= y && reach.x.abs() + reach.z.abs() < 1e-9).then_some((DVec3::new(from.x, y, from.z), n))
+        };
+        for (name, rig) in rigs() {
+            for speed in [0.0, 1.4, 3.0, 5.5] {
+                let frames = play(&rig, 4.0, &ground, |t| AnimInput { pos: DVec3::new(0.0, 0.0, -speed * t), vel: DVec3::new(0.0, 0.0, -speed), ..standing() });
+                let worst = frames[30..].iter().flat_map(|f| [Bone::FootL, Bone::FootR].map(|b| (f.turn(b) * Vec3::X).y.abs().asin())).fold(0.0, f32::max);
+                faults.check(worst < 0.4, || format!("{name}, {speed} m/s, bank of {:.0} degrees: a boot is over by {:.0}", bank.to_degrees(), worst.to_degrees()));
+            }
+        }
+    }
+    faults.done();
 }
