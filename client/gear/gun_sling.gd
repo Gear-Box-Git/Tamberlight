@@ -41,6 +41,10 @@ func set_up(rig: Node3D, guns: Array, worn: Array[Node3D]) -> void:
 			hip += 1
 		hold.add_child(model)
 		model.transform = skeleton.get_bone_global_rest(skeleton.find_bone(hold.bone_name)).affine_inverse() * at
+		if hold.bone_name == "spine_03":
+			for h in worn:
+				if h.name.begins_with("pack_chest") and h.get_child_count() > 0 and h.get_child(0) is PackRide:
+					(h.get_child(0) as PackRide).carry(model)
 	_look()
 
 

@@ -1,20 +1,20 @@
 class_name ToolChoice
 extends RefCounted
-## What the player has out, a head of the hand tool or a gun, and what to do with the tool on the
-## rock in front of them. One button goes through all of it. The server decides what the tool does.
+## What the player has out, a head of the hand tool or a gun, and what to do with the tool on what is
+## in front of them. One button goes through what is of use here, and a second turns the tool to any of
+## its heads. The server decides what the tool does.
 
-## Those that do something so far, in the order the button goes through them.
+## Those that come with trade, in the order the button goes through them.
 const HEADS := ["Cutter", "Drill"]
-const NAMES := {"Cutter": "cutter", "Drill": "drill", "Scan": "scanner", "Patch": "sealer", "Med": "medical head"}
+## All of them, in the order round the drum. The last three open with trade.
+const DRUM := ["Beam", "Patch", "Scan", "Cutter", "Drill", "Med"]
+const FREE := 3
+const NAMES := {"Beam": "beam", "Cutter": "cutter", "Drill": "drill", "Scan": "scanner", "Patch": "sealer", "Med": "medical head"}
 ## What each does at a point of a job.
-const DEEDS := {"Cutter": "Cut it", "Drill": "Take a sample", "Scan": "Scan it", "Patch": "Seal it", "Med": "Treat them"}
+const DEEDS := {"Beam": "Lift it", "Cutter": "Cut it", "Drill": "Take a sample", "Scan": "Scan it", "Patch": "Seal it", "Med": "Treat them"}
 ## As in crates/tl-server/src/mining.rs.
 const REACH := 2.6
 const ACROSS := 0.7
-## Above this, rock that is not ready is too hot rather than too cold.
-const HOT := 0.75
-## Rock can be cracked from 0.65, but it cools while you change tools and drill. Hot enough is a little more.
-const WARM := 0.72
 
 ## "" with the tool put away.
 var head := ""
@@ -22,6 +22,10 @@ var head := ""
 var guns: Node
 ## There are animals in sight, which the scanner reads.
 var wild := false
+## The head that suits what the player looks at, or "". See `ToolRoot.suits`.
+var front := ""
+## The `ToolRoot`, or null. Not typed, for the same reason.
+var news: Node
 ## There is work for a tool here, so tools come before guns.
 var _work_here := false
 
@@ -30,6 +34,8 @@ var _work_here := false
 func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Input.is_action_pressed) -> Dictionary:
 	if pressed.call("tool_head") and _free(me) and not (guns != null and (guns.is_down() or guns.is_stopped())):
 		_take_out(_next(me))
+	elif head != "" and _can_hold(me) and pressed.call("gun_mode"):
+		head = _turned(me)
 	if not _can_hold(me) or _gun() >= 0:
 		return {"tool": null, "trigger": false}
 	var stopped: bool = guns != null and guns.is_stopped()
@@ -38,38 +44,84 @@ func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Inpu
 
 func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 	_work_here = false
+	_show(null, "")
 	if not _can_hold(me):
 		return []
 	var rock := _aimed_at(seams, camera)
 	var out := []
 	var wanted := _wanted_at(me, camera)
-	_work_here = rock != null or wanted != ""
+	_show(rock, wanted)
+	_work_here = rock != null or wanted != "" or front != ""
 	if wanted != "" and head == wanted:
 		out = [_use(DEEDS[head])]
 	elif rock != null and head in HEADS:
 		out = _work(rock)
-	elif wild and head == "Scan":
+	elif wild and head == "Scan" and _aim().get("on") == null:
 		out = [_use("Scan an animal")]
-	if rock != null or wanted != "" or head != "":
+	elif head in ToolWords.NOTHING:
+		out = [_general(me)]
+	if _work_here or head != "":
 		var after := _next(me)
 		out.append({"action": "tool_head", "text": _name(after)})
+		if head != "" and rock == null and wanted == "" and not _beaming(me) and _turned(me) != after:
+			out.append({"action": "gun_mode", "text": "Turn to the " + NAMES[_turned(me)]})
 	return out
+
+
+## With a crate in the beam, letting go is what there is to do.
+func _general(me: Dictionary) -> Dictionary:
+	if _beaming(me):
+		return {"action": "tool_use", "text": "Let go to set it down", "off": ""}
+	var deed := ToolWords.deed(head, _aim(), me.get("id", -1))
+	return _use(deed[0], deed[1])
+
+
+## For the gauge round the point that the tool is on.
+func _show(rock: SeamRock, wanted: String) -> void:
+	if news != null:
+		news.rock = rock
+		news.wanted = wanted
+
+
+func _aim() -> Dictionary:
+	return news.aim if news != null else {}
+
+
+func _beaming(me: Dictionary) -> bool:
+	return news != null and news.beams.has(me.get("id", -1))
+
+
+## The next head round the drum, whatever is in front.
+func _turned(me: Dictionary) -> String:
+	var open: bool = me.get("deals", {}).get("open", false)
+	var all := DRUM.filter(func(h: String) -> bool: return open or DRUM.find(h) < FREE or h in _heads(me))
+	return all[(all.find(head) + 1) % all.size()]
 
 
 func _work(rock: SeamRock) -> Array:
 	var state := rock.state
 	if state["gone"]:
 		return [_use("Work the rock", "nothing left in it for %d min, try another" % rock.minutes_left())]
-	var hot: bool = state["heat"] >= HOT and not state["ready"]
+	var ore := rock.lode
+	# Once it is tested, one knows what it is and what heat it wants.
+	var known: bool = state["tested"] != null
+	var what: String = "the " + (ore["name"] if known else "rock")
+	# Rock that is not ready is too hot rather than too cold above the middle of what it wants.
+	var hot: bool = state["heat"] >= (ore["low"] + ore["high"]) / 2.0 and not state["ready"]
 	if head == "Cutter":
-		if hot or (state["ready"] and state["heat"] >= WARM):
-			return [_use("Warm the rock", "too hot, let it cool" if hot else "hot enough to crack")]
-		return [_use("Warm the rock")]
-	if state["tested"] == null:
+		# It cools while you change tools and drill, so hot enough is a little more than it takes to crack.
+		if hot:
+			return [_use("Warm " + what, "too hot, let it cool")]
+		if state["ready"] and state["heat"] >= ore["enough"]:
+			if not known or state.get("scorched", false) or state.get("held", false):
+				return [_use("Warm " + what, "hot enough to crack")]
+			return [_use("Warm it more for a clean break")]
+		return [_use("Warm " + what)]
+	if not known:
 		return [_use("Test the rock")]
 	if state["ready"]:
-		return [_use("Crack the rock")]
-	return [_use("Crack the rock", "too hot, let it cool" if hot else "warm it with the cutter first")]
+		return [_use("Crack " + what)]
+	return [_use("Crack " + what, "too hot, let it cool" if hot else ore["asks"])]
 
 
 static func _use(text: String, off := "") -> Dictionary:
@@ -104,19 +156,25 @@ func _next(me: Dictionary) -> String:
 	var armed := range(guns.guns().size() if guns != null else 0).map(func(i: int) -> String: return "gun:%d" % i)
 	var all: Array = tools + armed if _work_here else armed + tools
 	var i := all.find("gun:%d" % _gun() if _gun() >= 0 else head) + 1
+	if i == 0 and head != "": # one that only the second button gives
+		return front
 	return all[i] if i < all.size() else ""
 
 
-## The head that a job asks for comes first. The others that are of no use are left out.
+## The head that a job asks for comes first, then the one that suits what is in front. Others that are of no
+## use are left out, but one there is always.
 func _heads(me: Dictionary) -> Array:
 	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
+	if front != "":
+		heads.erase(front)
+		heads.push_front(front)
 	for m: Dictionary in me.get("marks", []):
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
 			heads.push_front(m["tool"])
 	if wild and "Scan" not in heads:
 		heads.append("Scan")
-	return heads
+	return heads if not heads.is_empty() else ["Scan"]
 
 
 ## The tool for the next point of a job, if that is in front of the camera and near enough. As in
@@ -135,9 +193,9 @@ static func _free(me: Dictionary) -> bool:
 	return me.get("context") == "foot" and body is Dictionary and body.get("carrying") == null and body.get("stance") != "Seated"
 
 
-## Seams come with shops and trade, jobs and stories bring their own work, and animals can be scanned. Both hands must be free.
+## Everybody has the tool from the first day. Both hands must be free.
 func _can_hold(me: Dictionary) -> bool:
-	return _free(me) and (wild or me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
+	return _free(me)
 
 
 ## The seam in front of the camera, worked out or not.

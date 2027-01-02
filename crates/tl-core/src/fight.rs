@@ -46,6 +46,9 @@ pub enum FightAction {
     Treat { who: EntityId },
     /// Seal a torn suit by hand.
     PatchSuit { who: EntityId },
+    /// Something hot to eat, where there is a kitchen: a point of a building, or in a ship its stove or, in one
+    /// without, the room people live in.
+    Eat { target: EntityId, point: String },
     /// Take what lies with a body.
     Search { who: EntityId },
     /// Lie down in a bed: it mends, and it is where they wake after dying.
@@ -68,6 +71,10 @@ pub enum FightAction {
     Build { target: EntityId, point: String, from: BuildFrom, parts: Vec<String>, at_most: i64 },
     /// Paint what is worn. Each piece uses the colours it has a place for.
     Paint { paint: Paint },
+    /// Save the party's paint scheme, or the company's, or with `None` drop it. Its number is not used.
+    CrewScheme { company: bool, paint: Option<Paint> },
+    /// Wear the crew's paint over one's own, which is the way of it, or not.
+    WearScheme { on: bool },
     /// Bring in someone who is wanted and helpless or has given up.
     Arrest { who: EntityId },
     GiveUp,
@@ -219,10 +226,31 @@ pub struct Paint {
     pub colours: [Option<[u8; 3]>; 3],
     /// Painted on the chest, shoulders and pack. Up to `Paint::HIGHEST`.
     pub number: Option<u16>,
+    /// How worn the paint looks, 0 new to `MOST_WEAR`. Only looks: nothing is damaged.
+    #[serde(default)]
+    pub wear: u8,
+}
+
+/// Crew paint as it stands for one player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrewCard {
+    /// The colours and wear of their party, or else their company, if one is saved.
+    pub scheme: Option<Paint>,
+    /// It is the company's.
+    pub company: bool,
+    /// They wear it over their own.
+    pub on: bool,
+    pub party_has: bool,
+    pub company_has: bool,
+    /// May save the party's.
+    pub leads: bool,
+    /// May save the company's.
+    pub may: bool,
 }
 
 impl Paint {
     pub const HIGHEST: u16 = 999;
+    pub const MOST_WEAR: u8 = 100;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -285,6 +313,7 @@ pub struct KitCard {
     /// Litres taken, and litres there are.
     pub litres: f32,
     pub room: f32,
+    pub crew: Option<CrewCard>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -445,6 +474,7 @@ pub enum Work {
     Dressing,
     HelpingUp,
     PatchingSuit,
+    Eating,
     Digging,
     Mending,
     Cooking,
@@ -494,12 +524,39 @@ pub struct RecordCard {
     pub ships: Vec<String>,
 }
 
+/// Warmth, dose, food and breath. Shares go from 0 to 100, in steps, so that this is sent only now and then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NeedsCard {
+    /// Whether any of it matters in this world. `cell` always does.
+    pub on: bool,
+    /// Degrees C as it feels here. `None` in vacuum.
+    pub felt: Option<i16>,
+    /// What the suit stands.
+    pub coldest: i16,
+    pub hottest: i16,
+    /// -100 frozen through, 0 right, 100 overheated.
+    pub core: i8,
+    pub dose: i8,
+    /// It is rising here.
+    pub dosing: bool,
+    pub food: i8,
+    pub water: i8,
+    /// Minutes that the last hot meal still does good.
+    pub fed: u8,
+    pub breath: i8,
+    /// How near blacking out in a hard turn.
+    pub grey: i8,
+    /// Charge of a powered suit.
+    pub cell: Option<i8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FightEvent {
     // About the player themselves.
     Kit(Box<KitCard>),
     Hands(Hands),
     /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
+    Needs(NeedsCard),
     Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },
     /// Something that takes time has started, or `None` when it stops or is done.
     Doing { work: Option<Work>, seconds: f32 },
@@ -528,6 +585,8 @@ pub enum FightEvent {
     Call { id: u64, crime: String, by: String, area: String, at: Pose, seconds: f32 },
     /// The marshal got to where a call came from.
     Answered { id: u64 },
+    /// Someone who is down or lost lit a flare, which `by` names. For those about and their party.
+    Flare { id: u64, by: String, at: Pose, seconds: f32 },
     /// For everyone with a badge: this area is in Lockdown, and shifts there pay double.
     CalledUp { area: String },
     WantedList(Vec<WantedRow>),
@@ -558,6 +617,9 @@ pub enum FightEvent {
     Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.
     Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
+    /// What hangs in the loops of their chest plate, one name for each loop filled, in order: `mag:` and a
+    /// gun it fits, a thrown thing, or `dressing`.
+    Chest { who: EntityId, loops: Vec<String> },
     Fettle { who: EntityId, how: Fettle },
     Gun { who: EntityId, what: GunMoment },
     /// The shooter hears of each shot at once, and everyone else of a few at a time.

@@ -31,7 +31,9 @@ var guns: Fight
 var fight: CombatRoot
 var animals: AnimalsRoot
 var tools := ToolChoice.new()
+var tool_news: ToolRoot
 var marks := JobMarks.new()
+var eyes := JobEyes.new()
 var trail := WayTrail.new()
 var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
@@ -110,9 +112,14 @@ func _ready() -> void:
 	add_child(EngineeringRoot.new(ui, entities))
 	hands.more.append(fight.nets.offers)
 	add_child(marks)
+	add_child(eyes)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
 	add_child(animals)
+	tool_news = ToolRoot.new(ui, entities)
+	tool_news.panel.first = animals.card
+	add_child(tool_news)
+	tools.news = tool_news
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
 	story = StoryScene.new(scenery)
 	add_child(story)
@@ -337,20 +344,24 @@ func _use_hands(me: Dictionary) -> void:
 	ui.use_slate(entities.slate_of(me["id"]) if ui.state.context == "foot" and not outside else null)
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
+	hands.beamed = tool_news.beams.values()
+	hands.beaming = tool_news.beams.has(me["id"])
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	tools.wild = animals.in_reach(camera.global_position)
+	tools.front = tool_news.suits(me, camera.global_transform, fight, guns.people)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
 	if ui.state.tale().get("ask") != null:
 		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
+	eyes.show_eyes(me.get("eyes", []), me.get("riders", []), get_process_delta_time())
 	ui.hud.helpless = guns.on and guns.is_down()
 	if ui.hud.helpless:
 		_lead_nowhere(feet) # a marker from before would lie over what is said about being down
 		ui.state.take({"calls": []})
 		return
 	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
-	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()), tool_news.outward())
 	if ui.state.in_the_open():
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.

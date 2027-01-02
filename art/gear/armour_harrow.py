@@ -419,7 +419,9 @@ def legs(w):
                 k.band(thigh, (z - 0.022, z + 0.022), LEATHER, 0.0035 if w != "heavy" else 0.002, 0.004, (62, 322), 28, bevel=0)
                 buckle(k, thigh, z, 178, 0.0075, 0.026, 0.026)
         with k.on("knee", s):
-            knee(k, shin, {"light": 0.86, "medium": 0.94, "heavy": 1.04}[w], DARK, s + 3)
+            size = {"light": 0.86, "medium": 0.94, "heavy": 1.04}[w]
+            k.knee_pad(s, (-0.115 * size, 0.140 * size), (-54 * size ** 0.5, 54 * size ** 0.5), 0.003, LEATHER)
+            knee(k, shin, size, DARK, s + 3)
         with k.on("shin", s):
             if w == "light":
                 stripe(k, shin, (0.42, 0.52))
@@ -510,6 +512,8 @@ def front_hose(k, s, start, r):
         if s > 0:  # the fixed ends, for client/gear/hose_swing.gd
             k.empty("hose_in", start)
             k.empty("hose_out", over[-1])
+            for i, p in enumerate(over):  # its way there, which hose_swing.gd bends round arms and helmets
+                k.empty(f"hose_way_{i}", p)
         end = (foot.x, foot.y - 0.004, foot.z)
         coupling(k, end, over[-1], r)
         k.lathe([(-0.014, 0), (-0.014, r * 1.35), (0.004, r * 1.35), (0.007, r * 1.1), (0.007, 0)], DARK, tuple(BODY.at(1.188, 33 * s, 0.033)), _out(BODY.normal(1.188, 33 * s)), 22)

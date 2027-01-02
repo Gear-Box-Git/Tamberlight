@@ -7,7 +7,7 @@ extends SoundPart
 ## What busy hands sound like: ids, seconds between two of them, decibels.
 const WORK := {
 	"Dressing": [["care/wrap"], 0.75, 0.0], "HelpingUp": [["foot/cloth", "foot/grab"], 0.9, -3.0], "PatchingSuit": [["care/rub"], 0.65, 0.0],
-	"Digging": [["mine/pick"], 1.15, 0.0], "Mending": [["hangar/tool"], 1.4, -9.0], "Cooking": [["mine/pan"], 1.1, 0.0]}
+	"Digging": [["mine/pick"], 1.15, 0.0], "Mending": [["hangar/tool"], 1.4, -9.0], "Cooking": [["mine/pan"], 1.1, 0.0], "Eating": [["mine/pan"], 2.3, -9.0]}
 const CRAWL := [["foot/grab", "foot/cloth"], 0.7, -3.0]
 ## Digging that takes longer than this many seconds is the crawl through the vent.
 const LONG := 30.0

@@ -1,0 +1,216 @@
+// What makes each trading job play unlike the next. See ../README.md, "Twists".
+{
+    "trading_first_water": (
+        marks: [
+            (step: 0, by: Landed, near: At("stack_greens"), at: (0.0, 0.0, -28.0), radius: 30.0),
+            (step: 1, by: Tool(Scan), near: At("stack_greens"), at: (8.0, 1.2, -5.0), radius: 4.0, seconds: 2.0, look: Panel, tells: "This tank has stood for a month, and it tastes of the pipes."),
+            (step: 1, by: Tool(Scan), near: At("stack_greens"), at: (-10.0, 1.2, -5.0), radius: 4.0, seconds: 2.0, look: Panel, tells: "This tank was filled from fresh ice today. It is what Oda wants."),
+            (step: 6, by: Foot, near: Vantry, at: (50.0, 0.3, 0.0), radius: 2.5, seconds: 1.5, look: Person, tells: "The cook tastes the water and smiles. The pots are safe."),
+        ],
+    ),
+    "trading_price_walk": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: Vantry, at: (57.0, 1.5, 0.5), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 0, by: Tool(Scan), near: Vantry, at: (79.0, 1.5, 0.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 2, by: Foot, near: Vantry, at: (53.0, 0.3, -0.3), radius: 2.5, seconds: 1.5, look: Person, tells: "The buyer writes it down. Sabine will hear of it within the hour."),
+        ],
+        choices: [(
+            step: 1, near: Vantry, by: Foot, radius: 1.5, seconds: 2.0, clue_step: 0,
+            clues: ["One bottle should cost", "A crate should hold"], wrong: (Alarm, "bottle_crate"),
+            options: [
+                (name: "10 bottles for 30 credits", at: (20.0, 0.0, -6.0), look: Crate, signs: ["3 credits", "10 bottles"]),
+                (name: "12 bottles for 36 credits", at: (25.0, 0.0, -6.0), look: Crate, signs: ["3 credits", "12 bottles"]),
+                (name: "10 bottles for 40 credits", at: (20.0, 0.0, -10.0), look: Crate, signs: ["4 credits", "10 bottles"]),
+                (name: "12 bottles for 48 credits", at: (25.0, 0.0, -10.0), look: Crate, signs: ["4 credits", "12 bottles"]),
+            ],
+        )],
+    ),
+    "trading_small_lots": (
+        marks: [
+            (step: 0, by: Foot, near: At("lantern_drum_two"), at: (2.31, 0.0, -12.9), radius: 2.5, seconds: 1.5, tells: "The grower says: they bruise when you turn hard, and they wait for nobody."),
+            (step: 3, by: Foot, near: At("lantern_warm_pools"), at: (15.0, 1.6, 2.5), radius: 2.5, seconds: 2.0, tells: "The forecaster eats one on the spot and promises to tell everybody."),
+        ],
+        care: (what: "Freshness", first: 2, last: 4, most_g: 3.0, jolt: 1.5, knock: 1.5, per_minute: 1.2),
+    ),
+    "trading_dry_taps": (
+        marks: [
+            (step: 1, by: Ship, near: Sky((over: Oru, lat: 13.0, lon: 0.0)), at: (0.0, 45000.0, 0.0), radius: 20000.0, tall: 2000.0, most: 1500.0, hot: 800.0, tells: "The first layer is behind you. Keep slowing down."),
+            (step: 1, by: Ship, near: Sky((over: Oru, lat: 13.0, lon: 0.0)), at: (0.0, 30000.0, 0.0), radius: 15000.0, tall: 2000.0, most: 1000.0, hot: 800.0),
+            (step: 1, by: Ship, near: Sky((over: Oru, lat: 13.0, lon: 0.0)), at: (0.0, 15000.0, 0.0), radius: 10000.0, tall: 1500.0, most: 600.0, hot: 800.0, tells: "The ice is still hard. Vantry lies straight below."),
+            (step: 3, by: Foot, near: Vantry, at: (69.0, 0.3, 4.6), radius: 2.0, seconds: 2.0, tells: "The clinic has ice for its fever patients."),
+            (step: 5, by: Tool(Patch), near: Vantry, at: (44.0, 1.5, 0.0), radius: 3.5, seconds: 5.0, look: Panel, tells: "The water runs. People come out with every pot they own."),
+        ],
+    ),
+    "trading_spirits_up_ice_down": (
+        marks: [
+            (step: 0, by: Foot, near: Vantry, at: (22.0, 0.0, 14.0), radius: 2.5, seconds: 1.5, look: Person),
+            (step: 3, by: Foot, near: At("stack_greens"), at: (2.0, 0.0, 2.0), radius: 2.0, seconds: 1.5, look: Person, tells: "The growers say thank you, and that old ice is never the one you expect."),
+            (step: 4, by: Tool(Scan), near: At("stack_greens"), at: (10.0, 1.2, 2.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 4, by: Tool(Scan), near: At("stack_greens"), at: (-12.0, 1.2, 2.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 8, by: Foot, near: Vantry, at: (27.0, 0.0, 5.0), radius: 2.5, seconds: 1.5, look: Person, tells: "The ice goes into the cold room behind the bar before you can say goodbye."),
+        ],
+        choices: [(
+            step: 5, near: At("stack_greens"), by: Foot, radius: 1.5, seconds: 2.0, clue_step: 4,
+            clues: ["The oldest ice is", "The oldest block weighs"], wrong: (Break, "old_ice"),
+            options: [
+                (name: "Clear ice, 40 kg", at: (8.0, 0.0, -5.0), look: Crate, signs: ["clear", "40 kg"]),
+                (name: "Clear ice, 55 kg", at: (12.0, 0.0, -9.0), look: Crate, signs: ["clear", "55 kg"]),
+                (name: "Blue ice, 40 kg", at: (-10.0, 0.0, -5.0), look: Crate, signs: ["blue", "40 kg"]),
+                (name: "Blue ice, 55 kg", at: (-14.0, 0.0, -9.0), look: Crate, signs: ["blue", "55 kg"]),
+            ],
+        )],
+        care: (what: "Cold", first: 6, last: 8, most_g: 3.0, jolt: 1.5, knock: 1.5, per_minute: 1.5),
+    ),
+    "trading_true_weight": (
+        marks: [
+            (step: 1, by: Tool(Scan), near: At("burrow"), at: (-12.0, 1.2, 14.0), radius: 4.0, seconds: 3.0, look: Panel, tells: "At Burrow the scale shows 50 kg for a weight of 50 kg, as it should."),
+            (step: 2, by: Tool(Scan), near: At("harrow_refinery"), at: (56.0, 6.4, 0.8), radius: 3.0, seconds: 3.0),
+            (step: 2, by: Tool(Scan), near: At("harrow_refinery"), at: (51.0, 6.4, -0.9), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (
+                step: 3, near: At("harrow_refinery"), by: Foot, radius: 1.5, seconds: 2.0, clue_step: 2,
+                clues: ["The false weight is made of", "To show 50 kg, this scale needs"], wrong: (Break, "false_weight"),
+                options: [
+                    (name: "Brass weight, 52 kg", at: (40.0, 1.2, 0.0), look: Crate, signs: ["brass", "52 kg"]),
+                    (name: "Brass weight, 55 kg", at: (26.0, 1.2, 0.0), look: Crate, signs: ["brass", "55 kg"]),
+                    (name: "Iron weight, 52 kg", at: (30.0, 1.2, 0.0), look: Crate, signs: ["iron", "52 kg"]),
+                    (name: "Iron weight, 55 kg", at: (20.0, 1.2, 4.0), look: Crate, signs: ["iron", "55 kg"]),
+                ],
+            ),
+            (
+                step: 5, near: At("harrow_refinery"), by: Foot, radius: 2.0, seconds: 2.0,
+                options: [
+                    (name: "The workers' speaker", at: (-28.0, 1.2, 0.0), look: Person, score: 100, thanks: [("yard_committee", 20), ("harrow", -5)], tells: "By tonight every miner on the pier will know."),
+                    (name: "Harrow's foreman", at: (-19.0, 1.2, 5.0), look: Person, score: 80, thanks: [("harrow", 20), ("yard_committee", -5)], tells: "The foreman goes pale and has the weight changed at once."),
+                ],
+            ),
+        ],
+        watch: (first: 2, last: 2, what: "scale_clerk", eyes: [
+            (name: "Scale clerk", near: At("harrow_refinery"), path: [(60.2, 5.2, 0.35), (72.2, 5.2, 0.35)], speed: 0.9, sees: People, reach: 7.0, quiet: 2.5),
+        ]),
+    ),
+    "trading_break_the_corner": (
+        marks: [
+            (step: 2, by: Ship, near: At("ostrell_cold_battery"), at: (-12.0, 1500.0, -3000.0), radius: 150.0, quiet: true, most: 200.0),
+            (step: 2, by: Ship, near: At("ostrell_cold_battery"), at: (-12.0, 900.0, -1500.0), radius: 150.0, quiet: true, most: 200.0, tells: "The drone flies on. Start the engines and land."),
+            (step: 3, by: Foot, near: At("ostrell_cold_battery"), at: (1.5, 0.0, 9.5), radius: 2.0, seconds: 2.0, hides: 5.0, tells: "Drums to the ceiling. There was never a shortage, only a locked door."),
+        ],
+        choices: [(
+            step: 4, near: At("ostrell_cold_battery"), by: Foot, radius: 1.6, seconds: 2.0,
+            options: [
+                (name: "The camp's buyer", at: (-6.0, 0.0, 2.0), look: Person, score: 100, thanks: [("the_thaw", 10), ("key_hall", -5)], tells: "The camp will keep its stoves lit this winter."),
+                (name: "The hoarder", at: (9.0, 0.0, 3.0), look: Person, score: 75, thanks: [("key_hall", 20), ("the_thaw", -15)], tells: "You agree to say nothing of the room behind the wall."),
+            ],
+        )],
+        watch: (first: 2, last: 3, what: "lookout", eyes: [
+            (name: "Lookout drone", near: At("ostrell_cold_battery"), path: [(-800.0, 1300.0, -2200.0), (800.0, 1300.0, -2200.0)], speed: 40.0, sees: Ships, reach: 700.0, quiet: 150.0),
+            (name: "Hoarder's guard", near: At("ostrell_cold_battery"), path: [(-14.0, 0.0, -10.0), (6.0, 0.0, -12.0)], speed: 1.0, sees: People, reach: 6.0, quiet: 2.0),
+        ]),
+    ),
+    "trading_buy_out_the_rival": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("stack_breakers"), at: (10.0, 0.0, -6.0), radius: 3.5, seconds: 2.0, look: Crate),
+            (step: 0, by: Tool(Scan), near: At("stack_breakers"), at: (-10.0, 0.0, 0.0), radius: 3.5, seconds: 2.0, look: Crate, tells: "Twenty crates, and some of the sheets look too thin."),
+            (step: 2, by: Tool(Scan), near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 3.0),
+            (step: 2, by: Tool(Scan), near: Aboard(Reactor), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 3.0),
+            (step: 2, by: Tool(Scan), near: Aboard(Cooler), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 3.0),
+        ],
+        choices: [(
+            step: 4, near: Vantry, by: Foot, radius: 1.8, seconds: 2.0, clue_step: 2,
+            clues: ["The edge was cut with", "The stamp shows", "Under the scanner it rings"], wrong: (Alarm, "maker"),
+            options: [
+                (name: "Anvil works: saw, dull steel", at: (20.0, 0.0, -6.0), look: Person, signs: ["a saw", "an anvil", "dull"]),
+                (name: "Anvil works: torch, clear steel", at: (25.0, 0.0, -6.0), look: Person, signs: ["a torch", "an anvil", "clear"]),
+                (name: "Star works: saw, clear steel", at: (20.0, 0.0, -11.0), look: Person, signs: ["a saw", "a star", "clear"]),
+                (name: "Star works: torch, dull steel", at: (25.0, 0.0, -11.0), look: Person, signs: ["a torch", "a star", "dull"]),
+            ],
+        )],
+    ),
+    "trading_grindstone_table": (
+        marks: [
+            (step: 2, by: Tool(Scan), near: At("burrow_hollow"), at: (-14.0, 1.2, -6.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 2, by: Tool(Scan), near: At("burrow_hollow"), at: (12.0, 1.2, -6.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 4, by: Foot, near: At("burrow_hollow"), at: (-8.0, 0.0, 12.0), radius: 1.5, seconds: 1.0, tells: "The takings are in your hands. Two people have noticed."),
+            (step: 4, by: Foot, near: At("burrow_hollow"), at: (14.0, 0.0, 6.0), radius: 1.5, seconds: 1.0),
+            (step: 4, by: Foot, near: At("burrow_hollow"), at: (4.3, 0.0, -14.5), radius: 1.5, seconds: 1.0, tells: "The box by the door locks behind the money."),
+        ],
+        choices: [
+            (
+                step: 3, near: At("burrow_hollow"), by: Foot, radius: 1.5, seconds: 2.0, clue_step: 2,
+                clues: ["Nothing was stolen with a stamp that is", "Nothing was stolen in a crate numbered"], wrong: (Alarm, "circuit_lot"),
+                options: [
+                    (name: "Green stamp, number 14", at: (0.0, 0.0, -6.0), look: Crate, signs: ["green", "14"]),
+                    (name: "Green stamp, number 41", at: (0.0, 0.0, 14.0), look: Crate, signs: ["green", "41"]),
+                    (name: "White stamp, number 14", at: (6.0, 0.0, 14.0), look: Crate, signs: ["white", "14"]),
+                    (name: "White stamp, number 41", at: (-12.0, 0.0, 6.0), look: Crate, signs: ["white", "41"]),
+                ],
+            ),
+            (
+                step: 5, near: At("burrow_hollow"), by: Foot, radius: 1.8, seconds: 2.0,
+                options: [
+                    (name: "The Burrow family", at: (8.0, 0.0, 10.0), look: Person, thanks: [("burrow", 20)], tells: "Philippa's cousin sends a cake to every table."),
+                    (name: "The Key Hall crew", at: (-12.0, 0.0, 6.0), look: Person, thanks: [("key_hall", 25), ("marshals", -5)], tells: "From now on nobody at the Hollow will touch your crates."),
+                ],
+            ),
+        ],
+        watch: (first: 4, last: 4, what: "thief", eyes: [
+            (name: "Thief in the middle", near: At("burrow_hollow"), path: [(0.0, 0.0, 14.0), (0.0, 0.0, -6.0)], speed: 1.0, sees: People, reach: 4.0, quiet: 1.5),
+            (name: "Thief by the wall", near: At("burrow_hollow"), path: [(14.0, 0.0, 6.0), (12.0, 0.0, -6.0)], speed: 0.8, sees: People, reach: 3.5, quiet: 1.2),
+        ]),
+    ),
+    "trading_steel_before_battle": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("stack_pithead"), at: (7.6, 1.2, -17.5), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 0, by: Tool(Scan), near: At("stack_pithead"), at: (15.0, 1.2, -16.2), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 4, by: Ship, near: At("ostrell_bastion"), at: (0.0, 200.0, -2000.0), radius: 90.0, quiet: true),
+            (step: 4, by: Ship, near: At("ostrell_bastion"), at: (200.0, 100.0, -1300.0), radius: 90.0, quiet: true),
+            (step: 4, by: Ship, near: At("ostrell_bastion"), at: (0.0, 20.0, -700.0), radius: 80.0, quiet: true, most: 120.0, tells: "You are under the guns of the Bastion now. Nobody will follow you here."),
+            (step: 6, by: Tool(Patch), near: At("ostrell_bastion"), at: (-12.0, 1.2, -34.0), radius: 3.5, seconds: 5.0, look: Sparks),
+            (step: 6, by: Tool(Patch), near: At("ostrell_bastion"), at: (12.0, 1.2, -40.0), radius: 3.5, seconds: 5.0, look: Sparks),
+            (step: 6, by: Tool(Patch), near: At("ostrell_bastion"), at: (-14.0, 1.2, -48.0), radius: 3.5, seconds: 5.0, look: Sparks),
+            (step: 7, by: Foot, near: At("ostrell_bastion"), at: (3.5, 0.0, -12.6), radius: 2.0, seconds: 2.0, tells: "The guard salutes. The last plate went on with minutes to spare."),
+        ],
+        choices: [(
+            step: 3, near: At("ostrell_bastion"), by: Ship, radius: 150.0, clue_step: 0,
+            clues: ["Raiders hide on the", "The high lane is"], wrong: (Alarm, "safe_lane"),
+            options: [
+                (name: "Left lane", at: (-1500.0, 200.0, -2600.0), signs: ["right", "watched"]),
+                (name: "High lane", at: (0.0, 1000.0, -2900.0), signs: ["left and the right", "clear"]),
+                (name: "Right lane", at: (1500.0, 200.0, -2600.0), signs: ["left", "watched"]),
+            ],
+        )],
+        watch: (first: 4, last: 4, what: "picket", eyes: [
+            (name: "Raider patrol", near: At("ostrell_bastion"), path: [(-900.0, 150.0, -1650.0), (900.0, 150.0, -1650.0)], speed: 60.0, sees: Ships, reach: 600.0, quiet: 120.0),
+            (name: "Second raider", near: At("ostrell_bastion"), path: [(700.0, 60.0, -1000.0), (-700.0, 60.0, -1000.0)], speed: 45.0, sees: Ships, reach: 450.0, quiet: 100.0),
+        ]),
+    ),
+    "trading_long_game": (
+        marks: [
+            (step: 0, by: Foot, near: At("stackhouse"), at: (4.8, 0.0, 3.0), radius: 2.5, seconds: 2.0, tells: "Fen says: whoever ordered it does not want to be asked. Work it out."),
+            (step: 1, by: Tool(Scan), near: At("stackhouse"), at: (9.0, 5.2, -3.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("stackhouse"), at: (-6.0, 9.2, -3.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("stackhouse"), at: (9.0, 13.2, -3.0), radius: 3.5, seconds: 2.0, look: Panel),
+            (step: 3, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0),
+            (step: 3, by: Foot, near: Aboard(Bed), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0, tells: "Every blanket aboard is round the glass now."),
+            (step: 4, by: Ship, near: At("burrow"), at: (0.0, 300.0, -3000.0), radius: 90.0, quiet: true),
+            (step: 4, by: Ship, near: At("burrow"), at: (300.0, 150.0, -2000.0), radius: 80.0, quiet: true),
+            (step: 4, by: Ship, near: At("burrow"), at: (0.0, 60.0, -1000.0), radius: 70.0, quiet: true, most: 100.0, tells: "Nobody followed. The pads are straight ahead."),
+        ],
+        choices: [(
+            step: 5, near: At("burrow"), by: Foot, radius: 1.8, seconds: 2.0, clue_step: 1,
+            clues: ["The lamp will hang", "It will burn", "The order is for"], wrong: (Alarm, "secret_buyer"),
+            options: [
+                (name: "For the tower: 2 rods", at: (-4.69, 0.0, 54.4), look: Person, signs: ["high up", "all night", "2 rods"]),
+                (name: "For the mine: 3 rods", at: (4.8, 0.0, 54.0), look: Person, signs: ["low down", "all night", "3 rods"]),
+                (name: "For the great hall: 3 rods", at: (-12.0, 0.0, 66.0), look: Person, signs: ["high up", "only at dinner", "3 rods"]),
+                (name: "For the cellar: 2 rods", at: (12.0, 0.0, 66.0), look: Person, signs: ["low down", "only at dinner", "2 rods"]),
+            ],
+        )],
+        care: (what: "Glass", first: 3, last: 5, most_g: 2.5, jolt: 3.0, knock: 4.0, per_minute: 0.5, gains: [(3, 15.0)], zero: (Shatter, "glass")),
+        watch: (first: 4, last: 4, what: "prowler", eyes: [
+            (name: "Waiting ship", near: At("burrow"), path: [(-800.0, 250.0, -2500.0), (800.0, 250.0, -2500.0)], speed: 50.0, sees: Ships, reach: 550.0, quiet: 110.0),
+            (name: "Second ship", near: At("burrow"), path: [(600.0, 100.0, -1500.0), (-600.0, 100.0, -1500.0)], speed: 40.0, sees: Ships, reach: 450.0, quiet: 100.0),
+        ]),
+    ),
+}

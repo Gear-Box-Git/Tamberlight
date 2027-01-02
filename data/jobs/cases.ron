@@ -23,4 +23,26 @@
             (name: "Ada Brandt", at: (-3.0, 0.0, -25.0), traits: ["blue cotton", "the left hand", "salt crackers", "whistling"]),
         ],
     ),
+    // Investigation.
+    "case_missing_tea": (
+        near: At("lantern_drum_two"),
+        clues: ["Tea leaves on the crate came from", "The seal was cut with"],
+        suspects: [
+            (name: "The early loader", at: (-6.0, 0.0, -24.0), traits: ["a torn sack", "a knife"]),
+            (name: "The tall loader", at: (6.0, 0.0, -24.0), traits: ["a torn sack", "wire cutters"]),
+            (name: "The quiet loader", at: (-6.0, 0.0, -3.0), traits: ["a lined box", "a knife"]),
+            (name: "The new loader", at: (6.0, 0.0, -3.0), traits: ["a lined box", "wire cutters"]),
+        ],
+    ),
+    "case_loose_bolts": (
+        near: At("reefwright_fan"),
+        clues: ["The threads were filed with", "The grease on the mount is", "The false bolt was stamped by"],
+        suspects: [
+            (name: "Mechanic with the red cap", at: (-18.0, 0.0, -6.0), traits: ["a flat file", "black", "the left hand"]),
+            (name: "Mechanic with the tool belt", at: (-6.0, 0.0, 15.0), traits: ["a flat file", "white", "the right hand"]),
+            (name: "Mechanic with the goggles", at: (3.0, 0.0, -6.0), traits: ["a round file", "black", "the right hand"]),
+            (name: "Mechanic with the long coat", at: (12.0, 0.0, 15.0), traits: ["a round file", "white", "the left hand"]),
+            (name: "Mechanic with the bandage", at: (-9.0, 0.0, -6.0), traits: ["a round file", "black", "the left hand"]),
+        ],
+    ),
 }

@@ -485,13 +485,14 @@ func _on_event(event: Dictionary) -> void:
 func _seam(place: int, point: String, state: Dictionary) -> void:
 	var key := "%d/%s" % [place, point]
 	if not seams.has(key):
-		for p: Dictionary in places[place].points():
-			if p["name"] == point:
-				var rock := SeamRock.create(hash(point))
-				rock.position = Vector3(p["at"][0], p["at"][1], p["at"][2])
-				rock.rotation.y = deg_to_rad(p["yaw"])
-				places[place].add_child(rock)
-				seams[key] = rock
+		# Outposts have theirs in data/mining/seams.ron, and Vantry in the place's own file.
+		var ore := Game.seam(places[place].place, point)
+		for p: Dictionary in [ore] if ore.has("at") else places[place].points().filter(func(q: Dictionary) -> bool: return q["name"] == point):
+			var rock := SeamRock.create(hash(point), ore)
+			rock.position = Vector3(p["at"][0], p["at"][1], p["at"][2])
+			rock.rotation = Vector3(deg_to_rad(p.get("tilt", 0.0)), deg_to_rad(p["yaw"]), 0.0)
+			places[place].add_child(rock)
+			seams[key] = rock
 	if seams.has(key):
 		seams[key].show_state(state)
 
@@ -500,9 +501,15 @@ func slate_of(id: int) -> UiWristSlate:
 	return _tools[id].slate if _tools.has(id) else null
 
 
-## Holds the tool of this player up while they aim.
-func aim_tool(id: int, on: bool) -> void:
+## The hand tool that somebody has out, or null.
+func tool_of(id: int) -> HandTool:
+	return _tools[id].tool if _tools.has(id) and _tools[id].tool != null and _tools[id].tool.visible else null
+
+
+## Holds the tool of this player up while they aim, or keeps it pointed at what it works on.
+func aim_tool(id: int, on: bool, outward := false) -> void:
 	if _tools.has(id):
+		_tools[id].outward = outward
 		_tools[id].aiming = on
 
 

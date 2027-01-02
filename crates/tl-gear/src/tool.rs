@@ -39,6 +39,8 @@ pub struct ToolSpec {
     pub recharge: f64,
     /// Patch cartridges held when full.
     pub filler: u32,
+    /// Seconds for each new cartridge while plugged in.
+    pub refill_s: f64,
     pub heads: Vec<HeadSpec>,
 }
 
@@ -64,7 +66,8 @@ pub enum Work {
     Scan { sweep_s: f64 },
     Cutter { mm_per_s: f64 },
     Drill { kg_per_s: f64 },
-    Med { health_per_s: f64 },
+    /// `wound_s` is how long it takes to close a wound that bleeds, which comes first.
+    Med { health_per_s: f64, wound_s: f64 },
 }
 
 impl ToolSpec {
@@ -121,16 +124,32 @@ pub struct ToolState {
     pub job: Option<(u64, f64)>,
     /// The trigger must be let go before another patch or scan starts.
     pub spent: bool,
+    /// Seconds towards the next cartridge.
+    #[serde(default)]
+    pub filling: f64,
 }
 
 impl ToolState {
     pub fn full(spec: &ToolSpec) -> Self {
-        Self { head: HeadKind::Beam, charge: spec.cell, filler: spec.filler, swapping: 0.0, job: None, spent: false }
+        Self { head: HeadKind::Beam, charge: spec.cell, filler: spec.filler, swapping: 0.0, job: None, spent: false, filling: 0.0 }
     }
 
-    /// Plugged into a ship or bench.
+    /// Aboard a ship with power, or indoors.
     pub fn recharge(&mut self, spec: &ToolSpec, dt: f64) {
         self.charge = (self.charge + spec.recharge * dt).min(spec.cell);
+        self.filling = if self.filler < spec.filler { self.filling + dt } else { 0.0 };
+        while self.filling >= spec.refill_s && self.filler < spec.filler {
+            self.filling -= spec.refill_s;
+            self.filler += 1;
+        }
+    }
+
+    /// One from a save, with numbers that this version of the tool can hold.
+    pub fn sound(mut self, spec: &ToolSpec) -> Self {
+        self.charge = if self.charge.is_finite() { self.charge.clamp(0.0, spec.cell) } else { spec.cell };
+        self.filler = self.filler.min(spec.filler);
+        (self.swapping, self.job, self.spent, self.filling) = (0.0, None, false, 0.0);
+        self
     }
 }
 
@@ -247,7 +266,7 @@ fn work(
             Ok(ToolEvent::Cut { target: id, mm: mm_per_s * dt })
         }
         (Work::Drill { kg_per_s }, TargetKind::Fixed) => Ok(ToolEvent::Drilled { target: id, kg: kg_per_s * dt }),
-        (Work::Med { health_per_s }, TargetKind::Loose { .. }) => {
+        (Work::Med { health_per_s, .. }, TargetKind::Loose { .. }) => {
             Ok(ToolEvent::Healed { target: id, health: health_per_s * dt })
         }
         _ => Err(ToolRefusal::WrongHead),

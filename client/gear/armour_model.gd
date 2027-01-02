@@ -7,6 +7,7 @@ extends RefCounted
 
 const FILE := "res://assets/gear/armour/%s_%s_%s.glb"
 const SOLE := 0.022
+const HOSE_BACK := 0.17 # from the chest joint back to where hoses leave a pack
 const SLOTS: Array[String] = ["helmet", "chest", "arms", "legs", "boots", "pack"]
 ## The game's own skeleton (art/character), for `wear`.
 const BONES := {
@@ -62,12 +63,27 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		node.owner = null
 		node.reparent(hold, false)
 		node.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * place(skeleton, bones, part, slot, body)
+		if slot == "legs" and part.begins_with("thigh"):
+			var plate := ThighPlate.new()
+			hold.add_child(plate)
+			plate.transform = node.transform
+			node.reparent(plate, false)
+			node.transform = Transform3D.IDENTITY
+			plate.set_up(skeleton, bone, skeleton.find_bone(bones["shin" + part.right(2)]), skeleton.find_bone(bones["hand" + part.right(2)]))
+		if slot == "pack" and part == "chest" and weight != "powered": # whose pack is bolted on
+			var ride := PackRide.new()
+			hold.add_child(ride)
+			ride.transform = node.transform
+			node.reparent(ride, false)
+			ride.set_up(skeleton, bone, node)
 		if part == "hose":
 			var swing := HoseSwing.new()
 			hold.add_child(swing)
-			swing.set_up(skeleton, bones, node)
-		if slot == "helmet" and part in ["head", "chest"]:
-			HeadRoom.add(skeleton, bone, node)
+			swing.set_up(skeleton, bones, node, BodyFit.PEOPLE[body]["upper_arm"][0] if body else 1.0, BodyFit.PEOPLE[body]["forearm"][0] if body else 1.0)
+		if slot == "helmet" and part in ["head", "chest"] or slot == "chest" and part == "chest":
+			HeadRoom.add(skeleton, bone, node, slot == "chest")
+		if slot == "chest" and part in ["hips", "spine"]:
+			PackRide.add_belt(skeleton, bone, node)
 		out.append(hold)
 	if slot == "helmet":
 		var seal := NeckSeal.make(skeleton, maker)
@@ -120,7 +136,17 @@ static func place(skeleton: Skeleton3D, bones: Dictionary, part: String, slot :=
 		# Collars and packs keep their size and sit at the neck and against the back.
 		if limb in ["chest", "hose"] and slot in ["helmet", "pack"]:
 			var spot: Array = fit["neck" if slot == "helmet" else "back"]
-			return Transform3D(Basis.IDENTITY, Vector3(spot[0], spot[1], spot[2]))
+			var size := Vector3.ONE
+			var at_neck := Vector3(spot[0], spot[1], spot[2])
+			if slot == "helmet":
+				# On the narrowest chest the straps lie where a full-sized collar would be.
+				var narrow := minf(1.0, 0.478 + 0.6 * fit["chest"][0])
+				size = Vector3(narrow, 1.0, narrow)
+			elif limb == "hose":
+				# From the pack, which keeps its size, to a chest plate, which does not.
+				size.z = fit["chest"][2] + 0.03
+				at_neck.z += HOSE_BACK * (1.0 - size.z)
+			return Transform3D(Basis.from_scale(size), at_neck)
 		if fit.has(limb):
 			var f: Array = fit[limb]
 			return Transform3D(Basis.from_scale(Vector3(f[0], f[1], f[2])), at + Vector3(0, f[4], -f[3]))

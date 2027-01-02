@@ -514,7 +514,7 @@ func _run() -> void:
 	seam_work._process(5.0)
 	expect(seam_work._sparks == null, true)
 	before = puffs.call()
-	seam_work.show_state(cold.merged({"gone": true}, true))
+	seam_work.break_open("Plain")
 	expect(puffs.call() != before, true)
 	seam_work.free()
 	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
@@ -542,13 +542,15 @@ func _run() -> void:
 	expect(ember.modulate.a, 0.5)
 	ember.free()
 
-	# The hand tool: only where shops are switched on and with both hands free.
+	# The hand tool: with both hands free, and the heads for work where shops are switched on.
 	var tools := ToolChoice.new()
 	var change := func(id: String) -> bool: return id == "tool_head"
 	var nothing := func(_id: String) -> bool: return false
 	var trigger := func(id: String) -> bool: return id == "tool_use"
 	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}}
+	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
 	expect(tools.input(me, change, trigger), {"tool": null, "trigger": false})
+	_tool_heads(me.duplicate(true), change, nothing)
 	me["deals"] = {"open": true}
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	var rock := SeamRock.create(1)
@@ -574,6 +576,40 @@ func _run() -> void:
 	expect(hints.call(), ["Crack the rock (hold)", "Put the tool away"])
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
+	# Every ore asks for something else, and says so once it is tested.
+	var game := root.get_node("/root/Game")
+	var wants: Dictionary = game.seam("burrow_prospect", "seam_1")
+	rock.lode = wants
+	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Crack the belt lampstone: brittle, never drill it too cold or too hot")
+	tools.head = "Cutter"
+	expect(hints.call()[0], "Warm the belt lampstone (hold)")
+	# Hot enough for anybody, and a little more for those who want it clean.
+	rock.show_state({"heat": wants["enough"] + 0.01, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false})
+	expect(hints.call()[0], "Warm it more for a clean break (hold)")
+	rock.show_state({"heat": wants["enough"] + 0.01, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false, "held": true})
+	expect(hints.call()[0], "Warm the belt lampstone: hot enough to crack")
+	_heat_between(rock)
+	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Warm the belt lampstone: too hot, let it cool")
+	tools.head = "Drill"
+	rock.lode = SeamRock.USUAL
+	var icy := SeamRock.create(2, game.seam("windfall", "seam_1"))
+	var bare := SeamRock.create(2)
+	expect(icy.lode["rock"] and icy.get_child_count() == bare.get_child_count() + 1, true)
+	bare.free()
+	icy.free()
+	var rig := Place.new()
+	rig.place = "windfall"
+	root.add_child(rig)
+	var out_there: Node3D = load("res://boot/entities.gd").new()
+	out_there.places[77] = rig
+	out_there._seam(77, "seam_2", {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false})
+	var lying: SeamRock = out_there.seams["77/seam_2"]
+	expect(lying.position, Vector3(27.0, 0.4, 10.0))
+	expect((lying.basis * Vector3.FORWARD).y > 0.7 and (lying.basis * Vector3.FORWARD).x < -0.5, true)
+	rig.free()
+	out_there.free()
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
 	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
@@ -624,6 +660,34 @@ func _run() -> void:
 	expect([person.visible, marks._looks["Person"][1].visible], [false, true])
 	marks.show_marks([])
 	expect(marks._looks["Person"][1].visible, false)
+	# Everything a job can lay out has a shape, and none of it sinks into the floor.
+	for thing_look: String in ["Crate", "Beacon", "Panel", "Scrap", "Rock"]:
+		for nth in 3:
+			var thing := JobThings.make(thing_look, nth)
+			all.add_child(thing)
+			expect(thing.find_children("*", "MeshInstance3D", true, false).is_empty(), false)
+			thing.free()
+	# A guard walks where the server says, the ring goes with them, and they stand upright on any floor.
+	var eyes := JobEyes.new()
+	all.add_child(eyes)
+	var guard := {"name": "Night guard", "people": true, "moves": 1.3, "reach": 4.0, "position": Vector3(5, 0, 0), "way": Vector3.FORWARD, "up": Vector3.RIGHT}
+	var patrol := {"name": "Patrol cutter", "people": false, "moves": 20.0, "reach": 60.0, "position": Vector3(0, 90, 0), "way": Vector3.RIGHT, "up": Vector3.UP}
+	var rider := {"who": 0, "position": Vector3(3, 1, 0), "way": Vector3.BACK, "up": Vector3.UP}
+	eyes.show_eyes([guard, patrol], [rider], 0.1)
+	for i in 5:
+		guard["position"] += Vector3.FORWARD * 0.13
+		eyes.show_eyes([guard, patrol], [rider], 0.1)
+	expect(eyes._eyes[0]["node"].global_basis.y.is_equal_approx(Vector3.RIGHT), true)
+	expect(eyes._eyes[0]["ring"].global_position.distance_to(guard["position"]) < 0.1, true)
+	expect(is_equal_approx(eyes._eyes[0]["walked"].length(), 0.65), true)
+	expect(eyes._eyes[1]["node"].global_position, Vector3(0, 90, 0))
+	expect(eyes._riders[0].global_position, Vector3(3, 1, 0))
+	# The first one gone leaves the other, and the end of the job leaves nobody.
+	eyes.show_eyes([patrol], [], 0.1)
+	expect([eyes._eyes.size(), eyes._eyes[0]["name"], eyes._riders.size()], [1, "Patrol cutter", 0])
+	eyes.show_eyes([], [], 0.1)
+	await process_frame
+	expect(eyes.get_child_count(), 0)
 
 	# The outside view: straight behind and above, looking past the ship the way it flies.
 	var out := ShipView.new()
@@ -741,6 +805,14 @@ func _run() -> void:
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# A site that only the job's own card knows. It led to the pilot's seat.
+	st.jobs = [{"goal": "Deliver", "good": "parcel", "to": "vantry.port", "drops": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	var desk_way: Dictionary = guide.markers(st, all, vantry.global_position, -1, true)[0]
+	expect([desk_way["name"], desk_way["position"].is_equal_approx(vantry.global_transform * Vector3(25.0, 1.2, -8.0))], ["Port desk", true])
+	# Crates that are still out of sight lead to where they wait, and did not lead anywhere.
+	st.jobs = [{"goal": "Load", "good": "no_such_good", "waits": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	expect(guide.markers(st, all, vantry.global_position, -1, false)[0]["name"], "Port desk")
+	st.jobs = [{"goal": "Burn"}]
 	# The marker led through the hull of a ship that was shut, with no word of how to get in.
 	var into := func(carrying: bool) -> Array:
 		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]
@@ -985,3 +1057,69 @@ func _lying_view() -> void:
 	expect(absf(go.call()) < 0.05, true)
 	rig.queue_free()
 	camera.queue_free()
+
+
+## Between two tellings the heat goes on as it did, but not for long and never past the end.
+func _heat_between(rock: SeamRock) -> void:
+	rock.state = rock.state.merged({"heat": 0.4, "hands": 1}, true)
+	rock._told = Time.get_ticks_msec() - 130
+	rock.show_state(rock.state.merged({"heat": 0.413}, true))
+	expect(absf(rock._slope - 0.1) < 0.02, true)
+	rock._told -= 100
+	expect(rock.heat_now() > 0.42 and rock.heat_now() < 0.43, true)
+	rock._told -= 60000
+	expect(rock.heat_now() < 0.45, true)
+	# Nobody is at it, so it stays where the server said it is.
+	rock.state["hands"] = 0
+	expect(rock.heat_now(), 0.413)
+	# It breaks: pieces fly, and the cracks are gone.
+	rock._cracks = 0.8
+	rock.break_open("Clean")
+	expect([rock._shards != null, rock._cracks, rock.drilling()], [true, 0.0, false])
+
+
+## The head for what is in front comes first, and a second button turns to any head.
+func _tool_heads(me: Dictionary, change: Callable, nothing: Callable) -> void:
+	var tools := ToolChoice.new()
+	var news: Node3D = load("res://gear/tool_root.gd").new() # by name, it would load before there is a Game
+	tools.news = news
+	me["id"] = 4
+	var view := Transform3D()
+	var hints := func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
+	var turn := func(id: String) -> bool: return id == "gun_mode"
+	expect(hints.call(), [])
+	tools.front = "Beam"
+	expect(hints.call(), ["Take out the beam"])
+	tools.input(me, change, nothing)
+	expect(tools.head, "Beam")
+	news.hear({"type": "Aim", "on": {"type": "Crate", "value": 9}, "no": null})
+	expect(hints.call(), ["Lift the crate (hold)", "Put the tool away", "Turn to the sealer"])
+	news.hear({"type": "Aim", "on": {"type": "Crate", "value": 9}, "no": "Strapped"})
+	expect(hints.call()[0], "Lift the crate: strapped down, pick it up by hand")
+	news.hear({"type": "Beam", "who": 4, "on": 9})
+	expect(hints.call(), ["Let go to set it down", "Put the tool away"])
+	news.hear({"type": "Beam", "who": 4, "on": null})
+	# Without trade the heads for work stay shut, and with it they are there.
+	var round_it := func(n: int) -> Array: return range(n).map(func(_i: int) -> String:
+		tools.input(me, turn, nothing)
+		return tools.head)
+	expect(round_it.call(3), ["Patch", "Scan", "Beam"])
+	me["deals"] = {"open": true}
+	expect(round_it.call(6), ["Patch", "Scan", "Cutter", "Drill", "Med", "Beam"])
+	round_it.call(1)
+	# From a head that only the second button gives, the first goes to what is in front, or puts it away.
+	expect(tools._next(me), "Beam")
+	tools.front = ""
+	expect(tools._next(me), "")
+	news.hear({"type": "Aim", "on": {"type": "Person", "value": 4}, "no": null})
+	expect(hints.call()[0], "Seal your suit (hold)")
+	news.hear({"type": "Aim", "on": {"type": "Person", "value": 7}, "no": "NoFiller"})
+	expect(hints.call()[0], "Seal their suit: no sealant, it fills aboard a ship or indoors")
+	news.hear({"type": "Aim", "on": null, "no": null})
+	expect(hints.call()[0], "Seal a tear or a hole: nothing to seal here")
+	tools.head = "Scan"
+	for on: Variant in [{"type": "Ship", "value": 3}, {"type": "Part", "value": "Reactor"}, "Rock"]:
+		news.hear({"type": "Aim", "on": on, "no": null})
+		expect(hints.call()[0], "Scan it (hold)")
+	news.panel.free()
+	news.free()

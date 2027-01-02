@@ -5,7 +5,11 @@ extends RefCounted
 const MODES := {"Single": "Single shots", "Burst": "Short bursts", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
 const ROUNDS := {"Standard": "Standard rounds", "HardTip": "Hard tip rounds", "Hot": "Hot rounds"}
 const WORK := {"Dressing": "Dressing the wound", "HelpingUp": "Helping them up", "PatchingSuit": "Patching the suit",
-	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking"}
+	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking", "Eating": "Eating"}
+## Where there is something hot to eat, as in data/body/needs.ron, and the rooms of ships without a stove.
+const STOVES := ["term_galley", "term_kitchen", "term_kitchen_3", "galley", "term_mess_food", "term_food", "term_tea", "term_bar", "term_kettle"]
+const TABLES := ["galley", "mess", "dining", "cabin", "bunk", "crew_room", "ready_room"]
+const MEAL_PRICE := 15
 const LIMBS := ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 ## Points that open a counter: what `use` says, and the title of the screen.
 const SHELVES := {

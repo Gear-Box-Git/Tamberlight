@@ -292,6 +292,11 @@ impl Fight {
 
         self.may_change_clothes(h, who, &was, &kit)?;
         kit.gain(bag);
+        // A backpack picked up off the ground or a body by someone who wore none comes with what is in it.
+        let pack = |k: &Kit| k.worn.get(PieceSlot::Pack).is_some();
+        if let Some(r) = source.as_mut().filter(|_| to == Nook::Worn && !pack(&was) && pack(&kit)) {
+            self.fill(&mut kit, &mut r.pack);
+        }
         let stored = std::mem::take(&mut kept.gear);
         let (made, plain): (Vec<_>, Vec<_>) = stored.into_iter().partition(|s| s.item().is_some());
         (kit.stored, kit.kept) = (plain, kept);
@@ -441,6 +446,26 @@ impl Fight {
         }
     }
 
+    /// Moves into a kit what fits of this pack, what is needed most first, one at a time. The rest stays.
+    fn fill(&self, kit: &mut Kit, from: &mut Pack) {
+        let mut all = Pack::default();
+        all.pour(std::mem::take(from));
+        let Pack { pouch, thrown, dressings, supplies, gear } = all;
+        let ones = (0..dressings).map(|_| Load::Dressings(1)).chain(pouch.pack.into_iter().map(Load::Magazine));
+        let ones = ones.chain(pouch.loose.into_iter().flat_map(|((a, r), n)| (0..n).map(move |_| Load::Loose(a, r, 1))));
+        let ones = ones.chain(thrown.into_iter().flat_map(|(k, n)| (0..n).map(move |_| Load::Thrown(k.clone(), 1))));
+        for l in ones.chain((0..supplies).map(|_| Load::Supplies(1))).chain(gear.into_iter().map(Load::Gear)) {
+            let mut one = Pack::default();
+            one.put(l);
+            let before = kit.clone();
+            kit.gain(one.clone());
+            if !(kit.closes(&self.cat, &before) && few_enough(kit, &before)) {
+                *kit = before;
+                from.pour(one);
+            }
+        }
+    }
+
     /// Everything that fits out of something on the ground. With `fits` off all of it, for what goes back to its owner.
     pub(super) fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId, fits: bool) -> Result<(), Refusal> {
         if fits {
@@ -451,23 +476,7 @@ impl Fight {
         let was = self.fighters.get(&who).ok_or(Refusal::Gone)?.kit.clone();
         let mut kit = was.clone();
         if fits {
-            let mut all = Pack::default();
-            all.pour(std::mem::take(&mut pile.pack));
-            let Pack { pouch, thrown, dressings, supplies, gear } = all;
-            // What is needed most first, one at a time, and what does not fit stays.
-            let ones = (0..dressings).map(|_| Load::Dressings(1)).chain(pouch.pack.into_iter().map(Load::Magazine));
-            let ones = ones.chain(pouch.loose.into_iter().flat_map(|((a, r), n)| (0..n).map(move |_| Load::Loose(a, r, 1))));
-            let ones = ones.chain(thrown.into_iter().flat_map(|(k, n)| (0..n).map(move |_| Load::Thrown(k.clone(), 1))));
-            for l in ones.chain((0..supplies).map(|_| Load::Supplies(1))).chain(gear.into_iter().map(Load::Gear)) {
-                let mut one = Pack::default();
-                one.put(l);
-                let before = kit.clone();
-                kit.gain(one.clone());
-                if !(kit.closes(&self.cat, &before) && few_enough(&kit, &before)) {
-                    kit = before;
-                    pile.pack.pour(one);
-                }
-            }
+            self.fill(&mut kit, &mut pile.pack);
             if kit == was {
                 return Err(Refusal::NoSpace);
             }

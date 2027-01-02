@@ -48,6 +48,14 @@ func _button(s: GearScreen, key: String) -> Button:
 	return Button.new()
 
 
+func _paint_button(s: SuitLockerScreen, key: String) -> Button:
+	for b: Button in s._paints.find_children("*", "Button", true, false):
+		if str(b.get_meta("key", "")) == key and not b.is_queued_for_deletion():
+			return b
+	_check(false, "no paint button '%s'" % key)
+	return Button.new()
+
+
 func _press(s: GearScreen, key: String) -> void:
 	var b := _button(s, key)
 	b.grab_focus()
@@ -101,6 +109,22 @@ func _suit() -> void:
 	edit.text = ""
 	edit.text_submitted.emit("")
 	_check(_asked.map(func(a: Dictionary) -> Variant: return a["paint"]["number"]) == [47, null], "Enter keeps it, and nothing means none: %s" % [_asked])
+	# Wear is painted like a colour, and a crew's coat can be saved and taken off.
+	_asked = []
+	_paint_button(s, "wear:60").pressed.emit()
+	_check(_asked.size() == 1 and _asked[0]["paint"]["wear"] == 60, "wear is asked for: %s" % [_asked])
+	var fresh := GearLook.surface("ostrell_grey", GearLook.paint_from({"colours": [null, null, null]}), 0.2, 0.05)
+	var worn := GearLook.surface("ostrell_grey", GearLook.paint_from({"colours": [null, null, null], "wear": 60}), 0.2, 0.05)
+	_check(worn.get_shader_parameter("wear") > fresh.get_shader_parameter("wear") + 0.5, "worn paint shows on top of the piece's own wear")
+	s.crew = {"scheme": {"colours": [[150, 34, 28], null, null], "wear": 0, "number": null}, "company": false, "on": true, "party_has": true, "company_has": false, "leads": true, "may": false}
+	s._fill_paints()
+	_asked = []
+	_paint_button(s, "crew:wear").pressed.emit()
+	_paint_button(s, "crew:save:party").pressed.emit()
+	_paint_button(s, "crew:drop:party").pressed.emit()
+	_check(_asked.map(func(a: Dictionary) -> String: return a["type"]) == ["WearScheme", "CrewScheme", "CrewScheme"] and not _asked[0]["on"] and _asked[2]["paint"] == null, "crew paint is asked for: %s" % [_asked])
+	s.crew = null
+	s._fill_paints()
 	# Something a player made says so, and is asked for by its item.
 	var mine := {"id": "dray_medium_chest", "sides": [1.0, 1.0, 1.0, 1.0], "made": {"item": "900", "quality": 940, "by": "Ann"}}
 	s.show_kit([{"id": "dray_light_pressure"}], [{"index": 3}.merged(mine)], [], 0.0, 100)

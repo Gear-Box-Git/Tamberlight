@@ -472,7 +472,7 @@ impl<S: Storage> Jobs<S> {
     /// out of its warehouse, and `gross` from the buyer to its till. The crates are put `at` a site
     /// or aboard a ship, with ids from [`bought_id`]; the server checks first that they fit. If the answer is `AlreadyApplied`, throw the shop's changes away.
     #[allow(clippy::too_many_arguments)]
-    pub fn buy_from_market(&mut self, ctx: Ctx, buyer: AccountId, good: &str, crates: u32, at: Place, sale: Vec<Entry>, gross: i64) -> Result<Outcome, JobError> {
+    pub fn buy_from_market(&mut self, ctx: Ctx, buyer: AccountId, good: &str, crates: u32, at: Place, shop: Option<&str>, sale: Vec<Entry>, gross: i64) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -493,7 +493,8 @@ impl<S: Storage> Jobs<S> {
         for n in 0..crates {
             let item = bought_id(ctx.tx, n);
             c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(buyer, at.clone()), item));
-            c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+            let bought = shop.map(str::to_owned);
+            c.items.insert(item, Some(ItemInfo { bought, ..ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None }) }));
             c.notices.push(match &at {
                 Place::Site(site) => Notice::CrateAppeared { item, good: good.to_owned(), site: site.clone() },
                 _ => Notice::CrateMoved { item },

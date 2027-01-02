@@ -51,6 +51,10 @@ pub enum TestAsk {
     Interdict { runaway: bool },
     /// A scar on your face, as a bad head wound leaves.
     Scar,
+    /// Stands you in the hold of your ship with your suit torn and a small hole in the wall.
+    Tear,
+    /// Hungry, thirsty, out of breath and with half a dose.
+    Wear,
     /// A rover of this model, a key into `data/vehicles`, right in front of you on foot. `load` puts
     /// a crate of this good on its bed.
     Rover { model: String, load: Option<String> },

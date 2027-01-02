@@ -1,0 +1,175 @@
+// Smuggling: points, choices, care and eyes, by the job's key.
+{
+    "smuggling_ice_bar_spirits": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 2.0),
+            (step: 6, by: Foot, near: Vantry, at: (28.8, 0.3, 11.0), radius: 2.5, seconds: 1.0, look: Person),
+        ],
+    ),
+    "smuggling_banned_film": (
+        marks: [
+            (step: 3, by: Landed, near: At("stack_breakers"), at: (0.0, 0.0, -27.0), radius: 1.0, seconds: 2.0),
+            (step: 4, by: Foot, near: At("stack_breakers"), at: (10.0, 0.0, -6.0), radius: 2.0, seconds: 1.0),
+            (step: 4, by: Foot, near: At("stack_breakers"), at: (16.0, 0.0, 0.0), radius: 2.0, seconds: 1.0),
+            (step: 5, by: Tool(Patch), near: At("stack_breakers"), at: (18.0, 1.2, 4.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        watch: (first: 4, last: 5, what: "yard_guard", eyes: [(name: "Yard guard", near: At("stack_breakers"), path: [(-8.0, 0.0, -17.0), (10.0, 0.0, -17.0)], speed: 1.0, sees: People, reach: 7.0, quiet: 3.0)]),
+    ),
+    "smuggling_laundry_day": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, counts: 3),
+            (step: 4, by: Landed, near: At("harrow_refinery"), at: (22.0, 0.25, 36.0), radius: 1.0, seconds: 2.0),
+            (step: 5, by: Foot, near: At("harrow_refinery"), at: (-26.0, 1.2, 0.0), radius: 2.0, seconds: 1.0),
+            (step: 5, by: Foot, near: At("harrow_refinery"), at: (-32.0, 1.2, -4.0), radius: 2.0, seconds: 1.0),
+            (step: 6, by: Tool(Med), near: At("harrow_refinery"), at: (-32.5, 1.2, -6.8), radius: 3.0, seconds: 3.0, look: Hurt),
+            (step: 6, by: Tool(Med), near: At("harrow_refinery"), at: (-29.0, 1.2, -4.0), radius: 3.0, seconds: 3.0, look: Hurt),
+        ],
+        watch: (first: 5, last: 6, what: "scanner", eyes: [(name: "Scanner", near: At("harrow_refinery"), path: [(-18.0, 1.2, 0.0), (-6.0, 1.2, 0.0)], speed: 1.0, sees: People, reach: 7.0, quiet: 3.0)]),
+    ),
+    "smuggling_two_buyers": (
+        marks: [
+            (step: 0, by: Foot, near: At("odd_lot"), at: (-8.0, 0.0, -18.0), radius: 2.5, seconds: 1.0, look: Crate),
+            (step: 0, by: Foot, near: At("odd_lot"), at: (8.0, 0.0, -18.0), radius: 2.5, seconds: 1.0, look: Crate),
+            (step: 3, by: Landed, near: At("stackhouse"), at: (0.0, 0.0, -36.0), radius: 1.0, seconds: 2.0),
+        ],
+        choices: [(
+            step: 4, near: At("stackhouse"), by: Foot, radius: 2.0, seconds: 1.0, clue_step: 0,
+            clues: ["The first note says the honest buyer stands", "The second note says they stand"],
+            wrong: (Talk, "marshal"),
+            options: [
+                (name: "Buyer by the fuel post", at: (-12.0, 0.0, -22.0), look: Person, signs: ["off to one side", "near the fuel post"]),
+                (name: "Buyer in the middle", at: (0.0, 0.0, -15.0), look: Person, signs: ["between the other two", "away from the fuel post"]),
+                (name: "Buyer far from the post", at: (12.0, 0.0, -22.0), look: Person, signs: ["off to one side", "away from the fuel post"]),
+            ],
+        )],
+    ),
+    "smuggling_cold_coast": (
+        marks: [
+            (step: 3, by: Foot, near: Aboard(Cooler), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0),
+            (step: 4, by: Tool(Patch), near: Aboard(Engines), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 3.0),
+            (step: 5, by: Ship, near: At("lantern_drum_two"), at: (0.0, 120.0, -1800.0), radius: 250.0, seconds: 60.0, counts: 60, flows: true, most: 40.0, quiet: true),
+            (step: 6, by: Ship, near: At("lantern_drum_two"), at: (0.0, 110.0, -1100.0), radius: 60.0, quiet: true),
+            (step: 6, by: Ship, near: At("lantern_drum_two"), at: (0.0, 100.0, -600.0), radius: 60.0, quiet: true),
+            (step: 7, by: Landed, near: At("lantern_drum_two"), at: (0.0, 0.0, -80.0), radius: 1.0, seconds: 2.0),
+        ],
+        watch: (first: 5, last: 6, what: "cutter", eyes: [
+            (name: "Near cutter", near: At("lantern_drum_two"), path: [(-500.0, 100.0, -850.0), (500.0, 100.0, -850.0)], speed: 35.0, sees: Ships, reach: 320.0, quiet: 60.0),
+            (name: "Far cutter", near: At("lantern_drum_two"), path: [(500.0, 110.0, -1350.0), (-500.0, 110.0, -1350.0)], speed: 45.0, sees: Ships, reach: 320.0, quiet: 60.0),
+        ]),
+    ),
+    "smuggling_runaway_heir": (
+        marks: [
+            (step: 0, by: Landed, near: At("lantern_high_table"), at: (0.0, 0.05, 45.7), radius: 1.0, seconds: 2.0),
+            (step: 1, by: Foot, near: At("lantern_high_table"), at: (-13.0, 0.0, 4.0), radius: 2.0, seconds: 1.0, look: Crate),
+            (step: 2, by: Foot, near: At("lantern_high_table"), at: (-10.0, 0.0, -6.0), radius: 2.0, seconds: 1.0),
+            (step: 2, by: Foot, near: At("lantern_high_table"), at: (4.0, 0.0, -8.0), radius: 2.0, seconds: 1.0),
+            (step: 3, by: Boarding, near: At("lantern_high_table"), at: (10.0, 0.0, -4.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 4, by: Foot, near: Aboard(Bed), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 2.0),
+            (step: 5, by: Ship, near: At("lantern_drum_two"), at: (0.0, 100.0, -900.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 5, by: Ship, near: At("lantern_drum_two"), at: (0.0, 90.0, -500.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 6, by: Landed, near: At("lantern_drum_two"), at: (0.0, 0.0, -80.0), radius: 1.0, seconds: 2.0),
+            (step: 7, by: Foot, near: At("lantern_drum_two"), at: (-3.5, 0.0, 53.4), radius: 2.5, seconds: 1.0),
+        ],
+        care: (what: "The heir's comfort", first: 4, last: 7, most_g: 2.5, jolt: 1.5, knock: 1.5, riders: 1),
+        watch: (first: 1, last: 5, what: "family_guard", eyes: [
+            (name: "Family guard", near: At("lantern_high_table"), path: [(-8.0, 0.0, 10.0), (8.0, 0.0, 10.0)], speed: 1.2, sees: People, reach: 7.0, quiet: 3.0),
+            (name: "Family yacht", near: At("lantern_drum_two"), path: [(-500.0, 100.0, -700.0), (500.0, 100.0, -700.0)], speed: 40.0, sees: Ships, reach: 340.0, quiet: 60.0),
+        ]),
+    ),
+    "smuggling_missing_reports": (
+        marks: [
+            (step: 0, by: Landed, near: At("harrow_depot"), at: (-24.0, 0.25, 40.0), radius: 1.0, seconds: 2.0),
+            (step: 1, by: Tool(Scan), near: At("harrow_depot"), at: (-14.0, 1.2, 24.0), radius: 3.0, seconds: 2.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("harrow_depot"), at: (14.0, 1.2, 24.0), radius: 3.0, seconds: 2.0, look: Panel),
+            (step: 3, by: Tool(Scan), near: At("harrow_depot"), at: (-14.5, 0.5, 32.0), radius: 3.0, seconds: 2.0, look: Crate, hides: 10.0),
+            (step: 3, by: Tool(Scan), near: At("harrow_depot"), at: (14.0, 0.5, 32.0), radius: 3.0, seconds: 2.0, look: Crate, hides: 10.0),
+            (step: 3, by: Tool(Scan), near: At("harrow_depot"), at: (18.0, 0.5, 19.0), radius: 3.0, seconds: 2.0, look: Crate, hides: 10.0),
+        ],
+        choices: [(
+            step: 2, near: At("harrow_depot"), by: Tool(Patch), radius: 2.0, seconds: 2.0, clue_step: 1,
+            clues: ["The first sheet says the alarm fuse is", "The second sheet says it is"],
+            wrong: (Alarm, "alarm"),
+            options: [
+                (name: "Box on the pad one side", at: (-5.0, 1.2, 27.0), look: Panel, signs: ["not the middle box", "on the side of pad one"]),
+                (name: "Middle box", at: (0.0, 1.2, 27.0), look: Panel, signs: ["the middle box", "between the two pads"]),
+                (name: "Box on the pad two side", at: (5.0, 1.2, 27.0), look: Panel, signs: ["not the middle box", "on the side of pad two"]),
+            ],
+        )],
+        watch: (first: 2, last: 4, what: "night_clerk", eyes: [(name: "Night clerk", near: At("harrow_depot"), path: [(-8.0, 0.0, 19.0), (6.0, 0.0, 19.0)], speed: 1.0, sees: People, reach: 7.0, quiet: 3.0)]),
+    ),
+    "smuggling_behind_the_storm": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, counts: 3),
+            (step: 3, by: Ship, near: At("harrow_storm_shelter"), at: (0.0, 900.0, 1800.0), radius: 90.0, most: 180.0, hot: 600.0),
+            (step: 3, by: Ship, near: At("harrow_storm_shelter"), at: (0.0, 450.0, 1200.0), radius: 70.0, most: 180.0, hot: 600.0),
+            (step: 4, by: Ship, near: At("harrow_storm_shelter"), at: (0.0, 120.0, 800.0), radius: 50.0),
+            (step: 4, by: Ship, near: At("harrow_storm_shelter"), at: (80.0, 100.0, 450.0), radius: 45.0, under: 200.0),
+            (step: 4, by: Ship, near: At("harrow_storm_shelter"), at: (0.0, 90.0, 200.0), radius: 40.0, under: 160.0),
+            (step: 5, by: Landed, near: At("harrow_storm_shelter"), at: (18.0, 0.25, 34.0), radius: 1.0, seconds: 2.0),
+            (step: 6, by: Foot, near: At("harrow_storm_shelter"), at: (-14.0, 0.0, 16.0), radius: 2.0, seconds: 1.0, look: Beacon),
+            (step: 6, by: Foot, near: At("harrow_storm_shelter"), at: (14.0, 0.0, 13.0), radius: 2.0, seconds: 1.0, look: Beacon),
+            (step: 6, by: Foot, near: At("harrow_storm_shelter"), at: (0.0, 0.0, 28.0), radius: 2.0, seconds: 1.0, look: Beacon),
+        ],
+    ),
+    "smuggling_copper_still": (
+        marks: [
+            (step: 0, by: Tool(Patch), near: Vantry, at: (7.0, 1.3, 161.5), radius: 4.0, seconds: 3.0, look: Panel),
+            (step: 1, by: Foot, near: Vantry, at: (9.0, 0.0, 161.0), radius: 2.0, seconds: 1.0),
+            (step: 1, by: Foot, near: Vantry, at: (-4.0, 0.3, 161.0), radius: 2.0, seconds: 1.0),
+            (step: 2, by: Tool(Cutter), near: Vantry, at: (15.0, 0.5, 128.0), radius: 3.0, seconds: 4.0, counts: 3, look: Crate),
+            (step: 4, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, counts: 3),
+            (step: 7, by: Landed, near: At("stack_needle"), at: (0.0, 0.0, -24.5), radius: 1.0, seconds: 2.0),
+            (step: 8, by: Tool(Patch), near: At("stack_needle"), at: (9.5, 1.2, -10.0), radius: 3.0, seconds: 4.0, look: Panel),
+        ],
+        watch: (first: 0, last: 2, what: "recruit", eyes: [(name: "Recruit", near: Vantry, path: [(-8.0, 0.3, 146.0), (16.0, 0.3, 146.0)], speed: 1.4, sees: People, reach: 9.0, quiet: 4.0)]),
+    ),
+    "smuggling_hidden_clerk": (
+        marks: [
+            (step: 0, by: Foot, near: Vantry, at: (7.0, 0.3, 97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 0, by: Foot, near: Vantry, at: (7.0, 0.3, -97.5), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 1, by: Landed, near: At("harrow_relay_nineteen"), at: (0.0, 0.0, 38.0), radius: 1.0, seconds: 2.0),
+            (step: 3, by: Boarding, near: At("harrow_relay_nineteen"), at: (-16.0, 0.0, 26.0), radius: 3.0, seconds: 1.5, look: Person),
+            (step: 4, by: Foot, near: Aboard(Air), at: (0.0, 0.0, 0.0), radius: 2.5, seconds: 2.0),
+            (step: 7, by: Ship, near: At("burrow"), at: (0.0, 120.0, -1300.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 7, by: Ship, near: At("burrow"), at: (0.0, 110.0, -900.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 7, by: Ship, near: At("burrow"), at: (0.0, 100.0, -500.0), radius: 60.0, quiet: true, least: 10.0),
+            (step: 8, by: Landed, near: At("burrow"), at: (3.0, 5.0, -8.0), radius: 1.0, seconds: 2.0),
+            (step: 9, by: Foot, near: At("burrow"), at: (22.5, 0.0, 50.0), radius: 2.5, seconds: 1.0),
+        ],
+        choices: [(
+            step: 2, near: At("harrow_relay_nineteen"), by: Foot, radius: 2.0, seconds: 1.0, clue_step: 0,
+            clues: ["At pad two they say the clerk waits", "At pad three they say the clerk waits"],
+            wrong: (Talk, "impostor"),
+            options: [
+                (name: "The one by the mast", at: (-14.0, 0.0, 14.0), look: Person, signs: ["at one end of the three", "nearest the tall mast"]),
+                (name: "The one in the middle", at: (-9.5, 0.0, 26.0), look: Person, signs: ["between the other two", "well away from the mast"]),
+                (name: "The one far from the mast", at: (14.0, 0.0, 26.0), look: Person, signs: ["at one end of the three", "well away from the mast"]),
+            ],
+        )],
+        care: (what: "The clerk's nerve", first: 3, last: 9, most_g: 2.5, jolt: 1.5, knock: 1.5, riders: 1),
+        watch: (first: 2, last: 7, what: "hunter", eyes: [
+            (name: "Hunter", near: At("harrow_relay_nineteen"), path: [(-10.0, 0.0, 34.0), (10.0, 0.0, 34.0)], speed: 1.3, sees: People, reach: 7.0, quiet: 3.0),
+            (name: "Checkpoint ship", near: At("burrow"), path: [(-600.0, 110.0, -1100.0), (600.0, 110.0, -1100.0)], speed: 45.0, sees: Ships, reach: 340.0, quiet: 60.0),
+            (name: "Second checkpoint ship", near: At("burrow"), path: [(600.0, 100.0, -700.0), (-600.0, 100.0, -700.0)], speed: 35.0, sees: Ships, reach: 340.0, quiet: 60.0),
+        ]),
+    ),
+    "smuggling_closed_sky": (
+        marks: [
+            (step: 1, by: Foot, near: Aboard(Hold), at: (0.0, 0.0, 0.0), radius: 2.0, seconds: 3.0, counts: 4),
+            (step: 4, by: Ship, near: At("stack_clinic"), at: (-600.0, 900.0, 1600.0), radius: 90.0, seconds: 6.0, most: 10.0, quiet: true, look: Beacon),
+            (step: 4, by: Ship, near: At("stack_clinic"), at: (0.0, 900.0, 1500.0), radius: 90.0, seconds: 6.0, most: 10.0, quiet: true, look: Beacon),
+            (step: 4, by: Ship, near: At("stack_clinic"), at: (600.0, 900.0, 1600.0), radius: 90.0, seconds: 6.0, most: 10.0, quiet: true, look: Beacon),
+            (step: 5, by: Ship, near: At("stack_clinic"), at: (-600.0, 500.0, 900.0), radius: 70.0),
+            (step: 5, by: Ship, near: At("stack_clinic"), at: (600.0, 500.0, 900.0), radius: 70.0),
+            (step: 6, by: Ship, near: At("stack_clinic"), at: (0.0, 140.0, -800.0), radius: 50.0),
+            (step: 6, by: Ship, near: At("stack_clinic"), at: (80.0, 110.0, -500.0), radius: 45.0, under: 220.0),
+            (step: 6, by: Ship, near: At("stack_clinic"), at: (0.0, 90.0, -250.0), radius: 40.0, under: 170.0),
+            (step: 7, by: Landed, near: At("stack_clinic"), at: (0.0, 0.0, -26.0), radius: 1.0, seconds: 2.0),
+            (step: 8, by: Foot, near: At("stack_clinic"), at: (-6.0, 0.0, 1.0), radius: 2.0, seconds: 1.0),
+            (step: 8, by: Foot, near: At("stack_clinic"), at: (7.0, 0.0, 1.0), radius: 2.0, seconds: 1.0),
+            (step: 9, by: Tool(Med), near: At("stack_clinic"), at: (-17.0, 0.5, 18.0), radius: 3.0, seconds: 4.0, look: Hurt),
+            (step: 9, by: Tool(Med), near: At("stack_clinic"), at: (-13.4, 0.5, 18.0), radius: 3.0, seconds: 4.0, look: Hurt),
+        ],
+        watch: (first: 8, last: 8, what: "patrol", eyes: [(name: "Pad guard", near: At("stack_clinic"), path: [(-8.0, 0.0, -10.0), (8.0, 0.0, -10.0)], speed: 1.2, sees: People, reach: 7.0, quiet: 3.0)]),
+    ),
+}

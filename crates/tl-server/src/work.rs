@@ -15,6 +15,10 @@ use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice, 
 use tl_ledger::{derive_id, Outcome, Place as Held, RecordChange, Storage};
 use tl_sim::place::{crate_block, Block, Nearest, Place};
 
+#[path = "beam.rs"]
+mod beam;
+pub use beam::Floating;
+
 pub const KIND_CRATE: &str = "crate_at";
 
 /// How far a person can reach to take a crate, and to put one down, from their feet.
@@ -229,6 +233,8 @@ pub struct Work {
     fresh: BTreeSet<ItemId>,
     /// Where a crate that is about to appear belongs.
     due: BTreeMap<ItemId, Pose>,
+    /// Those of the held ones that are in a beam rather than in somebody's arms.
+    beams: BTreeMap<EntityId, Floating>,
 }
 
 impl Work {
@@ -243,7 +249,7 @@ impl Work {
                 }
             }
         }
-        Ok(Self { towns: built.len(), built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new(), due: BTreeMap::new() })
+        Ok(Self { towns: built.len(), built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new(), due: BTreeMap::new(), beams: BTreeMap::new() })
     }
 
     /// The bases that stand now, in place of those before. A crate whose floor has gone falls to the next
@@ -322,7 +328,8 @@ impl Work {
     }
     /// Those nobody is carrying, as people bump into them, and the frame each is in. Rovers answer for what is on them.
     pub fn solid(&self) -> impl Iterator<Item = (FrameId, Block)> + '_ {
-        self.crates.values().filter(|c| c.stands()).map(|c| (c.pose.frame, c.block()))
+        let afloat = self.beams.iter().filter_map(|(id, f)| Some((f.pose.frame, crate_block(&f.pose, self.crates.get(id)?.edge))));
+        self.crates.values().filter(|c| c.stands()).map(|c| (c.pose.frame, c.block())).chain(afloat)
     }
     pub fn get(&self, id: EntityId) -> Option<&Crate> {
         self.crates.get(&id)
@@ -341,6 +348,9 @@ impl Work {
     /// Where a crate is now: a carried one goes with its carrier.
     pub fn pose(&self, id: EntityId, around: &impl Around) -> Option<Pose> {
         let c = self.crates.get(&id)?;
+        if let Some(f) = self.beams.get(&id) {
+            return Some(f.pose);
+        }
         Some(c.held.and_then(|who| around.person(who)).map_or(c.pose, |p| in_hands(&p)))
     }
     fn id_of(&self, item: ItemId) -> Option<EntityId> {
@@ -349,13 +359,18 @@ impl Work {
 
     // Requests
 
-    pub fn pick_up<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, id: EntityId) -> Result<(), JobError> {
+    pub fn pick_up<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, ctx: Ctx, who: AccountId, id: EntityId) -> Result<(), JobError> {
         if jobs.ledger_mut().applied(ctx.tx)?.is_some() {
             return Ok(()); // asked again after a lost reply
         }
         let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
         let me = around.person(who).filter(|_| around.hands_free(who)).ok_or(Refusal::NotAllowed)?;
         self.reaches(around, &me, middle(&c.pose, c.edge), &c.pose)?;
+        self.take(jobs, around, ctx, who, id)
+    }
+
+    fn take<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, id: EntityId) -> Result<(), JobError> {
+        let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
         if jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand) {
             return Err(Refusal::NotAllowed.into());
         }
@@ -397,10 +412,17 @@ impl Work {
                 _ => {}
             }
         }
+        self.lay(jobs, around, ctx, who, id, pose, strap, Some(&me))
+    }
+
+    /// The rest of `place`. `me` is where whoever carries it stands, if that matters.
+    #[allow(clippy::too_many_arguments)]
+    fn lay<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, ctx: Ctx, who: AccountId, id: EntityId, pose: Pose, strap: bool, me: Option<&Pose>) -> Result<(), JobError> {
+        let edge = self.crates[&id].edge;
         match pose.frame {
             FrameId::Interior(ship) => {
                 let hold = around.hold(ship).ok_or(Refusal::NotAllowed)?;
-                self.reaches(around, &me, middle(&pose, edge), &pose)?;
+                me.map_or(Ok(()), |me| self.reaches(around, me, middle(&pose, edge), &pose))?;
                 let pose = if strap { self.bay(ship, hold, &pose, edge) } else { self.on_deck(hold, &pose, edge) }.ok_or(Refusal::NoSpace)?;
                 let now = ctx.now;
                 self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())?;
@@ -411,7 +433,7 @@ impl Work {
             _ if strap => Err(Refusal::Invalid.into()),
             _ => {
                 let pose = self.upright(&pose);
-                self.reaches(around, &me, middle(&pose, edge), &pose)?;
+                me.map_or(Ok(()), |me| self.reaches(around, me, middle(&pose, edge), &pose))?;
                 if !self.fits(&pose, edge) {
                     return Err(Refusal::NoSpace.into());
                 }
@@ -439,6 +461,7 @@ impl Work {
             FrameId::Body(_) => Some(p).filter(|p| p.pos.is_finite()).and_then(|p| self.landed(around, &self.upright(&p), edge)),
         };
         let pose = around.person(who).unwrap_or(self.crates[&id].pose);
+        let pose = self.beams.get(&id).filter(|f| kept(f.pose).is_some()).map_or(pose, |f| f.pose);
         // Adrift in space, high in the sky, or in a ship that is gone, it would be lost: back to where its job began.
         let from = jobs.item(item).and_then(|i| if let ItemKind::Crate { job, .. } = &i.kind { *job } else { None }).and_then(|j| jobs.job(j)).map(|j| j.from.clone());
         let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
@@ -550,6 +573,7 @@ impl Work {
     fn rests(&mut self, id: EntityId, pose: Pose, strapped: bool) {
         if let Some(c) = self.crates.get_mut(&id) {
             (c.pose, c.strapped, c.held, c.on) = (pose, strapped, None, None);
+            self.beams.remove(&id);
         }
     }
 

@@ -678,6 +678,7 @@ impl<S: Storage> Jobs<S> {
             ship: None,
             lost: 0,
             missing: BTreeMap::new(),
+            thanks: Vec::new(),
             score: None,
             contract: None,
             pay: d.pay,
@@ -926,6 +927,9 @@ impl<S: Storage> Jobs<S> {
                 if let Some(r) = &rival {
                     p.trust.entry(r.clone()).or_default().add(-points / 4, Why::Rival, now);
                 }
+                for (client, n) in job.thanks.iter().filter(|_| how == Closed::Paid) {
+                    p.trust.entry(client.clone()).or_default().add(*n, Why::GoodWork, now);
+                }
             }
         }
     }
@@ -1155,10 +1159,16 @@ impl<S: Storage> Jobs<S> {
             let def = self.content.def(&job.def);
             let step = job.wants(steps, |g| matches!(g, Goal::Do(v, t, _) if *v == verb && t == target));
             if let Some(i) = step {
+                // Begun, it is the step in hand: whatever was optional before it is left out.
+                if job.open_steps(steps).any(|o| usize::from(o) == i) {
+                    job.reached = job.reached.max(i as u8);
+                }
                 let done = job.progress.entry(i as u8).or_default();
                 *done = done.saturating_add(n);
                 if job.done(i, &steps[i]) {
                     job.passed(i, steps);
+                } else {
+                    job.restage(steps);
                 }
             }
             let hurt = def.and_then(|d| d.mishaps.iter().find(|m| m.when == verb && m.what == target));
@@ -1181,6 +1191,23 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
+    /// Takes back a deed, such as buying what has been sold to the same shop again.
+    pub fn undid(&mut self, ctx: Ctx, job: u64, verb: Verb, target: &str, n: u32) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        let steps = self.steps(&job);
+        let Some(i) = steps.iter().position(|s| matches!(&s.goal, Goal::Do(v, t, _) if *v == verb && t == target)) else { return Ok(Outcome::AlreadyApplied) };
+        let done = job.progress.entry(i as u8).or_default();
+        *done = done.saturating_sub(n);
+        job.restage(steps);
+        let mut c = Change::with(ctx.records);
+        self.announce(&job, &mut c);
+        c.jobs.insert(job.id, Some(job));
+        self.save(ctx.tx, c)
+    }
+
     /// Sets a job's score, such as a race time. The latest one counts, so report it before the deed
     /// that ends the job.
     pub fn score(&mut self, ctx: Ctx, job: u64, value: u32) -> Result<Outcome, JobError> {
@@ -1189,6 +1216,17 @@ impl<S: Storage> Jobs<S> {
         }
         let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
         job.score = Some(value);
+        self.save(ctx.tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), records: ctx.records, ..Change::default() })
+    }
+
+    /// What the crew chose has made these clients think better of them, or worse. It counts once they are paid, or
+    /// trust could be had by taking a job and giving it up again and again.
+    pub fn thank(&mut self, ctx: Ctx, job: u64, thanks: &[(String, i32)]) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        job.thanks.extend_from_slice(thanks);
         self.save(ctx.tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), records: ctx.records, ..Change::default() })
     }
 

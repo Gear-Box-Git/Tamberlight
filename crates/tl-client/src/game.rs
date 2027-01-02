@@ -320,6 +320,12 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// How to draw a seam of ore and what it asks for: see `crate::seam`.
+    #[func]
+    fn seam(&self, place: GString, point: GString) -> VarDictionary {
+        to_dict(&crate::seam::shown(&place.to_string(), &point.to_string()))
+    }
+
     /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
     /// `station`, `seated` if it starts at the controls, and `fights` if it needs ship combat.
     #[func]
@@ -1184,7 +1190,7 @@ impl Game {
                 if i == 0 {
                     let n = done as usize;
                     let name = suspects.as_ref().filter(|_| m.look == Some(Look::Person)).and_then(|s| s.0.get(n)).map(|s| s.0);
-                    let mut first = marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at);
+                    let mut first = marker(name.map_or_else(|| format!("{} of {of}{}", done + 1, m.pace()), str::to_owned), at);
                     first["landed"] = (m.by == By::Landed).into();
                     if unseen && m.by != By::Ship {
                         // Only about where it is, always to the same side of it.
@@ -1213,6 +1219,12 @@ impl Game {
             markers.push(marker((*name).to_owned(), at));
             if at.distance(eye) < MARKS_SEEN {
                 shown.push(self.mark(me, m, i, rot * DVec3::Z, true, true));
+            }
+        }
+        for (title, m) in self.jobs.onward() {
+            let pose = self.part_aboard(me, &m).unwrap_or_else(|| m.aim());
+            if let Some((at, _)) = self.view.draw_pose(pose).filter(|_| m.hides.is_none()) {
+                markers.push(marker(format!("Or go on: {title}"), at));
             }
         }
         into["eyes"] = self.eyes(eye);
@@ -1244,7 +1256,7 @@ impl Game {
 
     /// Whoever the job in hand has to stay out of sight of, where they are now and how far they see.
     fn eyes(&self, from: DVec3) -> Value {
-        let Some((watch, _)) = self.jobs.twist().and_then(|(t, stage)| Some((t.watch.as_ref()?, stage))).filter(|(w, stage)| w.on(*stage)) else { return json!([]) };
+        let on = self.jobs.twists().filter_map(|(t, stage)| t.watch.as_ref().filter(|w| w.on(stage)));
         let one = |e: &tl_jobs::twists::Eye| {
             let (pose, way) = e.at(self.view.now());
             let (at, rot) = self.view.draw_pose(pose)?;
@@ -1253,12 +1265,12 @@ impl Game {
             let near = at.distance(from) < if people { 400.0 } else { MARKS_SEEN * 2.0 };
             near.then(|| json!({ "name": e.name, "people": people, "moves": e.speed, "reach": e.reach, "quiet": e.quiet, "distance": at.distance(from), "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] } }))
         };
-        watch.eyes.iter().filter_map(one).collect()
+        on.flat_map(|w| &w.eyes).filter_map(one).collect()
     }
 
     /// The people who travel aboard on the job in hand, by the seats they have.
     fn riders(&self, me: EntityId) -> Value {
-        let Some((care, _)) = self.jobs.twist().and_then(|(t, stage)| Some((t.care.as_ref()?, stage))).filter(|(c, stage)| c.on(*stage)) else { return json!([]) };
+        let Some(care) = self.jobs.twists().find_map(|(t, stage)| t.care.as_ref().filter(|c| c.on(stage) && c.riders > 0)) else { return json!([]) };
         let Some((ship, cabin)) = self.ship_around(me).and_then(|s| Some((s, tl_sim::cabin::cabin(self.ships.model(s)?)?))) else { return json!([]) };
         let seats = cabin.passengers().take(care.riders.into());
         seats.enumerate().filter_map(|(i, s)| {
@@ -1279,7 +1291,7 @@ impl Game {
         json!({
             "position": { "Vector3": [at.x, at.y, at.z] }, "aim": { "Vector3": [aim.x, aim.y, aim.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] },
             "radius": m.tall.unwrap_or(m.radius), "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool,
-            "look": look, "over": if m.look == Some(Look::Person) { 2.1 } else { 0.0 }, "who": who, "ring": ring, "next": ring,
+            "look": look, "over": if m.look == Some(Look::Person) { 2.1 } else { 0.0 }, "who": who, "ring": ring, "next": ring, "least": m.least.unwrap_or(0.0), "most": m.most.unwrap_or(1.0e9),
         })
     }
 

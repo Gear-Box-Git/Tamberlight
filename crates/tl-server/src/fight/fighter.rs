@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{BagCard, Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
+    fight::{BagCard, Burst, CrewCard, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, NeedsCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, FrameId, ItemId, Tick,
 };
@@ -259,6 +259,7 @@ impl Kit {
             },
             litres: self.litres(cat) as f32,
             room: room::held_by(&cat.armour, &self.worn) as f32,
+            crew: None,
         }
     }
 }
@@ -353,6 +354,11 @@ pub struct SavedFighter {
     pub air: f64,
     #[serde(default)]
     pub torn: bool,
+    #[serde(default)]
+    pub needs: tl_body::Needs,
+    /// They took their crew's paint off and wear their own.
+    #[serde(default)]
+    pub own_paint: bool,
 }
 
 fn one() -> f64 {
@@ -375,6 +381,9 @@ pub struct Fighter {
     pub bed: Option<Bed>,
     pub air: f64,
     pub torn: bool,
+    pub own_paint: bool,
+    pub belongs: super::scheme::Belongs,
+    pub crew: Option<CrewCard>,
     pub in_hand: Option<usize>,
     pub hold: hold::Hold,
     /// The one-off gun presses not yet used.
@@ -392,7 +401,13 @@ pub struct Fighter {
     /// Ore dug in the Hale mine and not yet weighed, grams.
     pub ore: i64,
     pub outside: Outside,
-    pub stamina: f64,
+    pub needs: tl_body::Needs,
+    /// What is round them, as of a moment ago.
+    pub round: tl_body::Surroundings,
+    /// What they bear, against what a person can carry.
+    pub load: f64,
+    /// What the meal they are eating costs.
+    pub bill: i64,
     /// The gun lies on something while they aim.
     pub rested: bool,
     pub next_swing: Tick,
@@ -439,9 +454,11 @@ pub struct Told {
     pub hurt: Option<([bool; 6], i32, i32, i32, bool)>,
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
+    pub needs: NeedsCard,
     pub record: RecordCard,
     pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
+    pub chest: Vec<String>,
     pub wanted: bool,
     pub prison: Option<i64>,
     /// Which edition of the wanted list.
@@ -462,6 +479,9 @@ impl Fighter {
             bed: saved.bed,
             air: saved.air,
             torn: saved.torn,
+            own_paint: saved.own_paint,
+            belongs: Default::default(),
+            crew: None,
             in_hand: None,
             hold: hold::Hold::default(),
             press: GunInput::default(),
@@ -473,7 +493,10 @@ impl Fighter {
             resting: None,
             ore: 0,
             outside: Outside::Safe,
-            stamina: 1.0,
+            needs: saved.needs,
+            round: tl_body::Surroundings { felt: None, dose: 0.0 },
+            load: 0.0,
+            bill: 0,
             rested: false,
             next_swing: Tick(0),
             next_throw: Tick(0),
@@ -498,7 +521,7 @@ impl Fighter {
     }
 
     pub fn saved(&self) -> SavedFighter {
-        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn, needs: self.needs, own_paint: self.own_paint }
     }
 
     /// What is really theirs, whatever they have been lent.
@@ -525,6 +548,19 @@ impl Fighter {
         self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
     }
 
+    /// What hangs in the loops of the chest plate, in the order they fill: magazines with rounds left, then
+    /// grenades, then a pouch of dressings. `mag:` and a gun they fit, a thrown thing's name, or `dressing`.
+    pub fn chest(&self, cat: &Catalogue) -> Vec<String> {
+        let kit = &self.kit;
+        if kit.worn.get(PieceSlot::Chest).is_none() {
+            return Vec::new();
+        }
+        let mags = kit.pouch.belt.iter().filter(|m| m.count > 0).map(|m| format!("mag:{}", magazine_card(cat, m).gun));
+        let thrown = kit.thrown.iter().flat_map(|(k, n)| std::iter::repeat_n(k.clone(), *n as usize));
+        let dressing = (kit.dressings > 0).then(|| "dressing".to_string());
+        mags.chain(thrown).chain(dressing).take(room::loops(&cat.armour, &kit.worn)).collect()
+    }
+
     pub fn gun<'a>(&self, cat: &'a Catalogue) -> Option<(&Gun, &'a GunSpec)> {
         let g = self.kit.guns.get(self.in_hand?)?;
         Some((g, cat.gun(&g.spec)?))
@@ -532,7 +568,7 @@ impl Fighter {
 
     pub fn holder(&self, shake: f64) -> hold::Holder {
         let moving = (self.foot.vel - self.foot.floor_vel).length() > 0.4;
-        hold::Holder { stamina: self.stamina, moving, rested: self.rested, hands_c: 15.0, wants_breath: self.input.breath, shake }
+        hold::Holder { stamina: self.needs.stamina, moving, rested: self.rested, hands_c: 15.0 + 60.0 * self.needs.core.min(0.0), wants_breath: self.input.breath, shake }
     }
 
     pub fn draw(&mut self, cat: &Catalogue, gun: Option<usize>) {
@@ -549,7 +585,12 @@ impl Fighter {
     /// What others see on them: each piece, how worn it is in tenths, their colours and their scars.
     pub fn wearing(&self) -> (Vec<(String, u8)>, Paint, Scars) {
         let worn = |p: &Piece| ((1.0 - p.sides.iter().sum::<f64>() / 4.0) * 10.0).round() as u8;
-        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint, self.own_kit().scars)
+        let paint = match self.crew.and_then(|c| c.scheme.filter(|_| c.on)) {
+            // Each keeps their own number.
+            Some(s) => Paint { number: self.kit.paint.number, ..s },
+            None => self.kit.paint,
+        };
+        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), paint, self.own_kit().scars)
     }
 
     /// A bad wound to the head stays on the face. It goes where there is none yet.
@@ -608,7 +649,7 @@ impl Fighter {
         self.stats = None;
         self.air = 1.0;
         self.torn = false;
-        self.stamina = 1.0;
+        self.needs.wake();
         self.past.clear();
         self.unsaved = true;
         self.untold = true;

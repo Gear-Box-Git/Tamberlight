@@ -29,6 +29,13 @@ pub fn fresh() -> (MemoryStorage, Jobs<MemoryStorage>) {
     let j = open(&disk).unwrap();
     (disk, j)
 }
+/// The game's jobs and two that only tests use.
+pub fn with_test_jobs() -> Content {
+    let mut c = content();
+    let more: std::collections::BTreeMap<String, JobDef> = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME).from_str(include_str!("test_jobs.ron")).unwrap();
+    c.jobs.extend(more);
+    c
+}
 /// A request id, as the server makes them: the same words always name the same request.
 pub fn ctx(name: &str) -> Ctx {
     Ctx::new(TxId(derive_id(name, &[])), 1_000)

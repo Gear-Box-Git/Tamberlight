@@ -227,3 +227,52 @@ fn a_beaten_robbers_gun_can_be_taken_and_goes_onto_an_empty_shoulder() {
     shift(&mut g, BOB, gear(gun as u16, &name), Nook::Pile(id), Nook::Worn).unwrap();
     assert_eq!(kit(&g, BOB).guns.last().unwrap().spec, name);
 }
+
+#[test]
+fn a_full_backpack_taken_off_is_picked_up_with_everything_in_it() {
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    // Bob has nothing on his back and nothing in his pockets.
+    shift(&mut g, BOB, piece("pack"), Nook::Worn, Nook::Bag).ok();
+    g.with_fight(|f, _| {
+        let k = f.kit_for_test(BOB);
+        k.open_bag();
+        k.worn.pieces.retain(|p| p.slot != PieceSlot::Pack);
+    });
+    // Ann fills hers, beyond what pockets hold.
+    shift(&mut g, ANN, piece("helmet"), Nook::Worn, Nook::Bag).unwrap();
+    shift(&mut g, ANN, piece("legs"), Nook::Worn, Nook::Bag).unwrap();
+    let all = tally(&mut g);
+    let packed = (kit(&g, ANN).bag.len(), kit(&g, ANN).dressings, kit(&g, ANN).pouch.pack.len(), kit(&g, ANN).thrown.clone());
+    assert!(packed.0 == 2 && packed.1 > 0);
+    shift(&mut g, ANN, piece("pack"), Nook::Worn, Nook::Ground).unwrap();
+    let there = piles(&mut g, BOB);
+    let at = there[0].inside.gear.iter().position(|s| s.id.ends_with("_pack")).expect("the pack itself") as u16;
+    let (from, id) = (Nook::Pile(there[0].who.unwrap()), there[0].inside.gear[usize::from(at)].id.clone());
+    let had = kit(&g, BOB).dressings;
+    shift(&mut g, BOB, gear(at, &id), from, Nook::Worn).unwrap();
+    let k = kit(&g, BOB);
+    assert!(k.worn.get(PieceSlot::Pack).is_some());
+    assert_eq!((k.bag.len(), k.dressings - had, k.pouch.pack.len(), k.thrown.clone()), (packed.0, packed.1, packed.2, packed.3));
+    assert!(piles(&mut g, BOB).is_empty(), "nothing is left on the ground");
+    assert_eq!(tally(&mut g), all);
+}
+
+#[test]
+fn a_light_chest_refuses_a_heavy_pack() {
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    let cat = tl_gear::catalogue::Catalogue::builtin();
+    g.with_fight(|f, _| {
+        use tl_gear::{armour::{Piece, Weight}, catalogue::Maker};
+        for slot in [PieceSlot::Chest, PieceSlot::Pack] {
+            f.kit_for_test(ANN).worn.put_on(&cat.armour, Piece::new(Maker::Dray, Weight::Heavy, slot)).unwrap();
+        }
+    });
+    shift(&mut g, ANN, piece("pack"), Nook::Worn, Nook::Ground).unwrap();
+    shift(&mut g, BOB, piece("pack"), Nook::Worn, Nook::Ground).unwrap();
+    let pile = piles(&mut g, BOB).into_iter().find(|p| p.inside.gear.iter().any(|s| s.id == "dray_heavy_pack")).expect("hers");
+    let at = pile.inside.gear.iter().position(|s| s.id == "dray_heavy_pack").unwrap() as u16;
+    let all = tally(&mut g);
+    assert_eq!(shift(&mut g, BOB, gear(at, "dray_heavy_pack"), Nook::Pile(pile.who.unwrap()), Nook::Worn), Err(Refusal::NotAllowed));
+    assert!(kit(&g, BOB).worn.get(PieceSlot::Pack).is_none());
+    assert_eq!(tally(&mut g), all);
+}

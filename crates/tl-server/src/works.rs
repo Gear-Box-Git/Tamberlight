@@ -170,7 +170,7 @@ impl Works {
         } else {
             let place = if aboard { Place::Ship(room_aboard(jobs, town, port, who, &crate_good, crates as u32)?) } else { Place::Site(port.freight.into()) };
             entries.extend(Entry::transfer(store, world(), Asset::Bulk(gives), crates * each));
-            jobs.buy_from_market(ctx, who, &crate_good, crates as u32, place, entries, 0)?;
+            jobs.buy_from_market(ctx, who, &crate_good, crates as u32, place, None, entries, 0)?;
         }
         self.melts.remove(&id);
         Ok(())

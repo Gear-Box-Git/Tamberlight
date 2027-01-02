@@ -1,11 +1,15 @@
-## The space a helmet or its collar takes up, for shoulder plates to keep out of: how wide it is at each height.
+## The space a helmet, its collar or a chest plate takes up, for shoulder plates to keep out of: how wide it is at
+## each height.
 class_name HeadRoom
 extends RefCounted
 
 const BANDS := 10
 const NAME := &"head_rooms"
+## Metres to stay clear of it: it is rounder in places than it is measured.
+const CLEAR := 0.007
 
-var _node: Node3D ## the helmet or collar, hanging from its bone
+var _node: Node3D ## the helmet, collar or chest plate, hanging from its bone
+var is_chest := false ## a chest plate, where hoses end
 var _bone := -1
 var _low := 0.0
 var _tall := 0.0
@@ -15,8 +19,9 @@ var _half: PackedVector2Array = []
 static var _shapes := {}
 
 
-static func add(skeleton: Skeleton3D, bone: int, node: Node3D) -> void:
+static func add(skeleton: Skeleton3D, bone: int, node: Node3D, chest := false) -> void:
 	var room := HeadRoom.new()
+	room.is_chest = chest
 	room._node = node
 	room._bone = bone
 	room._measure()
@@ -38,13 +43,14 @@ func frame(skeleton: Skeleton3D, rest: bool) -> Transform3D:
 
 
 ## How far inside a point is, in the helmet's own space: the way out sideways, or zero.
-func depth(p: Vector3) -> Vector3:
+## `grow` is the radius of something round it.
+func depth(p: Vector3, grow := 0.0) -> Vector3:
 	var h := (p.y - _low) / _tall * BANDS - 0.5
 	if h < -0.5 or h > BANDS - 0.5:
 		return Vector3.ZERO
 	var i := clampi(floori(h), 0, BANDS - 2)
 	var part := clampf(h - i, 0.0, 1.0)
-	var half := _half[i].lerp(_half[i + 1], part)
+	var half := _half[i].lerp(_half[i + 1], part) + Vector2(grow, grow)
 	var middle := _middle[i].lerp(_middle[i + 1], part)
 	var from := Vector2(p.x, p.z) - middle
 	# Between an ellipse and a box, because helmets are.
@@ -69,8 +75,7 @@ func _measure() -> void:
 			while up != _node:
 				at = up.transform * at
 				up = up.get_parent()
-			for i in m.mesh.get_surface_count():
-				points.append_array(at * (m.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			points.append_array(at * m.mesh.get_faces())
 		_shapes[key] = _bands(points)
 	var shape: Array = _shapes[key]
 	_low = shape[0]
@@ -79,6 +84,7 @@ func _measure() -> void:
 	_half = shape[3]
 
 
+## `points` are three to a triangle.
 static func _bands(points: PackedVector3Array) -> Array:
 	var box := AABB(points[0], Vector3.ZERO)
 	for p in points:
@@ -89,12 +95,15 @@ static func _bands(points: PackedVector3Array) -> Array:
 	most.resize(BANDS)
 	least.fill(Vector2.INF)
 	most.fill(-Vector2.INF)
-	for p in points:
-		var h := (p.y - box.position.y) / box.size.y * BANDS
-		# A point counts for the band beside it too, because long triangles have no points between their ends.
-		for i in [clampi(floori(h - 0.5), 0, BANDS - 1), clampi(floori(h + 0.5), 0, BANDS - 1)]:
-			least[i] = least[i].min(Vector2(p.x, p.z))
-			most[i] = most[i].max(Vector2(p.x, p.z))
+	for t in range(0, points.size(), 3):
+		var low := points[t].min(points[t + 1]).min(points[t + 2])
+		var high := points[t].max(points[t + 1]).max(points[t + 2])
+		# A triangle counts for the band beside it too, and a long one for every band between its ends.
+		var from := clampi(floori((low.y - box.position.y) / box.size.y * BANDS - 0.5), 0, BANDS - 1)
+		var to := clampi(floori((high.y - box.position.y) / box.size.y * BANDS + 0.5), 0, BANDS - 1)
+		for i in range(from, to + 1):
+			least[i] = least[i].min(Vector2(low.x, low.z))
+			most[i] = most[i].max(Vector2(high.x, high.z))
 	var middle: PackedVector2Array = []
 	var half: PackedVector2Array = []
 	for i in BANDS:
@@ -107,5 +116,5 @@ static func _bands(points: PackedVector3Array) -> Array:
 		else:
 			middle.append((least[i] + most[i]) / 2)
 			half.append((most[i] - least[i]) / 2)
-		half[i] = half[i].max(Vector2(0.01, 0.01))
+		half[i] = half[i].max(Vector2(0.01, 0.01)) + Vector2(CLEAR, CLEAR)
 	return [box.position.y, box.size.y, middle, half]

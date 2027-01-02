@@ -7,6 +7,7 @@ use tl_flight::ShipSpec;
 use tl_foot::FootInput;
 use tl_jobs::{Content, ItemKind};
 use tl_ledger::{MemoryStorage, Place};
+use tl_market::seams::{At, Seams, USUAL};
 use tl_server::{game::Game, preview::Preview};
 use tl_world::body;
 
@@ -15,6 +16,8 @@ const BOB: AccountId = AccountId(1001);
 type G = Game<MemoryStorage>;
 
 fn shut(disk: &MemoryStorage, now: u64) -> G {
+    // Before anything asks for the places there are, which are the same for every test here.
+    tl_world::set_outposts(true);
     let content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
     Game::open(disk.clone(), content, HashMap::from([("tern".to_string(), ShipSpec::tern()), ("pick".to_string(), tl_sim::cabin::ship_spec("pick").unwrap().clone())]), now).unwrap()
 }
@@ -154,14 +157,15 @@ fn others_see_the_tool_and_the_glow() {
 }
 
 #[test]
-fn switched_off_nobody_holds_a_tool() {
+fn switched_off_a_tool_works_no_rock() {
     let mut g = shut(&MemoryStorage::new(), 1_000);
     let ann = join(&mut g, ANN, stand());
     assert!(g.mining().is_none());
-    work(&mut g, ToolHead::Cutter, true, 1.0);
+    assert!(work(&mut g, ToolHead::Cutter, true, 1.0).is_empty());
+    // The hand tool itself is there from the first day.
     let snap = g.snapshot(ANN).unwrap().0;
     let me = snap.entities.iter().find(|e| e.id == ann);
-    assert!(!format!("{me:?}").contains("Cutter"));
+    assert!(format!("{me:?}").contains("Cutter"));
 }
 
 /// Every seam in the cutting at Vantry can be worked by somebody standing at it, and its crate lands
@@ -192,6 +196,199 @@ fn the_real_seams_can_be_worked_and_their_crates_lifted() {
         g.request(ANN, tl_core::TxId(rand::random()), Action::PickUp { item }).unwrap_or_else(|e| panic!("{}: {e:?}", p.name));
         let pose = Pose { pos: feet.pos + out * 1.2, rot: DQuat::from_rotation_y(p.yaw.to_radians()), ..feet };
         g.request(ANN, tl_core::TxId(rand::random()), Action::Place { pose, strap: false }).unwrap_or_else(|e| panic!("{}: {e:?}", p.name));
+    }
+}
+
+/// Every seam of `data/mining/seams.ron` is on something real, with room for a person at it, and can be dug
+/// out with the heat its ore asks for. Its crate is the digger's, and lies where they can lift it.
+#[test]
+fn every_seam_at_an_outpost_can_be_dug_out() {
+    tl_world::set_outposts(true);
+    let (all, mut bad) = (Seams::standard(), Vec::new());
+    for (scene, seams) in &all.places {
+        let b = tl_sim::scene().iter().find(|b| b.name == *scene).unwrap_or_else(|| panic!("no place {scene}"));
+        for s in seams {
+            let disk = MemoryStorage::new();
+            let mut g = open(&disk);
+            g.turn_on(Preview::Outposts).unwrap();
+            join(&mut g, ANN, stand());
+            let dug = dig_out(&mut g, b, s, all);
+            drop(g);
+            let books = tl_ledger::Ledger::open(disk).unwrap().audit();
+            if let Err(e) = dug.and(books.map(drop).map_err(|e| format!("{e:?}"))) {
+                bad.push(format!("{scene}/{}: {e}", s.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+    // Every kind of ore is somewhere.
+    for lode in all.lodes.keys().filter(|l| *l != USUAL) {
+        assert!(all.places.values().flatten().any(|s| s.lode == *lode), "{lode} is nowhere");
+    }
+}
+
+/// Where somebody works a seam from, or why nobody can.
+fn stand_at(g: &G, b: &tl_sim::Built, s: &At) -> Result<(Pose, FootInput), String> {
+    let level = b.out(s.at.into(), DQuat::from_rotation_y(s.yaw.to_radians()));
+    let far = if s.tilt > 0.0 { 1.0 } else { 1.5 };
+    let over = Pose { pos: level.pos + level.rot * DVec3::new(0.0, 0.5, -far), ..level };
+    let floor = tl_sim::ground_under(&g.world, &over, g.tick()).map(|f| f.height).filter(|h| (0.0..2.5).contains(h)).ok_or("there is no floor before it")?;
+    let feet = Pose { pos: over.pos - over.up() * floor, ..over };
+    for up in [0.4, 1.0, 1.6] {
+        let here = b.pose.rot.inverse() * (feet.pos + feet.up() * up - b.pose.pos);
+        let gap = b.place.colliders.iter().map(|c| ((c.rot.inverse() * (here - c.at)).abs() - c.half).max(DVec3::ZERO).length()).fold(f64::INFINITY, f64::min);
+        if gap < 0.3 {
+            return Err(format!("{gap:.2} m of room for a person"));
+        }
+    }
+    let to = level.pos - (feet.pos + feet.up() * 1.6);
+    let down = to.dot(feet.up());
+    // The yaw is counted from the place's own north, so nobody is turned before they look.
+    let feet = Pose { rot: b.pose.rot, ..feet };
+    Ok((feet, FootInput { yaw: s.yaw.to_radians() + std::f64::consts::PI, pitch: (down / to.length()).asin(), ..Default::default() }))
+}
+
+fn dig_out(g: &mut G, b: &tl_sim::Built, s: &At, all: &Seams) -> Result<(), String> {
+    let (lode, (feet, aim)) = (&all.lodes[&s.lode], stand_at(g, b, s)?);
+    g.move_person(ANN, feet);
+    let place = g.building_named(b.name).unwrap();
+    let mine = |g: &G| g.crates().crates().filter(|(_, c)| matches!(g.jobs().item(c.item).map(|i| &i.kind), Some(ItemKind::Crate { good, .. }) if *good == lode.good)).map(|(id, c)| (id, c.pose, c.item)).collect::<Vec<_>>();
+    let mut state = SeamState::default();
+    let hold = |g: &mut G, tool: Option<ToolHead>, state: &mut SeamState| {
+        g.step(|_, _| Control::Foot(FootInput { tool, trigger: tool.is_some(), ..aim }));
+        for (_, m) in g.take_out() {
+            if let ToClient::Event(GameEvent::Seam { target, point, state: now }) = m {
+                if target == place && point == s.name {
+                    *state = now;
+                }
+            }
+        }
+    };
+    for n in 0..s.rich {
+        for _ in 0..(lode.rules.test_s * 30.0) as u32 + 20 {
+            if state.tested.is_none() {
+                hold(g, Some(ToolHead::Drill), &mut state);
+            }
+        }
+        if state.tested.as_deref() != Some(lode.good.as_str()) {
+            return Err(format!("nobody can test it: {state:?}"));
+        }
+        // By what the game tells the player, and nothing else.
+        let mut warmed = 0;
+        while !state.ready && warmed < 900 {
+            hold(g, Some(ToolHead::Cutter), &mut state);
+            warmed += 1;
+        }
+        (0..30).for_each(|_| hold(g, None, &mut state));
+        for _ in 0..(lode.rules.crack_s * 30.0) as u32 + 15 {
+            if mine(g).len() == usize::from(n) {
+                hold(g, Some(ToolHead::Drill), &mut state);
+            }
+        }
+        (0..10).for_each(|_| hold(g, None, &mut state));
+        if mine(g).len() != usize::from(n) + 1 {
+            return Err(format!("it gave {} crates after {} tries: {state:?}", mine(g).len(), n + 1));
+        }
+        if state.gone != (n + 1 == s.rich) {
+            return Err(format!("gone after {} of {}: {state:?}", n + 1, s.rich));
+        }
+    }
+    let (id, at, item) = mine(g).into_iter().min_by(|a, b| a.1.pos.distance(feet.pos).total_cmp(&b.1.pos.distance(feet.pos))).unwrap();
+    if g.jobs().ledger().holder(item).map(|h| h.owner) != Some(ANN) {
+        return Err("the crate is not hers".into());
+    }
+    g.request(ANN, tl_core::TxId(rand::random()), Action::PickUp { item: id }).map_err(|e| format!("its crate at {at:?} cannot be lifted: {e:?}"))?;
+    Ok(())
+}
+
+/// Cold iron only blunts the drill. Cold belt lampstone splinters, and is gone.
+#[test]
+fn brittle_ore_is_ruined_by_the_drill_and_tough_ore_is_not() {
+    tl_world::set_outposts(true);
+    let ruined = |scene: &str| {
+        let mut g = open(&MemoryStorage::new());
+        g.turn_on(Preview::Outposts).unwrap();
+        join(&mut g, ANN, stand());
+        let b = tl_sim::scene().iter().find(|b| b.name == scene).unwrap();
+        let (feet, aim) = stand_at(&g, b, &Seams::standard().at(scene)[0]).unwrap();
+        g.move_person(ANN, feet);
+        for _ in 0..300 {
+            g.step(|_, _| Control::Foot(FootInput { tool: Some(ToolHead::Drill), trigger: true, ..aim }));
+        }
+        g.take_out().into_iter().any(|(_, m)| matches!(m, ToClient::Event(GameEvent::Seam { state: SeamState { gone: true, .. }, .. })))
+    };
+    assert!(!ruined("harrow_pithead"));
+    assert!(ruined("burrow_prospect"));
+}
+
+/// Saves from before there were rich seams hold only the time. A rich one that is half dug stays so.
+#[test]
+fn what_is_left_of_a_seam_is_in_the_save_and_old_saves_open() {
+    tl_world::set_outposts(true);
+    let disk = MemoryStorage::new();
+    let b = tl_sim::scene().iter().find(|b| b.name == "stack_pithead").unwrap();
+    let s = Seams::standard().at("stack_pithead")[0].clone();
+    let mut g = open(&disk);
+    g.turn_on(Preview::Outposts).unwrap();
+    join(&mut g, ANN, stand());
+    let all = Seams::standard();
+    dig_out(&mut g, b, &At { rich: 1, ..s.clone() }, all).expect_err("there is another crate in it");
+    drop(g);
+    let save = |key: &str| tl_ledger::Ledger::open(disk.clone()).unwrap().records("seam").unwrap().into_iter().find(|r| r.0 == key).map(|r| String::from_utf8(r.1).unwrap());
+    assert_eq!(save("stack_pithead/seam_1").unwrap(), r#"{"back":0,"left":1}"#);
+    let mut old = tl_ledger::Ledger::open(disk.clone()).unwrap();
+    let record = tl_ledger::RecordChange::put("seam", "vantry/seam_1".to_owned(), b"999999".to_vec());
+    old.commit(tl_ledger::Batch { tx: tl_core::TxId(77), entries: Vec::new(), records: vec![record] }).unwrap();
+    drop(old);
+    let mut g = open(&disk);
+    let gone = |g: &mut G, place: &str| {
+        let id = g.building_named(place).unwrap();
+        g.mining().unwrap().seams_of(id, 1_000).into_iter().find_map(|e| if let GameEvent::Seam { point, state, .. } = e { (point == "seam_1").then_some(state.gone) } else { None })
+    };
+    assert_eq!((gone(&mut g, "vantry"), gone(&mut g, "stack_pithead")), (Some(true), Some(false)));
+}
+
+/// What Ann heard of how her rock gave way.
+fn broke(g: &mut G, tool: ToolHead, seconds: f64) -> Option<Broke> {
+    for _ in 0..(seconds * 30.0) as u32 {
+        g.step(|_, _| Control::Foot(FootInput { tool: Some(tool), trigger: true, ..Default::default() }));
+        let how = g.take_out().into_iter().find_map(|(who, m)| if let (ANN, ToClient::Event(GameEvent::SeamBroke { point, how, .. })) = (who, m) { (point == "seam_test").then_some(how) } else { None });
+        if how.is_some() {
+            return how;
+        }
+    }
+    None
+}
+
+/// Hot all through, it leaves one more crate behind it. Once, or a good eye would never run out of rock.
+#[test]
+fn a_clean_break_leaves_one_more_crate_and_only_one() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, stand());
+    seam(&mut g, 2.0);
+    let told = work(&mut g, ToolHead::Drill, true, 2.2);
+    assert_eq!((told.last().unwrap().left, told.last().unwrap().hands), (1, 1));
+    work(&mut g, ToolHead::Cutter, true, 8.2);
+    assert_eq!(broke(&mut g, ToolHead::Drill, 2.0), Some(Broke::Clean));
+    let told = work(&mut g, ToolHead::Cutter, true, 8.2);
+    assert!(told.iter().all(|s| !s.gone && s.left == 1 && s.tested.is_some()), "{told:?}");
+    assert_eq!(broke(&mut g, ToolHead::Drill, 2.0), Some(Broke::Plain));
+    assert_eq!(dug(&g, ANN).len(), 2);
+    assert!(work(&mut g, ToolHead::Drill, true, 0.5).iter().all(|s| s.gone));
+}
+
+#[test]
+fn barely_warm_scorched_and_burst_rock_give_no_more_than_they_did() {
+    for (warm, rest, how, crates) in [(7.0, 0.0, Broke::Plain, 1), (9.3, 3.0, Broke::Plain, 1), (12.0, 0.0, Broke::Shattered, 0)] {
+        let mut g = open(&MemoryStorage::new());
+        join(&mut g, ANN, stand());
+        seam(&mut g, 2.0);
+        work(&mut g, ToolHead::Drill, true, 2.2);
+        let mut heard = broke(&mut g, ToolHead::Cutter, warm);
+        let told = work(&mut g, ToolHead::Drill, false, rest);
+        assert!(rest == 0.0 || told.last().unwrap().scorched, "{told:?}");
+        heard = heard.or(broke(&mut g, ToolHead::Drill, 2.5));
+        assert_eq!((heard, dug(&g, ANN).len()), (Some(how), crates), "{warm} s of the cutter");
     }
 }
 

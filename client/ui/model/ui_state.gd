@@ -47,6 +47,8 @@ var mic_live := false
 ##  "temperature": kelvin, "limbs": {"head","chest","left_arm","right_arm","left_leg","right_leg": 0..1},
 ##  "carrying": name, "tool": name, "stance"}
 var person := {}
+## Warmth, dose, food and breath, as `NeedsCard` in crates/tl-core/src/fight.rs. Empty until the server says.
+var needs := {}
 
 ## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",

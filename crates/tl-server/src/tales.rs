@@ -86,6 +86,8 @@ pub struct Tales {
     players: BTreeMap<AccountId, Tale>,
     /// Seconds spent at the task in hand.
     spent: HashMap<AccountId, f64>,
+    /// As in `Marks`.
+    pub doing: Vec<(AccountId, f64)>,
     /// When crates were last put out, in Unix seconds.
     fetched: HashMap<AccountId, u64>,
     /// The crates of the story each player was last told are theirs.
@@ -144,7 +146,7 @@ impl Tales {
             let (who, tale) = read(&library, &stages, &key, &bytes)?;
             players.insert(who, tale);
         }
-        Ok(Self { library, stages, players, spent: HashMap::new(), fetched: HashMap::new(), known: HashMap::new(), greeted: Vec::new(), out: Vec::new() })
+        Ok(Self { library, stages, players, spent: HashMap::new(), doing: Vec::new(), fetched: HashMap::new(), known: HashMap::new(), greeted: Vec::new(), out: Vec::new() })
     }
 
     /// They have left for another server, and their stories go on there.
@@ -375,6 +377,7 @@ impl Tales {
 
     /// Where everyone is and what they do, `dt` seconds after the last time.
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, world: &World, tick: Tick, now: u64, dt: f64, visitors: &[Visitor]) {
+        self.doing.clear();
         for v in visitors {
             if let Err(e) = self.visit(jobs, world, tick, now, dt, v, visitors) {
                 eprintln!("stories: {e}");
@@ -415,6 +418,9 @@ impl Tales {
         let spent = self.spent.entry(v.who).or_default();
         *spent += dt;
         if *spent < seconds {
+            if seconds >= crate::marks::SLOW {
+                self.doing.push((v.who, *spent / seconds));
+            }
             return Ok(());
         }
         self.done_by_all(jobs, world, now, tick, v, all)
