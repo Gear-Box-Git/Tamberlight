@@ -437,12 +437,18 @@ fn a_prize_can_be_mended_and_flown_away() {
 #[test]
 fn her_crew_fight_for_her_until_the_last_is_down() {
     for (kind, crew) in [("scrap", 1), ("digger", 1), ("wren", 2), ("magpie", 3), ("drudge", 4)] {
-        let mut p = Play::with(&[Preview::Combat, Preview::Fight]);
-        let id = p.beaten(kind, off());
+        // Now and then the shots or the fire that beat her also kill all of a small crew. Then it takes another ship.
+        let (mut p, id, fit) = (0..20).find_map(|_| {
+            let mut p = Play::with(&[Preview::Combat, Preview::Fight]);
+            let id = p.beaten(kind, off());
+            let fit = p.game.combat_mut().unwrap().systems(id)?.0.people.iter().filter(|x| x.able).count();
+            (fit > 0).then_some((p, id, fit))
+        }).expect("a crew that lived");
+        assert!(fit <= crew, "{kind}: {fit} of {crew}");
         p.clamp(id);
         let model = p.game.combat_mut().unwrap().introduce(id).map(|t| match t { Tell::Contact(c) => c.model, _ => panic!() }).unwrap();
         let there = p.game.fighting().unwrap().crew(id).count();
-        assert!((1..=crew).contains(&there), "{kind}: {there} of {crew}");
+        assert_eq!(there, fit, "{kind}: everybody who lived is aboard");
         // Let go and caught again, she has the same people in her.
         p.combat(ANN, Ask::LetGo).unwrap();
         p.run(10);
