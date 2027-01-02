@@ -9,8 +9,8 @@ use tl_net::voice::{Hearing, Over, Talking, RANGE};
 
 /// This many voices reach someone, the party's first and then the nearest. More at once is only noise.
 const MOST_VOICES: usize = 12;
-/// One speaker is sent to no more people than this by radio: every word of theirs costs the server that often.
-const MOST_EARS: usize = 200;
+/// What [`Game::most_ears`] is unless somebody sets it.
+pub(super) const MOST_EARS: usize = 200;
 /// Somebody who speaks both aloud and by radio is heard through the air from this near, metres. From
 /// further off the radio is clearer.
 const CLEAR: f64 = 10.0;
@@ -191,7 +191,7 @@ impl<S: Storage> Game<S> {
                     let all = open.entry(n).or_insert_with(|| self.on_channel(t.who, Channel::Radio(n)).unwrap_or_default().into_iter().map(|a| (a, 0)).collect());
                     let mut reached = 0;
                     for (a, voices) in all.iter_mut() {
-                        if reached < MOST_EARS && may_hear(a) {
+                        if reached < self.most_ears && may_hear(a) {
                             by_radio(*a, Channel::Radio(n), 3);
                             (*voices, reached) = (*voices + 1, reached + 1);
                         }
@@ -200,7 +200,7 @@ impl<S: Storage> Game<S> {
                 }
                 Some(c @ (Channel::Party | Channel::Company)) => {
                     let rank = |a| if crew.contains(a) { 0 } else { 2 };
-                    for a in self.on_channel(t.who, c).unwrap_or_default().iter().filter(|a| may_hear(a)).take(MOST_EARS) {
+                    for a in self.on_channel(t.who, c).unwrap_or_default().iter().filter(|a| may_hear(a)).take(self.most_ears) {
                         by_radio(*a, c, rank(a));
                     }
                 }

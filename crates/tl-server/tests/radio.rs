@@ -319,10 +319,7 @@ fn nobody_is_sent_more_than_twelve_voices_and_the_party_comes_first() {
     assert!(ann.contains(&BOB) && ann.contains(&CAT) && ann[..10] == crowd[..10], "{ann:?}");
     assert_eq!(whom(DAN), crowd[..12], "who began first is heard out");
     // And one person is not sent on for ever, however many listen.
-    let many: Vec<AccountId> = (0..300).map(|i| AccountId(5000 + i)).collect();
-    for (i, a) in many.iter().enumerate() {
-        p.game.join(*a, &format!("M{i}")).unwrap();
-        p.tune(*a, 9);
-    }
-    assert_eq!(p.hears(DAN, Over::only(Channel::Radio(9))).len(), 200);
+    assert_eq!(p.hears(DAN, Over::only(Channel::Radio(9))).len(), 21);
+    p.game.most_ears = 15;
+    assert_eq!(p.hears(DAN, Over::only(Channel::Radio(9))).len(), 15);
 }

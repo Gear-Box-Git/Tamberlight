@@ -269,6 +269,8 @@ pub struct Game<S> {
     calls: calls::Calls,
     store: store::Store,
     radio: radio::Radio,
+    /// One speaker is sent to no more people than this by radio: every word of theirs costs the server that often.
+    pub most_ears: usize,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -753,6 +755,7 @@ impl<S: Storage> Game<S> {
             test: None,
             backs: Default::default(),
             calls: Default::default(),
+            most_ears: radio::MOST_EARS,
             radio: radio::Radio::default(),
             store: Default::default(),
             fleet: None,

@@ -30,6 +30,12 @@ pub struct Over {
     pub radio: Option<Channel>,
 }
 
+impl Default for Over {
+    fn default() -> Self {
+        Self::NEAR
+    }
+}
+
 impl Over {
     pub const NEAR: Self = Self { near: true, radio: None };
 
