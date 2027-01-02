@@ -18,6 +18,8 @@ const MOVING: Array[String] = ["Go", "Stalk", "Snap"]
 
 ## Seconds a blink takes.
 const BLINK := 0.22
+## Seconds over which the legs take in the server's turning. It steers in pushes of a single update.
+const STEER := 0.1
 ## How far a neck brings the head round, in radians: to look about while standing, and on the move. Not every kind has one.
 const LOOKS := {"dune_grazer": [0.75, 0.3], "pack_hunter": [0.65, 0.3]}
 
@@ -42,7 +44,12 @@ var _eased := 0.0
 ## Seconds one clip takes to give way to the next. Big bodies need longer.
 var _blend := 0.2
 var _rate := 1.0
+## The turning the legs show, rad/s, and how far the gait leans into it, -1 to 1. NAN: take it at once.
+var _turn := 0.0
+var _lean := NAN
 var _act := ""
+## The server has named an act since the last frame drawn.
+var _told := false
 var _state := {"act": "Stand", "act_for": 0.0, "speed": 0.0, "slip": 0.0, "climb": 0.0, "turn": 0.0}
 var _skin: MeshInstance3D
 var _lids := 0.0
@@ -75,6 +82,8 @@ static func build(which: String) -> Animal:
 
 ## Hand over the server's `Visible`: act, act_for, speed, slip, climb, turn. Missing fields keep their value.
 func show_state(state: Dictionary) -> void:
+	# An act may end and begin again between two frames, most of all on one drawn now and then.
+	_told = _told or state.has("act")
 	for key: String in _state:
 		if state.has(key):
 			_state[key] = state[key]
@@ -239,8 +248,11 @@ func advance(dt: float) -> void:
 	for i in _held.size():
 		skeleton.set_bone_pose_rotation(_neck[i], _held[i])
 	_held.clear()
+	_turn = lerpf(_turn, _state["turn"], 1.0 - exp(-dt / STEER)) if playing != "" else float(_state["turn"])
 	var next := _pick(act)
-	if next != playing or act != _act and act not in MOVING:
+	var again: bool = _told and playing != "" and not _clips[next]["loop"] and float(_state["act_for"]) < _phase * float(_clips[next]["seconds"]) - 0.2
+	_told = false
+	if next != playing or (act != _act or again) and act not in MOVING:
 		_change(next, act)
 		_act = act
 		_set_pace()
@@ -249,7 +261,7 @@ func advance(dt: float) -> void:
 		var to := _phase + dt * _rate / float(c["seconds"])
 		_tree["parameters/%s_at/seek_request" % playing] = (fposmod(to, 1.0) if c["loop"] else minf(to, 1.0)) * c["seconds"]
 	_act = act
-	_set_pace()
+	_set_pace(dt)
 	_tree.advance(dt)
 	_ease_in(dt)
 	if not _neck.is_empty():
@@ -261,18 +273,25 @@ func advance(dt: float) -> void:
 func _pick(act: String) -> String:
 	var speed: float = absf(_state["speed"])
 	var side: float = _state["slip"]
-	var turn: float = _state["turn"]
 	if act == "Snap" and _clips.has("run_bite"):
 		return "run_bite"
 	if act not in MOVING and act != "Stand":
 		return _clip_for(act)
-	if absf(side) > maxf(speed, 0.02):
-		return _nearest(absf(side), "side", 1.0 if side > 0.0 else -1.0, act)
-	if speed > 0.02:
-		return _nearest(speed, "speed", 1.0, act)
-	if absf(turn) > 0.02:
-		var way := "turn_left" if turn > 0.0 else "turn_right"
-		if _clips.has(way):
+	var way := "turn_left" if _turn > 0.0 else "turn_right"
+	var go := maxf(speed, absf(side))
+	if go > 0.02:
+		var gait := _nearest(go, "side", signf(side), act) if absf(side) > speed else _nearest(go, "speed", 1.0, act)
+		# Hardly under way and turning hard, as a big body starting off: the gait cannot show that turn, and the feet would be swept round.
+		if _clips.has(way) and gait != "idle" and (playing == way or playing == "" or not _clips[playing].has("cycle")):
+			var own: float = maxf(_clips[gait]["speed"], absf(_clips[gait]["side"]))
+			var unshown := maxf(0.0, absf(_turn) - float(_groups[gait]["turn"]) * go / own) * 0.4 * size
+			if go < unshown * (1.3 if playing == way else 1.0):
+				return way
+		return gait
+	# Turning on the spot starts only for a real turn and ends only when it has died away, so the legs do not twitch.
+	if _clips.has(way):
+		var least := minf(0.04, absf(_clips[way]["turn"]) * 0.5)
+		if absf(_turn) > (least * 0.4 if playing == way else least):
 			return way
 	return "idle"
 
@@ -313,6 +332,10 @@ func _change(next: String, act: String) -> void:
 		_phase = fposmod(into / length, 1.0) if _clips[next]["loop"] else clampf(into / length, 0.0, 1.0)
 	else:
 		_phase = randf()
+	# The crossfade covers whatever is different about the new clip, so it starts as the server has it.
+	if not was_gait:
+		_turn = _state["turn"]
+	_lean = NAN
 	if playing != "":
 		_keep_pose()
 	_tree["parameters/act/transition_request"] = next
@@ -345,9 +368,9 @@ func _ease_in(dt: float) -> void:
 		skeleton.set_bone_pose_position(b, skeleton.get_bone_pose_position(b) + _places[b] * left)
 
 
-func _set_pace() -> void:
+func _set_pace(dt := 0.0) -> void:
 	var clip: Dictionary = _clips[playing]
-	var turn: float = _state["turn"]
+	var turn := _turn
 	_rate = _own if playing == "idle" else 1.0
 	if clip["speed"] > 0.0:
 		_rate = absf(_state["speed"]) / clip["speed"]
@@ -358,7 +381,10 @@ func _set_pace() -> void:
 	_tree["parameters/%s_pace/scale" % playing] = _rate
 	var most: float = _groups[playing]["turn"]
 	if most != 0.0:
-		_tree["parameters/%s/blend_position" % playing] = clampf(turn / maxf(most * _rate, 0.001), -1.0, 1.0)
+		# The leaning clips set the feet down elsewhere, so going over to them at once would throw a leg across.
+		var want := clampf(turn / maxf(most * _rate, 0.001), -1.0, 1.0)
+		_lean = want if is_nan(_lean) else move_toward(_lean, want, dt / maxf(_blend, 0.2))
+		_tree["parameters/%s/blend_position" % playing] = _lean
 
 
 ## Follows the clip's own clock, to say when its events and footfalls happen.
