@@ -38,6 +38,9 @@ fn tea() -> ItemId {
     bought_id(tx("tea"), 0)
 }
 
+/// How things stand: Ann's money, Bob's, and who owns what and where.
+type Stand = (i64, i64, BTreeMap<ItemId, (AccountId, String)>);
+
 struct World {
     g: Game<MemoryStorage>,
     disk: MemoryStorage,
@@ -104,7 +107,7 @@ impl World {
     fn purses(&self) -> (i64, i64) {
         (self.credits(ANN), self.credits(BOB) + self.fines())
     }
-    fn state(&self) -> (i64, i64, BTreeMap<ItemId, (AccountId, String)>) {
+    fn state(&self) -> Stand {
         let (ann, bob) = self.purses();
         (ann, bob, self.goods())
     }
@@ -183,7 +186,7 @@ struct Way {
 }
 
 /// Each does what is left to be done. What was done already is asked again with the same id.
-fn finish(w: &mut World, way: &Way, want: &(i64, i64, BTreeMap<ItemId, (AccountId, String)>)) {
+fn finish(w: &mut World, way: &Way, want: &Stand) {
     let steps = (way.steps)();
     for s in &steps {
         let done = send(w, s, s.name);
@@ -207,7 +210,7 @@ fn things(w: &World) -> Vec<ItemId> {
 }
 
 /// Runs a way undisturbed, checking as it goes. Gives how it ends and how many saves it took.
-fn calm(way: &Way) -> ((i64, i64, BTreeMap<ItemId, (AccountId, String)>), u64) {
+fn calm(way: &Way) -> (Stand, u64) {
     let mut w = World::new();
     let (money, had) = (w.money(), things(&w));
     let first = w.disk.commits();
