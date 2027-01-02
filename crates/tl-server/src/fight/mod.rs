@@ -771,6 +771,11 @@ impl Fight {
                 self.say.extend(f.tell_burst(*who));
                 f.tell_at = Tick(tick.0 + BURST);
             }
+            for (_, g) in f.kit.guns.iter_mut().enumerate().filter(|(i, _)| f.in_hand != Some(*i)) {
+                if let Some(spec) = self.cat.gun(&g.spec) {
+                    g.idle(spec, TICK_DT);
+                }
+            }
             let (Some(i), Some(stats)) = (f.in_hand, f.stats) else { continue };
             let s = f.body.symptoms(&self.body);
             let Some(spec) = f.kit.guns.get(i).and_then(|g| self.cat.gun(&g.spec)) else { continue };
