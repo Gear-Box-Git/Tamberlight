@@ -245,10 +245,13 @@ def clips(c):
         return f
     for nm, T, v, w, sd in (("walk", 0.66, 0.35, 0, 0), ("walk_left", 0.66, 0.35, 0.4, 0), ("walk_right", 0.66, 0.35, -0.4, 0)):
         add_clip(c, nm, T, go(T, 0.60, 0.045, v, w), speed=v, turn=w, contacts=contacts(c, PH, 0.60), cycle="walk")
+    # Each way sideways, straight and coming round: sidle_right_left goes to the right while turning left.
     for nm, sd in (("scuttle_right", 1.5), ("scuttle_left", -1.5)):
-        add_clip(c, nm, 0.267, go(8 / 30, 0.52, 0.045, side=sd), side=sd, contacts=contacts(c, PH, 0.52), cycle="scuttle")
+        for way, w in (("", 0.0), ("_left", 0.6), ("_right", -0.6)):
+            add_clip(c, nm + way, 0.267, go(8 / 30, 0.52, 0.045, w=w, side=sd), side=sd, turn=w, contacts=contacts(c, PH, 0.52), cycle="scuttle")
     for nm, sd in (("sidle_right", 0.45), ("sidle_left", -0.45)):
-        add_clip(c, nm, 0.6, go(0.6, 0.60, 0.04, side=sd), side=sd, contacts=contacts(c, PH, 0.60), cycle="sidle")
+        for way, w in (("", 0.0), ("_left", 0.6), ("_right", -0.6)):
+            add_clip(c, nm + way, 0.6, go(0.6, 0.60, 0.04, w=w, side=sd), side=sd, turn=w, contacts=contacts(c, PH, 0.60), cycle="sidle")
     for nm, w in (("turn_left", 1.3), ("turn_right", -1.3)):
         add_clip(c, nm, 0.6, go(0.6, 0.60, 0.04, w=w), turn=w, contacts=contacts(c, PH, 0.60), cycle="turn")
 

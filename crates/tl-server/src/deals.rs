@@ -36,6 +36,7 @@ const MOST_SEEN: usize = 120;
 const CHECKED: [&str; 5] = ["contract_haul", GUARD, GUNNER, ESCORT, BOUNTY];
 
 /// A port with a shop.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Port {
     /// What towers and jobs call it.
     pub station: &'static str,
@@ -44,11 +45,37 @@ pub(crate) struct Port {
     /// Where bought goods come out.
     pub freight: &'static str,
 }
+/// The towns. The outposts with a shop desk come after them in [`ports`].
 const PORTS: [Port; 3] = [
     Port { station: "corrin", market: "corrin_ring", freight: "corrin.freight" },
     Port { station: "vantry", market: "vantry", freight: "vantry.pad" },
     Port { station: "sill_camp", market: "sill_camp", freight: "sill_camp.strip" },
 ];
+
+/// Every port with a shop: the towns, then the outposts of `data/market/outposts.ron`, which have what one
+/// of the places in `places.ron` has.
+pub(crate) fn ports() -> &'static [Port] {
+    #[derive(serde::Deserialize)]
+    struct Row {
+        outpost: String,
+        shop: String,
+    }
+    static ALL: std::sync::OnceLock<Vec<Port>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let rows: Vec<Row> = ron::from_str(include_str!("../../../data/market/outposts.ron")).expect("built-in data is valid");
+        let keep = |s: String| &*Box::leak(s.into_boxed_str());
+        let outpost = |r: Row| {
+            let scene = tl_jobs::outposts::named(&r.outpost).unwrap_or_else(|| panic!("no outpost {}", r.outpost)).scene;
+            Port { station: scene, market: keep(r.shop), freight: keep(format!("{scene}.pad")) }
+        };
+        PORTS.into_iter().chain(rows.into_iter().map(outpost)).collect()
+    })
+}
+
+/// Whether players can buy and sell at this place of the market itself, and not only at outposts that share its prices.
+pub(crate) fn is_shop(market: &str) -> bool {
+    ports().iter().any(|p| p.market == market && p.is_its_own())
+}
 
 /// What trade needs to know about the rest of the game.
 pub trait Town {
@@ -135,7 +162,7 @@ fn wanted_key(who: AccountId) -> String {
     format!("{:016x}", derive_id("wanted", &[who.0]) as u64)
 }
 pub(crate) fn port_named(station: &str) -> Option<&'static Port> {
-    PORTS.iter().find(|p| p.station == station)
+    ports().iter().find(|p| p.station == station)
 }
 
 impl Deals {
@@ -620,7 +647,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), outpost: (!port.is_its_own()).then(|| port.station.into()), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -832,10 +859,6 @@ pub(crate) fn freight_site(station: Option<&str>) -> &'static str {
 }
 
 /// The market of a station, if it has a shop.
-/// Whether players can buy and sell at this place of the market.
-pub(crate) fn is_shop(market: &str) -> bool {
-    PORTS.iter().any(|p| p.market == market)
-}
 pub(crate) fn market_of(station: &str) -> Option<&'static str> {
     port_named(station).map(|p| p.market)
 }
@@ -843,7 +866,11 @@ pub(crate) fn market_of(station: &str) -> Option<&'static str> {
 impl Port {
     /// Sites are named `place.spot`, and places in jobs data go by the station's or the market's name.
     fn has(&self, site: &str) -> bool {
-        site.split('.').next().is_some_and(|p| p == self.station || p == self.market)
+        site.split('.').next().is_some_and(|p| p == self.station || p == self.market && self.is_its_own())
+    }
+    /// Whether the stock here is this place's own, and not that of a town it gets its goods from.
+    pub(crate) fn is_its_own(&self) -> bool {
+        self.market == self.station || PORTS.iter().any(|t| t.station == self.station)
     }
 }
 

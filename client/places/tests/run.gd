@@ -43,6 +43,8 @@ func _initialize() -> void:
 	_guides()
 	_drifting()
 	_fill()
+	_lifts()
+	_noses()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -168,6 +170,8 @@ func _stations() -> void:
 			check(not port.hub._inside_shown and port.hub.visible, "and the rooms of %s are not" % file)
 			port.look_from(h.to_global(Vector3(0, 5, Bays.room_of(h).position.z - 20.0)))
 			check(h._inside_shown and port.hub._inside_shown, "hangar %d of %s can be seen from before its door" % [n, file])
+			port.look_from(h.to_global(Vector3(0, 5, -600)))
+			check(not h._inside_shown, "but not from far off while that is shut")
 		port.hub.free()
 	# An outpost with pits instead: from the air they show through an open roof, and only then.
 	var yard := StationPort.new("burrow", [{"name": "pitsmall_origin_2", "at": [400, 0, 0], "yaw": 0.0}, {"name": "pitmedium_origin_3", "at": [480, 0, 0], "yaw": 90.0}])
@@ -248,6 +252,15 @@ func _ring() -> void:
 		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(0, 1.7, back), Vector3(room.position.x + 2.0, room.end.y - 5.0, back - 4.0), Vector3(0, 5, room.position.z + 1.0)]:
 			check(shown.call(h.to_global(at)) == range(CorrinRing.BAYS).map(func(k: int) -> bool: return k == i), "from %s in bay %d only that bay is drawn" % [at, i + 1])
 		check(shown.call(h.to_global(Vector3(0, 5, room.position.z - 20.0)))[i], "bay %d can be seen from before its door" % (i + 1))
+		var far := h.to_global(Vector3(0, 30, -500.0))
+		check(not shown.call(far)[i], "bay %d's rooms are left out far off while its door is shut" % (i + 1))
+		h.set_point("door_main_1", 0.5, 0.0)
+		check(shown.call(far)[i], "bay %d's rooms show far off once its door opens" % (i + 1))
+		h.set_point("door_main_1", 0.0, 0.0)
+		for n: MeshInstance3D in h.find_children("door_main_*", "MeshInstance3D", true, false):
+			var plain := n.get_node_or_null("Far") as MeshInstance3D
+			check(plain and plain.mesh.get_surface_count() <= 2 and plain.visibility_range_begin == n.visibility_range_end, "%s of bay %d is one piece far off" % [n.name, i + 1])
+			check(plain and plain.mesh.get_aabb().is_equal_approx(n.mesh.get_aabb()), "and of the same shape")
 		check(not shown.call(h.to_global(Vector3(0, 10, room.end.z + 150.0)))[i], "bay %d is not drawn from behind it" % (i + 1))
 		check(h._lamps.all(func(l: Array) -> bool: return absf(ring.to_local(l[0].global_position).y) - Place._reach(l[0]) > 20.0 or ring.to_local(l[0].global_position).length() + Place._reach(l[0]) < 200.0), "bay %d's lamps end before the arrivals hall" % (i + 1))
 		h.show_inside(false)
@@ -610,3 +623,89 @@ func _fill() -> void:
 	var footing: Mesh = Place.meshes("stack_halfway").footing
 	var earth := range(footing.get_surface_count()).map(func(i: int) -> String: return footing.surface_get_material(i).resource_name)
 	check("rock" not in earth and ("bank" in earth or earth.any(func(n: String) -> bool: return n.begins_with("blown_"))), "the earth round a footing is the moon's own ground, not %s" % [earth])
+
+
+## The server moves a lift at a steady pace and carries its riders with it, and holds it until the doors at its landings
+## have shut. Drawn any other way, their feet part from its floor.
+func _lifts() -> void:
+	for name: String in ["ostrell_bastion", "stackhouse", "odd_lot"]:
+		var p := Place.new()
+		p.place = name
+		root.add_child(p)
+		var doors := p.points().filter(func(q: Dictionary) -> bool: return q.moves and q.name.begins_with("door_lift"))
+		var held := 0
+		for lift: Dictionary in p.points().filter(func(q: Dictionary) -> bool: return q.moves and q.kind == "lift"):
+			var car: Node3D = p.get_node(NodePath(lift.name))
+			var low := Place._v(lift.origin)
+			var travel := Place._v(lift.travel)
+			for open: float in [0.21, 0.5, 0.79, 0.0]:
+				p.set_point(lift.name, open, 0.0)
+				var off := car.position.distance_to(low + travel * open)
+				check(off < 0.01, "%s: %s is drawn %.2f m from where its riders stand" % [name, lift.name, off])
+			var landings: Array = p._movers[lift.name].landings
+			held += landings.size()
+			if landings.is_empty():
+				continue
+			# Somebody sends it off with a landing door open: the server tells the lift first and the door after.
+			var door: String = landings[0]
+			p.set_point(door, 1.0, 0.0)
+			p.set_point(lift.name, 1.0)
+			p.set_point(door, 0.0)
+			var waited := 0.0
+			var early := 0.0
+			while p.point_open(door) > 0.0 and waited < 10.0:
+				p._advance(DT)
+				waited += DT
+				if p.point_open(door) > 0.0:
+					early = maxf(early, car.position.distance_to(low))
+			check(early < 0.01, "%s: %s goes %.2f m before %s has shut" % [name, lift.name, early, door])
+			p._advance(DT * 3.0)
+			check(p.point_open(lift.name) > 0.0, "%s: %s leaves once %s has shut" % [name, lift.name, door])
+			# Told the same again on the way, it does not start over.
+			var was := p.point_open(lift.name)
+			p.set_point(lift.name, 1.0)
+			p._advance(DT)
+			check(absf(p.point_open(lift.name) - was - DT / lift.seconds) < 0.0001, "%s: %s keeps its pace when told twice" % [name, lift.name])
+		check(held == doors.size() and held > 0, "%s: every landing door has its lift" % name)
+		p.free()
+
+
+## The small craft of Vantry go nose first (ANI-003). Their models point along +X.
+func _noses() -> void:
+	var model: Node3D = (load(Place.DIR + "vantry.glb") as PackedScene).instantiate()
+	var traffic: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Traffic.FILE))
+	for c: Dictionary in traffic.craft:
+		var home := Transform3D(Basis(Vector3.UP, deg_to_rad(c.yaw)), Place._v(c.at)).affine_inverse()
+		var glass := _middle(model.find_child(c.node, true, false), "window_warm", home)
+		check(glass.x > 1.0, "%s has its windscreen in front, at +X: %s" % [c.node, glass])
+		var path := PackedVector3Array()
+		for at: Array in traffic.paths[int(c.path)]:
+			path.append(Place._v(at))
+		var worst := 1.0
+		for i in 2000:
+			var now := Traffic.at(path, i / 2000.0)
+			var way := Traffic.at(path, (i + 0.1) / 2000.0).origin - now.origin
+			worst = minf(worst, now.basis.x.dot(Vector3(way.x, 0, way.z).normalized()))
+		check(worst > cos(deg_to_rad(3.0)), "%s flies %.0f degrees off its nose" % [c.node, rad_to_deg(acos(worst))])
+	model.free()
+
+
+## The middle of one material's faces, by area, in a frame `home` takes the mesh into.
+func _middle(n: Node, material: String, home: Transform3D) -> Vector3:
+	var mesh: Mesh = (n as MeshInstance3D).mesh
+	var sum := Vector3.ZERO
+	var area := 0.0
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_material(s).resource_name != material:
+			continue
+		var arrays := mesh.surface_get_arrays(s)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, ids.size(), 3):
+			var a := points[ids[i]]
+			var b := points[ids[i + 1]]
+			var c := points[ids[i + 2]]
+			var size := (b - a).cross(c - a).length()
+			sum += (a + b + c) / 3.0 * size
+			area += size
+	return home * (sum / area) if area > 0.0 else Vector3.ZERO

@@ -144,4 +144,291 @@
             (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
         ],
     ),
+    // Beside the pads of the outposts, where there is room. Worked out with
+    // `cargo run -p tl-sim --example pad_spots`; tests/outpost_shops.rs in tl-server tries them all.
+    "ostrell_canyon_fort.pad": (
+        place: "ostrell_canyon_fort",
+        area: [Volume("pad_1"), Box((-9.8, 1.50, 14.0), (2.2, 1.6, 2.2))],
+        crates: (-9.8, 0.00, 14.0),
+    ),
+    "ostrell_high_watch.pad": (
+        place: "ostrell_high_watch",
+        area: [Volume("pad_1"), Box((21.0, 1.50, -13.0), (2.2, 1.6, 2.2))],
+        crates: (21.0, 0.00, -13.0),
+    ),
+    "ostrell_dust_clinic.pad": (
+        place: "ostrell_dust_clinic",
+        area: [Volume("pad_1"), Box((-5.8, 1.50, -7.0), (2.2, 1.6, 2.2))],
+        crates: (-5.8, 0.00, -7.0),
+    ),
+    "ostrell_ice_shelter.pad": (
+        place: "ostrell_ice_shelter",
+        area: [Volume("pad_1"), Box((-7.8, 1.30, -4.0), (2.2, 1.6, 2.2))],
+        crates: (-7.8, -0.20, -4.0),
+    ),
+    "ostrell_cold_battery.pad": (
+        place: "ostrell_cold_battery",
+        area: [Volume("pad_1"), Box((1.9, 1.50, -9.0), (2.2, 1.6, 2.2))],
+        crates: (1.9, 0.00, -9.0),
+    ),
+    "ostrell_motor_pool.pad": (
+        place: "ostrell_motor_pool",
+        area: [Volume("pad_1"), Box((11.8, 1.50, -23.0), (2.2, 1.6, 2.2))],
+        crates: (11.8, 0.00, -23.0),
+    ),
+    "reefwright_spire.pad": (
+        place: "reefwright_spire",
+        area: [Volume("pad"), Box((5.8, 1.50, 13.0), (2.2, 1.6, 2.2))],
+        crates: (5.8, 0.00, 13.0),
+    ),
+    "reefwright_terraces.pad": (
+        place: "reefwright_terraces",
+        area: [Volume("pad"), Box((-0.0, 1.50, 32.7), (2.2, 1.6, 2.2))],
+        crates: (-0.0, 0.00, 32.7),
+    ),
+    "reefwright_fan.pad": (
+        place: "reefwright_fan",
+        area: [Volume("pad"), Box((14.3, 1.50, 23.0), (2.2, 1.6, 2.2))],
+        crates: (14.3, 0.00, 23.0),
+    ),
+    "reefwright_limpet.pad": (
+        place: "reefwright_limpet",
+        area: [Volume("pad"), Box((-7.8, 1.50, 17.0), (2.2, 1.6, 2.2))],
+        crates: (-7.8, 0.00, 17.0),
+    ),
+    "reefwright_cowrie.pad": (
+        place: "reefwright_cowrie",
+        area: [Volume("pad"), Box((6.7, 1.50, 8.0), (2.2, 1.6, 2.2))],
+        crates: (6.7, 0.00, 8.0),
+    ),
+    "reefwright_urchin.pad": (
+        place: "reefwright_urchin",
+        area: [Volume("pad"), Box((14.3, 1.50, 15.0), (2.2, 1.6, 2.2))],
+        crates: (14.3, 0.00, 15.0),
+    ),
+    "reefwright_husk.pad": (
+        place: "reefwright_husk",
+        area: [Volume("pad"), Box((9.8, 1.51, 31.0), (2.2, 1.6, 2.2))],
+        crates: (9.8, 0.01, 31.0),
+    ),
+    "harrow_pithead.pad": (
+        place: "harrow_pithead",
+        area: [Volume("pad_1"), Box((-4.0, 1.50, 7.0), (2.2, 1.6, 2.2))],
+        crates: (-4.0, 0.00, 7.0),
+    ),
+    "harrow_depot.pad": (
+        place: "harrow_depot",
+        area: [Volume("pad_1"), Box((-1.0, 1.50, 30.5), (2.2, 1.6, 2.2))],
+        crates: (-1.0, 0.00, 30.5),
+    ),
+    "harrow_breakers.pad": (
+        place: "harrow_breakers",
+        area: [Volume("pad_1"), Box((-16.6, 1.50, 9.0), (2.2, 1.6, 2.2))],
+        crates: (-16.6, 0.00, 9.0),
+    ),
+    "harrow_relay_nineteen.pad": (
+        place: "harrow_relay_nineteen",
+        area: [Volume("pad_1"), Box((-20.2, 1.50, 9.0), (2.2, 1.6, 2.2))],
+        crates: (-20.2, 0.00, 9.0),
+    ),
+    "harrow_garage.pad": (
+        place: "harrow_garage",
+        area: [Volume("pad_1"), Box((-9.5, 1.50, 10.0), (2.2, 1.6, 2.2))],
+        crates: (-9.5, 0.00, 10.0),
+    ),
+    "harrow_storm_shelter.pad": (
+        place: "harrow_storm_shelter",
+        area: [Volume("pad_1"), Box((-0.4, 1.50, 13.0), (2.2, 1.6, 2.2))],
+        crates: (-0.4, 0.00, 13.0),
+    ),
+    "harrow_ice_rig.pad": (
+        place: "harrow_ice_rig",
+        area: [Volume("pad_1"), Box((-10.0, 1.50, 9.0), (2.2, 1.6, 2.2))],
+        crates: (-10.0, 0.00, 9.0),
+    ),
+    "lantern_quiet_lawn.pad": (
+        place: "lantern_quiet_lawn",
+        area: [Volume("pad_1"), Box((22.0, 1.33, 35.5), (2.2, 1.6, 2.2))],
+        crates: (22.0, -0.17, 35.5),
+    ),
+    "lantern_long_acre.pad": (
+        place: "lantern_long_acre",
+        area: [Volume("pad_1"), Box((23.0, 1.32, 33.0), (2.2, 1.6, 2.2))],
+        crates: (23.0, -0.18, 33.0),
+    ),
+    "lantern_sunken_acre.pad": (
+        place: "lantern_sunken_acre",
+        area: [Volume("pad_1"), Box((-20.3, 1.49, 63.0), (2.2, 1.6, 2.2))],
+        crates: (-20.3, -0.01, 63.0),
+    ),
+    "lantern_seed_vault.pad": (
+        place: "lantern_seed_vault",
+        area: [Volume("pad_1"), Box((23.0, 1.31, 56.0), (2.2, 1.6, 2.2))],
+        crates: (23.0, -0.19, 56.0),
+    ),
+    "lantern_warm_pools.pad": (
+        place: "lantern_warm_pools",
+        area: [Volume("pad_1"), Box((-23.0, 1.30, 37.0), (2.2, 1.6, 2.2))],
+        crates: (-23.0, -0.20, 37.0),
+    ),
+    "stack_halfway.pad": (
+        place: "stack_halfway",
+        area: [Volume("pad_1"), Box((7.8, 1.50, 3.0), (2.2, 1.6, 2.2))],
+        crates: (7.8, 0.00, 3.0),
+    ),
+    "stack_pound.pad": (
+        place: "stack_pound",
+        area: [Volume("pad_1"), Box((-2.0, 1.50, 8.0), (2.2, 1.6, 2.2))],
+        crates: (-2.0, 0.00, 8.0),
+    ),
+    "stack_pithead.pad": (
+        place: "stack_pithead",
+        area: [Volume("pad_1"), Box((-4.0, 1.50, -12.1), (2.2, 1.6, 2.2))],
+        crates: (-4.0, 0.00, -12.1),
+    ),
+    "stack_breakers.pad": (
+        place: "stack_breakers",
+        area: [Volume("pad_1"), Box((18.0, 1.50, -3.5), (2.2, 1.6, 2.2))],
+        crates: (18.0, 0.00, -3.5),
+    ),
+    "stack_clinic.pad": (
+        place: "stack_clinic",
+        area: [Volume("pad_1"), Box((17.9, 1.50, 5.0), (2.2, 1.6, 2.2))],
+        crates: (17.9, 0.00, 5.0),
+    ),
+    "stack_greens.pad": (
+        place: "stack_greens",
+        area: [Volume("pad_1"), Box((19.0, 1.50, -3.2), (2.2, 1.6, 2.2))],
+        crates: (19.0, 0.00, -3.2),
+    ),
+    "stack_needle.pad": (
+        place: "stack_needle",
+        area: [Volume("pad_1"), Box((-10.5, 1.50, 6.5), (2.2, 1.6, 2.2))],
+        crates: (-10.5, 0.00, 6.5),
+    ),
+    "burrow_cellars.pad": (
+        place: "burrow_cellars",
+        area: [Volume("pad_1"), Box((-20.0, 1.47, -3.2), (2.2, 1.6, 2.2))],
+        crates: (-20.0, -0.03, -3.2),
+    ),
+    "burrow_through.pad": (
+        place: "burrow_through",
+        area: [Volume("pad_1"), Box((2.0, 1.51, -16.0), (2.2, 1.6, 2.2))],
+        crates: (2.0, 0.01, -16.0),
+    ),
+    "burrow_ledges.pad": (
+        place: "burrow_ledges",
+        area: [Volume("pad_1"), Box((-21.5, 1.47, -6.0), (2.2, 1.6, 2.2))],
+        crates: (-21.5, -0.03, -6.0),
+    ),
+    "picked_clean.pad": (
+        place: "picked_clean",
+        area: [Volume("pad_1"), Box((-8.0, 1.50, -4.4), (2.2, 1.6, 2.2))],
+        crates: (-8.0, 0.00, -4.4),
+    ),
+    "slow_puncture.pad": (
+        place: "slow_puncture",
+        area: [Volume("pad_1"), Box((1.2, 1.50, 6.0), (2.2, 1.6, 2.2))],
+        crates: (1.2, 0.00, 6.0),
+    ),
+    "second_crop.pad": (
+        place: "second_crop",
+        area: [Volume("pad_1"), Box((-4.6, 1.50, -19.0), (2.2, 1.6, 2.2))],
+        crates: (-4.6, 0.00, -19.0),
+    ),
+    "keel_up.pad": (
+        place: "keel_up",
+        area: [Volume("pad_1"), Box((3.0, 1.50, -15.7), (2.2, 1.6, 2.2))],
+        crates: (3.0, 0.00, -15.7),
+    ),
+    "windfall.pad": (
+        place: "windfall",
+        area: [Volume("pad_1"), Box((1.0, 1.50, 0.0), (2.2, 1.6, 2.2))],
+        crates: (1.0, 0.00, 0.0),
+    ),
+    "tall_story.pad": (
+        place: "tall_story",
+        area: [Volume("pad_1"), Box((-4.1, 1.50, 8.7), (2.2, 1.6, 2.2))],
+        crates: (-4.1, 0.00, 8.7),
+    ),
+    "harrow_refinery.pad": (
+        place: "harrow_refinery",
+        area: [Volume("pad_1"), Box((-5.0, 1.50, 18.0), (2.2, 1.6, 2.2))],
+        crates: (-5.0, 0.00, 18.0),
+    ),
+    "ostrell_bastion.pad": (
+        place: "ostrell_bastion",
+        area: [Volume("pad_main"), Box((-16.5, 1.50, -29.5), (2.2, 1.6, 2.2))],
+        crates: (-16.5, 0.00, -29.5),
+    ),
+    "lantern_drum_two.pad": (
+        place: "lantern_drum_two",
+        area: [Volume("pad_1"), Box((-7.5, 1.50, -53.0), (2.2, 1.6, 2.2))],
+        crates: (-7.5, 0.00, -53.0),
+    ),
+    "lantern_high_table.pad": (
+        place: "lantern_high_table",
+        area: [Volume("pad_1"), Box((-14.5, 1.50, 44.8), (2.2, 1.6, 2.2))],
+        crates: (-14.5, 0.00, 44.8),
+    ),
+    "lantern_lost_drum.pad": (
+        place: "lantern_lost_drum",
+        area: [Volume("pad_1"), Box((0.0, 1.50, 6.0), (2.2, 1.6, 2.2))],
+        crates: (0.0, 0.00, 6.0),
+    ),
+    "reefwright_shell.pad": (
+        place: "reefwright_shell",
+        area: [Volume("pad_harbour"), Box((14.7, 1.50, -33.8), (2.2, 1.6, 2.2))],
+        crates: (14.7, 0.00, -33.8),
+    ),
+    "stackhouse.pad": (
+        place: "stackhouse",
+        area: [Volume("pad_1"), Box((-14.6, 1.50, -10.7), (2.2, 1.6, 2.2))],
+        crates: (-14.6, 0.00, -10.7),
+    ),
+    "odd_lot.pad": (
+        place: "odd_lot",
+        area: [Volume("pad_1"), Box((3.4, 1.50, -17.0), (2.2, 1.6, 2.2))],
+        crates: (3.4, 0.00, -17.0),
+    ),
+    "false_bottom.pad": (
+        place: "false_bottom",
+        area: [Volume("pad_1"), Box((2.0, 1.50, -27.5), (2.2, 1.6, 2.2))],
+        crates: (2.0, 0.00, -27.5),
+    ),
+    "burrow.pad": (
+        place: "burrow",
+        area: [Volume("pad_1"), Box((-16.0, 1.50, 16.8), (2.2, 1.6, 2.2))],
+        crates: (-16.0, 0.00, 16.8),
+    ),
+    "burrow_prospect.pad": (
+        place: "burrow_prospect",
+        area: [Volume("pad_1"), Box((5.0, 1.50, -5.5), (2.2, 1.6, 2.2))],
+        crates: (5.0, 0.00, -5.5),
+    ),
+    "burrow_listener.pad": (
+        place: "burrow_listener",
+        area: [Volume("pad_1"), Box((-6.3, 1.50, -3.5), (2.2, 1.6, 2.2))],
+        crates: (-6.3, 0.00, -3.5),
+    ),
+    "burrow_old_four.pad": (
+        place: "burrow_old_four",
+        area: [Volume("pad_1"), Box((-8.4, 1.50, -3.7), (2.2, 1.6, 2.2))],
+        crates: (-8.4, 0.00, -3.7),
+    ),
+    "burrow_hollow.pad": (
+        place: "burrow_hollow",
+        area: [Volume("pad_1"), Box((-6.3, 1.50, -38.5), (2.2, 1.6, 2.2))],
+        crates: (-6.3, 0.00, -38.5),
+    ),
+    "first_landing.pad": (
+        place: "first_landing",
+        area: [Volume("pad_1"), Box((-0.0, 1.50, 36.0), (2.2, 1.6, 2.2))],
+        crates: (-0.0, 0.00, 36.0),
+    ),
+    "the_patience.pad": (
+        place: "the_patience",
+        area: [Volume("pad_1"), Box((-10.0, -15.00, 59.0), (2.2, 1.6, 2.2))],
+        crates: (-10.0, -16.50, 59.0),
+    ),
 }

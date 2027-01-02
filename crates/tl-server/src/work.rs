@@ -135,7 +135,7 @@ impl Built {
     fn part<'a>(&self, content: &'a Content, site: &str) -> Option<&'a Spot> {
         let spot = content.spots.get(site)?.all().find(|s| s.place == self.place.name)?;
         let port = &content.sites.get(site)?.station;
-        self.port.is_none_or(|p| p == port).then_some(spot)
+        self.port.is_none_or(|p| crate::stations::building(p) == crate::stations::building(port)).then_some(spot)
     }
     fn local(&self, pose: &Pose) -> Option<Pose> {
         (pose.frame == self.origin.frame).then(|| pose.into_frame(&self.origin, pose.frame))
@@ -721,7 +721,8 @@ impl Work {
         let site = site.filter(|s| built(s));
         let of = match site {
             Some(s) => content.spots.contains_key(s).then_some(s)?,
-            None => content.spots.keys().find(|s| built(s))?,
+            // The towns first, whatever the outposts are called.
+            None => content.spots.keys().filter(|s| built(s)).min_by_key(|k| k.ends_with(".pad") && tl_jobs::outposts::named(k.trim_end_matches(".pad")).is_some())?,
         };
         let far = |b: &&Built| near.map_or(0.0, |n| around.apart(&n, &b.origin));
         let all = self.built.iter().filter_map(|b| Some((b, b.part(content, of)?)));
@@ -957,7 +958,9 @@ mod tests {
             let pad = b.place.spawns.iter().find(|s| s.name.starts_with("pad_") || s.name == "ship_tern").unwrap();
             let on = b.out(pad.at + DVec3::Y * 0.2, pad.rot());
             for (key, site) in content.sites.iter().filter(|(k, _)| k.ends_with(".hangar") || k.ends_with(".pad") || k.ends_with(".hall")) {
-                assert_eq!(work.at_site(&content, key, &on, Use::HandOver), site.station == port, "{} of {port} for {key}", b.name);
+                // What is bought at an outpost waits outside, beside its pad, and never in a hangar.
+                let outside = key.strip_suffix(".pad").is_some_and(|k| tl_jobs::outposts::named(k).is_some());
+                assert_eq!(work.at_site(&content, key, &on, Use::HandOver), site.station == port && !outside, "{} of {port} for {key}", b.name);
                 seen += 1;
             }
         }

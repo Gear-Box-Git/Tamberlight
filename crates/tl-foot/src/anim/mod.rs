@@ -79,6 +79,8 @@ pub struct Gun {
     /// 1 with the eye behind the sights.
     pub aimed: f32,
     pub loading: Option<Loading>,
+    /// Where the right hand is when it works a bolt or a lever, in the gun's own space, and how much, 0..1. The gun stays.
+    pub work: Option<(Grip, f32)>,
 }
 
 /// A gun being loaded. Points and directions are in the gun's own space, which `turn` has turned.
