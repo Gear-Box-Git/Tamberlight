@@ -206,7 +206,7 @@ impl Hull {
             tube_lock: 0.0,
             launch_tube: false,
             quiet: FRESH,
-            fired: FRESH,
+            fired: 1e3,
             hurt_by: BTreeMap::new(),
             docked: false,
             beyond: None,
@@ -404,14 +404,15 @@ impl Combat {
         // A ship this near is seen from a window.
         const PLAIN: f64 = 2_500.0;
         let Some(them) = self.ships.get(&npc) else { return false };
-        if far < PLAIN {
+        // But not out of the thick of a storm.
+        if far < PLAIN * (1.0 - 0.6 * them.track.dust) {
             return true;
         }
         let Some(me) = watcher.and_then(|w| self.ships.get(&w)) else { return false };
         let sig = them.sys.signature(&them.spec, them.track.throttle, them.track.panels);
         // One that is shooting gives itself away.
         let loud = if them.quiet < 5.0 { 1.5 } else { 1.0 };
-        far < me.sys.sight(&me.spec, &sig) * loud
+        far < me.sys.sight(&me.spec, &sig) * loud * me.track.clear_to(&them.track)
     }
 
     /// First words about a ship to somebody who has just been shown it.
@@ -475,6 +476,9 @@ impl Combat {
         }
         self.sync_people(people);
         self.run_raiders(world, doors, next_id);
+        for h in self.ships.values_mut() {
+            h.track.dust = h.track.now().map_or(0.0, |p| world.weather_at(&p.pose, tick).dust);
+        }
         self.work_insides(world);
         self.shake_hands();
         // What flies already comes up to where the ships are now. What is fired now starts from there, and

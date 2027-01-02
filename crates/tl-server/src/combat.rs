@@ -143,7 +143,7 @@ impl<S: Storage> Game<S> {
         self.tell_ship_doors(ship, was);
     }
 
-    fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
+    pub(super) fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
         let combat = self.combat.as_ref().ok_or(Refusal::Invalid)?;
         // Someone who cannot pay it all gets it for what they have, but only if she cannot fly:
         // nobody is ever stuck.
@@ -240,7 +240,7 @@ impl<S: Storage> Game<S> {
             .zip(&opens)
             .zip(&names)
             .zip(&airs)
-            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
+            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: (s.at.is_some() && s.was.down) || self.at_a_workshop(s), dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -362,7 +362,7 @@ impl<S: Storage> Game<S> {
             Happened::Lost { ship } => {
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
-                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner).or(self.lent_to(ship))) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
                 if owner.is_some_and(|o| self.open_claim(ship, o)) {

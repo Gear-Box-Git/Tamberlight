@@ -75,6 +75,8 @@ pub enum FightAction {
     Forgive { crime: u64 },
     JoinMarshals,
     Shift { on: bool },
+    /// On shift and at a port: one of the patrol ships in `RecordCard::ships`, for as long as the shift lasts.
+    Borrow { model: String },
     /// Stop someone as a marshal. The server looks for the cause itself.
     Stop { who: EntityId },
     /// What to do about being stopped.
@@ -503,6 +505,8 @@ pub struct RecordCard {
     /// `None` without a badge.
     pub rank: Option<String>,
     pub on_shift: bool,
+    /// The patrol ships a marshal of this rank can borrow.
+    pub ships: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -523,6 +527,10 @@ pub enum FightEvent {
     /// What a locker or counter sells, and what is stored there.
     Shelf { rows: Vec<ShelfRow>, stored: Vec<StoredCard> },
     Record(RecordCard),
+    /// A patrol ship stands ready for this marshal on that pad.
+    Lent { model: String, pad: u16 },
+    /// Another inmate gave the player this many seconds of the time they had worked off.
+    Favour { by: EntityId, seconds: u32 },
     /// A shot that did no lasting harm hit someone it should not have.
     Warning,
     /// A guard or marshal has stopped the player, who has this long to answer. `fine` is what paying

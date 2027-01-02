@@ -7,6 +7,14 @@ extends Node
 const DOWN := {"Up": 0, "Down": 1, "Pressing": 2, "Still": 3, "GivenUp": 0}
 ## Seconds to bring a gun up, for people whose hands we are not told about.
 const RAISE := 0.35
+## Seconds in which a raised gun goes down before it is put away, or before the next is in the hands, and how far.
+## The server raises the next one meanwhile, so that one comes sooner. Faster than this the arms cannot follow.
+const LOWERS := Vector2(0.28, 0.66)
+const LOWERS_FOR_NEXT := Vector2(0.2, 0.47)
+## Seconds in which the left hand and the eye find their places on the next one.
+const FINDS := 0.25
+## Seconds without loading, as the server has it, before the player's own is over.
+const LOADS_ON := 0.15
 ## Most degrees that a gun trails behind its holder's eyes.
 const TRAILS := 7.0
 const HANDS_UP := [Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(-0.32, 1.78, -0.12)), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.32, 1.78, -0.12))]
@@ -37,6 +45,15 @@ class Someone:
 	var hat: Array[Node3D] = []
 	var stow: PackStow
 	var sling: GunSling
+	var leaving := false ## the gun in hand is about to make way for `gun_id`
+	var leaves := 0.0 ## in so many seconds
+	var lowers := Vector3.ONE ## of how many, how far down it goes, and how far up it was
+	var rehang := false ## the guns on them change then too
+	var loads := false ## the server has said that they are loading
+	var unloads := 0.0 ## and for how long it has not said so since
+	var found := 1.0 ## 0 to 1 since this gun came in the place of another
+	var places := [Vector3.ZERO, Vector3.ZERO] ## where the left hand and the eye were on a gun
+	var places_before := [Vector3.ZERO, Vector3.ZERO]
 	var raised := 0.0
 	var aimed := 0.0
 	var scoped := false
@@ -75,7 +92,7 @@ func hold(id: int, gun: Variant, how_held: String, lit := false) -> void:
 		s.gun_id = name
 		s.parts = parts
 		s.spec = Game.gun(name, PackedStringArray(parts)) if name != "" else {}
-		_drop_gun(s)
+		_put_away(s)
 
 
 func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> void:
@@ -108,7 +125,9 @@ func show_looks(id: int, looks: Array) -> void:
 func sling(id: int, guns: Array) -> void:
 	var s := _who(id)
 	s.guns = guns
-	if s.rig != null:
+	if s.leaving:
+		s.rehang = true
+	elif s.rig != null:
 		_hang_guns(s)
 
 
@@ -122,7 +141,7 @@ func set_wanted(id: int, value: bool) -> void:
 
 ## The player's own gun follows their input, not the server's echo of it.
 func mine(hold_now: String, hands: Dictionary, spec: Dictionary) -> void:
-	_mine = {"hold": hold_now, "sway": hands["sway"], "aim_s": spec.get("aim_s", 0.3)}
+	_mine = {"hold": hold_now, "sway": hands["sway"], "aim_s": spec.get("aim_s", 0.3), "loaded": hands.get("loaded", 1), "reloading": hands.get("reloading", false)}
 
 
 func forget(id: int) -> void:
@@ -182,6 +201,7 @@ func jolt(id: int, degrees: float) -> void:
 
 func gun_event(id: int, event: String, value: int, from_pack := false, empty := false) -> void:
 	var s := _who(id)
+	_take_up(s)
 	var g := gun_of(id)
 	if g == null:
 		return
@@ -193,6 +213,8 @@ func gun_event(id: int, event: String, value: int, from_pack := false, empty := 
 
 ## Where the shot leaves the gun, or the person's chest when they have none that can be seen.
 func muzzle(id: int) -> Vector3:
+	if _all.has(id):
+		_take_up(_all[id])
 	var g := gun_of(id)
 	if g != null and (g.is_visible_in_tree() or _all[id].scoped):
 		return g.point("muzzle").global_position
@@ -217,12 +239,9 @@ func step(dt: float, mine_id: int, limbs: Array, camera: Camera3D) -> void:
 		if rig == null:
 			_unlight(s)
 			continue
-		if s.gun == null and s.gun_id != "":
-			s.gun = GunModel.new()
-			rig.tool_mount().add_child(s.gun)
-			s.gun.build(s.gun_id, s.parts)
-			s.gun.set_feed(s.spec.get("feed", "Magazine"), s.spec.get("ammo", ""))
-			s.layer = -1
+		s.leaves -= dt
+		if s.leaves <= 0.0:
+			_take_up(s)
 		var inside := id == me and from_the_eyes(id, camera)
 		_pose(s, dt, id == me, inside)
 		_shine(s)
@@ -267,9 +286,12 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 		s.aimed = 0.0
 		return
 	s.gun.visible = s.rig.get_stance() != 3 # climbing: both hands are on the ladder
-	var held: String = _mine.get("hold", "Lowered") if own else s.hold
+	var held: String = "Lowered" if s.leaving else _mine.get("hold", "Lowered") if own else s.hold
 	var aim_time: float = maxf(0.12, s.spec.get("aim_s", 0.3))
-	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / maxf(0.1, s.spec.get("raise_s", RAISE)))
+	if s.leaving:
+		s.raised = s.lowers.z * (1.0 - s.lowers.y * smoothstep(0.0, s.lowers.x, s.lowers.x - s.leaves))
+	else:
+		s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt * clampf(s.found * 3.0, 0.15, 1.0) / maxf(0.1, s.spec.get("raise_s", RAISE)))
 	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" and not s.gun.loading.active else 0.0, dt / aim_time)
 	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / maxf(0.05, s.spec.get("settle_s", 0.2) * 0.4)))
 	var eye := s.gun.eye_shouldered(not inside, s.rig.has_helmet())
@@ -280,14 +302,36 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	var turn := Basis.from_euler(Vector3(deg_to_rad(off.y + s.jolt * 0.35), deg_to_rad(-off.x), 0))
 	s.gun.transform = Transform3D(turn, eye - turn * eye + Vector3(0, 0, minf(s.jolt * s.spec.get("shove", 0.01), 0.07)))
 	var left := s.gun.to_local(s.gun.point("hand_left").global_position)
-	s.rig.set_gun(s.gun.transform * left, eye, smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
+	s.found = minf(1.0, s.found + dt / FINDS)
+	var k := smoothstep(0.0, 1.0, s.found)
+	s.places = [(s.places_before[0] as Vector3).lerp(s.gun.transform * left, k), (s.places_before[1] as Vector3).lerp(eye, k)]
+	s.rig.set_gun(s.places[0], s.places[1], smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
 	var l := s.gun.loading
-	if own:
-		s.gun.hold_open(_mine.get("loaded", 1) == 0 and not l.active)
+	if own and not s.leaving:
+		_own_loading(s, l, dt)
+	l.shown = s.gun.visible
 	l.own_eyes = inside
 	l.step(dt, s.rig.left_mount())
 	# As the right hand has it, which the sway of the gun has turned a little.
 	s.rig.set_loading(l.turn, l.shift, s.gun.transform * l.hand, turn * l.fingers, turn * l.palm, l.away, l.belt, l.grasp, l.look)
+	var w := s.gun.work
+	w.step(dt)
+	s.rig.set_working(s.gun.transform * w.hand, turn * w.fingers, turn * w.palm, w.away)
+
+
+## Of their own gun a player knows how many rounds are in it, and when loading was broken off, which nobody else is told.
+func _own_loading(s: Someone, l: GunLoading, dt: float) -> void:
+	if not l.active:
+		s.loads = false
+		s.unloads = 0.0
+		s.gun.hold_open(_mine.get("loaded", 1) == 0)
+	elif _mine.get("reloading", false):
+		s.loads = true
+		s.unloads = 0.0
+	elif s.loads:
+		s.unloads += dt
+		if s.unloads > LOADS_ON:
+			l.stop()
 
 
 ## Heavy guns come round after the eyes do.
@@ -388,6 +432,7 @@ func _cover(s: Someone) -> void:
 
 
 func _hang_guns(s: Someone) -> void:
+	s.rehang = false
 	if is_instance_valid(s.sling):
 		s.sling.free()
 	s.sling = null
@@ -414,9 +459,50 @@ func _undress(s: Someone) -> void:
 	s.hat.clear()
 
 
+## One gun does not turn into another before their face: it is lowered first.
+func _put_away(s: Someone) -> void:
+	if not is_instance_valid(s.gun) or s.how != "Up" or not s.gun.visible:
+		_drop_gun(s)
+	elif not s.leaving:
+		s.gun.loading.stop()
+		s.gun.work.call_off()
+		s.leaving = true
+		var how := LOWERS if s.gun_id == "" else LOWERS_FOR_NEXT
+		s.lowers = Vector3(how.x * lerpf(0.3, 1.0, s.raised), how.y, s.raised)
+		s.leaves = s.lowers.x
+
+
+## The gun that they have now is in their hands from here on.
+func _take_up(s: Someone) -> void:
+	var before: GunLoading = s.gun.loading if s.leaving and is_instance_valid(s.gun) else null
+	var worked: GunWork = s.gun.work if before != null else null
+	if s.leaving:
+		var up := s.raised if s.gun_id != "" else 0.0
+		_drop_gun(s)
+		s.raised = up # the next one comes up from there
+		s.places_before = s.places
+		s.found = 0.0 if s.gun_id != "" else 1.0
+	if s.rig == null:
+		return
+	if s.rehang:
+		_hang_guns(s)
+	if s.gun == null and s.gun_id != "":
+		s.gun = GunModel.new()
+		s.rig.tool_mount().add_child(s.gun)
+		s.gun.build(s.gun_id, s.parts)
+		s.gun.set_feed(s.spec.get("feed", "Magazine"), s.spec.get("ammo", ""))
+		if before != null:
+			s.gun.loading.carry_on(before)
+			s.gun.work.carry_on(worked)
+		s.layer = -1
+
+
 func _drop_gun(s: Someone) -> void:
 	_unlight(s)
+	s.leaving = false
+	s.found = 1.0
 	if is_instance_valid(s.gun):
+		s.gun.loading.stop() # what the hand carries is not the gun's child
 		s.gun.queue_free()
 	s.gun = null
 	s.raised = 0.0

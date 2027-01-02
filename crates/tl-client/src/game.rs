@@ -628,6 +628,20 @@ impl Game {
         docked.unwrap_or("").into()
     }
 
+    /// How `id` turns and goes at the moment that is drawn: `rot`, and `vel` as in `state_changed`. Empty if it is gone.
+    /// What `state_changed` tells is a tenth of a second ahead of the body on screen.
+    #[func]
+    fn motion_of(&self, id: i64) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let id = EntityId(id as u64);
+        if let (Some(at), Some(v)) = (self.view.pose(id), self.view.motion(id)) {
+            let three = |v: DVec3| varray![v.x, v.y, v.z];
+            out.set("rot", &varray![at.rot.x, at.rot.y, at.rot.z, at.rot.w]);
+            out.set("vel", &vdict! { "linear" => &three(v.linear), "angular" => &three(v.angular) });
+        }
+        out
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {
@@ -1073,7 +1087,7 @@ impl Game {
                 markers.push(marker((*name).to_owned(), at));
             }
             if at.distance(eye) < MARKS_SEEN {
-                shown.push(self.mark(m, i, rot * DVec3::Z, naming, true));
+                shown.push(self.mark(me, m, i, rot * DVec3::Z, naming, true));
             }
         }
         if let Some((marks, done, of)) = self.jobs.marks() {
@@ -1081,25 +1095,45 @@ impl Game {
                 // A gate faces the way through it: on from the last one, or towards the next.
                 let way = marks.get(i + 1).map(|n| n.pose().pos - m.pose().pos).or_else(|| Some(m.pose().pos - marks.get(i.checked_sub(1)?)?.pose().pos));
                 let facing = Pose { rot: DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z)), ..m.pose() };
-                let (Some((_, rot)), Some((at, _))) = (self.view.draw_pose(facing), self.view.draw_pose(m.aim())) else { break };
+                let aboard = self.part_aboard(me, m);
+                let (Some((_, rot)), Some((at, _))) = (self.view.draw_pose(aboard.unwrap_or(facing)), self.view.draw_pose(aboard.unwrap_or_else(|| m.aim()))) else { break };
+                let unseen = m.hides.is_some_and(|near| at.distance(eye) > near);
                 if i == 0 {
                     let n = done as usize;
                     let name = suspects.as_ref().filter(|_| m.look == Some(Look::Person)).and_then(|s| s.0.get(n)).map(|s| s.0);
                     let mut first = marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at);
                     first["landed"] = (m.by == By::Landed).into();
-                    markers.insert(0, first);
+                    if unseen && m.by != By::Ship {
+                        // Only about where it is, always to the same side of it.
+                        let off = DVec3::new(f64::from(done * 7 + 3).sin(), 0.0, f64::from(done * 5 + 1).cos()) * m.hides.unwrap_or(0.0) * 0.8;
+                        let about = Pose { pos: m.pose().pos + m.pose().rot * off, ..m.pose() };
+                        first = marker(format!("Look around here, {} of {of}", done + 1), self.view.draw_pose(about).map_or(at, |p| p.0));
+                    }
+                    if !(unseen && m.by == By::Ship) {
+                        markers.insert(0, first);
+                    }
                 }
                 // Nothing to see where only the landing counts.
-                if at.distance(eye) > MARKS_SEEN || m.by == By::Landed {
+                if at.distance(eye) > MARKS_SEEN || m.by == By::Landed || unseen {
                     break;
                 }
                 // Suspects are drawn above.
                 let body = suspects.is_none() || m.look != Some(Look::Person);
-                let mut it = self.mark(m, done as usize + i, rot * DVec3::Z, true, body);
+                let mut it = self.mark(me, m, done as usize + i, rot * DVec3::Z, true, body);
                 it["next"] = json!(i == 0);
                 shown.push(it);
             }
         }
+        for (i, (name, m)) in self.jobs.choices().iter().enumerate() {
+            let pose = self.part_aboard(me, m).unwrap_or_else(|| m.aim());
+            let Some((at, rot)) = self.view.draw_pose(pose) else { continue };
+            markers.push(marker((*name).to_owned(), at));
+            if at.distance(eye) < MARKS_SEEN {
+                shown.push(self.mark(me, m, i, rot * DVec3::Z, true, true));
+            }
+        }
+        into["eyes"] = self.eyes(eye);
+        into["riders"] = self.riders(me);
         // On foot, client/boot/boot.gd puts these after its own.
         into["leads"] = markers.clone().into();
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
@@ -1109,16 +1143,59 @@ impl Game {
         into["marks"] = shown.into();
     }
 
+    /// Where a point aboard the ship that `me` is in, or flies, is. `None` for one anywhere else.
+    fn part_aboard(&self, me: EntityId, m: &Mark) -> Option<Pose> {
+        let spot = m.near.aboard()?;
+        let ship = self.ship_around(me)?;
+        let (words, seat) = spot.find();
+        let pos = tl_sim::cabin::cabin(self.ships.model(ship)?)?.spot(words, seat) + DVec3::from(m.at);
+        Some(Pose { frame: FrameId::Interior(ship), pos, rot: DQuat::IDENTITY })
+    }
+
+    fn ship_around(&self, me: EntityId) -> Option<EntityId> {
+        if self.ships.model(me).is_some() {
+            return Some(me);
+        }
+        if let FrameId::Interior(ship) = self.view.latest(me)?.pose.frame { Some(ship) } else { None }
+    }
+
+    /// Whoever the job in hand has to stay out of sight of, where they are now and how far they see.
+    fn eyes(&self, from: DVec3) -> Value {
+        let Some((watch, _)) = self.jobs.twist().and_then(|(t, stage)| Some((t.watch.as_ref()?, stage))).filter(|(w, stage)| w.on(*stage)) else { return json!([]) };
+        let one = |e: &tl_jobs::twists::Eye| {
+            let (pose, way) = e.at(self.view.now());
+            let (at, rot) = self.view.draw_pose(pose)?;
+            let (way, up) = (rot * way, rot * DVec3::Y);
+            let people = e.sees == tl_jobs::twists::Sees::People;
+            let near = at.distance(from) < if people { 400.0 } else { MARKS_SEEN * 2.0 };
+            near.then(|| json!({ "name": e.name, "people": people, "moves": e.speed, "reach": e.reach, "quiet": e.quiet, "distance": at.distance(from), "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] } }))
+        };
+        watch.eyes.iter().filter_map(one).collect()
+    }
+
+    /// The people who travel aboard on the job in hand, by the seats they have.
+    fn riders(&self, me: EntityId) -> Value {
+        let Some((care, _)) = self.jobs.twist().and_then(|(t, stage)| Some((t.care.as_ref()?, stage))).filter(|(c, stage)| c.on(*stage)) else { return json!([]) };
+        let Some((ship, cabin)) = self.ship_around(me).and_then(|s| Some((s, tl_sim::cabin::cabin(self.ships.model(s)?)?))) else { return json!([]) };
+        let seats = cabin.passengers().take(care.riders.into());
+        seats.enumerate().filter_map(|(i, s)| {
+            let (at, rot) = self.view.draw_pose(Pose { frame: FrameId::Interior(ship), pos: s.pos, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, s.faces.normalize_or(DVec3::NEG_Z)) })?;
+            let (way, up) = (rot * DVec3::NEG_Z, rot * DVec3::Y);
+            Some(json!({ "who": i, "seat": s.name, "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] } }))
+        }).collect()
+    }
+
     /// One point as `JobMarks` draws it. `who` tells people apart. Without `body` there is only the ring.
-    fn mark(&self, m: &Mark, who: usize, way: DVec3, ring: bool, body: bool) -> serde_json::Value {
-        let (at, rot) = self.view.draw_pose(m.pose()).unwrap_or_default();
+    fn mark(&self, me: EntityId, m: &Mark, who: usize, way: DVec3, ring: bool, body: bool) -> serde_json::Value {
+        let aboard = self.part_aboard(me, m);
+        let (at, rot) = self.view.draw_pose(aboard.unwrap_or_else(|| m.pose())).unwrap_or_default();
         let up = rot * DVec3::Y;
-        let (aim, _) = self.view.draw_pose(m.aim()).unwrap_or_default();
+        let (aim, _) = self.view.draw_pose(aboard.unwrap_or_else(|| m.aim())).unwrap_or_default();
         let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
         let look = m.look.filter(|_| body).map(|l| format!("{l:?}")).unwrap_or_default();
         json!({
             "position": { "Vector3": [at.x, at.y, at.z] }, "aim": { "Vector3": [aim.x, aim.y, aim.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] },
-            "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool,
+            "radius": m.tall.unwrap_or(m.radius), "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool,
             "look": look, "over": if m.look == Some(Look::Person) { 2.1 } else { 0.0 }, "who": who, "ring": ring, "next": ring,
         })
     }

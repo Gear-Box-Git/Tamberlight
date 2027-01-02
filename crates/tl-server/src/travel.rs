@@ -14,7 +14,7 @@ use tl_match::Why;
 /// [`Game::may_leave`]. Friends and companies stay: see `cluster.rs`.
 const OF_PEOPLE: &[&str] = &[KIND_PERSON, "fighter", crate::deals::KIND_TRADER, crate::tales::KIND_STORY, KIND_NOTES, "craft_person", crate::make::KIND_NAME];
 const OF_THINGS: &[&str] = &[KIND_SHIP, KIND_CRATE, KIND_SYSTEMS, KIND_WICK, "gear", "craft_made", "craft_crate"];
-const OF_JOBS: &[&str] = &[crate::marks::KIND_CLOCK, crate::cases::KIND_CASE];
+const OF_JOBS: &[&str] = &[crate::marks::KIND_CLOCK, crate::cases::KIND_CASE, crate::twists::KIND_TWIST];
 /// These keys begin with whose goods they are.
 const OF_GOODS: &[&str] = &["craft_heap"];
 /// Ticks for which a fight between ships is remembered.
@@ -63,6 +63,7 @@ impl<S: Storage> Game<S> {
         parcel.records.extend(self.fight.iter().flat_map(|f| who.iter().map(|a| f.papers(*a))));
         self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
         self.marks.iter_mut().for_each(|m| going.iter().for_each(|j| m.gone(*j)));
+        self.twists.iter_mut().for_each(|t| going.iter().for_each(|j| t.gone(*j)));
         self.cases.iter_mut().for_each(|c| going.iter().for_each(|j| c.gone(*j)));
         let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item) || s.lent && who.contains(&s.owner)).map(|(id, _)| *id).collect();
         for ship in gone {
@@ -231,6 +232,7 @@ impl<S: Storage> Game<S> {
         self.wicks.iter_mut().for_each(|w| w.moved_in(rows(KIND_WICK)));
         self.marks.iter_mut().for_each(|m| m.moved_in(rows(crate::marks::KIND_CLOCK)));
         self.cases.iter_mut().for_each(|c| c.moved_in(rows(crate::cases::KIND_CASE)));
+        self.twists.iter_mut().for_each(|t| t.moved_in(rows(crate::twists::KIND_TWIST)));
         self.animals.iter_mut().for_each(|a| a.moved_in(rows(KIND_NOTES)));
         if let Some(Err(e)) = self.fight(|f, h| f.moved_in(h)) {
             log("the law and gear from another server", e);

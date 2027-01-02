@@ -1,5 +1,5 @@
 """python3 -m unittest discover -s tools/build"""
-import contextlib, io, os, re, subprocess, tempfile, unittest
+import contextlib, io, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -306,6 +306,31 @@ class Areas(unittest.TestCase):
         listed = re.search(r"^  art:.*?part: \[(.*?)\]", ci, re.M | re.S)[1].split(", ")
         self.assertEqual(listed, [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)])
         self.assertEqual(train.area("check / art (1/2)"), touches.AREAS["art"])
+
+    @unittest.skipIf(os.name == "nt", "needs a shell script")
+    def test_a_rust_test_that_hangs_is_stopped_and_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            program = Path(d, "t")
+            program.write_text("#!/bin/sh\necho 'test quick has been running for over 60 seconds'\necho 'test quick ... ok'\n"
+                               "echo 'test stuck::here has been running for over 60 seconds'\nexec sleep 30\n")
+            program.chmod(0o755)
+            with mock.patch.object(rust_tests, "LONGEST", 1):
+                name, got, _ = rust_tests.run("tl-server", "online", str(program), Path(d))
+        self.assertEqual(name, "tl-server online (stopped after 1 s, still in stuck::here)")
+        self.assertTrue(got.returncode and "quick ... ok" in got.stdout)
+
+    def test_an_import_that_stands_still_is_stopped_and_tried_again(self):
+        def python(code):
+            return [sys.executable, "-uc", "import time\n" + code]
+
+        stuck = python("print('a.jpg')\nwhile True: print('b.jpg'); time.sleep(.1)")
+        busy = python("for i in range(25): print(i, 'jpg'); time.sleep(.1)")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertTrue(build.checked(stuck, 60, forgive=build.GONE, still=1))
+            self.assertFalse(build.checked(busy, 60, forgive=build.GONE, still=1))
+            with self.assertRaises(SystemExit):
+                build.checked(stuck, 60, still=1)
+        self.assertIn("a.jpg", said.getvalue())
 
     def test_the_shares_of_the_rust_tests_leave_nothing_out(self):
         for package, folder in (("tl-bots", "tests"), ("tl-server", "crates/tl-server/tests")):

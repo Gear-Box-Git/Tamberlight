@@ -7,6 +7,7 @@ from ..kit import drift
 from ..kit.mesh import Mesh, _rgb, align_y, rx, ry
 from ..kits import burrow as B
 from ..kits import props_burrow as pb
+from ..kits import props_lantern as pl
 
 WARM_LIGHT = "#FFC98A"
 FLAT = rx(-90)
@@ -286,11 +287,11 @@ class Walls:
     def fix(self, draw, side, a, y, *args, off=0.0, **k):
         draw(self.m, self.at(side, a, y, off), self.face[side], *args, **k)
 
-    def boards(self, sides, color, arch=2.3, high=1.06):
-        """Painted boards to waist height under a timber rail. They stop short of the arch."""
+    def boards(self, sides, color, arch=2.3, high=1.06, arches="n"):
+        """Painted boards to waist height under a timber rail. They stop short of the arch, on the sides that have one."""
         h = self.half
         for side in sides:
-            for a, b in ((-h + 0.03, -arch), (arch, h - 0.03)) if side == "n" else ((-h + 0.03, h - 0.03),):
+            for a, b in ((-h + 0.03, -arch), (arch, h - 0.03)) if side in arches else ((-h + 0.03, h - 0.03),):
                 n = round((b - a) / 0.2)
                 w = (b - a) / n
                 self.m.box("timber_dark", (b - a, high - 0.02, 0.016), self.at(side, (a + b) / 2, high / 2, 0.006), ry(self.face[side]), bevel=0, color=0.6)  # dark joints
@@ -314,6 +315,10 @@ class Walls:
         for s in (a - w / 2 - 0.04, a + w / 2 + 0.04):
             self.m.rod("timber", r(s, 0.0, -0.016), r(s, 0.075, -0.016), 0.01, seg=10, caps=True)
         B.quilt(self.m, w, h, self.at(side, a, y, 0.04), ry(self.face[side]) @ rx(90), B.QUILTS[i % len(B.QUILTS)], seed=i)
+
+    def herbs(self, side, a, cols, rows=1, first=0, y=1.78):
+        """Pressed plants in frames, hung in rows."""
+        pl.specimens(self.m, self.at(side, a, y, 0.002), self.face[side], cols, rows, first)
 
     def board(self, side, a, sheets, y=1.72):
         n = len(sheets)
@@ -345,6 +350,7 @@ def family_room(p, at, yaw, i, beds, bare=False):
     r = Walls(p, m, at, 3.0, yaw + 180)
     r.boards("wen", (OCHRE, SAGE, ROSE, BLUE, "#A58A6A", "#7C8C5C")[i % 6], 1.9, 0.98)
     r.quilt("w", 1.2, 1.9, 1.4, 1.2, i + 1)
+    r.fix(pb.sampler, "w", -2.05, 1.72, i)
     r.put("bw_hooks_2", "e", 0.7, 0.04)
     r.fix(pb.clock, "n", 2.45, 2.1, hour=(5 * i + 7) % 12, minute=(17 * i) % 60)
     kind = ("b_map", "b_cards", "b_find", "b_wed", "b_school", "b_quilt", "b_year", "b_soup", "b_listen", "b_birth")
@@ -430,7 +436,8 @@ def wall(m, w, h, holes, rot, at, mat=B.STONE, color=B.WARM, t=0.4, rings=True):
     low = [k for k in holes if k[1] == 0]
     if low:
         out = np.vstack([out, *[(B.ARCH + [x, 0])[::-1] for x, _ in sorted(low)]])
-    B.upright(q, mat, out, t, (0, 0, -t), holes=[B.ARCH + [x, y] for x, y in holes if y > 0], color=color)
+    # an arch above the ground is cut a hair low, because a tunnel's own floor lies in it
+    B.upright(q, mat, out, t, (0, 0, -t), holes=[B.ARCH + [x, y - 0.012] for x, y in holes if y > 0], color=color)
     for i, (x, y) in enumerate(holes if rings else ()):
         g = Mesh()
         B.hoop(g, B.ARCH, 0.5, 0.34, 0.068, seed=3 + i)
@@ -450,6 +457,20 @@ def stairwell(p, name, at, yaw=0, storeys=3):
     wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2))
     for x, a in ((-W / 2, 90), (W / 2, -90)):
         wall(s, D, H, [], ry(a), (x, 0, 0))
+        # boards along the foot of the rock, and a lead with its clips that joins the lamps
+        s.box("timber_dark", (0.03, 1.0, D - 0.06), (x - math.copysign(0.015, x), 0.5, 0), bevel=0)
+        for i in range(39):
+            s.box("white", (0.02, 0.9, 0.188), (x - math.copysign(0.038, x), 0.55, -3.8 + 0.2 * i), bevel=0.003, color=np.asarray(B._rgb(SAGE)) * (0.92 + 0.03 * (i * 7 % 5)))
+        s.box("timber", (0.05, 0.05, D - 0.06), (x - math.copysign(0.04, x), 1.02, 0), bevel=0.004)
+    s.tube("rubber", [(-W / 2 + 0.03, 1.05, 0.2), (-W / 2 + 0.03, H - 0.05, 0.2)], 0.014, 8)
+    for i in range(int(H)):
+        s.box("steel_satin", (0.02, 0.03, 0.06), (-W / 2 + 0.03, 1.3 + i * 0.98, 0.2), bevel=0.002)
+    for i in range(storeys - 1):  # how high you have come, on the wall you climb towards
+        e = -1 if i % 2 == 0 else 1
+        face = ry(0 if e < 0 else 180)
+        o = np.array([0, 4.0 * (i + 1), e * D / 2])
+        s.text("white", f"{4 * (i + 1)} m", 0.62, o + face @ np.array([0.95, 1.55, 0.006]), face, 0.008, B.SERIF, color=(0.86, 0.80, 0.68))
+        pb.sampler(s, o + face @ np.array([-0.35, 1.72, 0.002]), 0 if e < 0 else 180, seed=i + 1)
     s.box(B.STONE, (W, 0.4, D), (0, H + 0.2, 0), bevel=0, color=B.WARM, solid=True)
     s.box("concrete", (W, 0.3, D), (0, -0.15, 0), bevel=0, color=(0.62, 0.52, 0.42))
     s.collide((W + 0.2, 0.3, D + 0.2), (0, -0.15, 0))

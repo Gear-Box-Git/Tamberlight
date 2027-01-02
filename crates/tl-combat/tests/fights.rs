@@ -7,7 +7,7 @@ use tl_core::{msg::Refusal, ship::PilotInput, EntityId, FrameId, Pose, Tick, TIC
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::{step_ship, AllDoors};
 use tl_systems::{missiles::Decoy, Damage, Event, Hit, Job, Order, PartKind, Preset, Status};
-use tl_world::World;
+use tl_world::{body, World};
 
 const TERN: EntityId = EntityId(1);
 const ANN: EntityId = EntityId(10);
@@ -364,6 +364,28 @@ fn hidden_ships_show_once_the_scanner_reaches_them() {
     assert!(!s.combat.spots(Some(TERN), id, 30_000.0));
     assert!(s.combat.spots(Some(TERN), id, 2_000.0) && s.combat.spots(None, id, 2_000.0));
     assert!(!s.combat.spots(None, id, 6_000.0), "nobody on foot sees that far");
+}
+
+#[test]
+fn a_storm_hides_ships_from_scanners_and_seekers() {
+    let mut s = Sim::new("tern", 11);
+    s.tick = Tick(0);
+    // Two kilometres up, in the middle of Oru's storm and then a hundred degrees round from it, 4 km from a raider each time.
+    let (mid, _) = s.world.storm_tracks(body::ORU, s.tick)[0];
+    let mut seen = Vec::new();
+    for dir in [mid, DQuat::from_rotation_y(1.7) * mid] {
+        let high = s.world.body(body::ORU).unwrap().radius + 2_000.0;
+        let east = DVec3::Y.cross(dir).normalize();
+        s.ship.pose = Pose { frame: FrameId::Body(body::ORU), pos: dir * high, rot: DQuat::IDENTITY };
+        s.ship.vel = Default::default();
+        let at = Pose { pos: s.ship.pose.pos + east * 4_000.0, ..s.ship.pose };
+        let next = &mut s.next;
+        let id = s.combat.raider(&s.world, "stoat", &at, Default::default(), &mut || { *next += 1; EntityId(*next) }).unwrap();
+        s.step();
+        seen.push((s.combat.spots(Some(TERN), id, 4_000.0), s.combat.spots(Some(TERN), id, 2_000.0), s.combat.spots(Some(TERN), id, 900.0)));
+    }
+    assert_eq!(seen[0], (false, false, true), "in the storm nothing shows until it is right there");
+    assert_eq!(seen[1], (true, true, true), "and out of it all of that does");
 }
 
 #[test]

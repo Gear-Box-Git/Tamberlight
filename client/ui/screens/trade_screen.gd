@@ -107,7 +107,7 @@ func owned(good: String) -> Array:
 func fill_lists() -> void:
 	_title.text = "Buy and sell"
 	var s := shop()
-	_sub.text = "%s, %s of each sale goes to the port" % [s["place"], UiWords.percent(s["tax"])] if not s.is_empty() else ""
+	_sub.text = "%s, %s of each sale goes to the port" % [s["place"] if s.get("outpost") == null else "%s, with goods from %s" % [s["outpost"], s["place"]], UiWords.percent(s["tax"])] if not s.is_empty() else ""
 	for g: String in [ALL, MINE, GEAR, CARGO, STALLS, WANTED, KEPT]:
 		var n := listed(g).size()
 		if n > 0 or not g in [GEAR, CARGO, KEPT]:

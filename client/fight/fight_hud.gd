@@ -208,13 +208,13 @@ func _show_stop(size: Vector2, foot: bool, on: bool) -> void:
 		left = 24.0
 	var right := size.x - 24.0
 	var wide := minf(UiStyle.px(460), right - left) - 28.0
-	var answers := fight.answers() if foot else []
+	var answers := fight.answers() if fight.can_answer() else []
 	var shape := hash([stop["by"], stop["why"], answers, wide, UiStyle.px(UiStyle.SIZE_BODY), foot])
 	if shape != _stop_shape:
 		_stop_shape = shape
-		_stop_by.text = FightWords.stopped_by(fight.ui.link.names.get(stop["by"], ""))
+		_stop_by.text = fight.stopper()
 		_stop_why.text = FightWords.WHY.get(stop["why"], "")
-		_stop_note.text = FightWords.stop_note(stop["why"], stop["seconds"]) if foot else "Leave the seat to answer."
+		_stop_note.text = FightWords.ship_note(stop["seconds"]) if stop["ship"] != "" else FightWords.stop_note(stop["why"], stop["seconds"]) if foot else "Leave the seat to answer."
 		UiHudDraw.fold(_stop_by, wide, UiStyle.SIZE_HEADING, true)
 		UiHudDraw.fold(_stop_why, wide, UiStyle.SIZE_BODY)
 		UiHudDraw.fold(_stop_note, wide, UiStyle.SIZE_SMALL)
@@ -235,6 +235,8 @@ func _show_stop(size: Vector2, foot: bool, on: bool) -> void:
 	var hints := fight.ui.hud.hints
 	if hints.is_visible_in_tree() and hints.size.x > 1 and hints.position.x < x + tall.x:
 		floor_y = minf(floor_y, hints.position.y - 8.0)
+	if not foot and stop["ship"] != "":
+		x = maxf(left, right - tall.x) # clear of the crosshair, where the job usually stands
 	_stop.size = tall
 	_stop.position = Vector2(x, maxf(8.0, floor_y - tall.y) if foot else size.y * 0.2).round()
 	fight.ui.hud.markers.cover = Rect2(_stop.position, tall)

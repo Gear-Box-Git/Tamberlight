@@ -100,6 +100,30 @@ impl Term {
     }
 }
 
+impl Cabin {
+    /// Where someone works on this part of a ship, at chest height: the panel, bed or kitchen whose name has
+    /// one of these words in it. Without any, the middle of the room named so, or of the biggest one.
+    /// With `seat`, that of its seats which are not the pilot's comes first.
+    pub fn spot(&self, words: &[&str], seat: Option<u8>) -> DVec3 {
+        let free = |n: u8| self.passengers().nth(n.into()).map(|s| s.pos + DVec3::Y * 0.9);
+        if let Some(at) = seat.and_then(free) {
+            return at;
+        }
+        let term = |w: &&str| self.terms.iter().find(|t| t.name.contains(*w)).map(|t| t.pos);
+        let room = |w: &&str| self.rooms.iter().find(|r| r.name.contains(*w));
+        let big = || self.rooms.iter().max_by(|a, b| (a.max - a.min).element_product().total_cmp(&(b.max - b.min).element_product()));
+        let middle = |r: &Room| ((r.min + r.max) * 0.5).with_y(r.min.y + 1.2);
+        words.iter().find_map(term).or_else(|| words.iter().find_map(room).or_else(big).map(middle)).unwrap_or_default()
+    }
+}
+
+impl Cabin {
+    /// The seats that are not the pilot's.
+    pub fn passengers(&self) -> impl Iterator<Item = &Seat> {
+        self.seats.iter().filter(|s| s.name != "seat_pilot")
+    }
+}
+
 /// The foot of a ramp or stair, or a place on the ground to climb from.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Entry {

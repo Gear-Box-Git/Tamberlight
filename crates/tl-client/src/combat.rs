@@ -140,6 +140,7 @@ impl Combat {
             }
             Tell::Away { name, share } => json!({ "type": "Away", "text": format!("{name} got away. {share} credits for seeing her off"), "tone": "good" }),
             Tell::Sold { name, share } => json!({ "type": "Sold", "text": format!("The harbour has bought {name}. {share} credits for each of you"), "tone": "good" }),
+            Tell::Workshop(d) => json!({ "type": "Workshop", "price": d.as_ref().map(|d| d.quote.price), "left": d.and_then(|d| d.left) }),
             Tell::Prize { ship, held, taken, locked } => {
                 let c = self.contacts.get(&ship)?;
                 // Where the clamps go: round the door of each, a pair for each corner.

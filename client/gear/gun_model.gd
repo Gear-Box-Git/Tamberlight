@@ -23,6 +23,9 @@ const DEEP_HANDLES := {"ostrell_sp2": 1.45, "dray_courier": 1.35, "kettle_pocket
 const HAMMER_FALLS := {"kettle_lever": 52.0}
 const BY_HAND := {"harrow_breaker": "pump", "harrow_tamper": "pump", "dray_porter": "pump", "kettle_lever": "lever", "cal_sporting": "bolt_handle"}
 
+## Gap of a shot whose action takes as long as working it after loading may: 0.45 s less the hand's way back.
+const WORKS := 0.34
+
 var id := ""
 var _model: Node3D
 var _rest := {}
@@ -35,6 +38,9 @@ var _dirt := 0.05
 var _held_open := false
 ## Its loading, for whoever holds it.
 var loading: GunLoading
+## The right hand on its lever or bolt.
+var work: GunWork
+var _ways: Dictionary[String, Array] = {} ## where each piece that is worked by hand began, and its keys
 
 
 func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wear := 0.2, dirt := 0.05) -> void:
@@ -43,6 +49,7 @@ func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wea
 	_fitted.clear()
 	_moves.clear()
 	_rest.clear()
+	_ways.clear()
 	id = gun
 	_paint = paint
 	_wear = wear
@@ -63,6 +70,7 @@ func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wea
 			_butt = maxf(_butt, (model_space(mesh) * mesh.get_aabb()).end.z)
 	_held_open = false
 	loading = GunLoading.new(self)
+	work = GunWork.new(self)
 
 
 ## How it is loaded, from what tl-gear says of it.
@@ -112,9 +120,12 @@ func show_event(event: StringName, value := 0, gap := 0.1) -> void:
 			loading.moment(event)
 			# A pump or a lever puts the first round in the chamber. Bolts and slides are drawn by the hand.
 			if BY_HAND.get(id, "") in ["pump", "lever"]:
-				_shot_action(0.5)
+				_shot_action(WORKS, GunLoading.RETURNS_TO_PUMP)
 		&"Cleared":
-			_cycle_bolt(0.25)
+			if BY_HAND.has(id):
+				_shot_action(WORKS)
+			else:
+				_cycle_bolt(0.25)
 
 
 ## Pieces that are away from where they rest. Empty once everything has settled.
@@ -138,7 +149,7 @@ func _shot(gap: float) -> void:
 
 
 ## The action goes back and forward, by itself or by hand.
-func _shot_action(gap: float) -> void:
+func _shot_action(gap: float, wait := 0.12) -> void:
 	match BY_HAND.get(id, ""):
 		"":
 			# Break-open guns do nothing until they are opened.
@@ -146,16 +157,18 @@ func _shot_action(gap: float) -> void:
 				_cycle_bolt(minf(gap * 0.85, 0.09))
 		"pump":
 			var t := minf(gap * 0.35, 0.22)
-			_go("pump", [[0.12, Vector3.ZERO, Vector3.ZERO], [t, Vector3(0, 0, 0.075), Vector3.ZERO], [t, Vector3.ZERO, Vector3.ZERO]])
-			_cycle_bolt(t * 2, 0.12)
+			_go("pump", [[wait, Vector3.ZERO, Vector3.ZERO], [t, Vector3(0, 0, 0.075), Vector3.ZERO], [t, Vector3.ZERO, Vector3.ZERO]])
+			_cycle_bolt(t * 2, wait)
 		"lever":
 			var t := minf(gap * 0.35, 0.20)
-			_go("lever", [[0.10, Vector3.ZERO, Vector3.ZERO], [t, Vector3.ZERO, Vector3(52, 0, 0)], [t, Vector3.ZERO, Vector3.ZERO]])
+			_go("lever", [[0.10, Vector3.ZERO, Vector3.ZERO], [t, Vector3.ZERO, Vector3(52, 0, 0)], [t, Vector3.ZERO, Vector3.ZERO]], true)
+			work.begin("lever", 0.10, 0.10 + t * 2)
 			_cycle_bolt(t * 2, 0.10)
 		"bolt_handle":
 			# Lift, back, forward, down.
 			_go("bolt", [[0.15, Vector3.ZERO, Vector3.ZERO], [0.14, Vector3.ZERO, Vector3(0, 0, 55)], [0.18, Vector3(0, 0, 0.07), Vector3(0, 0, 55)],
-					[0.18, Vector3.ZERO, Vector3(0, 0, 55)], [0.14, Vector3.ZERO, Vector3.ZERO]])
+					[0.18, Vector3.ZERO, Vector3(0, 0, 55)], [0.14, Vector3.ZERO, Vector3.ZERO]], true)
+			work.begin("bolt", 0.15, 0.79)
 
 
 ## The bolt or slide this far back, in metres, and its handle this far up, 0 to 1.
@@ -168,10 +181,42 @@ func draw_bolt(back: float, lift := 0.0) -> void:
 func hold_open(yes: bool) -> void:
 	if not id in GunLoading.STAYS_BACK or point("bolt") == null or yes == _held_open:
 		return
-	if yes and _moves.has("bolt") and _moves["bolt"] and _moves["bolt"].is_running():
-		return # it is still going
 	_held_open = yes
-	draw_bolt((0.03 if point("hand_left").position.z > -0.05 else 0.043) if yes else 0.0)
+	# After the last shot it is on its way back, and stays there instead of shutting first.
+	slide_bolt((0.03 if point("hand_left").position.z > -0.05 else 0.043) if yes else 0.0, 0.03)
+
+
+## The bolt or slide goes this far back from wherever it is, in so many seconds.
+func slide_bolt(back: float, seconds: float) -> void:
+	_go("bolt", [[seconds, Vector3(0, 0, back), Vector3.ZERO]])
+
+
+## A piece goes back where it rests from wherever it is.
+func settle(piece: String, seconds: float) -> void:
+	var node := point(piece)
+	if node and not node.transform.is_equal_approx(_rest[piece]):
+		_go(piece, [[seconds, Vector3.ZERO, Vector3.ZERO]], piece in _ways)
+
+
+## Seconds since a piece that is worked by hand was set going, or less than nothing when something else has it.
+func moved_for(piece: String) -> float:
+	var tween: Tween = _moves.get(piece)
+	if tween == null or not tween.is_valid() or not _ways.has(piece) or _ways[piece][2] != tween:
+		return -1.0
+	return tween.get_total_elapsed_time()
+
+
+## Where such a piece is, in the gun's space, so many seconds after it was set going.
+func piece_at(piece: String, seconds: float) -> Transform3D:
+	var now: Transform3D = _ways[piece][0]
+	for key: Array in _ways[piece][1]:
+		var to := _target(piece, key[1], key[2])
+		if seconds < key[0]:
+			now = now.interpolate_with(to, (1.0 - cos(PI * seconds / key[0])) * 0.5)
+			break
+		now = to
+		seconds -= key[0]
+	return model_space(point(piece).get_parent() as Node3D) * now
 
 
 func _stop(piece: String) -> void:
@@ -196,7 +241,8 @@ func _cycle_bolt(seconds: float, wait := 0.0) -> void:
 
 
 ## Move a piece through [seconds, offset, degrees] keys measured from where it rests.
-func _go(piece: String, keys: Array, done := Callable()) -> void:
+## `by_hand`: with a hand on it, so it starts and stops softly and can be asked where it is.
+func _go(piece: String, keys: Array, by_hand := false) -> void:
 	var node := point(piece)
 	if not node:
 		return
@@ -204,10 +250,13 @@ func _go(piece: String, keys: Array, done := Callable()) -> void:
 		_moves[piece].kill()
 	var tween := create_tween()
 	_moves[piece] = tween
+	if by_hand:
+		tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_ways[piece] = [node.transform, keys, tween]
 	for key: Array in keys:
 		tween.tween_property(node, "transform", _target(piece, key[1], key[2]), maxf(key[0], 0.001))
-	if done.is_valid():
-		tween.tween_callback(done)
+	if by_hand:
+		tween.tween_interval(GunWork.BACK * 2.0) # the hand goes back to the grip by the same clock
 
 
 func _pose(piece: String, offset: Vector3, degrees: Vector3) -> void:

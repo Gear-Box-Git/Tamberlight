@@ -80,6 +80,16 @@ impl Combat {
         self.hull(id).and_then(|h| crate::raiders::culprits(h).first().copied())
     }
 
+    /// What a repair would cost, for a ship that is docked.
+    pub fn docked(&self, ship: EntityId) -> Option<Docked> {
+        self.ships.get(&ship).filter(|h| h.docked).map(docked)
+    }
+
+    /// What somebody who is not aboard would pay.
+    pub fn bill(&self, ship: EntityId) -> Result<Bill, Refusal> {
+        bill(ship, self.ships.get(&ship).ok_or(Refusal::Gone)?)
+    }
+
     /// The server has taken the money.
     pub fn paid(&mut self, bill: Bill) {
         if let Bill::Repair { ship, .. } = bill {
