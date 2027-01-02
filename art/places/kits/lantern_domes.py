@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..kit.drift import ICE, blown
+from ..kit.drift import ICE, blown, lay
 from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, align_y, rx, ry, rz, smooth_path
 from ..kit import screens
 from ..kit.place import Kit
@@ -25,11 +25,13 @@ def side(n, i):
     return ry(360.0 * i / n)
 
 
-def disc(m, mat, r, n, y=0.0, depth=0.4, color=1.0, solid=True, at=(0, 0, 0)):
-    """Flat floor with its top at y. `r` is the distance to the middle of a side."""
+def disc(m, mat, r, n, y=0.0, depth=0.4, color=1.0, solid=True, at=(0, 0, 0), turn=None):
+    """Flat floor with its top at y. `r` is the distance to the middle of a side. Snow takes the `turn` of the drifts round it, or
+    their edges show as a cut across it."""
     c = r / math.cos(math.pi / n)
     o = [(c * math.sin(2 * math.pi * (i + 0.5) / n), c * math.cos(2 * math.pi * (i + 0.5) / n)) for i in range(n)]
-    m.prism(mat, o, depth, np.add(at, (0, y - depth, 0)), color=color)
+    q = Mesh().prism(mat, o, depth, np.add(at, (0, y - depth, 0)), color=color)
+    m.merge(q if turn is None else lay(q, turn))
     if solid:
         w = 2 * r * math.tan(math.pi / n)
         for i in range(n // 2):      # each box runs right across, side to side
@@ -230,9 +232,9 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
     return m
 
 
-def footing(m, r, n=24, mat="grown_floor", color=0.9, depth=4.0, solid=True, at=(0, 0, 0)):
+def footing(m, r, n=24, mat="grown_floor", color=0.9, depth=4.0, solid=True, at=(0, 0, 0), turn=None):
     """Slab a site stands on, top at y=0, reaching `depth` metres into the ground."""
-    disc(m, mat, r, n, 0.0, depth, color, solid, at)
+    disc(m, mat, r, n, 0.0, depth, color, solid, at, turn)
     return m
 
 

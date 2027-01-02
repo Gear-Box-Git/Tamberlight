@@ -87,10 +87,10 @@ def spring_cone(m, x, z, h):
 
 def build():
     p = Place("lantern_warm_pools", [GARDEN, ld.KIT, STATION])
-    m, snow = Mesh(), drift.lie(p, drift.ICE)["color"]
-    ld.footing(m, 25, mat="blown_snow", color=snow)
+    m, snow, turn = Mesh(), drift.lie(p, drift.ICE)["color"], drift.lie(p, drift.ICE)["turn"]
+    ld.footing(m, 25, mat="blown_snow", color=snow, turn=turn)
     ld.drift(m, [(25, 0), (18, PAD_Z)], 32, 0, **drift.lie(p, drift.ICE))
-    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, snow, True, (0, 0, PAD_Z))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, snow, True, (0, 0, PAD_Z), turn)
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     # pool dome
     POOL = 3.3

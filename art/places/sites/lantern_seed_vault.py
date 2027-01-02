@@ -78,11 +78,11 @@ def bank(m, turn, snow):
 
 def build():
     p = Place("lantern_seed_vault", [GARDEN, ld.KIT, STATION])
-    m, snow = Mesh(), drift.lie(p, drift.ICE)["color"]
-    m.box("blown_snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=snow, solid=True)
+    m, snow, turn = Mesh(), drift.lie(p, drift.ICE)["color"], drift.lie(p, drift.ICE)["turn"]
+    m.merge(drift.lay(Mesh().box("blown_snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=snow, solid=True), turn))
     drift.blown(m, [(-20, -36), (20, -36), (20, 38), (-20, 38)], 31, **drift.lie(p, drift.ICE))
     ld.drift(m, [(18, PAD_Z)], 32, 0, **drift.lie(p, drift.ICE))
-    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, snow, True, (0, 0, PAD_Z))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, snow, True, (0, 0, PAD_Z), turn)
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     bank(m, drift.heading(p), snow)
     # the vault: concrete barrel, ribbed, very tidy
