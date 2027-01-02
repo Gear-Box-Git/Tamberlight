@@ -270,7 +270,7 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
     fn door(&mut self, module: u32, piece: &str, leaf: At, at: DVec3, travel: DVec3, seconds: f64, radius: f64) {
         let name = format!("door_{module}");
         self.add(piece, leaf, Some(&name));
-        self.place.points.push(Point { name, kind: "door".into(), at, radius, yaw: 0.0, origin: leaf.pos, travel, turn: 0.0, seconds });
+        self.place.points.push(Point { name, kind: "door".into(), at, radius, yaw: 0.0, origin: leaf.pos, travel, turn: 0.0, seconds, stops: vec![], panels: vec![] });
     }
 
     fn slot(&mut self, module: u32, slot: &Slot, at: At, doors: &[DVec2], way: Option<At>) {

@@ -1639,7 +1639,7 @@ impl<S: Storage> Game<S> {
         let seat = ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name });
         let mut foot = standing(&pose);
         // The place may have been rebuilt since, with a wall where they stood, or the land moved.
-        if seat.is_none() {
+        if seat.is_none() && !self.back_on_the_lift(&mut foot) {
             self.back_to_the_land(&mut foot);
         }
         (seat.is_some() || make_room(&mut foot, &self.around())).then_some((foot, seat))
@@ -2552,11 +2552,28 @@ impl<S: Storage> Game<S> {
         }
         let i = self.building(target).ok_or(Refusal::Invalid)?;
         let ((built, doors), me) = (self.doors.get(i).ok_or(Refusal::Invalid)?, &self.people[&who]);
-        let point = built.place.point(name).filter(|p| p.moves()).ok_or(Refusal::Invalid)?;
+        let button = built.place.button(name);
+        let point = button.map(|b| b.0).or_else(|| built.place.point(name).filter(|p| p.moves())).ok_or(Refusal::Invalid)?;
         if me.seat.is_some() {
             return Err(Refusal::Busy);
         }
         let here = self.inside(built, &me.pose()).ok_or(Refusal::TooFar)?;
+        if let Some((lift, floor)) = button {
+            let car = lift.travel * doors.open(&lift.name);
+            let near = |p: &tl_sim::place::Panel| {
+                let to = p.at + if p.rides { car } else { DVec3::ZERO } - here;
+                p.buttons.contains(&floor) && to.with_y(0.0).length() < tl_sim::place::BUTTON_REACH + SLACK && (0.0..2.5).contains(&to.y)
+            };
+            if !lift.panels.iter().any(near) {
+                return Err(Refusal::TooFar);
+            }
+            if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, &built.place)) {
+                return Err(Refusal::NotAllowed);
+            }
+            let told = self.doors.get_mut(i).and_then(|(built, doors)| Some(doors.press(&built.place, built.place.button(name)?.0, floor))).unwrap_or_default();
+            self.tell_points(target, told);
+            return Ok(());
+        }
         // Riders reach the lift's own controls wherever it is.
         let riding = point.kind == "lift"
             && doors.parts(&built.place, point).any(|b| b.top(here.x, here.z).is_some_and(|y| (-SLACK..2.0).contains(&(here.y - y))));
@@ -2599,6 +2616,51 @@ impl<S: Storage> Game<S> {
             let told = self.doors.0[port.built].set(&scene()[port.built].place, port.door, false);
             self.tell_points(self.buildings[port.built], told);
         }
+    }
+
+    /// Lifts stand at their first floor when a server starts, and go on without those who have left. Somebody who
+    /// left in the car would come back in an empty shaft. So the car comes to them if nobody else is in it, and
+    /// they to the car if somebody is. False if they were in no lift.
+    fn back_on_the_lift(&mut self, foot: &mut FootState) -> bool {
+        const HANGS: f64 = 0.5;
+        for i in 0..self.buildings.len() {
+            let Some((built, doors)) = self.doors.get(i) else { continue };
+            if built.pose.frame != foot.frame || built.place.points.iter().all(|p| p.kind != "lift") {
+                continue;
+            }
+            let Some(here) = self.inside(built, &foot.pose()) else { continue };
+            for lift in built.place.points.iter().filter(|p| p.kind == "lift" && p.moves() && !p.name.starts_with("ride_")) {
+                let (now, height) = (doors.open(&lift.name), lift.travel.y);
+                let off = |y: &f64| (y - lift.origin.y - height * now).abs();
+                // The car's floor, not its roof.
+                let Some(floor) = doors.parts(&built.place, lift).filter_map(|b| b.top(here.x, here.z)).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
+                let base = floor - height * now;
+                let (low, top) = (base.min(base + height), base.max(base + height));
+                if !(low - HANGS..top + 1.0).contains(&here.y) {
+                    continue;
+                }
+                if (here.y - floor).abs() < HANGS {
+                    return true;
+                }
+                let empty = !self.people.values().filter_map(|p| self.inside(built, &p.pose())).any(|at| doors.parts(&built.place, lift).any(|b| rides(&b, at)));
+                let stop = if empty && doors.heading(&lift.name) == now { ((here.y - base) / height).round().clamp(0.0, 1.0) } else { now };
+                let feet = built.pose.pos + built.pose.rot * DVec3 { y: base + height * stop + 0.02, ..here };
+                let name = lift.name.clone();
+                foot.pos = feet;
+                if stop != now {
+                    let target = self.buildings[i];
+                    if let Some((built, doors)) = self.doors.get_mut(i) {
+                        for door in built.place.points.iter().filter(|q| built.place.landing(q).is_some_and(|(l, _)| l.name == name)) {
+                            doors.put(&built.place, &door.name, false);
+                        }
+                        doors.put(&built.place, &name, stop > 0.5);
+                    }
+                    self.tell_points(target, vec![name]);
+                }
+                return true;
+            }
+        }
+        false
     }
 
     /// Where a pose is in a building's own axes.
@@ -3712,9 +3774,9 @@ impl<S: Storage> Game<S> {
             if let Some((b, doors)) = self.building(id).and_then(|i| self.doors.get(i)) {
                 let base = || self.making.as_ref().and_then(|m| m.homes()?.looks(id));
                 let kind = base().unwrap_or_else(|| EntityKind::Place { name: b.name.into() });
-                let open: Vec<_> = doors.not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
+                let news = doors.news();
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose: b.pose });
-                for (point, open) in open {
+                for (point, open) in news.into_iter().map(|(n, h)| (n, h as f32)) {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
                 for seam in self.mining.as_ref().map_or(Vec::new(), |m| m.seams_of(id, self.now)) {

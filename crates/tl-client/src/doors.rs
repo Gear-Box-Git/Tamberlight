@@ -68,7 +68,7 @@ impl Buildings {
                 let Some((built, doors)) = self.doors.get_mut(i) else { return };
                 let place = &built.place;
                 if self.fresh == Some(*target) {
-                    doors.put(place, point, *open > 0.5);
+                    doors.learn(place, point, f64::from(*open));
                 } else {
                     doors.set(place, point, *open > 0.5);
                 }

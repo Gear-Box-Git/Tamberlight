@@ -6,6 +6,7 @@ Two lanes go straight through. An office deck at y = 4 looks down on the floor.
 import numpy as np
 
 from ..kit import drift
+from ..kit import lifts
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kit.waymarks import waymarks
@@ -195,6 +196,10 @@ def build():
         hoist.beam("steel_dark", (s * 1.2, -0.1, 2.8), (s * 1.2, -1.9, 0), 0.14)
     hoist.collide((3.0, 0.14, 6.8), (0, -0.05, 0))
     p.moving("lift_hoist", "lift", hoist, (-8, 0.02, 9), (0, 1.8, 0), 5.0, radius=2.6, use_at=(-11, 0, 9))
+    lifts.stops(p, "lift_hoist", "Down", "Up")
+    hoist.box("yellow", (0.06, 1.3, 0.06), (-1.45, 0.65, -2.2), bevel=0.006)
+    lifts.panel(p, "lift_hoist", hoist, (-1.4, 1.2, -2.2), 90)
+    lifts.post(p, "lift_hoist", (-9.9, 0, 9), -90)
     p.put("ob_p_carrier", (4.0, 0, 10.5), 180)
     p.put("ob_p_carrier", (-25.6, 0, -30), 20, tint="#C9A48C")
     p.put("pr_tool_cart_red", (-11.6, 0, -4.6), 70)

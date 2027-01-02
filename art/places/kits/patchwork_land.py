@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from ..kit.drift import ICE, field, lay, round_yards
+from ..kit import lifts
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz
 from . import props_patchwork as sv
 from .props_patchwork import pp
@@ -1042,7 +1043,7 @@ def drum(m, r, y0, y1, seed, cuts=(), windows=0.2, seg=20, facets=12):
     return m
 
 
-def hoist(p, name, at, top, yaw=0.0, seconds=9.0, gates=("foot", "gate")):
+def hoist(p, name, at, top, yaw=0.0, seconds=9.0, gates=("foot", "gate"), floors=("Ground", "Deck"), call=(-1.55, 1.75)):
     """Cargo basket that runs up two toothed posts beside a deck at height `top`. `at` is under the basket's middle and the
     deck's edge is 1.1 m from there on the +Z side (before `yaw`), which is the side people get in and out by. A gate at
     each end opens only when the basket is there, and calls it: `door_<name>_<gate>`."""
@@ -1059,6 +1060,8 @@ def hoist(p, name, at, top, yaw=0.0, seconds=9.0, gates=("foot", "gate")):
         m.collide((0.16, 2.4, 0.16), (x, 1.2, 0)).collide((0.16, 1.5, 0.16), (x, top + 0.7, 0))
         for h in (0.6, 1.05):  # collars that carry the upper gate
             m.box("steel_dark", (0.09, 0.1, 0.24), (s * 1.1, top + h, 1.275), bevel=0.01)
+    for a, b in (((-1.3, -1.14), (-1.3, 1.3)), ((1.3, -1.14), (1.3, 1.3)), ((-1.3, -1.14), (1.3, -1.14))):  # nobody walks in under it
+        rail(m, (a[0], 0, a[1]), (b[0], 0, b[1]))
     # the lower gate runs along a rail of its own
     rail(m, (1.17, 0, 1.36), (3.45, 0, 1.36))
     m.rod("yellow", (-1.17, 0, 1.36), (-1.17, 1.05, 1.36), 0.027, seg=10)
@@ -1085,11 +1088,15 @@ def hoist(p, name, at, top, yaw=0.0, seconds=9.0, gates=("foot", "gate")):
             for z in (-0.12, 0.12):
                 q.box("steel_dark", (0.2, 0.1, 0.05), (x * 1.13, y, z), bevel=0.006)
         q.collide((0.06, 1.1, 2.0), (x, 0.55, 0))
-    q.box("yellow", (0.2, 0.34, 0.4), (0.885, 0.55, 0), bevel=0.02)  # motor and its two buttons
-    for y, c in ((0.63, "#2F6A3C"), (0.5, "#B03A22")):
-        q.cyl("plastic", 0.024, 0.016, (0.785, y, 0), rz(90), seg=12, color=c)
+    q.box("yellow", (0.2, 0.34, 0.4), (0.885, 0.55, 0), bevel=0.02)  # motor
     put = lambda x, y, z: at + r @ np.array([x, y, z])
     p.moving(name, "lift", q, put(0, 0.02, 0), (0, top - 0.02, 0), seconds, yaw=yaw, radius=3.0, use_at=put(1.8, top, 2.5))
+    lifts.stops(p, name, *floors)
+    lifts.panel(p, name, q, (-0.94, 1.08, 0), 90)
+    lifts.call(p, name, 0, put(-1.55, 0, 1.75), yaw)
+    lifts.call(p, name, 1, put(call[0], top, call[1]), yaw)
+    flat = lambda x, z: put(x, 0, z)[[0, 2]]
+    lifts.screen(p, name + "_front", flat(-1.08, 1.13), flat(1.08, 1.13), at[1] + 2.3, at[1] + top - 0.35)
     for tag, y, z in ((gates[0], 0, 1.21), (gates[1], top, 1.2)):
         k = Mesh()
         for h in (0.15, 0.6, 1.05):

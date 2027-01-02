@@ -559,7 +559,7 @@ def build():
     hull(p)
     hangar(p)
     decks(p)
-    lift(p, SHAFT, CY, "lift_command", 16.0, "door_lift_low", "door_lift_high")
+    lift(p, SHAFT, CY, "lift_command", 16.0, "door_lift_low", "door_lift_high", ("Barracks", "Command"))
     command(p)
     hangars(p)
     lights(p)

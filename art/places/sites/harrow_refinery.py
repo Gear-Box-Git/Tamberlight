@@ -10,6 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
+from ..kit import lifts
 from ..kit.stone import ground_stone
 from ..kits import array, bays, concourse
 from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
@@ -194,6 +195,15 @@ def pier(p):
     lift.box("yellow", (3.0, 0.1, 0.1), (0, 1.15, 1.4), color=YEL)
     lift.collide((3.0, 1.1, 0.08), (0, 0.65, 1.45))
     p.moving("lift_hoist", "lift", lift, (hoist, 0.02, 3.65), (0, G - 0.17, 0), 7.0, radius=2.6)
+    lifts.stops(p, "lift_hoist", "Ground", "Pier")
+    lifts.panel(p, "lift_hoist", lift, (-1.38, 1.1, 0.5), 90)
+    lifts.call(p, "lift_hoist", 0, (hoist - 2.1, 0, 1.6), 180)
+    lifts.call(p, "lift_hoist", 1, (hoist - 1.9, G, 1.65), 180)
+    lifts.gate(p, "door_lift_hoist_low", (hoist, 0, 1.9), 3.0, 180, YEL)
+    lifts.screen(p, "hoist_front", (hoist - 1.5, 2.02), (hoist + 1.5, 2.02), 2.3, G - 0.45, YEL)
+    for s in (-1, 1):
+        rail(p, hoist + s * 1.65, hoist + s * 1.65, 2.0, 5.25, 0)
+    rail(p, hoist - 1.65, hoist + 1.65, 5.25, 5.25, 0)
     gate = Mesh()
     for y in (0.1, 0.6, 1.08):
         gate.box("yellow", (2.9, 0.07, 0.06), (0, y, 0), color=YEL)
@@ -201,7 +211,7 @@ def pier(p):
         gate.box("yellow", (0.06, 1.05, 0.06), (x, 0.55, 0), color=YEL)
     gate.box("red", (0.5, 0.3, 0.03), (0, 0.75, 0.04), bevel=0.01)
     gate.collide((2.95, 1.1, 0.08), (0, 0.55, 0))
-    p.moving("door_hoist_gate", "door", gate, (hoist, G, 2.0), (0, 2.2, 0), 1.2, radius=2.2)
+    p.moving("door_lift_hoist_top", "door", gate, (hoist, G, 2.0), (0, 2.2, 0), 1.2, radius=2.2)
     g = np.random.default_rng(31)
     for i in range(24):  # crates waiting for the freighter, all on the north side
         x = 60 + 2.0 * i

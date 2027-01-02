@@ -8,6 +8,7 @@ import numpy as np
 
 from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
+from ..kit import lifts
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
@@ -196,10 +197,13 @@ def shaft(p):
         c.collide((0.06, 2.6, 2.4), (sx * 1.17, 1.3, 0))
         for y in (0.08, 1.0):
             c.box("yellow", (0.03, 0.12 if y < 0.5 else 0.05, 2.28), (sx * 1.14, y, 0), bevel=0)
-    c.box("steel_satin", (0.05, 0.36, 0.22), (1.09, 1.35, -0.8), bevel=0.008)
-    for y, col in ((1.44, "#33604F"), (1.35, "#B8923A"), (1.25, "#8E221A")):
-        c.cyl("plastic", 0.028, 0.02, (1.066, y, -0.8), rz(90), seg=18, color=col)
     p.moving("lift_cage", "lift", fold(c), (x, 0.04, z), (0, DOWN - 0.02, 0), 12.0, radius=1.6, use_at=(x, 0, z - 0.6))
+    lifts.stops(p, "lift_cage", "Surface", "Level 1")
+    lifts.panel(p, "lift_cage", c, (1.08, 1.25, -0.5), -90)
+    lifts.call(p, "lift_cage", 0, (x + 1.5, 0, z - 2.95), 180)
+    lifts.call(p, "lift_cage", 1, (x + 1.6, DOWN, z - 1.8), 180)
+    lifts.screen(p, "pit_front", (x - 1.3, z - 1.38), (x + 1.3, z - 1.38), DOWN + 2.3, DOWN + 4.55)
+    lifts.screen(p, "pit_back", (x - 1.3, z + 1.34), (x + 1.3, z + 1.34), DOWN + 1.1, DOWN + 4.55)
 
 
 def belt(p, name, a, b, w=1.6, legs_at=(), deep=1.2):
@@ -415,6 +419,12 @@ def tower(p):
     g.collide((2.0, 1.1, 0.06), (0, 0.6, 0.97))
     lx, lz = x0 + 6, z1 + 1.1
     p.moving("lift_tower", "lift", fold(g), (lx, 0.12, lz), (0, 11.88, 0), 9.0, radius=1.6, use_at=(lx, 0, lz - 1.5))
+    lifts.stops(p, "lift_tower", "Ground", "Belts")
+    lifts.panel(p, "lift_tower", g, (0.88, 1.1, 0), -90)
+    lifts.call(p, "lift_tower", 0, (lx - 1.8, 0, lz - 1.6), 180)
+    lifts.call(p, "lift_tower", 1, (lx + 1.4, 12, lz - 1.7), 180)
+    lifts.gate(p, "door_lift_tower_low", (lx, 0, lz - 1.2), 2.1, 180)
+    lifts.screen(p, "tower_screen", (lx - 1.05, lz - 1.1), (lx + 1.05, lz - 1.1), 2.3, 11.8)
     m = Mesh()
     for s in (-1, 1):
         m.box("white", (0.16, 16.5, 0.16), (lx + s * 1.15, 8.25, lz), bevel=0, color=PAINT["mustard"])
@@ -424,6 +434,7 @@ def tower(p):
         m.box("steel_dark", (0.5, 0.05, 0.5), (lx + s * 1.15, 0.025, lz), bevel=0.005)
     m.rod("steel_dark", (lx - 0.25, 16.0, lz), (lx + 0.25, 16.0, lz), 0.22, seg=26, caps=True)
     m.box("white", (0.9, 0.5, 0.5), (lx, 16.85, lz), bevel=0.03, color=PAINT["green"])
+    rails(m, (lx - 1.14, 0, lz - 1.05), (lx - 1.14, 0, lz + 1.14), (lx + 1.14, 0, lz + 1.14), (lx + 1.14, 0, lz - 1.05))  # nobody under it
     rails(m, (lx - 1.14, 12, lz - 1.05), (lx - 1.14, 12, lz + 1.14), (lx + 1.14, 12, lz + 1.14), (lx + 1.14, 12, lz - 1.05))
     m.box("yellow", (0.05, 1.33, 0.05), (lx + 0.97, 12.665, lz - 1.36), bevel=0)
     for h in (0.7, 1.3):

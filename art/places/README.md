@@ -32,6 +32,7 @@ Axes are the game's own: metres, +Y up, -Z forward. No Blender axis swap is need
 2. Make `sites/<builder>_<name>.py`: `Place("<name>", [STATION_KIT, YOUR_KIT])`, then `put(piece, at, yaw, tint)`.
 3. Pivots: walls stand on y=0 with the visible face at z=0 looking to +Z; floors have their surface at y=0; long outside modules run along Z, centred; props face +Z. The grid is 4 m and wall height 4 m.
 4. Doors and lifts: `place.moving(name, "door", mesh, at, travel, seconds)`. Names follow `ARCHITECTURE.md` (`door_`, `lift_`, `seat_`, `ladder_`, `term_`, `bay_`).
+   A lift also needs its buttons (`kit/lifts.py`): `lifts.stops` names its two floors, `lifts.panel` puts a panel in the car and `lifts.call` a button at each landing. Call them after `place.moving`. Landing gates are called `door_lift_*`, or they open on an empty shaft; `lifts.gate` makes one, and `lifts.screen` the wire mesh above it. `test_lifts.py` checks each lift and `crates/tl-server/tests/lift_buttons.rs` rides it both ways.
 5. Lights: at most 8 with shadows in a view. Give small props a `far` distance so they stop drawing.
 6. See it: `godot --path client -s res://places/tools/capture.gd -- place=<name> out=/tmp/shots`. The pieces are all laid out in the place called `kit_yard`.
 

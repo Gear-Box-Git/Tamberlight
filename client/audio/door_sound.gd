@@ -47,7 +47,10 @@ func on_event(e: Dictionary) -> void:
 	var id := int(e["target"])
 	if _seen.get(id, 0.0) < SETTLE:
 		return
-	if director.stage.places.has(id):
+	if ":" in e["point"]: # a button of a lift
+		if e["open"] > 0.5 and director.stage.places.has(id):
+			_lift_button(director.stage.places[id], e["point"])
+	elif director.stage.places.has(id):
 		_place_door(id, director.stage.places[id], e["point"], e["open"])
 	elif _bases().has(id):
 		var site: Node3D = _bases()[id]
@@ -126,13 +129,27 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 	elif "lock" in point:
 		kind = SHIP
 	var buttons: Array[Vector3] = [place.to_global(Place._v(p.at) + CHEST)]
-	if p.kind == "lift":
+	if p.has("panels"):
+		buttons.clear() # they have their own event
+	elif p.kind == "lift":
 		buttons.append(place.to_global(mid + CHEST))
 	var loss := func() -> float: return _hall().loss_to(place.to_global(mid), point)
 	_press(buttons, kind == GREAT, loss.call())
 	# One leaf, or a lift with you on it, carries its own sound along.
 	var parent: Node3D = place.get_node(NodePath(p.name)) if leaves.size() == 1 else place
 	_begin(key, kind, parent, place.to_global(mid), goal, place.point_open.bind(point), loss)
+
+
+## The click of a lift's button as it lights up, and of the ones like it at other floors.
+func _lift_button(place: Place, point: String) -> void:
+	for p: Dictionary in place.points():
+		if p.name != point.get_slice(":", 0):
+			continue
+		var at: Array[Vector3] = []
+		for q: Dictionary in p.get("panels", []):
+			if q.buttons.any(func(b: Variant) -> bool: return int(b) == int(point.get_slice(":", 1))):
+				at.append(place.to_global(Place._v(q.at) + (Place._v(p.travel) * place.point_open(p.name) if q.rides else Vector3.ZERO)))
+		_press(at, false, _hall().loss_to(place.to_global(Place._v(p.at))))
 
 
 func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:

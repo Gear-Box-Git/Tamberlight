@@ -449,7 +449,7 @@
     ],
     points: [
         (name: "door_foot", kind: "door", at: (0.0, 0.0, -6.7), radius: 2.0, yaw: 180.0, origin: (0.0, 0.0, -6.7), travel: (-1.5, 0.0, 0.0), turn: 0.0, seconds: 0.7),
-        (name: "lift_watch", kind: "lift", at: (0.0, 0.0, 4.2), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 4.2), travel: (0.0, 36.0, 0.0), turn: 0.0, seconds: 12.0),
+        (name: "lift_watch", kind: "lift", at: (0.0, 0.0, 4.2), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 4.2), travel: (0.0, 36.0, 0.0), turn: 0.0, seconds: 12.0, stops: ["Ground", "Watch room"], panels: [(at: (0.0, 1.06, 5.735), yaw: 180.0, rides: true, buttons: [1, 0]), (at: (-1.42, 1.25, 1.57), yaw: 180.0, rides: false, buttons: [0]), (at: (-1.42, 37.25, 1.57), yaw: 180.0, rides: false, buttons: [1])]),
         (name: "door_lift_low", kind: "door", at: (0.0, 0.0, 1.9), radius: 2.0, yaw: 0.0, origin: (0.0, 0.0, 1.9), travel: (1.5, 0.0, 0.0), turn: 0.0, seconds: 0.7),
         (name: "door_lift_high", kind: "door", at: (0.0, 36.0, 1.9), radius: 2.0, yaw: 0.0, origin: (0.0, 36.0, 1.9), travel: (1.5, 0.0, 0.0), turn: 0.0, seconds: 0.7),
         (name: "door_balcony_w", kind: "door", at: (-6.3, 36.0, -0.4), radius: 2.0, yaw: -90.0, origin: (-6.3, 36.0, -0.4), travel: (0.0, 0.0, 1.5), turn: 0.0, seconds: 0.7),
@@ -496,7 +496,7 @@
         (at: (-1.35, 37.6, 1.84), half: (0.65, 1.6, 0.25), rot: (0.0, 1.0, 0.0, 0.0), point: None),
         (at: (-1.892, 19.6, 4.25), half: (20.2, 2.05, 0.352), rot: (0.5, 0.5, 0.5, 0.5), point: None),
         (at: (1.892, 19.6, 4.25), half: (20.2, 2.05, 0.352), rot: (0.5, 0.5, 0.5, 0.5), point: None),
-        (at: (0.0, 19.6, 6.062), half: (1.8, 20.2, 0.348), rot: (0.0, 0.0, 0.0, 1.0), point: None),
+        (at: (0.0, 19.6, 6.0505), half: (1.8, 20.2, 0.3595), rot: (0.0, 0.0, 0.0, 1.0), point: None),
         (at: (0.0, 19.45, 2.175), half: (1.8, 16.25, 0.29), rot: (0.0, 0.0, 0.0, 1.0), point: None),
         (at: (0.0, -0.29, 4.2), half: (1.8, 1.8, 0.32), rot: (-0.5, -0.5, -0.5, 0.5), point: None),
         (at: (0.0, 40.0773, 4.175), half: (2.125, 2.1, 0.2873), rot: (-0.5, -0.5, -0.5, 0.5), point: None),

@@ -443,7 +443,10 @@ func _on_event(event: Dictionary) -> void:
 			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
-			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
+			if settling:
+				places[event["target"]].learn_point(event["point"], event["open"])
+			else:
+				places[event["target"]].set_point(event["point"], event["open"])
 		"PointChanged" when bases.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			bases[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
