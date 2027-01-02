@@ -278,6 +278,17 @@ class Blaming(unittest.TestCase):
 class Areas(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[2]
 
+    def test_a_run_of_one_long_test_says_nothing_about_another(self):
+        """`views` was over budget for a day: it was skipped in every run that the train had started for `crowd`."""
+        with mock.patch.object(train, "api", lambda *_: {"workflow_runs": [{"display_title": "long tests: only crowd"}]}):
+            self.assertTrue(train.lately("crowd"))
+            self.assertFalse(train.lately("views"))
+        with mock.patch.object(train, "api", lambda *_: {"workflow_runs": [{"display_title": "long tests"}]}):
+            self.assertTrue(train.lately("crowd") and train.lately("views"))
+        text = Path(__file__).parents[2].joinpath(".github/workflows/long-tests.yml").read_text(encoding="utf-8")
+        for job in train.LONG:
+            self.assertIn(f"\n  {job}:\n", text)
+
     def test_every_long_job_has_an_area(self):
         jobs = re.findall(r"^  (\w+):\n    needs: changes", (self.ROOT / ".github/workflows/ci.yml").read_text("utf-8"), re.M)
         self.assertGreaterEqual(len(jobs), 3)
