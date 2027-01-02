@@ -16,13 +16,16 @@ impl<S: Storage> Game<S> {
     pub(super) fn start_combat(&mut self) -> Result<(), String> {
         let saved: HashMap<String, Vec<u8>> = self.jobs.ledger_mut().records(KIND_SYSTEMS).map_err(|e| e.to_string())?.into_iter().collect();
         let mut combat = Combat::new(self.specs.clone(), RaiderData::builtin(), rand::random());
-        let names: Vec<_> = self.ships.values().map(|s| self.ship_name(s)).collect();
+        let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         for ((id, s), name) in self.ships.iter_mut().zip(names) {
             let inside = saved.get(&key(s.item));
             if combat.add(*id, &name, &s.model, inside.map(Vec::as_slice)) && inside.is_none() {
                 // Saved before there was ship combat: what she had been through counts as if it had just happened.
                 combat.after_flight(*id, &mut s.state);
             }
+        }
+        for (id, p) in &self.prizes {
+            combat.prize_again(*id, &p.name, p.job);
         }
         self.combat = Some(combat);
         self.jobs.offer_fights(true);
@@ -139,7 +142,7 @@ impl<S: Storage> Game<S> {
         self.tell_ship_doors(ship, was);
     }
 
-    fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
+    pub(super) fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
         let combat = self.combat.as_ref().ok_or(Refusal::Invalid)?;
         // Someone who cannot pay it all gets it for what they have, but only if she cannot fly:
         // nobody is ever stuck.
@@ -235,7 +238,7 @@ impl<S: Storage> Game<S> {
             .zip(&opens)
             .zip(&names)
             .zip(&airs)
-            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
+            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: (s.at.is_some() && s.was.down) || self.at_a_workshop(s), dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -397,7 +400,7 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn combat_records(&self) -> Vec<RecordChange> {
         let Some(c) = &self.combat else { return Vec::new() };
-        self.ships.iter().filter(|(_, s)| !s.lent).filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
+        self.ships.iter().filter(|(_, s)| !s.lent || s.prize).filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
     }
 
     // Seeing

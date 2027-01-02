@@ -5,6 +5,7 @@ other ships alone. It judges what an ear would: the colour of the sound and its 
 Run: python engine_check.py [--wav DIR]      exits 1 if any ship is taken for another maker's
 """
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
 from scipy import signal
@@ -78,16 +79,30 @@ def harsh(x):
     return 100 * p[f > 1000].sum() / p.sum(), 100 * total
 
 
+def one(maker, length, way):
+    return ear(heard(maker, length, way))
+
+
+def rough(maker, way):
+    return harsh(heard(maker, 40, way))
+
+
 def main():
+    with Pool() as pool:
+        measure(pool)
+
+
+def measure(pool):
     wrong, worst = 0, {}
     print("edge and flutter, %      " + "".join(f"{m:>12}" for m in SHIPS))
     for way in WAYS:
-        row = [harsh(heard(m, 40, way)) for m in SHIPS]
+        row = pool.starmap(rough, [(m, way) for m in SHIPS])
         wrong += sum(edge > EDGE[way[:6] == "inside"] or flutter > FLUTTER for edge, flutter in row)
         print(f"{way:25}" + "".join(f"{e:7.1f}{r:5.0f}" for e, r in row))
     bad = wrong
     for way in WAYS:
-        got = {(m, s): ear(heard(m, l, way)) for m, all in SHIPS.items() for s, l in all.items()}
+        ships = [(m, s, l) for m, all in SHIPS.items() for s, l in all.items()]
+        got = dict(zip([x[:2] for x in ships], pool.starmap(one, [(m, l, way) for m, _, l in ships], chunksize=1)))
         for (m, s), v in got.items():
             # Told from the other ships of each maker, never from itself.
             near = {k: min(np.sqrt(((v - w) ** 2).mean()) for (n, r), w in got.items() if n == k and r != s) for k in SHIPS}

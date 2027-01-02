@@ -53,8 +53,8 @@ pub enum Berth {
     Wild { body: u16, at: DVec3, heading: f64, air: bool },
     /// Lying still among the rocks of the belt, looking at a place.
     Belt { at: DVec3, look: DVec3 },
-    /// Over the middle of Oru's dust storm, metres up. It moves.
-    Storm(f64),
+    /// Over the middle of a moon's storm, metres up. It moves.
+    Storm { body: u16, up: f64 },
     /// Lying still just there, outside any ship.
     There(Pose),
 }
@@ -96,7 +96,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("vantry"),
         VANTRY,
-        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("term_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("term_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump"), ("tram_1", "Tram, Port"), ("tram_2", "Tram, Old Town"), ("tram_3", "Tram, East Wall"), ("tram_4", "Tram, The Towers")],
     );
     inside(
         find("hale_prison"),
@@ -105,6 +105,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     );
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
+    inside(find("harrow_garage"), "Outposts on Oru", &[("term_shop", "Harrow garage, the shop"), ("term_repair", "Harrow garage, repairs")]);
     for (station, group) in [(body::CORRIN, RING), (body::VANTRY, VANTRY)] {
         for (pad, p) in pad_list(station).iter().enumerate() {
             let (name, pad) = (if p.bay.is_some() { "Hangar" } else { "Pad" }, pad as u16);
@@ -119,7 +120,9 @@ pub fn spots(world: &World) -> Vec<Spot> {
         ("between", "Half way to Oru", Berth::Between(0.5)),
         ("vantry", "Coming in over Vantry", Berth::Over { town: body::VANTRY, up: 3_000.0, speed: 160.0 }),
         ("entry", "Falling into Oru's air", Berth::High { body: body::ORU, lat: 8.0, lon: 0.0, up: 92_000.0, speed: 900.0, mode: FlightMode::Work }),
-        ("storm", "Over Oru's dust storm", Berth::Storm(4_000.0)),
+        ("storm", "Over Oru's dust storm", Berth::Storm { body: body::ORU, up: 4_000.0 }),
+        ("ice_storm", "In Sill's ice storm", Berth::Storm { body: body::SILL, up: 1_500.0 }),
+        ("metal_storm", "In Hale's metal storm", Berth::Storm { body: body::HALE, up: 600.0 }),
         ("sill", "Over Sill", air(body::SILL, 20.0, 10.0, 4_000.0, 180.0)),
         ("hale", "Over Hale", air(body::HALE, 30.0, 10.0, 4_000.0, 180.0)),
         ("ondra", "Ondra's cloud tops", air(body::ONDRA, 10.0, 90.0, 150_000.0, 250.0)),
@@ -168,7 +171,7 @@ pub fn find_spot(world: &World, id: &str) -> Option<Spot> {
 
 /// Any place at all, for checking the country, which has far more of them than the list. On a moon by body, latitude and
 /// longitude in degrees, metres up and heading: `at/2/13.5/-4`, `at/3/20/10/400/90`. In a cave by its number and metres in
-/// its own frame: `cave/0/-23/0/13`. And `storm`, in the middle of Oru's dust storm, wherever that is now.
+/// its own frame: `cave/0/-23/0/13`. And `storm`, in the middle of Oru's dust storm, wherever that is now, or `storm/3` for another moon's.
 pub fn anywhere(world: &World, tick: Tick, id: &str) -> Option<Spot> {
     let mut words = id.split('/');
     let kind = words.next()?;
@@ -183,6 +186,7 @@ pub fn anywhere(world: &World, tick: Tick, id: &str) -> Option<Spot> {
     match (kind, n.as_slice()) {
         ("at", [body, lat, lon, rest @ ..]) => on(whole(*body)?, ground::direction(*lat, *lon), rest.first().copied().unwrap_or(0.0), rest.get(1).copied().unwrap_or(0.0)),
         ("storm", []) => on(body::ORU, world.storm_tracks(body::ORU, tick).first()?.0, 0.0, 0.0),
+        ("storm", [body]) => on(whole(*body)?, world.storm_tracks(whole(*body)?, tick).first()?.0, 0.0, 0.0),
         ("cave", [k, x, y, z]) => {
             let cave = world.open_caves().all().get(usize::from(whole(*k)?))?;
             let pos = cave.body(DVec3::new(*x, *y, *z));
@@ -269,7 +273,7 @@ impl Berth {
             // A town's own north is +Z.
             Self::Over { town, up, speed } => (Pose { frame: FrameId::Body(town), pos: DVec3::new(0.0, up, -6_000.0), rot: level(DVec3::Z, DVec3::Y) }, speed, FlightMode::Air),
             Self::High { body, lat, lon, up, speed, mode } => (over(world, body, ground::direction(lat, lon), up)?, speed, mode),
-            Self::Storm(up) => (over(world, body::ORU, world.storm_tracks(body::ORU, tick).first()?.0, up)?, 180.0, FlightMode::Air),
+            Self::Storm { body, up } => (over(world, body, world.storm_tracks(body, tick).first()?.0, up)?, 180.0, FlightMode::Air),
         };
         let mut s = ShipState::new(pose, spec);
         s.vel = Velocity { linear: pose.forward() * ahead, ..still };

@@ -19,6 +19,9 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+/// The same for a ship when it or whoever looks is in the worst of a storm, which hides it from eyes and scanners. Well
+/// past the last of it that can be seen there.
+const SEE_IN_STORM: f64 = 6_000.0;
 const SEE_FARTHEST: f64 = if SEE_SHIP > SEE_EMBER { SEE_SHIP } else { SEE_EMBER };
 /// The pilot shows through the windscreen this far away, metres.
 const GLASS: f64 = 200.0;
@@ -89,6 +92,8 @@ struct Thing {
     still: u8,
     /// Where it may be seen, if there are buildings about that could hide it.
     spots: Option<Spots>,
+    /// How thick the storm round it is, 0..=1.
+    murk: f64,
 }
 
 /// Rebuilt every tick. Things are in order of id once [`Sight::finish`] has run.
@@ -106,14 +111,14 @@ pub struct Sight {
 impl Sight {
     /// `state.pose` may be in any frame. Ids must be unique.
     pub fn add(&mut self, kind: Kind, state: EntityState) {
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, still: 0, spots: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, still: 0, spots: None, murk: 0.0 });
     }
 
     /// Something hidden, such as a ship lying in wait, that only the people and the ships' crews
     /// in `to` have found. They still have to be near enough.
     pub fn add_hidden(&mut self, kind: Kind, state: EntityState, mut to: Vec<EntityId>) {
         to.sort_unstable();
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), still: 0, spots: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), still: 0, spots: None, murk: 0.0 });
     }
 
     /// Call once everything has been added.
@@ -148,6 +153,8 @@ impl Sight {
                 _ => (outside(&pose), None),
             };
             (self.things[i].at, self.things[i].hull) = (at, hull);
+            let out = hull.and_then(|(ship, _)| Some(self.things[self.find(ship)?].state.pose)).unwrap_or(pose);
+            self.things[i].murk = world.weather_at(&out, tick).dust;
         }
         self.frames = frames;
         self.tick = tick;
@@ -273,7 +280,7 @@ impl Sight {
         }
         let reach = match t.kind {
             Kind::Place => SEE_PLACE,
-            Kind::Ship { .. } => SEE_SHIP,
+            Kind::Ship { .. } => SEE_SHIP + (SEE_IN_STORM - SEE_SHIP) * me.murk.max(t.murk),
             Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
             Kind::Animal { reach } => reach.into(),
@@ -471,6 +478,28 @@ mod tests {
         };
         assert!(look(20_000.0 / r));
         assert!(!look(95_000.0 / r));
+    }
+
+    #[test]
+    fn a_ship_in_a_storm_is_told_of_only_close_by() {
+        let world = World::tamber();
+        let oru = FrameId::Body(body::ORU);
+        let (mid, _) = world.storm_tracks(body::ORU, Tick(0))[0];
+        let clear = DQuat::from_rotation_y(1.7) * mid;
+        // Somebody over `dir`, and a ship so far to one side of them, both two kilometres up.
+        let look = |dir: DVec3, off: f64| {
+            let here = dir * 202_000.0;
+            let there = (here + DVec3::Y.cross(dir).normalize() * off).normalize() * 202_000.0;
+            let mut s = Sight::default();
+            s.add(PERSON, still(ME, Pose { frame: oru, pos: here, rot: DQuat::IDENTITY }));
+            s.add(SHUT, still(EntityId(2), Pose { frame: oru, pos: there, rot: DQuat::IDENTITY }));
+            s.finish(&world, &AllDoors::default(), Tick(0));
+            sees(&s).len() == 2
+        };
+        assert!(look(clear, 15_000.0) && look(clear, 3_000.0), "in clear air it is known of from far off");
+        assert!(!look(mid, 15_000.0) && look(mid, 3_000.0), "in the storm only when it is near");
+        // From outside a ship in the middle of it is as hidden, however clear it is where they stand.
+        assert!(!look((mid * 200_000.0 + DVec3::Y.cross(mid).normalize() * 42_000.0).normalize(), -42_000.0));
     }
 
     #[test]

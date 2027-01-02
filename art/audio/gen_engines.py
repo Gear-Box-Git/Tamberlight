@@ -55,7 +55,7 @@ def harrow(T, n, u, s):
 
 def ostrell(T, n, u, s):
     """Dead even and taut: odd harmonics only, like a big transformer behind a wall."""
-    return [hum(T, 62 * s, n, [.6, .03, 1.1, .03, .5 + .2 * u, .02, .16 + .16 * u], .08) + (.05 + .05 * u) * air(T, f"{n}{i}", 420, .05) for i in range(2)]
+    return [hum(T, 62 * s, n, [.45, .03, 1.1, .03, .75 + .2 * u, .02, .2 + .16 * u], .05) + (.03 + .04 * u) * air(T, f"{n}{i}", 420, .05) for i in range(2)]
 
 
 def reef(T, n, u, s):
@@ -79,8 +79,8 @@ def volt(T, n, u, s):
     """One great smooth nozzle: a purer, rounder note than the rest, that slowly swells, with a veil of air over it."""
     f = 47 * s
     swell = throb(T, .5, .35, n, .3)
-    return [hum(T, f, n + "a", [.5, .12, .1, 1, .02, .05], .5) * swell + (.24 + .13 * u) * norm(filt(noise(T, n + "v", -1), 330, 650 + 250 * u, 2)),
-            hum(T, f + .17, n + "b", [.5, .1, .1, .8, .02, .3 + .25 * u], .5) * swell[::-1] + (.24 + .13 * u) * norm(filt(noise(T, n + "w", -1), 330, 650 + 250 * u, 2))]
+    return [hum(T, f, n + "a", [.3, .06, .05, 1, .02, .05], .5) * swell + (.24 + .13 * u) * norm(filt(noise(T, n + "v", -1), 330, 650 + 250 * u, 2)),
+            hum(T, f + .17, n + "b", [.3, .05, .05, .9, .02, .3 + .25 * u], .5) * swell[::-1] + (.24 + .13 * u) * norm(filt(noise(T, n + "w", -1), 330, 650 + 250 * u, 2))]
 
 
 def patch(T, n, u, s):
@@ -99,7 +99,7 @@ MAKERS = {
     "ostrell": (ostrell, [(300, 0), (600, -4), (1100, -14)], .32, 1500, (45, 560), 0),
     "reef": (reef, [(170, -4), (330, 0), (560, -6)], .9, 900, (90, 480), -2),
     "finch": (finch, [(120, 0), (240, -4)], .12, 900, (50, 330), -2),
-    "volt": (volt, [(480, -3), (820, 0), (1400, -8)], .5, 2000, (45, 800), -1),
+    "volt": (volt, [(520, -5), (900, 0), (1400, -6)], .42, 2000, (45, 800), -1),
     "patch": (patch, [(110, -3), (640, 0), (1000, -9)], .5, 1300, (45, 520), 0),
 }
 
