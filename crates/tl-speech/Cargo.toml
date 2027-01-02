@@ -1,0 +1,8 @@
+[package]
+name = "tl-speech"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+rten.workspace = true
+rten-tensor.workspace = true

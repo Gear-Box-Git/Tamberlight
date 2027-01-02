@@ -21,6 +21,8 @@ rayon = "1"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 ring = "0.17"
 ron = "0.10"
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
@@ -45,6 +47,7 @@ tl-net = { path = "crates/tl-net" }
 tl-residents = { path = "crates/tl-residents" }
 tl-sim = { path = "crates/tl-sim" }
 tl-social = { path = "crates/tl-social" }
+tl-speech = { path = "crates/tl-speech" }
 tl-store = { path = "crates/tl-store" }
 tl-systems = { path = "crates/tl-systems" }
 tl-world = { path = "crates/tl-world" }

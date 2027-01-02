@@ -25,14 +25,15 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient, TowerLine};
+use tl_core::msg::{Action, Channel, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient, TowerLine, OPEN_CHANNELS};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
 use tl_jobs::marks::{By, Look, Mark};
-use tl_net::voice::{loudness, Microphone, Voices};
+use tl_net::voice::{loudness, Microphone, Over, Voices};
+use tl_speech::Scribe;
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -98,6 +99,10 @@ pub struct Game {
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
     microphone: Option<(f64, Microphone)>,
+    /// What the player's speech goes out on.
+    over: Over,
+    /// Writes down what the player says, when they want that.
+    scribe: Option<Scribe<Over>>,
     voices: Voices,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
@@ -160,6 +165,25 @@ impl INode for Game {
 }
 
 impl Game {
+    /// Sends what the scribe has written. Somebody who spoke both aloud and by radio is read on both.
+    fn pass_on_words(&mut self) {
+        while let Some(wrote) = self.scribe.as_mut().and_then(|s| s.poll()) {
+            let (over, text) = match wrote {
+                Ok(w) => w,
+                Err(e) => {
+                    godot_warn!("{e}");
+                    return;
+                }
+            };
+            let Some(link) = &mut self.link else { continue };
+            // As long as a typed message may be.
+            let text: String = text.chars().take(240).collect();
+            for channel in over.near.then_some(Channel::Nearby).into_iter().chain(over.radio) {
+                link.request(Action::Spoke { channel, text: text.clone() });
+            }
+        }
+    }
+
     fn catch_up(&mut self, dt: f64) {
         self.view.advance(dt);
         self.combat.advance(dt);
@@ -182,6 +206,7 @@ impl Game {
         while let Some(heard) = self.link.as_mut().and_then(|l| l.poll_voice()) {
             self.voices.hear(heard);
         }
+        self.pass_on_words();
         self.run_ticks(dt);
         self.place_followers();
     }
@@ -377,11 +402,27 @@ impl Game {
         self.combat.turrets(EntityId(ship as u64)).into_iter().map(|(n, a)| (n.to_variant(), Vector3::new(a[0], a[1], a[2]).to_variant())).collect()
     }
 
-    /// Says what the microphone heard to whoever is near. Call with everything it hears, `rate`
+    /// Where speech goes from now on: to people near, and out on a radio channel, which is `Party`,
+    /// `Company`, `Radio` with its number, or empty for none. The server decides whom that reaches.
+    #[func]
+    fn talk_over(&mut self, near: bool, channel: GString, number: i64) {
+        let radio = match channel.to_string().as_str() {
+            "Party" => Some(Channel::Party),
+            "Company" => Some(Channel::Company),
+            "Radio" => u16::try_from(number).ok().filter(|n| OPEN_CHANNELS.contains(n)).map(Channel::Radio),
+            _ => None,
+        };
+        self.over = Over { near, radio };
+    }
+
+    /// Says what the microphone heard, on what `talk_over` chose. Call with everything it hears, `rate`
     /// frames a second, while the player wants to talk. Whether any of it was loud enough to send.
     #[func]
     fn talk(&mut self, sound: PackedVector2Array, rate: f64) -> bool {
         let Some(link) = &mut self.link else { return false };
+        if !self.over.near && self.over.radio.is_none() {
+            return false;
+        }
         if self.microphone.as_ref().is_none_or(|(r, _)| *r != rate) {
             match Microphone::new(rate) {
                 Ok(m) => self.microphone = Some((rate, m)),
@@ -394,7 +435,10 @@ impl Game {
         let Some((_, microphone)) = &mut self.microphone else { return false };
         let sound: Vec<f32> = sound.as_slice().iter().map(|s| (s.x + s.y) / 2.0).collect();
         let spoken = microphone.push(&sound);
-        spoken.iter().for_each(|s| link.say_aloud(s));
+        spoken.iter().for_each(|s| link.say_aloud(s, self.over));
+        if let Some(s) = &mut self.scribe {
+            s.push(self.over, &sound, rate);
+        }
         !spoken.is_empty()
     }
 
@@ -404,12 +448,42 @@ impl Game {
         if let Some((_, m)) = &mut self.microphone {
             m.stop();
         }
+        if let Some(s) = &mut self.scribe {
+            s.finish();
+        }
     }
 
-    /// Everyone near who is talking now.
+    /// Whether this copy of the game can write down what the player says: the model for it came along.
+    #[func]
+    fn can_write_speech() -> bool {
+        tl_speech::FILES.iter().all(|f| speech_folder().join(f).exists())
+    }
+
+    /// Writes down what the player says from now on, on this computer, and sends the words to whoever
+    /// hears them. It takes about 150 MB of memory while it is on.
+    #[func]
+    fn write_speech(&mut self, on: bool) {
+        if on != self.scribe.is_some() {
+            self.scribe = (on && Self::can_write_speech()).then(|| Scribe::start(&speech_folder()));
+        }
+    }
+
+    /// Everyone who is heard talking now, near or by radio.
     #[func]
     fn talkers(&self) -> PackedInt64Array {
         self.voices.talking().map(|id| id.0 as i64).collect()
+    }
+
+    /// How somebody who talks reaches us: `Nearby`, `Party`, `Company`, or the number of a channel.
+    /// Empty when they are not talking.
+    #[func]
+    fn heard_on(&self, id: i64) -> GString {
+        let name = match self.voices.on(EntityId(id as u64)) {
+            None => String::new(),
+            Some(Channel::Radio(n)) => n.to_string(),
+            Some(c) => format!("{c:?}"),
+        };
+        name.as_str().into()
     }
 
     /// The next `frames` of what this person says, at 48,000 a second. Silence in pauses.
@@ -973,7 +1047,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::FirmSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -1286,6 +1360,12 @@ fn folders() -> (PathBuf, PathBuf) {
         (here.clone(), here.path_join("data"))
     };
     (program.to_string().into(), data.to_string().into())
+}
+
+/// The model that writes speech down. See `tools/build/speech_model.py`.
+fn speech_folder() -> PathBuf {
+    let data = folders().1;
+    if Os::singleton().has_feature("editor") { data.with_file_name("build").join("speech") } else { data.with_file_name("speech") }
 }
 
 fn user_folder() -> PathBuf {

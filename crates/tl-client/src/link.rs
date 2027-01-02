@@ -7,7 +7,7 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use tl_core::msg::{Action, InputFrame, Snapshot, ToClient};
 use tl_core::Tick;
-use tl_net::voice::{Heard, Spoken};
+use tl_net::voice::{Heard, Over, Spoken};
 use tl_net::{Client, ClientEvent, ConnectOptions, EndReason, Fingerprint, Identity, KnownServers, RefuseReason, Trust, DEFAULT_PORT};
 
 pub enum Incoming {
@@ -27,8 +27,8 @@ pub trait Link {
     fn send_input(&mut self, input: InputFrame);
     /// The number the reply will carry, or `None` if too many are waiting.
     fn request(&mut self, action: Action) -> Option<u32>;
-    fn say_aloud(&mut self, spoken: &Spoken);
-    /// Speech from someone near. Call until it returns `None`.
+    fn say_aloud(&mut self, spoken: &Spoken, over: Over);
+    /// Speech from someone else. Call until it returns `None`.
     fn poll_voice(&mut self) -> Option<Heard>;
     /// Round trip in seconds.
     fn ping(&self) -> f64 {
@@ -106,8 +106,8 @@ impl Link for Net {
     fn request(&mut self, action: Action) -> Option<u32> {
         self.client.request(action)
     }
-    fn say_aloud(&mut self, spoken: &Spoken) {
-        self.client.say_aloud(spoken);
+    fn say_aloud(&mut self, spoken: &Spoken, over: Over) {
+        self.client.say_over(spoken, over);
     }
     fn poll_voice(&mut self) -> Option<Heard> {
         self.client.poll_voice()
@@ -229,9 +229,9 @@ impl Link for Hosted {
     fn request(&mut self, action: Action) -> Option<u32> {
         self.net.as_mut()?.request(action)
     }
-    fn say_aloud(&mut self, spoken: &Spoken) {
+    fn say_aloud(&mut self, spoken: &Spoken, over: Over) {
         if let Some(net) = &mut self.net {
-            net.say_aloud(spoken);
+            net.say_aloud(spoken, over);
         }
     }
     fn poll_voice(&mut self) -> Option<Heard> {
