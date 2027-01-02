@@ -249,7 +249,7 @@ fn no_law_no_patrol_and_no_tax_reach_the_station() {
     run(&mut g, 3);
     let told = |g: &mut G| {
         let mine = g.take_out().into_iter().filter(|(to, _)| *to == ANN);
-        mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(FightEvent::Area { threat, tax_bp, .. })) = m { Some((threat.is_some(), tax_bp)) } else { None }).last()
+        mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(FightEvent::Area { threat, tax_bp, .. })) = m { Some((threat.is_some(), tax_bp)) } else { None }).next_back()
     };
     assert_eq!(told(&mut g), Some((true, 1000)));
     put(&mut g, ANN, at("term_bar"));
