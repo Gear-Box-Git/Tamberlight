@@ -178,6 +178,7 @@ def bucket(ship):
             edge = min(1-abs(xx)/.98, 1-abs(yy+2.9)/1.24)
             ore.join(H.rock(r, 40+k, brown[int(rng.integers(3))], 2 if r > .13 else 1).at(xx, yy, .42+.5*min(1, edge*2.2)+r*.25))
     ship.mark("ore_bucket", (0, -2.9, .9))
+    ship.mark("cam_belly", (0, 0, -1.84))                     # the flight screen looks straight down from here
     # lids: heat panels and air brakes
     for s, n in ((1, "right"), (-1, "left")):
         hx = s*(x+.03)
@@ -453,15 +454,14 @@ def cab(ship):
         ins.join(P.box(.05, .10, dz-.02-FLOOR, YELLOW, .008, (s*.72, 4.90, (dz-.02+FLOOR)/2))).join(P.box(.10, .16, .012, H.CAST, .003, (s*.72, 4.90, FLOOR+.006)))
         ins.join(P.rod((s*.72, 4.92, FLOOR+.55), (s*.72, 5.30, FLOOR+.02), .018, YELLOW, 12))
         ins.join(P.box(.05, .34, .05, YELLOW, .006, (s*.72, 5.02, dz-.14)))
-    for x, n, yaw in ((-.42, "course", 14), (0, "load", 0), (.42, "systems", -14)):
+    for x, n, yaw in ((-.81, "load", 27), (-.41, "course", 14), (0, "main", 0), (.42, "systems", -14)):
         H.screen(ship, f"screen_{n}", (x, 4.66-abs(x)*.10, dz-.13), .34, .255, 30, yaw)
-    ins.join(P.box(.16, .17, .08, H.CAST, 0, (0, 4.777, dz-.13)))
+        ins.join(P.box(.16, .08, .17, H.CAST, 0, (0, 0, -.125)), chain(T(x, 4.66-abs(x)*.10, dz-.13), rot("z", yaw), rot("x", 60)))   # bracket, square behind its screen
+    ins.join(H.gauges(2, .055).moved(chain(T(.78, 4.7, dz-.12), rot("x", 64))))     # the load screen has the left end
+    ins.join(H.switches(4, 3, .055, 6).moved(chain(T(.78, 4.67, dz-.29), rot("x", 64))))
+    for z in (-.12, -.29):                                       # brackets behind the dials and switches
+        ins.join(P.box(.16, .17, .05, H.CAST, 0, (.78, 4.755, dz+z-.02)))
     for s in (-1, 1):
-        ins.join(H.gauges(2, .055).moved(chain(T(s*.78, 4.7, dz-.12), rot("x", 64))))
-        ins.join(H.switches(4, 3, .055, 5+s).moved(chain(T(s*.78, 4.67, dz-.29), rot("x", 64))))
-        for z in (-.12, -.29):                                   # brackets behind the dials and switches
-            ins.join(P.box(.16, .17, .05, H.CAST, 0, (s*.78, 4.755, dz+z-.02)))
-        ins.join(P.box(.16, .17, .08, H.CAST, 0, (s*.42, 4.735, dz-.13)))
         # side consoles under the windows
         ins.join(P.box(.38, 1.3, .06, H.CAST, .012, (s*(X-.19), 3.95, -.86))).join(P.box(.32, 1.24, .64, H.CAST, .01, (s*(X-.16), 3.95, -1.21)))
         for y in (3.54, 3.95, 4.36):                             # screwed-down covers: vents, and a cable box between

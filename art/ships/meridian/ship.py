@@ -830,14 +830,14 @@ def cockpit(ship, skin):
     for x in (-1.62, -.62, .62, 1.62):                                  # its legs
         ins.join(P.box(.05, .50, .50, V.TITAN, .008, (x, d+.44, FLIGHT+.25)))
     ship.solid((0, d+.45, FLIGHT+.35), (3.6, .8, .7), kind="furniture")
-    for name, x, w, h in (("screen_main", 0, .80, .40), ("screen_map", -1.05, .60, .36), ("screen_load", 1.05, .60, .36)):
-        R.screen(ship, name, (x, d+.10, DZ-.31), w, h, 11)
+    for name, x, w, h in (("screen_main", 0, .80, .40), ("screen_map", -.96, .69, .414), ("screen_load", .96, .69, .414)):
+        R.screen(ship, name, (x, d+.065, DZ-.34), w, h, 11)             # clear of the cowl above and of the panel behind
         ins.join(R.lights(5, .035).at(x, -.030, .002), m)
-    for k, (x, use) in enumerate(((-.62, "gear"), (-.52, "lights"), (.52, "mode"), (.62, "panels"))):
-        ins.join(R.key(use.upper(), ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k]).at(x, -.22, .002), m)
-        ship.term(f"term_{use}", (x, d+.10, DZ-.27), use, (0, -1, 0), 1.6)
-    for x, t in ((-.57, 30), (.57, -50), (-1.55, 60), (1.55, -10)):
-        ins.join(R.gauge(.062, t).at(x, -.38 if abs(x) < 1 else -.20, .002), m)
+    for k, (x, z, use) in enumerate(((-.508, -.17, "gear"), (-.508, -.27, "lights"), (.508, -.17, "mode"), (.508, -.27, "panels"))):
+        ins.join(R.key(use.upper(), ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k]).at(x, z, .002), m)
+        ship.term(f"term_{use}", (x, d+.10, DZ-.05+z), use, (0, -1, 0), 1.6)
+    for x, t in ((-.51, 30), (.51, -50), (-1.55, 60), (1.55, -10)):
+        ins.join(R.gauge(.062, t).at(x, -.39 if abs(x) < 1 else -.20, .002), m)
     for sg in (-1, 1):
         ins.join(R.gauge(.062, 20*sg).at(sg*1.55, -.38, .002), m).join(R.switches(7).turned("z", 90).at(sg*1.05, -.58, .002), m)
     ins.join(R.switches(9).turned("z", 90).at(0, -.61, .002), m)

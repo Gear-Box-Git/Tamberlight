@@ -465,7 +465,7 @@ def cockpit(ship):
     R.nose_wall(ship, HULL, CANOPY[1]-.015, -.02)
     ys, up, X = y(20.62), .66, .62                                      # 70 cm between the seats to climb in
     DZ, d = .47, y(21.42)                                               # the dash rises with the seats
-    m = R.dash(ship, d, y(b)-.05, 2.0, DZ, .44, 14)
+    m = R.dash(ship, d+.06, y(b)-.05, 2.0, DZ, .44, 14, over=.04)          # a short cowl, which hides none of the screens
     for sg, name, role in ((-1, "seat_pilot", "pilot"), (1, "seat_crew", "engineer")):
         x = sg*X
         ins.join(R.console(.50, .74, up).at(x, ys-.04, f))
@@ -473,7 +473,7 @@ def cockpit(ship):
         ship.solid((x, ys-.1, f+.45), (.54, .9, .9), kind="furniture")
         ship.seat(name, (x, ys, f+up+.36), (x, ys+.02, f+up+1.12), role)
         R.pedals(ship, x, y(21.66), f+.62, .13, .24)
-        R.screen(ship, ("screen_main", "screen_crew")[sg > 0], (x, d+.095, DZ-.235), .56, .30, 14)
+        R.screen(ship, ("screen_main", "screen_crew")[sg > 0], (x, d+.06, DZ-.235), .56, .30, 14)  # far enough out that the panel covers none of it
         ins.join(R.lights(5, .035).at(x, -.018, .002), m)
     R.cockpit_controls(ship, -X, ys, f+up-.12, .37, 1)
     for sg in (-1, 1) if fine() else ():                                # the crew seat gets switches, not a second stick
@@ -489,14 +489,14 @@ def cockpit(ship):
     for v, t in ((-.13, 40), (-.29, -60)):
         ins.join(R.gauge(.058, t).at(0, v, .002), m)
     for k, use in enumerate(("gear", "lights", "mode", "panels")):
-        x = -X-.21+.14*k
-        ins.join(R.key(use.upper(), ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k]).at(x, -.375, .002), m)
-        ship.term(f"term_{use}", (x, d+.13, DZ-.43), use, (0, -1, 0), 1.8)
+        x, v = (-.20, -.20, .20, .20)[k], (-.13, -.27)[k % 2]                   # between the screens, where they can be seen
+        ins.join(R.key(use.upper(), ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k]).at(x, v, .002), m)
+        ship.term(f"term_{use}", (x, d+.13, DZ-.05+v), use, (0, -1, 0), 1.8)
     for k in range(5):
         ins.join(R.toggle(V.PALE if k % 2 else V.ORANGE).at(X-.16+.08*k, -.385, .002), m)
     for sg in (1, -1):
         ins.join(R.pull(HULL.point(20.4, CANOPY[2] if sg > 0 else CANOPY[3], -.02), "y", (-sg, 0, 0), .3))
     R.lamp(ship, "light_cockpit", (0, y(19.60), HULL.point(19.60, .5, -.09)[2]), .5, 1.3, 5, True)
     for sg, n in ((-1, "pilot"), (1, "crew")):                          # a line under the lip of the dash for each seat
-        R.glow(ship, f"light_dash_{n}", (sg*X-.26, d-.006, DZ-.045), (sg*X+.26, d-.006, DZ-.045), (0, -.42, .24), 1.6, 2.6)
+        R.glow(ship, f"light_dash_{n}", (sg*X-.26, d+.08, DZ-.045), (sg*X+.26, d+.08, DZ-.045), (0, -.42, .24), 1.6, 2.6)
     R.rail_glow(ship, HULL, CANOPY, 20.1, 21.3, -.11, .16, 1.6, 3)

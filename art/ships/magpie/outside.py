@@ -218,6 +218,7 @@ def spine(ship, sh, skin):
     grab.join(g.turned("x", 90))                             # lies along the boom when stowed
     ship.moves(grab, "crane", turn=-142, axis="x")
     ship.mark("crane_grab", (0, y(8)+12.65*np.cos(np.radians(52)), 3.35+12.65*np.sin(np.radians(52))-1.3))
+    ship.mark("cam_belly", (0, 2.0, -3.14))                   # the flight screen looks straight down from here
     # roof doors
     for h, sg, n, c in ((BAY[0], 1, "right", W.GREYP), (BAY[1], -1, "left", W.OCHRE)):
         edge = h[2] if sg > 0 else h[3]

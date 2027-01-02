@@ -106,6 +106,7 @@ def outside(ship, hull, sh, skin):
     ship.lamp("light_nav_right", (1.05, y(4.2), 1.5), "#54F08A", .4, 5, "nav")
     ship.mark("tow_hook", (0, y(1.55)-2.0, 4.6))
     ship.mark("push_plate", (0, y(10), -.78))
+    ship.mark("cam_belly", (0, 0, -1.40))                     # the flight screen looks straight down from here
     entry(ship)
     ship.shape("hull", [HULL.point(s, q) for s in (1.2, 2, 7.5, 8.6, 9.3) for q in (0, .12, .25, .38, .5, .62, .75, .88)])
     ship.shape("buffer", [(x, y(s), z) for x in (-1.5, 1.5) for s in (9.7, 10) for z in (-1.43, -.11)])
@@ -455,12 +456,12 @@ def scrubber():
 def cabin(ship):
     ins = ship.inside
     # the helm: pilot left, one spare seat
-    W.helm(ship, -.5, y(7.35), FLOOR, lift=.2, style=(YELLOW, pal(W.GREEN, .9), "leather"))
+    W.helm(ship, -.5, y(7.35), FLOOR, lift=.2, style=(YELLOW, pal(W.GREEN, .9), "leather"), load=1)
     ins.join(W.pilot_seat(STEEL, pal(W.ORANGE, .9), "canvas").at(.68, y(7.15), FLOOR))
     ship.solid((.68, y(7.1), FLOOR+.3), (.56, .56, .6), kind="furniture")
     ship.seat("seat_tow", (.68, y(7.15), FLOOR+.52), (.68, y(7.23), FLOOR+1.24), "engineer")
     W.put(ship, W.console(.9, pal(W.ORANGE), seed=9), .74, y(8.13), FLOOR, 0, (.9, .5, .8))
-    W.screen(ship, "tow", .74, y(8.33), FLOOR+.95, 24, 0, .3)
+    W.screen(ship, "tow", .93, y(8.27), FLOOR+.95, 24, 0, .36)
     ship.term("term_crane", (.72, y(8.0), FLOOR+.8), "crane", (0, -1, 0))
     # left wall: galley the size of a suitcase, and a locker
     W.against(ship, W.galley(1.0, pal(W.TEAL, .6), False), -1.34, y(5.56), FLOOR, 90, (1.0, .6, .9))

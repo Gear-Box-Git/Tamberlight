@@ -13,7 +13,7 @@ from shipkit.print import size as sheet_size
 from wren import dray as D
 from wren.dray import P
 from .dressing import furnish, paper, planter
-from .build import (LIT, PANEL, SOFT, Decks, MED, TEAL, bed, bench, bogie, leg, monitor, reactor, scanner_ring, screen_curtain, stretcher, suit_place, tank, castor,
+from .build import (LIT, PANEL, SOFT, Decks, MED, TEAL, bed, bench, bogie, bridge_dash, leg, monitor, reactor, scanner_ring, screen_curtain, stretcher, suit_place, tank, castor,
                     theatre_lamp, theatre_table, wheel)
 
 LENGTH, ORIGIN, GROUND = 120.0, 60.0, -16.0
@@ -1281,8 +1281,8 @@ def bridge(ship, k, up5):
         k.put(D.pilot_seat(), x, 101.4, zp, low=1.0)
         ship.seat(f"seat_{n}", (x, Y(101.4), zp+.52), (x, Y(101.5), zp+1.28), role)
         D.stick(ship, n, (x+(.42 if x < 0 else -.42)*-1, Y(101.7), zp+.66))
-    D.dash(ship, ("main", "map", "systems", "load", "crew"), (0, Y(102.6), zp+.42), 4.2, .36, .5, floor=zp)
-    ship.solid((0, Y(102.75), zp+.45), (4.2, .5, .9), kind="furniture")
+    bridge_dash(ship, (0, Y(102.6), zp+.42), zp)
+    ship.solid((0, Y(102.75), zp+.45), (4.4, .5, .9), kind="furniture")
     D.console(ship, (0, Y(101.8), zp), 4, 1.1, .6)
     ship.solid((0, Y(101.8), zp+.3), (.36, 1.1, .6), kind="furniture")
     D.overhead(ship, (0, Y(101.9), Z_ROOF-.32), 2.0, .6, .30)

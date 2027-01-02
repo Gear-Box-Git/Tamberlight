@@ -1448,6 +1448,7 @@
   {"pos": [-0.909, -0.579, -13.596], "half": [0.026, 0.189, 0.244], "quat": [0.76758, 0.12157, 0.62157, 0.09845], "kind": "fitting", "door": null, "when": null},
   {"pos": [-0.191, -0.579, -13.596], "half": [0.026, 0.189, 0.244], "quat": [0.62157, 0.09845, 0.76758, 0.12157], "kind": "fitting", "door": null, "when": null},
   {"pos": [-0.33, 1.76, -12.4], "half": [0.075, 0.26, 0.17], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "fitting", "door": null, "when": null},
+  {"pos": [-0.808, 2.332, -12.89], "half": [0.026, 0.152, 0.194], "quat": [-0.50378, 0.10708, 0.83844, -0.17822], "kind": "fitting", "door": null, "when": null},
   {"pos": [1.75, -1.48, 8.55], "half": [0.12, 0.12, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "fitting", "door": null, "when": null},
   {"pos": [1.267, 2.628, -8.544], "half": [0.026, 0.078, 0.29], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "fitting", "door": null, "when": null},
   {"pos": [2.599, -0.761, -11.05], "half": [0.2, 0.22, 0.02], "quat": [-0.03283, -0.69846, -0.03356, 0.7141], "kind": "fitting", "door": null, "when": null},
@@ -1545,8 +1546,9 @@
   {"name": "screen_radar", "part": "screen_radar", "size": [0.44, 0.33]},
   {"name": "screen_scan", "part": "screen_scan", "size": [0.44, 0.33]},
   {"name": "screen_course", "part": "screen_course", "size": [0.34, 0.255]},
-  {"name": "screen_load", "part": "screen_load", "size": [0.34, 0.255]},
+  {"name": "screen_main", "part": "screen_main", "size": [0.34, 0.255]},
   {"name": "screen_systems", "part": "screen_systems", "size": [0.34, 0.255]},
+  {"name": "screen_load", "part": "screen_load", "size": [0.34, 0.255]},
   {"name": "screen_crane", "part": "screen_crane", "size": [0.34, 0.255]}
  ],
  "entries": [
@@ -1555,7 +1557,7 @@
  "turrets": [
   {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [0.0, -4.12, 2.55], "arm": [0.0, 0.0, 0.0], "muzzle": 2.175, "rest": [0.0, 0.0, 1.0], "up": [0.0, -1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]}
  ],
- "marks": {"crane_grab": [0.0, 12.0183, 1.2119]},
+ "marks": {"crane_grab": [0.0, 12.0183, 1.2119], "cam_belly": [0.0, -3.14, -2.0]},
  "openings": [
   {"joins": ["shop", "mess"], "min": [-2.59, -1.54, -4.0], "max": [-2.51, -1.46, -4.0]},
   {"joins": ["shop", "mess"], "min": [2.49, -1.62, -4.0], "max": [2.57, -1.54, -4.0]},

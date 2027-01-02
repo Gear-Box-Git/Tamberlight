@@ -1190,12 +1190,13 @@ def pedals(ship, x, y, z, half=.14, hang=.12):
     ship.inside.join(m)
 
 
-def dash(ship, y0, y1, w, z, drop=.36, tilt=8):
+def dash(ship, y0, y1, w, z, drop=.36, tilt=8, over=.10):
     """Instrument panel under a padded cowl, from y0 (its edge near the pilot) to the wall at y1. z: height of the cowl.
+    over: how far the cowl stands out past the panel.
     Returns a frame lying on the panel: x across, y up, z towards the pilot, origin under the lip."""
     side = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])
     k = math.tan(math.radians(tilt))
-    f = y0+.10
+    f = y0+over
     ins = ship.inside
     ins.join(P.slab([(f+k*drop, z-.05-drop), (y1, z-.05-drop-.06), (y1, z-.03), (f, z-.05)][::1], -w/2+.02, w/2-.02, HARD).moved(side))
     lip = [(y0+.018*(1-math.sin(a)), z-.022+.022*math.cos(a)) for a in np.linspace(-.2, math.pi, 8)]
