@@ -3,11 +3,12 @@
 importer="oggvorbisstr"
 type="AudioStreamOggVorbis"
 uid="uid://mb2neasbh3rk"
-valid=false
+path="res://.godot/imported/lift_loop.ogg-8c0da90dd9c18b7e886e75a42350c83d.oggvorbisstr"
 
 [deps]
 
 source_file="res://assets/audio/ostrell/lift_loop.ogg"
+dest_files=["res://.godot/imported/lift_loop.ogg-8c0da90dd9c18b7e886e75a42350c83d.oggvorbisstr"]
 
 [params]
 
