@@ -958,7 +958,9 @@ mod tests {
             let pad = b.place.spawns.iter().find(|s| s.name.starts_with("pad_") || s.name == "ship_tern").unwrap();
             let on = b.out(pad.at + DVec3::Y * 0.2, pad.rot());
             for (key, site) in content.sites.iter().filter(|(k, _)| k.ends_with(".hangar") || k.ends_with(".pad") || k.ends_with(".hall")) {
-                assert_eq!(work.at_site(&content, key, &on, Use::HandOver), site.station == port, "{} of {port} for {key}", b.name);
+                // What is bought at an outpost waits outside, beside its pad, and never in a hangar.
+                let outside = key.strip_suffix(".pad").is_some_and(|k| tl_jobs::outposts::named(k).is_some());
+                assert_eq!(work.at_site(&content, key, &on, Use::HandOver), site.station == port && !outside, "{} of {port} for {key}", b.name);
                 seen += 1;
             }
         }
