@@ -54,6 +54,11 @@ pub fn hall(station: u16) -> Option<usize> {
     scene().iter().position(|b| b.name == *name)
 }
 
+/// Every hall there is, by place in [`scene`].
+pub fn halls() -> impl Iterator<Item = usize> {
+    HALLS.iter().filter_map(|h| hall(h.1))
+}
+
 /// The port whose hall or hangar a pose is in, or whose buildings share its frame.
 pub fn port_of(frame: FrameId) -> Option<u16> {
     let FrameId::Body(id) = frame else { return None };

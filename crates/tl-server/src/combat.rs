@@ -1,6 +1,7 @@
 //! Joins `tl-combat` to the game: whose hands are on what, who sees and hears it, money and saves.
 //! `Game::open` switches it on in every game.
 
+use std::collections::BTreeSet;
 use super::*;
 use crate::save::KIND_SYSTEMS;
 use crate::hear::{Noise, Noises, Reach};
@@ -226,15 +227,12 @@ impl<S: Storage> Game<S> {
                 }
             })
             .collect();
-        let airs: Vec<_> = self
-            .ships
-            .values()
-            .filter(|s| !s.in_store())
-            .map(|s| {
-                let rooms: HashMap<&str, f64> = cabin(&s.model).map(|c| s.air.rooms(c).collect()).unwrap_or_default();
-                (move |room: &str| rooms.get(room).copied().unwrap_or(1.0), self.air_beyond(s))
-            })
-            .collect();
+        let out: Vec<_> = self.ships.values().filter(|s| !s.in_store()).collect();
+        let (world, tick) = (&self.world, self.tick);
+        let airs = side_by_side(&out, |s| {
+            let rooms: HashMap<&str, f64> = cabin(&s.model).map(|c| s.air.rooms(c).collect()).unwrap_or_default();
+            (move |room: &str| rooms.get(room).copied().unwrap_or(1.0), s.air_beyond(world, tick))
+        });
         let names: Vec<_> = self.ships.iter().filter(|(_, s)| !s.in_store()).map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
@@ -425,10 +423,15 @@ impl<S: Storage> Game<S> {
         // A Wick that burns and a damper that draws can be seen by anyone, as far off as any damper reaches.
         const GLOW: f64 = 30_000.0;
         let burning: Vec<_> = c.warming_raiders().map(|(id, ..)| id).collect();
-        for (id, _, s) in c.npcs() {
-            let glows = burning.contains(&id) || self.dampers.is_drawing(id);
-            let there = self.in_system(&s.pose);
-            let mut to = Vec::new();
+        let npcs: Vec<_> = c.npcs().collect();
+        // With many people and many raiders there are a great many pairs.
+        let (near, dampers) = (self.near(), &self.dampers);
+        let found = side_by_side(&npcs, |(id, _, s)| {
+            let id = *id;
+            let Some(spots) = c.spotting(id) else { return Vec::new() };
+            let glows = burning.contains(&id) || dampers.is_drawing(id);
+            let there = near.in_system(&s.pose);
+            let mut to = BTreeSet::new();
             for (p, here) in &eyes {
                 // A little further to lose her than to find her.
                 let far = there.distance(*here) / if p.known.binary_search(&id).is_ok() { 1.1 } else { 1.0 };
@@ -437,10 +440,13 @@ impl<S: Storage> Game<S> {
                     _ => None,
                 };
                 let finder = ship.unwrap_or(p.id);
-                if !to.contains(&finder) && (c.spots(ship, id, far) || glows && far < GLOW) {
-                    to.push(finder);
+                if !to.contains(&finder) && (spots(ship, far) || glows && far < GLOW) {
+                    to.insert(finder);
                 }
             }
+            to.into_iter().collect()
+        });
+        for ((id, _, s), to) in npcs.into_iter().zip(found) {
             let state = EntityState { id, pose: s.pose, vel: s.vel, ship: Some(s.visible), person: None };
             all.add_hidden(Kind::Ship { open: false }, state, to);
         }
