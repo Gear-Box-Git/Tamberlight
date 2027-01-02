@@ -104,11 +104,16 @@ const ALL := {
 	"seat_decoy": ["station", "Throw a decoy", "key:2", "pad:b", "stick:b12"],
 	"seat_torpedo": ["station", "Fire a torpedo", "key:1", "pad:rt+", "stick:b8"],
 	"seat_load": ["station", "Load a torpedo", "key:G", "pad:down", "stick:b9"],
+	"seat_block_guns": ["station", "Engineer: a block to guns, hold to take one", "key:4", "pad:rb+x", "stick:b1+h0u"],
+	"seat_block_shield": ["station", "Engineer: a block to the shield, hold to take one", "key:5", "pad:rb+y", "stick:b1+h0r"],
+	"seat_block_engines": ["station", "Engineer: a block to engines, hold to take one", "key:6", "pad:rb+ls", "stick:b1+h0d"],
+	"seat_block_drive": ["station", "Engineer: a block to the long drive, hold to take one", "key:7", "pad:rb+rs", "stick:b1+h0l"],
+	"seat_block_air": ["station", "Engineer: a block to air, hold to take one", "key:8", "pad:rb+lt+", "stick:b1+b0"],
+	"seat_block_cooling": ["station", "Engineer: a block to cooling, hold to take one", "key:9", "pad:rb+rt+", "stick:b1+b2"],
 }
 
-## Work, but nothing in the game answers to them yet: no ship can carry stunners, and spacewalks are
-## on their way. Left out of settings and hints.
-const NOT_YET := ["fire_stun", "gun_stun"]
+## Work, but nothing in the game answers to them yet. Left out of settings and hints. None now: stunners are sold at a dock.
+const NOT_YET := []
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
@@ -134,6 +139,7 @@ const LEFT_HAND := {
 	"answer": "key:End", "systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8", "fight_power": "key:Delete", "damper": "key:PageUp",
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
+	"seat_block_guns": "key:1", "seat_block_shield": "key:2", "seat_block_engines": "key:3", "seat_block_drive": "key:4", "seat_block_air": "key:6", "seat_block_cooling": "key:W",
 }
 const RIGHT_HAND := {
 	"test_menu": "key:F2", "report": "key:F8",
@@ -157,6 +163,7 @@ const RIGHT_HAND := {
 	"answer": "key:F9", "systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11", "fight_power": "key:F7", "damper": "key:F6",
 	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
 	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
+	"seat_block_guns": "key:6", "seat_block_shield": "key:7", "seat_block_engines": "key:8", "seat_block_drive": "key:9", "seat_block_air": "key:0", "seat_block_cooling": "key:Equal",
 }
 
 const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "gunner": "At a turret", "station": "In another seat aboard"}

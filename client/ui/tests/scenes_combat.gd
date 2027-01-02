@@ -25,13 +25,53 @@ static func combat_repairs(root: Node) -> void:
 
 
 static func combat_systems(root: Node) -> void:
+	_engineer(root, UiSystemsScreen.new())
+
+
+## A gunner looks over the engineer's shoulder: everything is grey and says why.
+static func combat_systems_looking_on(root: Node) -> void:
+	_engineer(root, UiSystemsScreen.new()).state.combat.merge({"role": "Gunner", "fine": false, "docked": null, "incoming": []}, true)
+
+
+static func fitting_slots(root: Node) -> void:
+	_engineer(root, FittingScreen.new())
+
+
+static func fitting_reactor(root: Node) -> void:
+	_at(_engineer(root, FittingScreen.new()), "bay:Reactor", "group:Halloran", "row:BHalloran:2")
+
+
+static func fitting_gun(root: Node) -> void:
+	_at(_engineer(root, FittingScreen.new()), "mount:1", "group:beam", "row:Quill:1")
+
+
+static func fitting_loose(root: Node) -> void:
+	_at(_engineer(root, FittingScreen.new()), "loose", "", "unit:5")
+
+
+static func _at(s: FittingScreen, slot: String, tab: String, row: String) -> void:
+	s._open(slot)
+	for key: String in [tab, row]:
+		for b: Button in s.find_children("*", "Button", true, false):
+			if key != "" and str(b.get_meta("key", "")) == key:
+				if key == tab: b.pressed.emit()
+				else: b.focus_entered.emit()
+				break
+
+
+## An engineer at a dock, with the game's answers made up.
+static func _engineer(root: Node, screen: UiScreen) -> UiScreen:
 	var s := _state(root)
-	s.combat["role"] = "Engineer"
-	s.combat["docked"] = {"price": 1234, "seconds": 40, "left": null}
-	var screen := UiSystemsScreen.new()
-	screen.setup(s, UiGameLink.new(s), null)
+	s.combat.merge({"role": "Engineer", "fine": true, "docked": {"price": 1234, "seconds": 40, "left": null}}, true)
+	var link := UiGameLink.new(s)
+	link.attach(UiDemo.Dock.new())
+	var c := UiControls.new()
+	root.add_child(link)
+	root.add_child(c)
+	screen.setup(s, link, c)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(screen)
+	return screen
 
 
 static func _state(_root: Node) -> UiState:

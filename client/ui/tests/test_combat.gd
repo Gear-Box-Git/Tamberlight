@@ -15,14 +15,16 @@ static func fight() -> Dictionary:
 		"power": [{"id": "Guns", "name": "Guns", "blocks": 5, "normal": 4, "most": 6}, {"id": "Shield", "name": "Shield", "blocks": 6, "normal": 5, "most": 8}, {"id": "Engines", "name": "Engines", "blocks": 6, "normal": 6, "most": 10},
 			{"id": "LongDrive", "name": "Long drive", "blocks": 0, "normal": 4, "most": 6}, {"id": "Air", "name": "Air", "blocks": 2, "normal": 2, "most": 3}, {"id": "Cooling", "name": "Cooling", "blocks": 5, "normal": 5, "most": 8}],
 		"spare": 2,
-		"parts": [{"name": "Reactor", "state": 1.0, "note": "", "at": Vector3(-0.6, -1.05, 4.3), "room": 0}, {"name": "Cooler", "state": 0.3, "note": "3 of 8 fuses, hot", "at": Vector3(1.58, -1.72, 5.4), "room": 0}, {"name": "Scanner", "state": 0.7, "note": "patched", "at": Vector3(0, 1.93, -17.16), "room": 10}],
+		"parts": [{"name": "Reactor", "state": 1.0, "note": "", "at": Vector3(-0.6, -1.05, 4.3), "room": 0}, {"name": "Cooler", "state": 0.3, "note": "3 of 8 fuses, hot", "at": Vector3(1.58, -1.72, 5.4), "room": 0}, {"name": "Scanner", "state": 0.7, "note": "patched", "at": Vector3(0, 1.93, -17.16), "room": 10},
+			{"name": "Shield", "state": 1.0, "note": "", "at": Vector3(1.58, -1.14, 4.62), "room": 0}, {"name": "Long drive", "state": 1.0, "note": "", "at": Vector3(0.95, -0.9, 5.55), "room": 0}, {"name": "Air plant", "state": 1.0, "note": "", "at": Vector3(1.58, -0.55, 4.62), "room": 0},
+			{"name": "Engines", "state": 0.75, "note": "6 of 8 fuses", "at": Vector3(0, -1.3, 5.54), "room": 0}, {"name": "Tanks", "state": 1.0, "note": "", "at": Vector3(-1.54, -1.3, 5.36), "room": 0}],
 		"rooms": [
 			{"name": "engine room", "at": Vector3(0, -0.97, 4.1), "half": Vector3(2.56, 1.07, 1.8), "fire": 0.6, "air": 0.9, "smoke": 0.3, "breach": false, "vent": false, "people": 1},
 			{"name": "hold", "at": Vector3(0, -0.97, -4.1), "half": Vector3(2.56, 1.07, 6.4), "fire": 0.0, "air": 0.8, "smoke": 0.0, "breach": true, "vent": false, "people": 0},
 			{"name": "galley", "at": Vector3(0, 1.4, -2.7), "half": Vector3(2.6, 1.15, 1.5), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 0},
 			{"name": "cockpit", "at": Vector3(0, 2.26, -16.7), "half": Vector3(2.48, 1.11, 2.3), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 2}],
 		"half": Vector3(11.65, 4.1, 20.0), "stores": {"fuses": 9, "patches": 12}, "runaway": null, "fix": null, "doing": null, "docked": null,
-	}
+	}.merged(UiDemo.engineering())
 
 
 ## A ship out of view has an arrow at the edge of the sights. Its words are beside it, never across it.
@@ -172,7 +174,7 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	tree.root.add_child(screen)
 	await frames()
 	check(screen._rows["Guns"].more.disabled and not screen._presets["Fight"].disabled, "a pilot has the presets only")
-	s.take({"combat": f.merged({"role": "Engineer", "status": "Disabled", "docked": {"price": 1234, "seconds": 40, "left": null}}, true)})
+	s.take({"combat": f.merged({"role": "Engineer", "fine": true, "status": "Disabled", "docked": {"price": 1234, "seconds": 40, "left": null}}, true)})
 	await frames()
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)

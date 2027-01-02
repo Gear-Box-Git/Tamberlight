@@ -11,7 +11,7 @@ use tl_systems::{
     parts::{Consumer, Grade, Maker},
     spec::{Gun, Hardpoint},
     state::PartState,
-    Job, Part, PartKind, Refit, Systems, SystemsSpec, FUSE_TEMP, PART_TEMP,
+    Job, Part, PartKind, Refit, Role, Systems, SystemsSpec, FUSE_TEMP, PART_TEMP,
 };
 
 const MAKERS: [Maker; 7] = [Maker::Harrow, Maker::Ostrell, Maker::Reefwright, Maker::Dray, Maker::Calloway, Maker::Halloran, Maker::Patchwork];
@@ -124,6 +124,10 @@ pub fn show(s: &Systems, spec: &SystemsSpec, ship: EntityId, you: EntityId, feet
     into["focus"] = json!(s.shield.focus);
     into["trim"] = json!({ "x": s.trim.x, "z": s.trim.z, "most_x": most.x, "most_z": most.z });
     into["supply"] = s.supply(spec).into();
+    // Full strength of one shield side, which is what `ShiftShield` counts in.
+    into["shield_strength"] = spec.shield.strength.into();
+    // Who has the fine controls, by the same rule as `tl_systems::order`: a ship without an engineer's seat leaves them to the pilot.
+    into["fine"] = (seat == Some(Role::Engineer) || seat == Some(Role::Pilot) && !spec.has_role(Role::Engineer)).into();
 }
 
 /// How warm a part runs, in a word, with its tone.
@@ -243,4 +247,35 @@ pub fn flies(s: &Systems, spec: &SystemsSpec, model: &str, what: Option<Refit>) 
 /// Asks for it again at the dock. Scripts send back what [`offers`] gave them.
 pub fn read(what: Value) -> Result<Refit, String> {
     crate::wire::from_script(what)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tl_combat::Ask;
+    use tl_systems::Order;
+
+    /// The very requests that `client/combat/systems_screen.gd` and `client/engineering/fitting_screen.gd` send.
+    #[test]
+    fn the_engineers_screens_ask_in_words_the_server_knows() {
+        let order = |v: Value| match crate::wire::from_script::<Ask>(json!({ "type": "Order", "value": v })) {
+            Ok(Ask::Order(o)) => o,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(order(json!({ "type": "ShiftShield", "from": 1, "to": 0, "amount": 100.0 })), Order::ShiftShield { from: 1, to: 0, amount: 100.0 });
+        assert_eq!(order(json!({ "type": "FocusShield", "value": 1 })), Order::FocusShield(Some(1)));
+        assert_eq!(order(json!({ "type": "FocusShield", "value": null })), Order::FocusShield(None));
+        assert_eq!(order(json!({ "type": "Trim", "value": [0.1, 0.0, -0.2] })), Order::Trim(DVec3::new(0.1, 0.0, -0.2)));
+        assert_eq!(order(json!({ "type": "MoveBlock", "from": null, "to": "LongDrive" })), Order::MoveBlock { from: None, to: Some(Consumer::LongDrive) });
+        assert!(matches!(crate::wire::from_script::<Ask>(json!({ "type": "Refit", "value": { "type": "Sell", "unit": 3 } })), Ok(Ask::Refit(Refit::Sell { unit: 3 }))));
+        let spec = SystemsSpec::named("tern").unwrap();
+        let all = offers(&Systems::new(&spec, 1), &spec);
+        for slot in all["bays"].as_array().unwrap().iter().chain(all["mounts"].as_array().unwrap()) {
+            let rows = slot["rows"].as_array().unwrap();
+            assert!(rows.len() > 7, "{} offers {}", slot["name"], rows.len());
+            for what in rows.iter().flat_map(|r| [&r["what"], &r["spare"]]).chain([&slot["off"]]).filter(|w| !w.is_null()) {
+                read(what.clone()).unwrap();
+            }
+        }
+    }
 }
