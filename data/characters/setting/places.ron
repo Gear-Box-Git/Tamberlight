@@ -17,10 +17,10 @@
             (id: "ring_hauler", name: "hauler", at: "repair_dock", share: 13, start: 6, hours: 11, ships: ["tern", "relay", "evensong"]),
         ],
     )),
-    (id: "vantry", name: "Vantry", spots: ["port", "tower", "port_clinic", "oda_noodles", "guard_post", "council_hall", "tram", "race_office", "canyon_course", "dray_works", "kettle_pike", "tea_house", "ice_bar", "survey_office", "old_town"], home: (
-        residents: 1864, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
+    (id: "vantry", name: "Vantry", spots: ["port", "tower", "port_clinic", "oda_noodles", "guard_post", "council_hall", "tram", "race_office", "canyon_course", "dray_works", "kettle_pike", "tea_house", "ice_bar", "survey_office", "old_town", "ship_hall"], home: (
+        residents: 1864, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram", "ship_hall"],
         jobs: [
-            (id: "port_hand", name: "port hand", at: "port", share: 26, start: 6, hours: 9, rounds: true, boss: "yusuf"),
+            (id: "port_hand", name: "port hand", at: "port", share: 20, start: 6, hours: 9, rounds: true, boss: "yusuf"),
             (id: "nurse", name: "nurse", at: "port_clinic", share: 6, start: 7, hours: 10, rounds: true, boss: "samir"),
             (id: "stallholder", name: "stallholder", at: "oda_noodles", share: 18, start: 9, hours: 10, boss: "oda"),
             (id: "city_guard", name: "city guard", at: "guard_post", share: 6, start: 6, hours: 8, rounds: true, boss: "bram"),
@@ -28,7 +28,8 @@
             (id: "tram_crew", name: "tram crew", at: "tram", share: 5, start: 5, hours: 8, rounds: true, boss: "lio"),
             (id: "shipwright", name: "shipwright", at: "dray_works", share: 13, start: 7, hours: 9, boss: "winifred"),
             (id: "bar_staff", name: "bar worker", at: "ice_bar", share: 5, start: 15, hours: 8, boss: "solveig"),
-            (id: "canyon_hauler", name: "hauler", at: "port", share: 9, start: 5, hours: 11, ships: ["tern", "wren", "stray"]),
+            (id: "canyon_hauler", name: "hauler", at: "ship_hall", share: 9, start: 5, hours: 11, ships: ["tern", "wren", "stray"]),
+            (id: "pit_hand", name: "pit hand", at: "ship_hall", share: 6, start: 6, hours: 9, rounds: true, boss: "yusuf"),
         ],
     )),
     (id: "corrin_yards", name: "Corrin Yards", spots: ["harrow_yard", "harrow_office", "committee_room", "slow_lorry", "bunkhouses"], home: (
@@ -52,11 +53,12 @@
             (id: "ice_pilot", name: "ice hauler", at: "strip", share: 22, start: 6, hours: 11, ships: ["wren", "tern"]),
         ],
     )),
-    (id: "burrow", name: "Burrow", spots: ["shaft_one", "kitchen", "family_rooms"], home: (
-        residents: 150, room: 210, beds: "family_rooms", evenings: ["kitchen"],
+    (id: "burrow", name: "Burrow", spots: ["shaft_one", "kitchen", "family_rooms", "ship_hall"], home: (
+        residents: 150, room: 210, beds: "family_rooms", evenings: ["kitchen", "ship_hall"],
         jobs: [
-            (id: "rock_miner", name: "miner", at: "shaft_one", share: 80, start: 5, hours: 9, rounds: true, boss: "philippa"),
-            (id: "rock_hauler", name: "hauler", at: "shaft_one", share: 20, start: 6, hours: 11, ships: ["pick", "drudge"]),
+            (id: "rock_miner", name: "miner", at: "shaft_one", share: 70, start: 5, hours: 9, rounds: true, boss: "philippa"),
+            (id: "rock_hauler", name: "hauler", at: "ship_hall", share: 20, start: 6, hours: 11, ships: ["pick", "drudge"]),
+            (id: "burrow_hall_hand", name: "hall hand", at: "ship_hall", share: 10, start: 6, hours: 9, rounds: true, boss: "philippa"),
         ],
     )),
     (id: "grindstone_station", name: "Grindstone Station", spots: ["key_hall", "berths"], home: (
@@ -66,47 +68,53 @@
             (id: "free_pilot", name: "pilot, no questions", at: "key_hall", share: 45, start: 16, hours: 10, ships: ["stray", "stoat", "magpie"]),
         ],
     )),
-    (id: "harrow_refinery", name: "Harrow refinery", spots: ["pier", "furnace_floor", "bunkhouse"], home: (
-        residents: 190, room: 240, beds: "bunkhouse", evenings: ["pier"],
+    (id: "harrow_refinery", name: "Harrow refinery", spots: ["pier", "furnace_floor", "bunkhouse", "ship_hall"], home: (
+        residents: 190, room: 240, beds: "bunkhouse", evenings: ["pier", "ship_hall"],
         jobs: [
-            (id: "furnace_hand", name: "furnace hand", at: "furnace_floor", share: 85, start: 6, hours: 8, rounds: true, boss: "gunnar"),
-            (id: "ore_hauler", name: "ore hauler", at: "pier", share: 15, start: 5, hours: 12, ships: ["drudge"]),
+            (id: "furnace_hand", name: "furnace hand", at: "furnace_floor", share: 75, start: 6, hours: 8, rounds: true, boss: "gunnar"),
+            (id: "ore_hauler", name: "ore hauler", at: "ship_hall", share: 15, start: 5, hours: 12, ships: ["drudge"]),
+            (id: "refinery_hall_hand", name: "hall hand", at: "ship_hall", share: 10, start: 6, hours: 9, rounds: true, boss: "gunnar"),
         ],
     )),
-    (id: "lantern_gardens", name: "Lantern Gardens", spots: ["drum_two", "public_walk", "cottages"], home: (
-        residents: 170, room: 230, beds: "cottages", evenings: ["public_walk"],
+    (id: "lantern_gardens", name: "Lantern Gardens", spots: ["drum_two", "public_walk", "cottages", "ship_hall"], home: (
+        residents: 170, room: 230, beds: "cottages", evenings: ["public_walk", "ship_hall"],
         jobs: [
-            (id: "grower", name: "grower", at: "drum_two", share: 90, start: 5, hours: 8, rounds: true, boss: "hana"),
-            (id: "produce_hauler", name: "produce hauler", at: "drum_two", share: 10, start: 5, hours: 10, ships: ["tern", "relay"]),
+            (id: "grower", name: "grower", at: "drum_two", share: 80, start: 5, hours: 8, rounds: true, boss: "hana"),
+            (id: "produce_hauler", name: "produce hauler", at: "ship_hall", share: 10, start: 5, hours: 10, ships: ["tern", "relay"]),
+            (id: "gardens_hall_hand", name: "hall hand", at: "ship_hall", share: 10, start: 6, hours: 9, rounds: true, boss: "hana"),
         ],
     )),
-    (id: "ostrell_bastion", name: "Ostrell Bastion", spots: ["command", "stores", "barracks"], home: (
-        residents: 130, room: 200, beds: "barracks", evenings: ["stores"],
+    (id: "ostrell_bastion", name: "Ostrell Bastion", spots: ["command", "stores", "barracks", "ship_hall"], home: (
+        residents: 130, room: 200, beds: "barracks", evenings: ["stores", "ship_hall"],
         jobs: [
-            (id: "garrison", name: "garrison trooper", at: "command", share: 75, start: 5, hours: 8, rounds: true, boss: "ames"),
+            (id: "garrison", name: "garrison trooper", at: "command", share: 60, start: 5, hours: 8, rounds: true, boss: "ames"),
             (id: "stores_hand", name: "stores hand", at: "stores", share: 25, start: 8, hours: 8, boss: "nash"),
+            (id: "bastion_hall_hand", name: "hall hand", at: "ship_hall", share: 15, start: 6, hours: 9, rounds: true, boss: "nash"),
         ],
     )),
-    (id: "patchwork_wheel", name: "Patchwork Wheel", spots: ["salvage_yard", "union_hall", "hulls"], home: (
-        residents: 150, room: 240, beds: "hulls", evenings: ["union_hall"],
+    (id: "patchwork_wheel", name: "Patchwork Wheel", spots: ["salvage_yard", "union_hall", "hulls", "ship_hall"], home: (
+        residents: 150, room: 240, beds: "hulls", evenings: ["union_hall", "ship_hall"],
         jobs: [
-            (id: "salvager", name: "salvager", at: "salvage_yard", share: 62, start: 8, hours: 9, rounds: true, boss: "bek"),
+            (id: "salvager", name: "salvager", at: "salvage_yard", share: 46, start: 8, hours: 9, rounds: true, boss: "bek"),
             (id: "union_clerk", name: "union clerk", at: "union_hall", share: 10, start: 9, hours: 7, boss: "dot"),
-            (id: "scrap_pilot", name: "scrap pilot", at: "salvage_yard", share: 28, start: 7, hours: 11, ships: ["stray", "magpie"]),
+            (id: "scrap_pilot", name: "scrap pilot", at: "ship_hall", share: 28, start: 7, hours: 11, ships: ["stray", "magpie"]),
+            (id: "wheel_hall_hand", name: "hall hand", at: "ship_hall", share: 16, start: 6, hours: 9, rounds: true, boss: "bek"),
         ],
     )),
-    (id: "reefwright_shell", name: "Reefwright shell", spots: ["new_chamber", "old_chambers"], home: (
-        residents: 60, room: 90, beds: "old_chambers", evenings: ["new_chamber"],
+    (id: "reefwright_shell", name: "Reefwright shell", spots: ["new_chamber", "old_chambers", "ship_hall"], home: (
+        residents: 60, room: 90, beds: "old_chambers", evenings: ["new_chamber", "ship_hall"],
         jobs: [
-            (id: "shell_grower", name: "shell grower", at: "new_chamber", share: 82, start: 9, hours: 8, rounds: true, boss: "isolde"),
-            (id: "shell_scout", name: "survey pilot", at: "new_chamber", share: 18, start: 8, hours: 12, ships: ["fry", "conger"]),
+            (id: "shell_grower", name: "shell grower", at: "new_chamber", share: 62, start: 9, hours: 8, rounds: true, boss: "isolde"),
+            (id: "shell_scout", name: "survey pilot", at: "ship_hall", share: 18, start: 8, hours: 12, ships: ["fry", "conger"]),
+            (id: "shell_hall_hand", name: "hall hand", at: "ship_hall", share: 20, start: 6, hours: 9, rounds: true, boss: "isolde"),
         ],
     )),
-    (id: "stackhouse", name: "Stackhouse", spots: ["front_desk", "stacks"], home: (
-        residents: 110, room: 260, beds: "stacks", evenings: ["front_desk"],
+    (id: "stackhouse", name: "Stackhouse", spots: ["front_desk", "stacks", "ship_hall"], home: (
+        residents: 110, room: 260, beds: "stacks", evenings: ["front_desk", "ship_hall"],
         jobs: [
-            (id: "stacker", name: "stacker", at: "front_desk", share: 72, start: 6, hours: 9, rounds: true, boss: "fen"),
-            (id: "box_hauler", name: "hauler", at: "front_desk", share: 28, start: 6, hours: 11, ships: ["tern", "wren"]),
+            (id: "stacker", name: "stacker", at: "front_desk", share: 52, start: 6, hours: 9, rounds: true, boss: "fen"),
+            (id: "box_hauler", name: "hauler", at: "ship_hall", share: 28, start: 6, hours: 11, ships: ["tern", "wren"]),
+            (id: "stack_hall_hand", name: "hall hand", at: "ship_hall", share: 20, start: 6, hours: 9, rounds: true, boss: "fen"),
         ],
     )),
     (id: "ondra_clouds", name: "Ondra's clouds", spots: ["storm_station", "crew_deck"], home: (

@@ -1,4 +1,4 @@
-//! Civil ships that come and go at Corrin Ring and Vantry. Their pilots are residents (`tl_residents`) who are
+//! Civil ships that come and go at Corrin Ring, Vantry and the seven lesser ports. Their pilots are residents (`tl_residents`) who are
 //! in the air at that minute, in the ship that is theirs, so nobody flies who could be met in a bar.
 //!
 //! They are not flown by the flight model. Each berth has a lane in and a lane out, worked out once from the
@@ -6,8 +6,8 @@
 //! them by the clock. All it can do besides is slow down, stop, and go on, for a player in the way or people
 //! under it, and turn back from a pad that is not its own any more.
 //!
-//! At Vantry they use the pads, through the tower like everybody, and always leave one for players. Corrin's
-//! hangars are players' homes, so there they lie at moorings off the ring, below and above the ways in.
+//! At Vantry they use the pads, through the tower like everybody, and always leave one for players. Hangars are
+//! players' own, so at ports in open space they lie at moorings off the station, below and above the ways in.
 //!
 //! Only ports with a player in sight have any. When one comes, the visits that would be under way are put
 //! where they would be. Nothing is saved.
@@ -23,15 +23,35 @@ use tl_core::{
 use tl_flight::{ShipSpec, ShipState};
 use tl_ledger::derive_id;
 use tl_residents::{clock, residents::{Doing, Where}, Population, Setting};
-use tl_sim::{cabin::ship_spec, pad_fits, pad_list, pads, scene, ship_in_way};
+use tl_sim::{cabin::ship_spec, berths, pad_fits, pad_list, pads, scene, ship_in_way};
 use tl_world::{body, Environment, World};
 
 /// No more than this many at once in the whole world.
-pub const MOST: usize = 20;
-/// What residents call the two ports, seconds from one visit to the next, and seconds a visit lasts on the ground.
-const PORTS: [(u16, &str, u64, (u64, u64)); 2] = [(body::CORRIN, "corrin_ring", 70, (70, 200)), (body::VANTRY, "vantry", 80, (60, 150))];
-/// Moorings at a port whose pads are players' own.
-const MOORINGS: usize = 6;
+pub const MOST: usize = 50;
+
+/// How busy a port is.
+struct Trade {
+    /// What residents call it.
+    key: &'static str,
+    /// Seconds from one visit to the next, and seconds a visit lasts on the ground.
+    every: u64,
+    stay: (u64, u64),
+    /// Moorings, at a port whose pads are players' own.
+    moorings: usize,
+}
+
+const CORRIN: Trade = Trade { key: "corrin_ring", every: 70, stay: (70, 200), moorings: 6 };
+const VANTRY: Trade = Trade { key: "vantry", every: 80, stay: (60, 150), moorings: 0 };
+/// The lesser ports, which are there when the outposts are, by the building that holds their hangars.
+const LESSER: [(&str, Trade); 7] = [
+    ("harrow_refinery", Trade { key: "harrow_refinery", every: 130, stay: (90, 260), moorings: 4 }),
+    ("lantern_drum_two", Trade { key: "lantern_gardens", every: 140, stay: (90, 240), moorings: 4 }),
+    ("ostrell_bastion", Trade { key: "ostrell_bastion", every: 170, stay: (80, 200), moorings: 3 }),
+    ("odd_lot", Trade { key: "patchwork_wheel", every: 120, stay: (90, 300), moorings: 4 }),
+    ("reefwright_shell", Trade { key: "reefwright_shell", every: 190, stay: (90, 260), moorings: 3 }),
+    ("stackhouse", Trade { key: "stackhouse", every: 130, stay: (80, 220), moorings: 4 }),
+    ("burrow", Trade { key: "burrow", every: 150, stay: (90, 260), moorings: 4 }),
+];
 /// The longest lane, metres: past this nobody at the port can see a ship. `sight.rs` shows them up to 110 km.
 const FAR: f64 = 125_000.0;
 const SEEN: f64 = 111_000.0;
@@ -339,9 +359,7 @@ pub struct Berth {
 /// A port and its lanes, all in its own frame.
 pub struct Port {
     pub body: u16,
-    key: &'static str,
-    every: u64,
-    stay: (u64, u64),
+    trade: &'static Trade,
     /// The port in the frame that ships near it use.
     there: Pose,
     air: bool,
@@ -401,6 +419,14 @@ impl<'a> Solids<'a> {
                 return Some(name(b));
             }
         }
+        // Out in space there may be another station, or the belt, on the way.
+        if lane.high == 0.0 {
+            let far = self.blocks.iter().find(|b| {
+                let off = b.0 - lane.from;
+                (off - lane.way * off.dot(lane.way).max(0.0)).length() < b.1 + REACH + ROOM
+            });
+            return far.map(name).or_else(|| self.rock_in_way(lane));
+        }
         if self.world.anchor(self.port).is_some() {
             let low = lane.places(60.0, 8_000.0).into_iter().skip((lane.high / 60.0).ceil() as usize).find(|at| self.over(*at) < REACH + ROOM);
             if let Some(at) = low {
@@ -408,6 +434,25 @@ impl<'a> Solids<'a> {
             }
         }
         None
+    }
+
+    /// Past `LOOKOUT` nobody at the port could see a small rock, nor a ship among them but for its light.
+    fn rock_in_way(&self, lane: &Lane) -> Option<String> {
+        const EACH: f64 = 400.0;
+        const SMALL: f64 = 15.0;
+        let belt = self.world.belt()?;
+        lane.places(EACH, FAR).into_iter().find_map(|at| {
+            let here = Pose { frame: FrameId::Body(self.port), pos: at, rot: DQuat::IDENTITY };
+            let way = Pose { pos: at + lane.way, ..here };
+            let [p, q] = [here, way].map(|p| self.world.change_frame(&p, &Velocity::default(), FrameId::System, Tick(0)).map(|(p, _)| p.pos));
+            let (p, way) = (p?, (q? - p?).normalize());
+            let least = if lane.from.distance(at) > LOOKOUT { SMALL } else { 0.0 };
+            let near = belt.rocks_near(p, EACH / 2.0 + REACH + ROOM, least).into_iter().find(|r| {
+                let off = r.centre - p;
+                (off - way * off.dot(way)).length() < r.radius + REACH + ROOM
+            });
+            near.map(|r| format!("a rock of {:.0} m, {:.0} m out", r.radius, lane.from.distance(at)))
+        })
     }
 
     /// Height of the tallest box near a pad over its floor.
@@ -438,13 +483,13 @@ fn meet_far_out(a: &Lane, b: &Lane) -> bool {
 
 impl Port {
     /// `keep` are places where players' ships may wait.
-    fn new(world: &World, (id, key, every, stay): (u16, &'static str, u64, (u64, u64)), keep: &[DVec3]) -> Self {
+    fn new(world: &World, (id, trade): (u16, &'static Trade), keep: &[DVec3]) -> Self {
         let own = Pose { frame: FrameId::Body(id), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
         let host = world.anchor(id).map(|a| a.frame).filter(|f| *f != FrameId::System);
         let there = host.and_then(|f| world.change_frame(&own, &Velocity::default(), f, Tick(0))).map_or(own, |(p, _)| p);
-        let mut port = Self { body: id, key, every, stay, there, air: host.is_some(), berths: Vec::new(), unused: Vec::new(), busy: false };
+        let mut port = Self { body: id, trade, there, air: host.is_some(), berths: Vec::new(), unused: Vec::new(), busy: false };
         let solids = Solids::new(world, id);
-        (port.berths, port.unused) = if port.air { port.pads(&solids) } else { (port.moorings(world, &solids, keep), Vec::new()) };
+        (port.berths, port.unused) = if port.air { port.pads(&solids) } else { port.moorings(world, &solids, keep) };
         port
     }
 
@@ -494,9 +539,9 @@ impl Port {
     }
 
     /// In open space round a station, clear of the ways to its pads.
-    fn moorings(&self, world: &World, solids: &Solids, keep: &[DVec3]) -> Vec<Berth> {
+    fn moorings(&self, world: &World, solids: &Solids, keep: &[DVec3]) -> (Vec<Berth>, Vec<String>) {
         let (up, size) = (DVec3::Y, world.body(self.body).map_or(0.0, |b| b.radius));
-        let ways: Vec<(DVec3, DVec3)> = pads(self.body).iter().map(|p| (p.pos, p.forward())).collect();
+        let ways: Vec<(DVec3, DVec3)> = berths(self.body).iter().map(|p| (p.pos, p.forward())).collect();
         // Ships come to the pads level or from a little above, from every side at last.
         let in_way = |at: DVec3| ways.iter().any(|(p, way)| {
             let off = at - *p;
@@ -512,9 +557,9 @@ impl Port {
         }
         // Between the ways in first.
         spots.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut out: Vec<Berth> = Vec::new();
+        let (mut out, mut unused): (Vec<Berth>, _) = (Vec::new(), Vec::new());
         for (_, way, side) in spots {
-            if out.len() == MOORINGS {
+            if out.len() == self.trade.moorings {
                 break;
             }
             let at = way * (size + 300.0);
@@ -526,13 +571,16 @@ impl Port {
                 places.iter().all(|p| !in_way(*p) && p.length() > size + REACH && keep.iter().all(|k| k.distance(*p) > 3.0 * REACH))
                     && out.iter().all(|b| between(lane, &b.arrive).min(between(lane, &b.leave)) > 4.0 * REACH)
                     && !out.iter().any(|b| meet_far_out(lane, &b.arrive) || meet_far_out(lane, &b.leave))
-                    && solids.in_way(lane, stand.rot, &[]).is_none()
             };
-            if good(&arrive) && good(&leave) {
-                out.push(Berth { pad: None, stand, arrive, leave });
+            if !good(&arrive) || !good(&leave) {
+                continue;
+            }
+            match solids.in_way(&arrive, stand.rot, &[]).or_else(|| solids.in_way(&leave, stand.rot, &[])) {
+                Some(why) => unused.push(format!("mooring at {at:.0}: {why}")),
+                None => out.push(Berth { pad: None, stand, arrive, leave }),
             }
         }
-        out
+        (out, unused)
     }
 
     /// Every model a resident might bring here.
@@ -702,7 +750,13 @@ const SHOT: [&str; 4] = ["Are you shooting at me? I carry groceries!", "Cease fi
 impl Traffic {
     /// `keep` are places at the first port where players' ships may wait.
     pub fn new(world: &World, keep: &[DVec3]) -> Self {
-        let ports: Vec<_> = PORTS.into_iter().enumerate().map(|(i, p)| Port::new(world, p, if i == 0 { keep } else { &[] })).collect();
+        let lesser = LESSER.iter().filter_map(|(building, trade)| {
+            let b = scene().iter().find(|b| b.name == *building)?;
+            let FrameId::Body(id) = b.pose.frame else { return None };
+            Some((id, trade))
+        });
+        let all = [(body::CORRIN, &CORRIN), (body::VANTRY, &VANTRY)].into_iter().chain(lesser);
+        let ports: Vec<_> = all.enumerate().map(|(i, p)| Port::new(world, p, if i == 0 { keep } else { &[] })).collect();
         Self { turn: vec![0; ports.len()], ports, ships: BTreeMap::new(), says: Vec::new() }
     }
 
@@ -874,7 +928,7 @@ impl Traffic {
     /// Visits whose turn has come. When somebody has only just come in sight of the port, those under way too.
     #[allow(clippy::too_many_arguments)]
     fn let_in(&mut self, a: &Around, i: usize, fresh: bool, tower: &mut tl_jobs::Tower, others: &[(DVec3, DVec3, f64)], small: &[DVec3], eyes: &[DVec3], new_id: &mut impl FnMut() -> EntityId) {
-        let (every, body) = (self.ports[i].every, u64::from(self.ports[i].body));
+        let (every, body) = (self.ports[i].trade.every, u64::from(self.ports[i].body));
         let now = a.tick.0 as f64 / f64::from(TICK_HZ) + BEFORE;
         let begins = |n: u64| (n * every) as f64 + (mix(body << 32 ^ n) % (every / 3)) as f64;
         let last = now as u64 / every;
@@ -915,7 +969,7 @@ impl Traffic {
         let Some(spec) = ship_spec(model) else { return };
         let rise = if port.air { b.stand.up() * (spec.standing_height() - 0.05) } else { DVec3::ZERO };
         let legs = [Leg::new(&b.arrive, true, b.stand.rot, port.air), Leg::new(&b.leave, false, b.stand.rot, port.air)];
-        let stay = (port.stay.0 + (roll >> 20) % (port.stay.1 - port.stay.0)) as f64;
+        let stay = (port.trade.stay.0 + (roll >> 20) % (port.trade.stay.1 - port.trade.stay.0)) as f64;
         let (inward, outward) = (legs[0].seconds(), legs[1].seconds());
         let (phase, t) = match age {
             g if g < inward => (Phase::Arriving, g),
@@ -962,9 +1016,9 @@ impl Traffic {
                 continue;
             }
             let rank = match a.people.whereabouts(a.setting, r, minute) {
-                Where::Flying { from, to, .. } if from == port.key || to == port.key => 0,
+                Where::Flying { from, to, .. } if from == port.trade.key || to == port.trade.key => 0,
                 Where::Flying { .. } => 1,
-                Where::At { place, doing: Doing::Asleep | Doing::AtHome, .. } if !PORTS.iter().any(|p| p.1 == place) => 2,
+                Where::At { place, doing: Doing::Asleep | Doing::AtHome, .. } if !self.ports.iter().any(|p| p.busy && p.trade.key == place) => 2,
                 _ => continue,
             };
             let key = (rank, mix(roll ^ u64::from(r.id)));

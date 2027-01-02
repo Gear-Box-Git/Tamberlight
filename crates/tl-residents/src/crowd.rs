@@ -30,6 +30,8 @@ struct Line {
 
 /// One person seen stands for this many who are there.
 const EACH: usize = 6;
+/// The same in a port's ship hall, which is where whoever flies or has just landed goes.
+const EACH_IN_HALL: usize = 2;
 /// But where so few live, as at an outpost, everybody who is up is seen.
 const FEW: u32 = 40;
 /// One spot in this many stays free, so that there is somewhere to walk to.
@@ -70,6 +72,9 @@ impl Awake {
         self.0.get(address).map_or(0, Vec::len)
     }
 }
+
+/// How the address of a port's ship hall ends.
+pub const SHIP_HALL: &str = "/ship_hall";
 
 /// The residents standing in one building, by the number of their spot. Where several are built alike, such
 /// as Corrin's hangars, each has its share of the people.
@@ -116,7 +121,8 @@ impl Crowd {
         for (a, all) in wanted {
             let here = due.iter().filter(|(_, to)| **to == a).map(|(r, _)| *r);
             let few = a.split('/').next().and_then(|p| setting.home(p)).is_some_and(|h| h.residents < FEW);
-            let most = here.clone().count().div_ceil(if few { 1 } else { EACH }).min((all.len() - all.len() / FREE).max(1));
+            let each = if few { 1 } else if a.ends_with(SHIP_HALL) { EACH_IN_HALL } else { EACH };
+            let most = here.clone().count().div_ceil(each).min((all.len() - all.len() / FREE).max(1));
             let mut next: Vec<u32> = here.filter(|r| self.spot_of(*r).is_none()).collect();
             next.sort_by_key(|r| mix(u64::from(*r)));
             let free: Vec<u16> = all.into_iter().filter(|s| !self.0.contains_key(s)).collect();
