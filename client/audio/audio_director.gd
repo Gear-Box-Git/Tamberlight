@@ -33,6 +33,8 @@ const ALARM := 400.0
 ## Ships heard at once, nearest first, and how far off they still are.
 const SHIPS := 6
 const SHIP_EARSHOT := 8000.0
+## A raider nearer than this, in metres, is a fight.
+const FIGHT := 15000.0
 ## This near the middle of the ship the player is in, a sound belongs to her. Half the longest one and a little.
 const DECK := 160.0
 ## Every player with a place belongs to this group, so that Guard can look after it.
@@ -277,6 +279,27 @@ func set_effort(effort: float) -> void:
 	_effort = clampf(effort, 0.0, 1.0)
 
 
+## Tells MusicCues where the ship is and who flies what.
+func _hear_cues(dt: float, me: Dictionary) -> void:
+	cues.here = str(me.get("here", ""))
+	cues.quiet = _quiet(me)
+	var s := ships.get(aboard) as ShipSound
+	var landing := _dict(me, "landing")
+	var down: bool = landing.get("state", "") in ["down", "landed", "leaving"] or landing.get("leaving", false)
+	# Only who flies the ship is told how she is doing.
+	var maker := s.maker if s and s._fitted and not _dict(me, "own_ship").is_empty() else ""
+	play_music(cues.moved(dt, _dict(s._state, "pose") if s else {}, maker, down))
+
+
+## No music starts with a raider near who can still fight, with a missile on its way, or while a Wick drive has any light out.
+func _quiet(me: Dictionary) -> bool:
+	if ships.has(aboard) and float(_dict(ships[aboard]._state, "ship").get("dimmed", 0.0)) > 0.0:
+		return true
+	var fight := _dict(me, "combat")
+	return not fight.get("incoming", []).is_empty() or fight.get("contacts", []).any(func(c: Dictionary) -> bool:
+		return c.get("raider", false) and c.get("status") == "Working" and c.get("far", 0.0) < FIGHT)
+
+
 func play_music(id: String) -> void:
 	if id == "" or _music.playing:
 		return
@@ -344,8 +367,7 @@ func _process(dt: float) -> void:
 	var cabin: float = minf(lock_air, ships[aboard].room_air) if ships.has(aboard) else 1.0
 	air_here = AudioMix.SEA_AIR * cabin if aboard >= 0 or room_air or _bed != "" else sky
 	_hear_ships(dt, me)
-	if ships.has(aboard):
-		play_music(cues.moved(dt, ships[aboard]._state.get("pose", {})))
+	_hear_cues(dt, me)
 	for part in parts:
 		part.hear(dt, me)
 	_hear_place(dt)

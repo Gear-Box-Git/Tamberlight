@@ -24,6 +24,24 @@ const LOOKS := {
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
 
+## What each kind of storm is made of: dust, ice, metal. `gain` is how many times thicker than the moon's everyday haze it
+## is at its worst, which hides everything past a few hundred metres on all three. `gloom` is how much daylight stays inside, and
+## `near` what is carried past someone's feet, with
+## `streams` of that light on it.
+const STORMS: Array[Dictionary] = [
+	{"gain": 60.0, "near": Color("b98a5e"), "look": Vector3(0.90, 0.52, 0.28), "gloom": 0.055, "streams": 0.85},
+	{"gain": 450.0, "near": Color("dfeaf5"), "look": Vector3(1.05, 1.28, 1.50), "gloom": 0.12, "streams": 1.2},
+	{"gain": 1100.0, "near": Color("6c6f77"), "look": Vector3(0.44, 0.46, 0.51), "gloom": 0.05, "streams": 0.75},
+]
+## Metres a second at which a storm's lobes go round it, and up its front.
+const LOBES_ROUND := 15.0
+const LOBES_RISE := 7.0
+## The size of storm_noise.png in the shader, metres, over a storm nine kilometres high; and for gusts.
+const LOBE_SPAN := 27000.0
+const GUST_SPAN := 900.0
+## Lightning in the cloud, against daylight of 3.
+const FLASH := 2.2
+
 const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"), 4: preload("ground_dust.png")}
 
 ## Graphics settings, Low to Ultra. High is the look everything was tuned at. Haze thickness, and
@@ -46,7 +64,8 @@ const BOULDERS_REACH: Array[float] = [500.0, 800.0, 1400.0, 2200.0]
 const QUALITY := "res://ui/settings/quality.gd"
 
 ## The last answer from the world, for sound, the HUD and effects. Useful keys: altitude,
-## air_density (kg/m³), wind (m/s), dust (0 to 1), sun_direction, sunlight. No planet key in open space.
+## air_density (kg/m³), wind (m/s), dust (0 to 1), storm_kind (place in STORMS), sun_direction, sunlight, and strikes:
+## each flash of lightning of the last second. No planet key in open space.
 var surroundings := {}
 
 var _sky: ShaderMaterial
@@ -54,6 +73,13 @@ var _haze: ShaderMaterial
 var _soil: ShaderMaterial
 var _stone_skin := ShaderMaterial.new()
 var _dressed := -1
+var _storm := -1
+var _bolt: StormBolt
+var _blown := Vector3.ZERO  # how far the wind has carried the gusts, metres, within one GUST_SPAN
+var _then := 0.0
+var _lean := Vector3.ZERO
+var _lean_at := Vector3.INF
+var _view := [-1, 0.0, 0.0, 0.0]
 
 @onready var _ground: Node3D = $Ground
 @onready var _sun: DirectionalLight3D = $Sun
@@ -65,6 +91,8 @@ func _ready() -> void:
 	_sky = ($Environment as WorldEnvironment).environment.sky.sky_material
 	_haze = _haze_quad.material_override
 	_soil = _ground.ground_material
+	_bolt = StormBolt.new()
+	add_child(_bolt)
 	_stone_skin.shader = preload("stone.gdshader")
 	_stone_skin.set_shader_parameter("rock_close", preload("ground_rock.png"))
 	_ground.stone_mesh = _stone(2)
@@ -91,11 +119,13 @@ func set_quality(sky: int, detail: int) -> void:
 func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 	var s: Dictionary = _ground.look(frame, x, y, z, seconds)
 	surroundings = s
+	_view = [frame, x, y, z]
 	var near := s.has("planet")
 	var sun: Vector3 = s.sun_direction
 	var light := STAR * float(s.sunlight)
 	var through := Color.WHITE
 	_haze_quad.visible = near
+	_bolt.visible = false
 	var lamps := PlaceGlow.material()  # the far lights of towns, seen through the same air
 	lamps.set_shader_parameter("on_planet", 1.0 if near else 0.0)
 	var guides := GuideLamps.glow()  # and those a tower leads ships in with
@@ -105,7 +135,16 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 		var center: Vector3 = s.planet_center
 		var dust: float = s.dust
 		var thick: float = s.air_thickness
-		for m: ShaderMaterial in [_sky, _haze, lamps, guides]:
+		_blown = (_blown + (s.wind as Vector3) * clampf(seconds - _then, 0.0, 0.5)).posmod(GUST_SPAN)
+		_then = seconds
+		var run := (Vector3(fposmod(x, GUST_SPAN), fposmod(y, GUST_SPAN), fposmod(z, GUST_SPAN)) - _blown) * 0.001
+		var size: float = s.storm_top / 9000.0
+		var turn := fposmod(seconds * LOBES_ROUND / maxf(s.storm_radius, 1.0), TAU)
+		var flash := _lightning(s)
+		if s.storm_kind != _storm:
+			_storm = s.storm_kind
+			_dress_storm(STORMS[_storm], [lamps, guides])
+		for m: ShaderMaterial in [_sky, _haze, lamps, guides, _bolt.paint] if _bolt.visible else [_sky, _haze, lamps, guides]:
 			m.set_shader_parameter("atmo_planet_center", center)
 			m.set_shader_parameter("atmo_camera_altitude", s.altitude)
 			m.set_shader_parameter("atmo_ground_radius", s.planet_radius)
@@ -120,10 +159,17 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			m.set_shader_parameter("atmo_storm_radius", s.storm_radius)
 			m.set_shader_parameter("atmo_storm_top", s.storm_top)
 			m.set_shader_parameter("atmo_storm_dust", s.storm_dust)
+			if s.storm_radius > 0.0:
+				m.set_shader_parameter("atmo_storm_ahead", s.storm_ahead)
+				m.set_shader_parameter("atmo_storm_rim", s.storm_rim)
+				m.set_shader_parameter("atmo_storm_turn", Vector2(cos(turn), sin(turn)))
+				m.set_shader_parameter("atmo_storm_rise", fposmod(seconds * LOBES_RISE * 1.3 / (LOBE_SPAN * size), 1.0))
+				m.set_shader_parameter("atmo_gust_run", run)
+				m.set_shader_parameter("atmo_flash", flash)
 			m.set_shader_parameter("atmo_stand_in_depth", 3000.0 if s.has_ground else 0.0)
 		_soil.set_shader_parameter("planet_center", center)
 		_soil.set_shader_parameter("sun", sun)
-		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height, 2000.0, thick)
+		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height, 2000.0, thick, STORMS[_storm].gain, s.storm_top * 0.55)
 	else:
 		for m: ShaderMaterial in [_sky, _haze, lamps, guides]:
 			m.set_shader_parameter("atmo_air_scattering", Vector3.ZERO)
@@ -148,6 +194,31 @@ static func soft_light(s: Dictionary) -> Vector3:
 	return soft * (1.0 - smoothstep(5000.0, STARLIGHT_TOP, s.altitude))
 
 
+## The light that hangs in the air inside a storm, linear. What blows past close by has to have some of it, or it is darker
+## than the air behind it.
+static func storm_light(s: Dictionary) -> Vector3:
+	var storm: Dictionary = STORMS[s.get("storm_kind", 0)]
+	var day := float(s.get("sunlight", 1.0)) * smoothstep(-0.30, 0.35, sun_height(s))
+	return (storm.look as Vector3) * (STAR * storm.gloom * day + Vector3.ONE * 0.027) * storm.streams
+
+
+## Which way the open ground round the camera faces, in the axes of the view. Straight up where that is not known.
+func ground_lean() -> Vector3:
+	var up := -(surroundings.get("planet_center", Vector3.DOWN) as Vector3).normalized()
+	if _view[0] != surroundings.get("planet", -2):
+		return up
+	var at := Vector3(_view[1], _view[2], _view[3])
+	if at.distance_squared_to(_lean_at) > 4.0:
+		_lean_at = at
+		var side := up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT).normalized()
+		var points: Array[Vector3] = []
+		for i in 3:
+			var out := side.rotated(up, TAU * i / 3.0) * 12.0
+			points.append(out + up * float(_ground.ground_height(_view[0], at.x + out.x, at.y + out.y, at.z + out.z)))
+		_lean = (points[1] - points[0]).cross(points[2] - points[0]).normalized()
+	return _lean if _lean.dot(up) > 0.5 else up
+
+
 ## The sine of the Sun's height over the horizon of the planet below.
 static func sun_height(s: Dictionary) -> float:
 	return (s.sun_direction as Vector3).dot(-(s.planet_center as Vector3).normalized())
@@ -161,6 +232,34 @@ static func star_size(frame: int, at: Vector3, sun: Vector3, ondra: Vector3) -> 
 		var b := sun.dot(ondra)
 		away = b + sqrt(maxf(b * b - ondra.length_squared() + STAR_TO_ONDRA * STAR_TO_ONDRA, 0.0))
 	return asin(clampf(STAR_RADIUS / maxf(away, STAR_RADIUS), 0.0, 1.0))
+
+
+## How bright a strike is now. With "Soften bright flashes" its two or three strokes are one dim swell.
+static func strike_light(strike: Dictionary) -> float:
+	if not Soften.on():
+		return strike.light
+	return Soften.DIM * strike.power * minf(smoothstep(0.0, Soften.RISE, strike.age), 1.0 - smoothstep(Soften.RISE, Soften.RISE + Soften.FALL, strike.age))
+
+
+## The brightest flash of now, for the air to glow with: the way to it in metres, and how bright. Draws the bolt as well.
+func _lightning(s: Dictionary) -> Vector4:
+	var best := Vector4.ZERO
+	for strike: Dictionary in s.get("strikes", []):
+		var light := strike_light(strike)
+		if light * FLASH > best.w:
+			var at: Vector3 = strike.at
+			best = Vector4(at.x, at.y, at.z, light * FLASH)
+		if strike.bolt and light > 0.01:
+			_bolt.show_strike(strike, light, -(s.planet_center as Vector3).normalized(), s.storm_at, s.storm_top)
+	return best
+
+
+func _dress_storm(look: Dictionary, far_lights: Array[ShaderMaterial]) -> void:
+	for m: ShaderMaterial in [_sky, _haze, _bolt.paint] + far_lights:
+		m.set_shader_parameter("atmo_storm_noise", preload("storm_noise.png"))
+		m.set_shader_parameter("atmo_storm_gain", look.gain)
+		m.set_shader_parameter("atmo_storm_albedo", look.look)
+		m.set_shader_parameter("atmo_storm_gloom", look.gloom)
 
 
 func _dress(planet: int) -> void:

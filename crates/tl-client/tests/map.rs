@@ -132,6 +132,15 @@ fn view_of(g: &G, who: AccountId) -> View {
     v
 }
 
+/// What the storms of a moon are called.
+fn carries(moon: u16) -> &'static str {
+    match moon {
+        body::SILL => "n ice storm",
+        body::HALE => " metal-dust storm",
+        _ => " dust storm",
+    }
+}
+
 /// Every place of the world model, through a few days, against what the server blows people about with.
 #[test]
 fn the_weather_on_the_map_is_the_servers_at_that_place_and_time() {
@@ -152,8 +161,8 @@ fn the_weather_on_the_map_is_the_servers_at_that_place_and_time() {
             let storm = world.weather(moon, at.pos, tick).storm;
             let card = &places[b.id.to_string()];
             let words = card["weather"].as_str().unwrap();
-            let right = if storm > 0.6 { "In a dust storm" } else if storm > 0.15 { "Edge of a dust storm" } else { "Clear" };
-            assert!(words.starts_with(right), "{} at {hour} h: {words}, storm {storm}", b.name);
+            let right = if storm > 0.6 { "In a" } else if storm > 0.15 { "Edge of a" } else { "Clear" };
+            assert!(words.starts_with(right) && (storm <= 0.15 || words.contains(carries(moon))), "{} at {hour} h: {words}, storm {storm}", b.name);
             assert_eq!(card["weather_tone"] != "", storm > 0.15);
             said.insert(right);
         }
@@ -161,7 +170,7 @@ fn the_weather_on_the_map_is_the_servers_at_that_place_and_time() {
         for (id, moon) in [("oru", body::ORU), ("sill", body::SILL), ("hale", body::HALE)] {
             let storms = world.storm_tracks(moon, tick).len();
             let words = places[id]["weather"].as_str().unwrap();
-            assert_eq!(words.contains("dust storm"), storms > 0, "{id}: {words}, {storms} storms");
+            assert_eq!(words.contains(carries(moon)), storms > 0, "{id}: {words}, {storms} storms");
         }
         assert!(places["corrin"].get("weather").is_none() && places["grindstone"].get("weather").is_none(), "no weather without air");
     }

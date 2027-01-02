@@ -1,11 +1,12 @@
 //! What the map's card says of each place besides the way there: the weather, the law and who is there.
 
+use glam::DVec3;
 use crate::{nav, social::Spots, view::View};
 use serde_json::{json, Map, Value};
 use tl_core::msg::{PlaceNow, Watched};
 use tl_core::{FrameId, Pose, Tick, TICK_DT, TICK_HZ};
 use tl_world::data::{Body, Kind};
-use tl_world::{body, Environment, World};
+use tl_world::{body, Environment, StormKind, World};
 
 /// Weaker than this, a storm is not worth a word.
 const SOME: f64 = 0.15;
@@ -58,8 +59,8 @@ fn weather(world: &World, b: &Body, tick: Tick) -> Option<(String, &'static str)
         let FrameId::Body(moon) = at.frame else { return None };
         world.body(moon)?.air?;
         return Some(match world.weather(moon, at.pos, tick).storm {
-            s if s > BAD => ("In a dust storm".into(), "danger"),
-            s if s > SOME => ("Edge of a dust storm".into(), "attention"),
+            s if s > BAD => (format!("In {}", a_storm(world, moon, at.pos, tick)), "danger"),
+            s if s > SOME => (format!("Edge of {}", a_storm(world, moon, at.pos, tick)), "attention"),
             // Only the city is known well enough to speak of its wind.
             _ if b.id == body::VANTRY => (format!("Clear, {}", wind(world, at, tick)), ""),
             _ => ("Clear".into(), ""),
@@ -70,10 +71,24 @@ fn weather(world: &World, b: &Body, tick: Tick) -> Option<(String, &'static str)
         0 if b.kind == Kind::Giant => "Strong wind in the clouds".into(),
         0 if air.pressure < THIN => "No storms, and hardly any air".into(),
         0 => "No storms".into(),
-        1 => "A dust storm".into(),
-        n => format!("{n} dust storms"),
+        1 => a_storm(world, b.id, DVec3::Y * b.radius, tick).replacen('a', "A", 1),
+        n => format!("{n} {}s", kind_of_storm(world, b.id, DVec3::Y * b.radius, tick)),
     };
     Some((words, ""))
+}
+
+/// What the nearest storm of a moon carries. All storms of one moon carry the same.
+fn kind_of_storm(world: &World, moon: u16, pos: DVec3, tick: Tick) -> &'static str {
+    match world.nearest_storm(moon, pos, tick).map(|s| s.kind) {
+        Some(StormKind::Ice) => "ice storm",
+        Some(StormKind::Metal) => "metal-dust storm",
+        _ => "dust storm",
+    }
+}
+
+fn a_storm(world: &World, moon: u16, pos: DVec3, tick: Tick) -> String {
+    let kind = kind_of_storm(world, moon, pos, tick);
+    format!("{} {kind}", if kind.starts_with('i') { "an" } else { "a" })
 }
 
 fn wind(world: &World, at: Pose, tick: Tick) -> &'static str {

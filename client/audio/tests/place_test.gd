@@ -76,6 +76,8 @@ func run_for(seconds: float) -> void:
 	for i in int(seconds * 30.0):
 		for t in get_processed_tweens():
 			t.custom_step(1.0 / 30.0)
+		for p: Place in stage.places.values():
+			p._process(1.0 / 30.0)
 		for s: ShipModel in stage.ships.values():
 			s._process(1.0 / 30.0)
 		d._process(1.0 / 30.0)

@@ -255,7 +255,7 @@ func foot(input: Dictionary, dt: float) -> Dictionary:
 	# The server says no to running too. Asking for it anyway would make the picture jerk back.
 	if hold == "Aiming" or trigger and armed or not hurt["can_run"]:
 		input["run"] = false
-	people.mine(hold, hands, spec())
+	people.mine(hold, hands.merged({"loaded": loaded()}, true), spec())
 	_try_shot(trigger, hold, dt)
 	return input
 

@@ -7,7 +7,7 @@ Add one `AudioDirector` node to the main scene, and one `VfxRoot` (`client/vfx`)
 | `audio_mix.gd` | The rules of what can be heard, as plain arithmetic |
 | `audio_director.gd` | Listens to `Game`, plays everything, makes the buses |
 | `ship_sound.gd` | One ship: engines, air, legs, panels, warnings |
-| `music_cues.gd` | The whole list of moments that have music |
+| `music_cues.gd` | The whole list of moments that have music, see "Music" below |
 | `person_sound.gd` | Steps, breath, helmets, seats and tools of the player and everyone near |
 | `place_sound.gd`, `place_spots.gd` | Rooms, background, machines, trams and crowds. When a place is rebuilt, look at the spots |
 | `door_sound.gd` | Doors, ramps and lifts, heard at the door for as long as it moves |
@@ -37,8 +37,29 @@ Use `AudioDirector.current`, which is null if there is no sound.
 - Outside level follows air density. Coming down it is a whistle, then a roar.
 - Standing in vacuum you hear your breath and your own steps, dulled.
 - Music plays at the moments in `music_cues.gd` and nowhere else, and never loops.
-
 - An alarm is never cut off by another sound. After alarms come the player's own noises, then the rest by how loud they are at the ear.
+
+## Music
+
+Sparse on purpose: most of a trip has none. This is the whole list.
+
+| Moment | Plays |
+|---|---|
+| Your ship gets clear of Corrin Ring | `music/corrin` |
+| Vantry comes near on the way down, or its tower clears you | `music/oru` |
+| Corrin Ring clears you to land after you have been away | the short ending of Corrin's theme |
+| Your ship comes to the top of Sill's air, or of Hale's | `music/sill`, `music/hale` |
+| She sinks to 250 km over Ondra | `music/ondra` |
+| False Bottom, the port of the belt, comes within 12 km | `music/grindstone` |
+| The wreck of the Patience comes within 1.5 km | `music/patience` |
+| For the first time in a session you take a ship of a maker off the ground or out of a port, from her own seat | `music/maker_*`, one for each of the seven |
+| A job or a story is finished | the short ending of the theme for where you are; Corrin's where the place has none; nothing on the Patience |
+
+- A place has its theme once for each time you get there from another place.
+- The same music waits 25 minutes, any music 100 seconds. What comes too soon is dropped and not kept for later.
+- Leaving Corrin Ring, the place wins over the maker. The maker is then heard the next time you take such a ship out.
+- Nothing starts with a raider who can fight within 15 km, with a missile on its way, or while a Wick drive has lights out. A theme that plays already fades as the drive warms.
+- Only flying counts. Where a test world puts you down, nothing plays.
 
 ## How loud things are
 

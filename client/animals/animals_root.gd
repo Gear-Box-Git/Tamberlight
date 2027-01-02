@@ -27,7 +27,6 @@ func _ready() -> void:
 	add_child(card)
 	Game.spawned.connect(_on_spawned)
 	Game.despawned.connect(_remove)
-	Game.state_changed.connect(_on_state)
 	Game.event.connect(_on_event)
 
 
@@ -51,9 +50,12 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	Game.follow(id, a)
 
 
-func _on_state(id: int, state: Dictionary) -> void:
-	if animals.has(id):
-		animals[id].show_state(gait(state["pose"]["rot"], state["vel"]))
+## Legs go with the body that is drawn, which is a little behind the newest the server said.
+func _process(_dt: float) -> void:
+	for id: int in animals:
+		var now: Dictionary = Game.motion_of(id)
+		if not now.is_empty():
+			animals[id].show_state(gait(now["rot"], now["vel"]))
 
 
 ## What the server's velocity means for legs: along the nose, to the right, up, and round to the left.

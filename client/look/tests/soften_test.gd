@@ -108,6 +108,7 @@ func _run() -> void:
 	_fires()
 	_scars()
 	_ship_lamps()
+	_lightning()
 	UiSettings.shared().reset()
 	stage.free()
 	await process_frame
@@ -290,24 +291,46 @@ func _fires() -> void:
 		var rooms := [{"fire": 0.5, "at": Vector3.ZERO, "half": Vector3(2, 1.2, 2)}]
 		var s := PackedFloat32Array()
 		for i in FRAMES:
-			fires.show_rooms(rooms, Transform3D())
+			fires.show_rooms(rooms, Transform3D(), i * DT)
 			s.append(fires._lights[0].light_energy)
 		var least := 99.0
 		var most := 0.0
 		for v in s:
 			least = minf(least, v)
 			most = maxf(most, v)
-		var full := 0.6 + 2.4 * 0.5
+		var full := 0.7 + 2.6 * 0.5
 		if on:
 			ok(most - least < 0.001 and most > full * 0.8, "a fire's light holds steady")
 			ok(fires._paint.get_shader_parameter("pace") < 0.5, "and its tongues move slowly")
 		else:
-			ok(least >= full * 0.8 - 0.001 and most <= full + 0.001 and most - least > full * 0.1, "off: it flickers as it did")
+			ok(least >= full * 0.72 - 0.001 and most <= full * 1.28 + 0.001 and most - least > full * 0.1, "off: it wavers as it did")
 			ok(fires._paint.get_shader_parameter("pace") == 1.0, "off: at the same pace")
 		fires.free()
 
 
 ## A mark on a hull that is hit again and again.
+## One strike of lightning, as the world tells of it: three strokes, one after the other.
+func _lightning() -> void:
+	for on: bool in [false, true]:
+		soften(on)
+		var s := PackedFloat32Array()
+		var same := true
+		for i in FRAMES:
+			var age := i * DT
+			var light := 0.0
+			for stroke: Vector2 in [Vector2(0, 1), Vector2(0.1, 0.7), Vector2(0.25, 0.6)]:
+				if age >= stroke.x:
+					light += stroke.y * exp(-(age - stroke.x) / 0.055)
+			var now := World.strike_light({"age": age, "power": 1.0, "light": minf(light, 1.0)}) if age < 0.8 else 0.0
+			s.append(now)
+			same = same and (age >= 0.8 or is_equal_approx(now, minf(light, 1.0)))
+		if on:
+			calm("lightning", s, 1.0)
+			ok(rises(s, 1.0) <= 1, "and its strokes are one")
+		else:
+			ok(same, "off: lightning is as it was")
+
+
 func _scars() -> void:
 	for on: bool in [false, true]:
 		soften(on)

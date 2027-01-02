@@ -409,6 +409,7 @@ func _impact(at: Vector3, normal: Vector3, energy: String, ship: int, loud: bool
 	if energy == "Blast":
 		return
 	var d := Decal.new()
+	d.cull_mask = VfxKit.SOLID
 	d.texture_albedo = _hole_texture()
 	d.size = Vector3(0.09, 0.12, 0.09)
 	d.upper_fade = 0.1

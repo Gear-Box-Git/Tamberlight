@@ -418,6 +418,7 @@ func _multi(count: int, mat: ShaderMaterial) -> MultiMeshInstance3D:
 	mm.instance_count = count
 	mm.visible_instance_count = 0
 	var i := MultiMeshInstance3D.new()
+	i.layers = VfxKit.AIR_LAYER
 	i.multimesh = mm
 	i.material_override = mat
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

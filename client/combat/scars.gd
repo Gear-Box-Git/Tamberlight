@@ -7,7 +7,7 @@ extends Node3D
 const COOLS := 7.0
 const REACH := 260.0
 ## Everything but the rooms of the ship we are in: marks go deep enough to come through her ceilings.
-const OUTSIDE := 0xFFFFF & ~ShipModel.INSIDE_LAYER
+const OUTSIDE := VfxKit.SOLID & ~ShipModel.INSIDE_LAYER
 ## The marks fade out between here and REACH + a third, so a far fight costs nothing.
 
 static var _burnt: ImageTexture
@@ -65,6 +65,7 @@ static func soot() -> Decal:
 	if _burnt == null:
 		_paint()
 	var d := Decal.new()
+	d.cull_mask = VfxKit.SOLID
 	d.texture_albedo = _burnt
 	d.normal_fade = 0.35
 	d.upper_fade = 0.05

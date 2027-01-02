@@ -12,6 +12,7 @@ const INSIDE_LAYER := 1 << 10
 const OUTSIDE_LAYER := 1
 ## The most detailed outside of a ship nobody here is aboard. A place's lamps leave it out of their shadows and take
 ## SHADE_LAYER, the next level again, which nothing else sees: four hangar lamps draw it each time somebody walks by.
+const NOOK := 3.0          ## A lamp that reaches no further, over a sink or a button, is lit only for half as far as the rooms are drawn.
 const DETAIL_LAYER := 1 << 12
 const SHADE_LAYER := 1 << 13
 ## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships. A place's
@@ -46,6 +47,7 @@ const VIEW_EDGE := 0.05                          # rooms this far beyond the edg
 ## By quality level, 0 to 3. Two is the look the ships were made for.
 const SMALL_REACH := [3.0, 9.0, 16.0, INF]       # metres beyond the room at which small fittings appear
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
+const FINE_SHADOW := 0.5                         ## The part of that within which its exact shape casts the shadow. Ultra keeps it all the way.
 const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
 const WICK_ROD := &"wick_rod"
@@ -547,7 +549,7 @@ func _place_panels() -> void:
 func light_everyone() -> void:
 	for l: Light3D in find_children("*", "Light3D", true, false):
 		if l.light_cull_mask & INSIDE_LAYER != 0:
-			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER
+			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER | VfxKit.AIR_LAYER
 			l.shadow_caster_mask |= OUTSIDE_LAYER | DETAIL_LAYER
 
 
@@ -968,10 +970,17 @@ func _plain_shadows(size: float) -> void:
 			if not g in _shades:
 				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _aboard or not exact else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var near: float = LEVEL_ENDS[0] * size * NEAR_MODEL[_detail]
+	var fine := near if exact or _aboard else near * FINE_SHADOW
+	for g: GeometryInstance3D in _levels[0].find_children("Shade*", "GeometryInstance3D", true, false):
+		if g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			if not g.has_meta(&"ends"):
+				g.set_meta(&"ends", g.visibility_range_end)
+			var ends: float = g.get_meta(&"ends")
+			g.visibility_range_end = ends if exact or _aboard else (minf(ends, fine) if ends > 0.0 else fine)
 	for i in _shades.size():
 		var s := _shades[i]
 		s.visible = i < _near_shades or not exact and not _aboard
-		s.visibility_range_begin = 0.0 if i < _near_shades else near
+		s.visibility_range_begin = 0.0 if i < _near_shades else fine
 		s.visibility_range_end = (0.0 if exact or _aboard else near) if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
 
 
@@ -1187,8 +1196,9 @@ func _build_lamps() -> void:
 		l.light_cull_mask = INSIDE_LAYER if inside else ~(INSIDE_LAYER | SHADE_LAYER) & 0xFFFFF
 		l.shadow_caster_mask = l.light_cull_mask    # what a lamp does not light needs no shadow from it
 		l.distance_fade_enabled = true
-		l.distance_fade_begin = ShipFiles.INSIDE_NEAR * 0.7 if inside else 200.0 + d.range
-		l.distance_fade_length = ShipFiles.INSIDE_NEAR * 0.3 if inside else 100.0
+		var seen := ShipFiles.INSIDE_NEAR * (1.0 if d.range > NOOK else 0.5)
+		l.distance_fade_begin = seen * 0.7 if inside else 200.0 + d.range
+		l.distance_fade_length = seen * 0.3 if inside else 100.0
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
@@ -1245,7 +1255,7 @@ func _build_ground_shade() -> void:
 	_ground_shade.position = Vector3(where[0], data.ground + SHADE_OVER - SHADE_DEPTH, where[1])
 	_ground_shade.upper_fade = 0.0001             # full at the wheels, less and less for ground further down
 	_ground_shade.lower_fade = 1.0
-	_ground_shade.cull_mask = ~(INSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER) & 0xFFFFF
+	_ground_shade.cull_mask = VfxKit.SOLID & ~(INSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER)
 	_ground_shade.distance_fade_enabled = true
 	_ground_shade.distance_fade_begin = 150.0 + data.length * 4.0
 	_ground_shade.distance_fade_length = 50.0

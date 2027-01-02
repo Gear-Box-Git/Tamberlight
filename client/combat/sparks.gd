@@ -41,6 +41,7 @@ func _batch(shader: String, most: int) -> Batch:
 	m.visible_instance_count = 0
 	var at := Batch.new()
 	at.multimesh = m
+	at.layers = VfxKit.AIR_LAYER
 	at.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.custom_aabb = AABB(Vector3.ONE * -30000, Vector3.ONE * 60000)
 	at.paint = paint
