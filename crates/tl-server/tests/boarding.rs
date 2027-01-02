@@ -616,6 +616,8 @@ fn a_prize_outlasts_a_restart() {
     let id = p.prize().expect("still there");
     assert_eq!(goods(&p, id), had);
     assert!((p.game.combat_mut().unwrap().hull_left(id) - hull).abs() < 1e-6);
+    // Out of sight of her crew, who would shoot him through the hole.
+    p.put(BOB, FrameId::Interior(p.ship()), DVec3::new(0.0, -2.05, -9.0));
     p.run(30 * 5);
     let (me, her) = (p.pose(p.ship()), p.pose(id));
     assert!((me.pos.distance(her.pos) - gap).abs() < 0.5, "still on the clamps");

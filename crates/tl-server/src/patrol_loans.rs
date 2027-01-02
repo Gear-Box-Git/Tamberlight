@@ -64,6 +64,7 @@ impl<S: Storage> Game<S> {
             onward: None,
             excused: false,
             lent: true,
+            prize: false,
             pilot: None,
             waiting: None,
             queued: None,
