@@ -391,3 +391,23 @@ fn the_way_out_is_a_risk_and_not_a_wall() {
     });
     assert!((2..=10).contains(&out), "{out} of {RUNS} got through");
 }
+
+/// Nobody creeps past a warder who is caught on something, so none may be for long, wherever somebody hides.
+#[test]
+fn no_warder_stands_about_for_minutes() {
+    for (now, hides) in [(1_000_000, DVec3::new(-48.3, -15.2, 24.8)), (1_000_777, DVec3::new(-48.3, -15.2, 24.8)), (1_001_500, DVec3::new(-60.0, -15.0, 45.0)), (1_002_900, DVec3::new(-34.0, -15.0, 44.0))] {
+        let (mut g, _) = locked_up(now, "cell_1");
+        put(&mut g, hides);
+        let low = FootInput { crouch: true, ..Default::default() };
+        let (mut spot, mut since) = ([DVec3::splat(f64::MAX); 3], [0; 3]);
+        for t in 0..1200 {
+            (0..15).for_each(|_| g.step(|_, _| Control::Foot(low)));
+            for (i, (p, _, _)) in warders(&g).into_iter().enumerate() {
+                if p.distance(spot[i]) > 2.0 {
+                    (spot[i], since[i]) = (p, t);
+                }
+                assert!(t - since[i] < 90, "warder {i} has stood at {:.1} for {} s", spot[i], (t - since[i]) / 2);
+            }
+        }
+    }
+}

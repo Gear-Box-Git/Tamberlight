@@ -84,6 +84,8 @@ pub(super) struct Warder {
     /// How far they turn off the straight way to get round something, radians.
     round: f64,
     stuck: u32,
+    /// Where they last got on from. Held by rock they still have speed, so only this tells.
+    got_to: DVec3,
 }
 
 /// Where they walk.
@@ -258,7 +260,7 @@ impl Fight {
         let Some(here) = inside(h.around, built, &me.foot.pose()) else { return };
         let facing = built.pose.rot.inverse() * (me.foot.view_rot() * DVec3::NEG_Z);
         let nearest = self.beat.nearest(here);
-        let first = || Warder { to: nearest, from: nearest, does: Doing::Round, way: Vec::new(), trail: Vec::new(), seen: tick, last: here, heading: DVec3::ZERO, sure: BTreeMap::new(), face: facing, round: 0.0, stuck: 0 };
+        let first = || Warder { to: nearest, from: nearest, does: Doing::Round, way: Vec::new(), trail: Vec::new(), seen: tick, last: here, heading: DVec3::ZERO, sure: BTreeMap::new(), face: facing, round: 0.0, stuck: 0, got_to: here };
         let mut w = self.beat.warders.remove(&who).unwrap_or_else(first);
         let hunts = matches!(w.does, Doing::After(_) | Doing::Search(_));
         let step = THINK as f64 * TICK_DT;
@@ -476,7 +478,11 @@ impl Fight {
         let mut input = npc::still(foot);
         if let Some(way) = goal.map(flat).filter(|g| g.length() > 0.2) {
             let mut way = built.pose.rot * way.normalize();
-            w.stuck = if (foot.vel - foot.floor_vel).length() < 0.3 { w.stuck + 1 } else { w.stuck.saturating_sub(1) };
+            if here.distance(w.got_to) > 0.5 {
+                (w.got_to, w.stuck) = (here, 0);
+            } else {
+                w.stuck += 1;
+            }
             if (tick.0 + me.id.0).is_multiple_of(4) {
                 w.round = round(h.around, foot, way, w.round);
             }
@@ -492,7 +498,7 @@ impl Fight {
             input.run = pace == 0.0;
             look = look.or(Some(built.pose.rot.inverse() * way));
         } else {
-            w.stuck = 0;
+            (w.got_to, w.stuck) = (here, 0);
         }
         if let Some(l) = look.filter(|l| l.length() > 0.05) {
             // Their lamp is on their brow, so they look a little down.
