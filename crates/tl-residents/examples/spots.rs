@@ -98,6 +98,8 @@ const ROOMS: &[Room] = &[
     ("harrow_relay_nineteen/relay", &["term_relay", "term_signal_lamp"], 2),
     ("harrow_relay_nineteen/records", &["term_records"], 2),
     ("harrow_relay_nineteen/bunks", &["bed_1"], 1),
+    ("harrow_ice_rig/rig", &["term_control", "term_repair", "term_drill"], 3),
+    ("harrow_ice_rig/bunks", &["term_jobs", "bed_1", "bed_2"], 3),
     ("harrow_garage/bays", &["term_repair", "bay_1", "bay_3"], 3),
     ("harrow_garage/cafe", &["term_cafe", "term_shop", "term_jobs"], 3),
     ("harrow_storm_shelter/radio", &["term_radio", "term_weather"], 2),
