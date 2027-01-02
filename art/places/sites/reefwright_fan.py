@@ -4,10 +4,11 @@ import math
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import Mesh
+from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
 from ..kits import reefwright_ground as rg
+from ..kits import reefwright_rooms as rr
 from ..kits.reefwright_ground import pol
 from ..kits.station import KIT as STATION
 
@@ -83,6 +84,27 @@ def build():
     for i, z in enumerate((0.6, 4.2)):  # drivers sleep along the left side
         p.put("rf_bunk", (-19.2 - 0.7 * i, 0, z), 78)
         p.point(f"bed_{i + 1}", "bed", np.array([-19.2 - 0.7 * i, 0, z]) + pol(1.3, 78), 1.5, label="Sleep")
+    m = Mesh()
+
+    def stand(piece, at, yaw, *args, solid=(), **k):
+        q = Mesh()
+        with rr.thrift(0.003):
+            piece(q, *args, **k)
+        if solid:
+            q.collide(solid, (0, solid[1] / 2, 0))
+        m.merge(q, at, ry(yaw))
+    for i, z in enumerate((0.6, 4.2)):  # each has a rug, a sea chest and a screen against the wind
+        o = np.array([-19.2 - 0.7 * i, 0, z])
+        stand(rr.rug, o + pol(1.25, 78), 78, 1.9, 0.9, (rr.SEA, rr.RUST)[i], rr.SAND)
+        for s in (-0.92, 0.92):
+            stand(rr.screen, o - pol(0.95, 78) + pol(s, 168), 78, color=(rr.SEA, rr.RUST)[i], seed=2 * i + (s > 0))
+    o = np.array([-19.75, 0, 2.4])
+    stand(rr.chest, o, 78, "#2F5A5C", solid=(0.9, 0.5, 0.46))
+    stand(rr.floor_lamp, o - pol(0.6, 78), 78)
+    p.light(o + pol(-0.3, 78) + [0, 1.5, 0], "#FFC98A", 1.6, 5, far=60)
+    stand(rr.chest, np.array([-20.6, 0, 6.35]), 78, "#8E5A3C", solid=(0.9, 0.5, 0.46))
+    stand(rr.rug, np.array([-15.5, 0, 4.0]), 20, 3.4, 3.1, rr.INDIGO, rr.SAND, 7)
+    p.own_mesh("sleepers", m, far=70)
     p.put("rf_table_game", (-15.5, 0, 4.0), 0)
     for a in (40, 160, 280):
         p.put("rf_stool", np.array([-15.5, 0, 4.0]) + pol(1.15, a), a)
