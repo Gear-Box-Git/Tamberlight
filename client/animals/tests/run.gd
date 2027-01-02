@@ -203,6 +203,7 @@ func _steering(a: Animal) -> void:
 			continue
 		var s := _still("Stalk" if gait == "stalk" else "Go")
 		s["speed"] = a._clips[gait]["speed"]
+		s["slip"] = a._clips[gait]["side"]
 		var quickest := [0.0, 0.0, 0.0]
 		for part in 3:
 			# straight, then the change to turning, then settled into the turn

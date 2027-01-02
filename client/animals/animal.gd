@@ -115,7 +115,7 @@ func _load() -> void:
 
 	for clip: String in _clips:
 		var c: Dictionary = _clips[clip]
-		if c.get("cycle", "") == clip and _clips.has(clip + "_left"):
+		if c.has("cycle") and _clips.has(clip + "_left") and c["turn"] == 0.0:
 			_groups[clip] = {"clips": [clip + "_right", clip, clip + "_left"], "turn": _clips[clip + "_left"]["turn"]}
 	for clip: String in _clips:
 		if not _groups.values().any(func(g: Dictionary) -> bool: return clip in g["clips"]):
