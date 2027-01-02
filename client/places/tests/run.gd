@@ -549,6 +549,18 @@ func _wear() -> void:
 	check(flat.is_empty(), "wear leaves the bumps below it as they were made: %s" % [flat])
 	for name: String in PlaceMaterials.COARSE + PlaceMaterials.COARSE_ROCK:
 		check(PlaceMaterials.worn(name).detail_normal != null, "%s has a grain up close" % name)
+	# The arrivals hall's white vault looked stained.
+	var darkest := func(name: String) -> float:
+		var over: Image = PlaceMaterials.worn(name).detail_albedo.get_image()
+		if over.is_compressed():
+			over.decompress()
+		var least := 1.0
+		for y in range(0, over.get_height(), 8):
+			for x in range(0, over.get_width(), 8):
+				least = minf(least, over.get_pixel(x, y).get_luminance())
+		return least
+	for name: String in PlaceMaterials.CLEAN:
+		check(darkest.call(name) > darkest.call("concrete") + 0.1, "%s is cleaner than a workshop" % name)
 	p.set_quality(1, 1, 1)
 	check(not own.any(worn), "no wear on Medium")
 	check(PlaceMaterials._worn.keys().all(func(n: String) -> bool: return is_equal_approx(PlaceMaterials._worn[n].normal_scale, PlaceMaterials.get_material(n).normal_scale)), "without wear the bumps are as made")
