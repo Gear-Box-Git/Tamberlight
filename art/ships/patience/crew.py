@@ -12,7 +12,7 @@ from shipkit import Mesh, T, chain, fine, prims as P, rot
 from shipkit.mats import STEEL, pal
 from shipkit.print import printed
 from stoat import ostrell as O
-from . import decks as D, kit as K
+from . import decks as D, kit as K, lived
 from .outfit import words
 
 D5, D4, D3, D2, CAP, BRIDGE = -16.5, -13.0, -9.5, -6.0, 23.3, 26.8
@@ -25,6 +25,7 @@ WELL = (2.0, -65.6, 4.54, -63.2)                                 # its hole in t
 def fit(ship, wreck):
     dk, put = D.Decks(ship), lambda *a, **k: O.put(ship, *a, **k)
     ins, term = ship.inside, ship.term
+    dk.clear = lived.CLEAR
 
     door = dk.door
     door("door_hangar_stair", 0, -56, D5, "y", 2.0, 2.4, ("hangar", "stair"), True)
@@ -167,6 +168,7 @@ def fit(ship, wreck):
     galley_and_stores(ship, dk, put, wreck)
     captain(ship, dk, put, wreck)
     bridge(ship, dk, put, wreck)
+    lived.furnish(ship, dk, put, wreck)
     dk.hang_doors()
     dk.dress()
     plain(ship)
@@ -201,7 +203,7 @@ def sign(text, high=.085):
     t = words(text, high, O.TAG)
     w = (max(v[0] for v in t.v)-min(v[0] for v in t.v) if t.v else len(text)*high*.8)+.16
     m = P.box(w, .02, high+.11, O.DGREY, .004, (0, -.01, 0)).join(K.screws(K.corners(w, high+.11, -.02, .025)))
-    return m.join(t.turned("x", 90).at(0, -.0235, -high/2))
+    return m.join(t.turned("x", 90).at(0, -.0235, 0))
 
 
 def directory():
@@ -386,7 +388,7 @@ def wall_fittings(ship, dk, put, wreck):
                 if wreck and s < 0 and x > 30 and y < -26:
                     continue
                 ins.join(K.cyl(.13, .012, "darkmetal", 7).at(s*x, y, D5)).join(P.box(.20, .03, .03, STEEL, 0, (s*x, y, D5+.022)))
-                ins.join(K.tube([(.09*math.cos(t), .02+.09*math.sin(t), 0) for t in np.linspace(0, 2*math.pi, 9)], .013, O.YELLOW, 3).at(s*x, y, D5+.026))
+                ins.join(K.tube([(.09*math.cos(t), .02+.09*math.sin(t), 0) for t in np.linspace(0, 2*math.pi, 7)], .013, O.YELLOW, 3).at(s*x, y, D5+.026))
     if not wreck:                                                # chocks waiting by the parking boxes
         for s in (-1, 1):
             for y in (-52.2, -51.9, -10.2, -9.9):
@@ -700,9 +702,6 @@ def galley_and_stores(ship, dk, put, wreck):
     put(K.table(8.4, 1.1, .79, "wood", 5), tx, -62.6, z, (8.4, 1.1, .8), 90)
     for s in (-1, 1):
         put(K.bench(8.2), tx+s*.95, -62.6, z, (8.2, .36, .46), 90)
-        for i in range(0, 5):
-            if i in (1, 3) or not wreck:
-                ins.join(K.plate().at(tx+s*.3, -66+i*1.7, z+.79))
     for y in (-61.25, -64.65):
         ins.join(K.mug().at(tx+.2, y, z+.79))
     put(K.counter(4.6), -13.5, -69.55, z, (4.6, .62, .94), 180)

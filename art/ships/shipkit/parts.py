@@ -273,10 +273,10 @@ def hinge(leaf_at, half, width=.17, reach=.30, mat=IVORY):
 
 # ---------------------------------------------------------------- lettering
 @functools.cache
-def _glyphs(text, font):
+def _glyphs(text, font, curve=3):
     """Letters as flat triangles, capitals 1 tall, centred on the origin."""
     c = bpy.data.curves.new("letters", "FONT")
-    c.body, c.font, c.resolution_u, c.fill_mode = text, bpy.data.fonts.load(os.path.join(FONTS, font), check_existing=True), 3, "FRONT"
+    c.body, c.font, c.resolution_u, c.fill_mode = text, bpy.data.fonts.load(os.path.join(FONTS, font), check_existing=True), curve, "FRONT"
     o = bpy.data.objects.new("letters", c)
     me = o.to_mesh()
     v = np.array([q.co[:2] for q in me.vertices])
@@ -288,9 +288,9 @@ def _glyphs(text, font):
     return (v-(lo+hi)/2)/(hi[1]-lo[1]), f
 
 
-def letters(text, high, mat, font="Barlow-Bold.ttf"):
-    """Lettering as real shapes, so it stays sharp at any distance. Flat on z = 0, `high` metres tall."""
-    v, f = _glyphs(text, font)
+def letters(text, high, mat, font="Barlow-Bold.ttf", curve=3):
+    """Lettering as real shapes, so it stays sharp at any distance. Flat on z = 0, `high` metres tall. curve: cuts round each bend."""
+    v, f = _glyphs(text, font, curve)
     m, a = Mesh(), v*high
     keep = []
     for t in f:
