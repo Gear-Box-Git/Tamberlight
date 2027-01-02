@@ -403,7 +403,8 @@ mod tests {
 
     #[test]
     fn a_line_in_one_town_does_not_ask_about_the_walls_of_the_whole_moon() {
-        for site in sites().iter().filter(|s| s.groups.len() > 100) {
+        // On a moon with little more than one town, that town is most of what there is.
+        for site in sites().iter().filter(|s| s.groups.len() > 200) {
             let at = site.panes[0].at;
             let (a, b) = (at - DVec3::X * 20.0, at + DVec3::X * 20.0);
             let (mut next, mut asked) = (0, 0);
