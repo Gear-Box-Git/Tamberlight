@@ -421,8 +421,9 @@ def picture(m, at, yaw=0.0, w=0.5, h=0.38, kind=0, frame="timber_dark"):
             foot = -h * (0.44 - 0.025 * ((i * 3) % 5))
             k = z + 0.0004 * (1 + i % 3)     # shoulder to shoulder, one a little before the next
             VG.flat(d, G, [(x - u * 0.6, foot), (x + u * 0.62, foot), (x + u * 0.66, -h * 0.2), (x + u * 1.05, -h * 0.16), (x + u, top - h * 0.1), (x + u * 0.7, top - h * 0.03),
-                           (x + u * 0.2, top), (x - u * 0.2, top), (x - u * 0.7, top - h * 0.03), (x - u, top - h * 0.1), (x - u * 1.05, -h * 0.16), (x - u * 0.66, -h * 0.2)], 0.002, (0, 0, k), color=c)
-            a, y = min(u * 0.48, h * 0.075), top + h * 0.06
+                           (x + u * 0.2, top), (x - u * 0.2, top), (x - u * 0.7, top - h * 0.03), (x - u, top - h * 0.1), (x - u * 1.05, -h * 0.16), (x - u * 0.66, -h * 0.2)], 0.005, (0, 0, k - 0.003), color=c)
+            a = min(u * 0.66, h * 0.1)
+            y = top + a * 0.8
             VG.flat(d, G, [(x + a * math.cos(q) * 0.82, y + a * math.sin(q) * 1.1) for q in np.linspace(0, 2 * math.pi, 11)[:-1]], 0.0026, (0, 0, k), color="#8E8068")
             if i % 3 != 1:                   # a cap or a helmet
                 VG.flat(d, G, [(x - a * 1.05, y + a * 0.35), (x + a * 1.05, y + a * 0.35), (x + a * 0.75, y + a * 1.15), (x - a * 0.75, y + a * 1.15)], 0.003, (0, 0, k), color=c if i % 2 else "#A59A80")

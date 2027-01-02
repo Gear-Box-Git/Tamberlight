@@ -68,6 +68,7 @@
 {"check": "loose", "what": "touches nothing", "part": "own:office_all_13/skin_fruit", "at": [45.4, 1.75, -27.75], "size": [0.3, 0.5, 0.17], "gap": 0.015, "nearest": "own:office_all_12/concrete", "pieces": 4},
 {"check": "loose", "what": "touches nothing", "part": "own:shops_all_17/steel", "at": [-49.9, 2.08, 18.47], "size": [1.04, 0.18, 0.05], "gap": 0.067, "nearest": "own:shops_all_17/timber", "pieces": 6},
 {"check": "loose", "what": "touches nothing", "part": "own:homes_all_9/skin_fruit", "at": [-79.7, 0.51, -15.96], "size": [0.34, 0.31, 0.24], "gap": 0.01, "nearest": "own:homes_all_9/steel", "pieces": 3, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "own:committee_all_11/timber", "at": [-47.2, 2.5, -9.18], "size": [1.17, 0.77, 0.04], "gap": 0.045, "nearest": "own:committee_all_10/brick_dark", "pieces": 35},
 {"check": "loose", "what": "touches nothing", "part": "own:office_all_12/white", "at": [51.25, 6.87, -21.9], "size": [0.14, 0.17, 0.14], "gap": 0.016, "nearest": "own:office_all_12/white", "pieces": 3, "times": 4},
 {"check": "loose", "what": "touches nothing", "part": "own:hall_all_1/white", "at": [-18.49, 3.92, 26.14], "size": [0.0, 0.44, 0.25], "gap": 0.008, "nearest": "own:hall_all_1/white", "pieces": 1, "times": 10},
 {"check": "loose", "what": "touches nothing", "part": "own:homes_all_9/cloth", "at": [-95.82, 2.88, -12.4], "size": [0.02, 0.15, 1.39], "gap": 0.021, "nearest": "own:homes_all_8/plaster", "pieces": 22},
