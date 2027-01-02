@@ -87,6 +87,8 @@ mod airlock;
 mod hull_work;
 #[path = "open_ground.rs"]
 mod open_ground;
+#[path = "notices.rs"]
+mod notices;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -1727,6 +1729,7 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),

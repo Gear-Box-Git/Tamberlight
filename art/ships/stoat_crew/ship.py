@@ -23,7 +23,7 @@ CANOPY = [(6.0, 6.75, .60), (7.9, 7.9, .58), (10.0, 8.35, .46)]
 
 @functools.cache
 def plan():
-    pl = O.Plating(HULL, 0, LENGTH, [], (1.0, 2.5), [DOOR, GLASS, *WELL], seed=12)
+    pl = O.Plating(HULL, 0, LENGTH, [], (1.0, 2.5), [DOOR, GLASS, *WELL], seed=12, square_ends=True)
     return pl, A.Paint(HULL, K, pl, "PATTERN 24", "12", 12, 95)
 
 
@@ -43,7 +43,7 @@ def build():
     pl, paint = plan()
     A.outside(ship, HULL, pl, paint, K, [DOOR, GLASS, *WELL], ORIGIN, CANOPY, 1.74,
               dict(x=2.4, y=6.6, mesh=lambda: O.pike(1.25)), roof_free=(-3.0,))
-    A.nose_gear(ship, HULL, paint.reg.uv, z=-1.05, top=-.66, front=8.4, rise=0, strut=.09, **NOSE)
+    A.nose_gear(ship, HULL, paint.reg.uv, z=-1.05, top=-.66, front=8.4, rise=0, strut=.09, fold=93.5, **NOSE)
     for side, tag in ((-1, "left"), (1, "right")):
         A.main_gear(ship, K, tag, side, 2.1, -5.28, -1.78, -1.78-GROUND, .25, .09)
     O.turret(ship, "top", (0, -1.0, 1.84), 2.1, (-.42, 0, .42), .85, h=.72, points=("top turret left", None, "top turret right"))
