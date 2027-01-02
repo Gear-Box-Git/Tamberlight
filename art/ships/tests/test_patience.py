@@ -111,6 +111,13 @@ class Solid(unittest.TestCase):
 
 
 class Outside(unittest.TestCase):
+    def test_nothing_on_her_back_is_an_intake_or_a_fan(self):
+        """A dark mouth behind slats is an air intake, and she has only rockets."""
+        from patience import outfit
+        from shipkit import mats
+        for make in (outfit.blowout, outfit.cooler):
+            self.assertNotIn(mats.BLACK, {f[1] for f in make().f}, make.__name__)
+
     def setUp(self):
         self.ships = {wreck: ship.build(wreck) for wreck in (False, True)}
 

@@ -619,7 +619,7 @@ fn a_new_player_delivers_the_first_crate_and_is_paid_even_if_the_server_dies() {
         assert_eq!(game.ship(item).unwrap().1.cargo.mass, 40.0);
         let (id, _) = the_crate(&game);
         let straps = |told: Vec<ToClient>| told.into_iter().filter_map(|m| match m {
-            ToClient::Event(GameEvent::CrateStrapped { id, strapped }) => Some((id, strapped)),
+            ToClient::Event(GameEvent::CrateStrapped { id, strapped, .. }) => Some((id, strapped)),
             _ => None,
         }).next_back();
         assert_eq!(straps(events(&mut game, ANN)), Some((id, true)));
