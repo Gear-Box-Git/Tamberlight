@@ -451,7 +451,7 @@ def glove(mat, side=1):
 
 def suit(stripe=ORANGE):
     """Empty suit on a rack, facing -Y, boots on z = 0, 1.87 m tall. One has its plates in the stripe's colour, so that two are told apart."""
-    return pressure_suit.suit(hard=None if stripe == GREEN else stripe)
+    return pressure_suit.suit(hard=None if stripe == GREEN else stripe, wall=True)
 
 
 def jump_seat():

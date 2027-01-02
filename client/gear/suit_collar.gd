@@ -67,8 +67,9 @@ func step() -> void:
 	var shown := _ring.visible
 	lamp.visible = shown
 	seal.visible = shown and not rig.has_helmet()
-	for m: VisualInstance3D in [seal] + lamp.find_children("*", "VisualInstance3D", true, false):
-		m.layers = _ring.layers
+	if seal.layers != _ring.layers:
+		for m: VisualInstance3D in [seal] + lamp.find_children("*", "VisualInstance3D", true, false):
+			m.layers = _ring.layers
 
 
 func _fit(skeleton: Skeleton3D) -> void:
@@ -86,6 +87,7 @@ func _fit(skeleton: Skeleton3D) -> void:
 	seal.mesh = made[0]
 	seal.material_override = GearLook.surface("skin_cloth", [], 0.0, 0.05)
 	seal.visibility_range_end = NEAR
+	seal.layers = 0                                 # `step` gives both the ring's
 	var skin := Skin.new()
 	for bone: String in ["spine_03", "neck_01"]:
 		skin.add_named_bind(bone, skeleton.get_bone_global_rest(skeleton.find_bone(bone)).affine_inverse())

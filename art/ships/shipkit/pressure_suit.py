@@ -22,7 +22,7 @@ KIND = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 SOFT = ("suit_pressure",)                                         # dyed in the cloth's colour
 HARD = ("plates", "pack", "helmet")                               # painted in the plates' colour
 VISOR = "pal:#0D1013:0.06:0.0"                                    # shut and dark: there is no head behind it
-THIN = {"helmet": 2000, "plates": 3800}
+THIN = {"helmet": 1500, "plates": 2500, "ring_neck": 1300, "suit_pressure": 3300}        # triangles, for what is thinned out of the full suit
 ARMS = .21                                                        # how far the hands stand out: clear of the plates on the thighs
 DARK = "pal:#141414:0.95:0.0"
 
@@ -120,16 +120,46 @@ def _thin(piece, most):
     import meshoptimizer as mo
     n, mat, p, uv, f = piece
     out = np.zeros(f.size, np.uint32)
-    k = mo.simplify(out, f.ravel().astype(np.uint32), p.astype(np.float32), target_index_count=most*3, target_error=.02)
+    k = mo.simplify(out, f.ravel().astype(np.uint32), p.astype(np.float32), target_index_count=int(most)*3, target_error=.02)
     return n, mat, p, uv, out[:k].reshape(-1, 3).astype(int)
 
 
 @functools.lru_cache(None)
 def _pieces(body="m", level=1, near=True):
     """The suit's pieces. Neck, helmet and chest are at eye height, and the simple ones have lost their folds and roundness:
-    the neck is always the full one, helmet and plates the full ones thinned out."""
+    those are the full ones, thinned out."""
     full = {q[:2]: q for q in _posed(body, 0, ARMS)}
-    return [full[q[:2]] if q[0] in ("ring_neck", "visor") else _thin(full[q[:2]], THIN[q[0]]) if q[0] in THIN and q[1] == "suit" and level and near else q for q in _posed(body, level, ARMS)]
+    return [full[q[:2]] if q[0] == "visor" else _thin(full[q[:2]], THIN[q[0]]) if q[0] in THIN and q[1] == "suit" and level and (near or q[0] == "ring_neck") else q for q in _posed(body, level, ARMS)]
+
+
+def _ahead(p, f):
+    """Which faces can be seen by somebody in front, nearly as far round as the sides."""
+    n = np.cross(p[f[:, 1]]-p[f[:, 0]], p[f[:, 2]]-p[f[:, 0]])
+    return n[:, 1] < .3*np.linalg.norm(n, axis=1)
+
+
+def _hole(p, f):
+    """The edge of the smallest opening in a piece, in order round it, counter-clockwise from above."""
+    _, first, at = np.unique(np.round(p, 5), axis=0, return_index=True, return_inverse=True)
+    t, after = at.ravel()[f], {}
+    sides = {(a, b) for q in t for a, b in zip(q, np.roll(q, -1)) if a != b}
+    for a, b in sides:
+        if (b, a) not in sides:
+            after[a] = b
+    best = None
+    while after:
+        a, b = after.popitem()
+        loop = [a]
+        while b in after:
+            loop.append(b)
+            b = after.pop(b)
+        v = p[first[loop]]
+        wide = np.ptp(v, axis=0).max()
+        if len(loop) > 7 and b == a and wide > .06 and (best is None or wide < best[0]):
+            best = wide, v
+    v = best[1]
+    x, y = (v-v.mean(0))[:, :2].T
+    return v if (x*np.roll(y, -1)-y*np.roll(x, -1)).sum() > 0 else v[::-1]
 
 
 def _put(m, pieces, soft, hard):
@@ -145,18 +175,19 @@ def _put(m, pieces, soft, hard):
     return m
 
 
-def suit(soft=None, hard=None, body="m", level=1, leave=(), near=True):
+def suit(soft=None, hard=None, body="m", level=1, leave=(), near=True, wall=False):
     """A whole suit, standing on z = 0 and facing -Y as if on a stand. soft, hard: colours of cloth and plates.
     body: m is 1.84 m tall with its helmet, f 1.76, m2 1.83, f2 1.70. leave: pieces to leave out, such as "helmet" or "pack".
-    About 19,000 triangles, or 16,000 with near=False, for a room with a whole row of them."""
+    About 15,000 triangles, or 13,000 with near=False, for a room with a whole row of them.
+    wall: it stands with its back to a wall, so what only the wall sees is left out and the rest is simpler: about 7,500 triangles."""
     leave = set(leave) | ({"visor"} if "helmet" in leave else set())
     pieces = [q for q in _pieces(body, level, near) if q[0] not in leave]
+    if wall:
+        pieces = [(n, a, p, uv, f[_ahead(p, f)]) for n, a, p, uv, f in (_thin(q, len(q[4])*.78) if q[1] == "suit" and q[0] != "ring_neck" else q for q in pieces)]
     m = _put(Mesh(), pieces, soft, hard)
-    if "helmet" in leave:                                        # look down the neck and there is lining, not the back of the chest
-        ring = next(q[2] for q in pieces if q[0] == "ring_neck")
-        c, z = (ring.min(0)+ring.max(0))/2, ring[:, 2].min()+.045
-        a = np.linspace(0, 2*np.pi, 24, endpoint=False)
-        m.add(np.column_stack([c[0]+.10*np.cos(a), c[1]+.10*np.sin(a), np.full(24, z)]), [tuple(range(24))], DARK)
+    if "helmet" in leave:                                        # look down the neck and there is dark, not the back of the chest
+        hole = _hole(*next((q[2], q[4]) for q in _pieces(body, level, near) if q[0] == "ring_neck"))
+        m.add(hole-(0, 0, .0015), [tuple(range(len(hole)))], DARK)
     return m
 
 

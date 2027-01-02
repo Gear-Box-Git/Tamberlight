@@ -988,7 +988,7 @@ func _empty_suits(m: ShipModel) -> void:
 			if of and of.resource_name == ShipFiles.SUIT:
 				suits += 1
 				_ok(g.get_surface_override_material(i) == ShipModel.WORN_SUIT, "%s has a suit without its pictures" % g.name)
-				var how := g.mesh.surface_get_format(i)
+				var how := (g.mesh as ArrayMesh).surface_get_format(i)
 				_ok(how & Mesh.ARRAY_FORMAT_TEX_UV and how & Mesh.ARRAY_FORMAT_COLOR, "%s has a suit with no place on its pictures, or no dye" % g.name)
 	if m.data.name == "tern":
 		_ok(suits > 0, "there is no suit in the lockers")
