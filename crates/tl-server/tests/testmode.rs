@@ -548,8 +548,8 @@ fn every_row_of_the_menu_leads_somewhere() {
             if what == "model" {
                 model = to;
             }
-            // Animals, beaten ships and stories are met where they are, and need more than a place.
-            let by_name = !["animal/", "beaten/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
+            // Animals, raiders and stories are met where they are, and need more than a place.
+            let by_name = !["animal/", "beaten/", "raider/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
             if !matches!(what, "foot" | "ship") || !by_name {
                 continue;
             }
