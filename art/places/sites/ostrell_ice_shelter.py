@@ -76,7 +76,7 @@ def build():
         x0 = w0 - 0.12 - (w0 - w1) / (top - 0.45) * max(h - 0.45, 0)       # its upper edge lies inside the leaning skin
         x1, z = 5.0 + 6.4 * a ** 0.5 + 0.5 * math.sin(11 * u) * a, 8.5 - 14.4 * u
         return x0 + (x1 - x0) * v, (h + 0.55) * (1 - v) ** 2 - 0.55 + 0.05 * math.sin(7 * v + 13 * u) * v * (1 - v) * 4, z + (z - 1.3) * 0.25 * v
-    k = Mesh().sheet(drift.ICE["mat"], heap, 32, 12, color=drift.ICE["color"], both=False)
+    k = Mesh().sheet(drift.ICE["mat"], heap, 32, 12, color=drift.lie(p, drift.ICE)["color"], both=False)
     m.merge(drift.lay(k, drift.heading(p)))
     for ln, z in ((9.0, 1.3), (12.0, 1.3)):
         h = 1.55 if ln < 10 else 0.9
