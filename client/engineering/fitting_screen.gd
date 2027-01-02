@@ -15,7 +15,7 @@ const GUN_KINDS := {"shell": ["Shells", "need rounds, which a dock restocks"], "
 const REFUSED := {"NotEnoughMoney": "You do not have enough credits.", "NotAllowed": "This is not your ship. Only her owner can buy and sell parts for her.", "NoSpace": "That is too big for this place.",
 	"Busy": "Wait until the dock has finished its work on her.", "TooFar": "She has to be at a dock, with you aboard.", "Gone": "That cannot be done any more. Look again."}
 ## [name, key in what `refit_flies` gives, how to write it, whether more is better]
-const LINES := [["Weight", "kg", "t", false], ["Reactor gives", "power", "blocks", true], ["Push", "push", "g", true], ["Turning", "turning", "share", true], ["Armour", "armour", "share", true],
+const LINES := [["Weight", "kg", "t", false], ["Reactor gives", "power", "blocks", true], ["Everyday work asks for", "needs", "whole", false], ["Push", "push", "g", true], ["Turning", "turning", "share", true], ["Armour", "armour", "share", true],
 	["Cargo", "cargo", "t", true], ["Shield", "shield", "plain", true], ["Shield charging", "charge", "second", true], ["Cooling", "cooling", "share", true], ["Scanner reach", "scan", "km", true], ["Gun damage", "guns", "second", true]]
 
 var offers := {}
@@ -159,8 +159,8 @@ func _no_dock(v: VBoxContainer) -> void:
 func _flying() -> VBoxContainer:
 	var p := UiKit.vbox(6)
 	p.add_child(UiKit.label("How it will fly", "Heading"))
+	p.add_child(_words) # above the numbers, so that it never scrolls away
 	p.add_child(_lines)
-	p.add_child(_words)
 	return p
 
 
@@ -525,8 +525,6 @@ func _fill_lines() -> void:
 		if not _before.has(l[1]): continue
 		_lines.add_child(_line(l[0], l[2], float(_before[l[1]]), float(after[l[1]]), l[3]))
 	_words.text = str(after.get("words", "")) if can else "That cannot be done now."
-	if can and after.has("needs") and what != null and float(after["power"]) + 0.5 < float(after["needs"]) and not "reactor" in _words.text.to_lower():
-		_words.text += " Everyday work asks for %d blocks." % int(after["needs"])
 
 
 ## "Push    Better, +0.04 g    0.91 g", with a bar that has a tick at what it was.
@@ -544,7 +542,7 @@ static func _line(name: String, how: String, before: float, after: float, more_i
 
 ## A number as people say it. A `change` has its sign, and is empty when it is too small to show.
 static func written(how: String, n: float, change := false) -> String:
-	var form := {"t": [0.001, 2, " t"], "share": [100.0, 0, "%"], "g": [1.0 / 9.80665, 2, " g"], "km": [0.001, 1, " km"], "blocks": [1.0, 1, " blocks"], "second": [1.0, 0, " a second"]}.get(how, [1.0, 0, ""]) as Array
+	var form := {"t": [0.001, 2, " t"], "share": [100.0, 0, "%"], "g": [1.0 / 9.80665, 2, " g"], "km": [0.001, 1, " km"], "blocks": [1.0, 1, " blocks"], "whole": [1.0, 0, " blocks"], "second": [1.0, 0, " a second"]}.get(how, [1.0, 0, ""]) as Array
 	var tens := pow(10.0, form[1])
 	var v := roundf(absf(n * form[0]) * tens) / tens
 	if change and v == 0.0: return ""

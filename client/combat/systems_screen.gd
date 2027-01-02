@@ -10,6 +10,7 @@ const SIDES := ["Front", "Back", "Left", "Right"]
 const PUSH := 0.25
 ## A side takes no more than this, as `SIDE_LIMIT` in crates/tl-systems.
 const SIDE_MOST := 1.6
+const VENTING := "Venting shuts a room's doors and lets its air out into space. That puts the fire out."
 ## Ways to pump fuel: [words, across, along]. Forward is -Z.
 const PUMPS := [["Forward", 0, -1], ["Back", 0, 1], ["Left", -1, 0], ["Right", 1, 0]]
 
@@ -120,7 +121,7 @@ func _build_first(to: VBoxContainer) -> void:
 	to.add_child(UiKit.label("Fix first", "Heading"))
 	_first = UiKit.vbox(6)
 	to.add_child(_first)
-	_vent_why = UiKit.wrapped("Venting shuts a room's doors and lets its air out into space. That puts the fire out.", "Quiet")
+	_vent_why = UiKit.wrapped(VENTING, "Quiet")
 	to.add_child(_vent_why)
 	_vents = HFlowContainer.new()
 	_vents.add_theme_constant_override("h_separation", 8)
@@ -142,12 +143,12 @@ func _build_power(to: VBoxContainer) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_presets[p] = b
 		sets.add_child(b)
-	_power = UiKit.vbox(6)
+	_spare = UiKit.wrapped("", "Strong")
+	to.add_child(_spare)
+	_power = UiKit.vbox(3)
 	to.add_child(_power)
 	_why = UiKit.wrapped("", "Quiet")
 	to.add_child(_why)
-	_spare = UiKit.wrapped("", "Strong")
-	to.add_child(_spare)
 	_supply = UiKit.wrapped("")
 	to.add_child(_supply)
 	_heat = UiKit.wrapped("")
@@ -451,6 +452,7 @@ func _show_vents(s: Dictionary) -> void:
 	while _vents.get_child_count() < rooms.size():
 		_vents.add_child(UiKit.button("", _vent.bind(_vents.get_child_count())))
 	var any := false
+	var barred := false
 	for i in _vents.get_child_count():
 		var b: Button = _vents.get_child(i)
 		b.visible = i < rooms.size() and (rooms[i]["vent"] or rooms[i]["fire"] > 0.01 or rooms[i]["smoke"] > 0.2)
@@ -459,11 +461,13 @@ func _show_vents(s: Dictionary) -> void:
 		any = true
 		var r: Dictionary = rooms[i]
 		b.disabled = not (s["role"] in ["Pilot", "Engineer"] or r.get("here", false))
+		barred = barred or b.disabled
 		if r["vent"]: b.text = "Stop venting the %s" % r["name"]
 		elif _asked(i): b.text = "%d in the %s. Press again to vent it" % [r["people"], r["name"]]
 		else: b.text = "Vent the %s" % r["name"]
 	_vents.visible = any
 	_vent_why.visible = any
+	_vent_why.text = VENTING + (" Do it from the engineer's or the pilot's seat, or from inside the room." if barred else "")
 
 
 func _asked(room: int) -> bool:

@@ -201,7 +201,7 @@ func test_a_burning_room_can_be_vented() -> void:
 	check("Press again" in b.text, "somebody is in it: %s" % b.text)
 	f["role"] = null
 	await frames()
-	check(b.disabled, "not from another room")
+	check(b.disabled and "from inside the room" in screen._vent_why.text, "not from another room, and it says so")
 	f["rooms"][0]["here"] = true
 	f["rooms"][0]["vent"] = true
 	await frames()

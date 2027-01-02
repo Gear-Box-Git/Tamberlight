@@ -83,6 +83,12 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 "Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
+## The engineer's screen and the fitting screen
+
+`client/combat/systems_screen.gd` ("systems") shows what `state.combat` holds and sends one order for each button. Its text says why anything is grey. `fine` in that state says whether you may move single blocks, feed a side of the shield and pump fuel: the engineer may, and so may the pilot of a ship without an engineer's seat. The six `seat_block_*` keys do the same as its plus and minus buttons, also with no screen open.
+
+`client/engineering/fitting_screen.gd` ("fitting") opens from it while the ship is docked, so also from her fuse panel. It lists `Game.refit_offers()`, compares with `Game.refit_flies(what)` and buys with `UiGameLink.ship_order()`. It works out no price and no number of its own. `fitting_stage.gd` draws the ship only when something has changed. To see both without a server, take the pictures `combat_systems` and `fitting_reactor` in `client/ui/tests/scenes_combat.gd`, whose dock is `UiDemo.Dock`.
+
 ## Players' own looks
 
 `Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.

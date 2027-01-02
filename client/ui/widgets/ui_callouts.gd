@@ -60,6 +60,10 @@ static func draw(on: CanvasItem, items: Array, size := UiStyle.SIZE_SMALL) -> vo
 		on.draw_line(from, i["at"], Color(UiStyle.FILL, 1.0 if chosen else 0.4), 2.0 if chosen else 1.0, true)
 	for i: Dictionary in items:
 		var box: Rect2 = i["box"]
-		if i.get("chosen", false):
+		if i.get("chosen", false): # dark on light, so without the dark edge
+			var f := UiStyle.font(true)
+			var px := UiStyle.px(size)
 			on.draw_rect(box.grow_individual(6, 1, 6, 1), UiStyle.FILL)
-		UiHudDraw.text(on, box.get_center(), i["words"], size, UiStyle.DARK if i.get("chosen", false) else i.get("colour", UiStyle.TEXT), 0, true)
+			on.draw_string(f, Vector2(box.position.x, box.get_center().y + (f.get_ascent(px) - f.get_descent(px)) / 2.0).round(), i["words"], HORIZONTAL_ALIGNMENT_LEFT, -1, px, UiStyle.DARK)
+			continue
+		UiHudDraw.text(on, box.get_center(), i["words"], size, i.get("colour", UiStyle.TEXT), 0, true)
