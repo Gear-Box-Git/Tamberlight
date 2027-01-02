@@ -89,7 +89,7 @@ func _rover(s: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(s["name"], "Heading"))
 	if s["about"] != "":
 		_detail.add_child(UiKit.wrapped(s["about"]))
-	for f: Array in [["Made by", s["maker"]], ["Length", "%.1f m" % s["length"]], ["Weight", "%d kg" % roundi(s["mass"])], ["Top speed", "%d km/h" % roundi(s["speed"])], ["Largest crate", "%d cm" % roundi(s["crate_size"] * 100.0)], ["Seats", str(s["seats"])]]:
+	for f: Array in [["Made by", s["maker"]], ["Length", "%.1f m" % s["length"]], ["Weight", "%d kg" % roundi(s["mass"])], ["Top speed", "%d km/h" % roundi(s["speed"])], ["Carries", "No crates" if s["crates"] == 0 else "%s of up to %d cm" % [UiWords.crates(s["crates"]), roundi(s["crate_size"] * 100.0)]], ["Seats", str(s["seats"])]]:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if group == SALE:
 		var short: bool = state.money != null and s["price"] > state.money
@@ -106,7 +106,7 @@ func _rover(s: Dictionary) -> void:
 	else:
 		var fee: int = s["fetch"]
 		if s["loaded"]:
-			_detail.add_child(UiKit.wrapped("There is a crate on it, which has to come off before it can go into store.", "Quiet"))
+			_detail.add_child(UiKit.wrapped("There is cargo on it, which has to come off before it can go into store.", "Quiet"))
 		elif fee > 0:
 			_detail.add_child(UiKit.wrapped("It stands somewhere else. The seller can have it fetched into store, wherever it is.", "Quiet"))
 		foot_button("Fetch it into store for %s" % UiWords.credits(fee) if fee > 0 else "Put it in store", func() -> void:

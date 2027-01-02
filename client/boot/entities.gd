@@ -18,7 +18,7 @@ var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 var rovers: Dictionary[int, RoverModel] = {}
-var loads := {} ## the rover that each crate on one is on
+var loads := {} ## the rover that each crate on one is on, and its place there
 ## Who sits in which rover, and the seat.
 var riders: Dictionary[int, Array] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
@@ -351,6 +351,7 @@ func _seat_riders() -> void:
 		if rover == null or not people.has(who):
 			continue
 		people[who].set_seat(rover.seat_height(riders[who][1]))
+		people[who].set_astride(rover.seat_astride(riders[who][1]))
 		if riders[who][1] == "seat_driver":
 			rover.driver = people[who]
 
@@ -362,6 +363,7 @@ func _unseat(who: int) -> void:
 	riders.erase(who)
 	if people.has(who):
 		people[who].set_seat(0.0)
+		people[who].set_astride(0.0)
 		if rover != null and rover.driver == people[who]:
 			rover.driver = null
 

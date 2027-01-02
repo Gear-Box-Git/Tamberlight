@@ -21,6 +21,8 @@ struct Ride<'a> {
     ship: Option<(&'static str, Pose, CabinDoors)>,
     tick: u64,
     s: RoverState,
+    what: &'static str,
+    load: f64,
     worst: f64,
 }
 
@@ -34,13 +36,13 @@ fn on(world: &World, moon: u16, dir: DVec3, heading: f64) -> Pose {
 
 impl<'a> Ride<'a> {
     fn new(world: &'a World, pose: Pose) -> Self {
-        Self { world, doors: AllDoors::default(), ship: None, tick: 1, s: RoverState::new(pose), worst: 0.0 }
+        Self { world, doors: AllDoors::default(), ship: None, tick: 1, what: "cob", load: 90.0, s: RoverState::new(pose), worst: 0.0 }
     }
     fn step(&mut self, input: Option<DriveInput>) {
         self.tick += 1;
         let ships = self.ship.iter().map(|(model, pose, doors)| Aboard { id: EntityId(1), model, pose: *pose, vel: Velocity::default(), doors, air: None }).collect();
         let around = Around { world: self.world, doors: &self.doors, ships, crates: vec![], tick: Tick(self.tick) };
-        step_rover(&mut self.s, input.as_ref(), rover_spec("cob").unwrap(), 90.0, &around, &[]);
+        step_rover(&mut self.s, input.as_ref(), rover_spec(self.what).unwrap(), self.load, &around, &[]);
         self.worst = self.worst.max(self.s.knock);
         assert!(self.s.pose.pos.is_finite() && self.s.vel.linear.length() < 60.0, "{:?}", self.s);
     }
@@ -72,15 +74,16 @@ fn spots(world: &World, moon: u16, n: usize) -> Vec<DVec3> {
 }
 
 #[test]
-fn it_stands_still_on_every_moon() {
+fn each_stands_still_on_every_moon() {
     let world = World::current();
-    for moon in [ORU, SILL, HALE] {
+    for (what, moon) in ROVERS.iter().flat_map(|w| [ORU, SILL, HALE].map(|m| (*w, m))) {
         for dir in spots(&world, moon, 8) {
             let mut r = Ride::new(&world, on(&world, moon, dir, 40.0));
+            r.what = what;
             r.rest(6.0);
             let was = r.s.pose.pos;
-            assert!(r.s.asleep && r.upright() > 0.9, "moon {moon} at {dir}: {:?}", r.s);
-            assert!(r.s.wheels.iter().all(|w| w.abs() < 0.1), "moon {moon}: stands at {:?}", r.s.wheels);
+            assert!(r.s.asleep && r.upright() > 0.9, "{what}, moon {moon} at {dir}: {:?}", r.s);
+            assert!(r.s.wheels.iter().all(|w| w.abs() < 0.1), "{what}, moon {moon}: stands at {:?}", r.s.wheels);
             r.rest(10.0);
             assert!(r.s.pose.pos.distance(was) < 0.02, "crept {}", r.s.pose.pos.distance(was));
         }
@@ -88,13 +91,16 @@ fn it_stands_still_on_every_moon() {
 }
 
 #[test]
-fn it_drives_over_every_moon_on_its_wheels() {
+fn each_drives_over_every_moon_on_its_wheels() {
     let world = World::current();
-    for moon in [ORU, SILL, HALE] {
+    // A full load is two people, or the driver and four crates.
+    let all = [("cob", 180.0, 9.0), ("ox", 90.0, 7.0), ("ox", 1290.0, 6.0), ("wisp", 90.0, 14.0), ("wisp", 180.0, 14.0)];
+    for ((what, load, quick), moon) in all.into_iter().flat_map(|w| [ORU, SILL, HALE].map(|m| (w, m))) {
         let (mut fastest, mut over, mut went) = (0.0f64, 0, 0);
         let all = spots(&world, moon, 10);
         for (i, dir) in all.iter().enumerate() {
             let mut r = Ride::new(&world, on(&world, moon, *dir, 73.0 * i as f64));
+            (r.what, r.load) = (what, load);
             r.rest(2.0);
             let from = r.s.pose.pos;
             for k in 0..40 {
@@ -107,10 +113,10 @@ fn it_drives_over_every_moon_on_its_wheels() {
             over += usize::from(r.upright() < 0.5);
             went += usize::from(r.s.pose.pos.distance(from) > 100.0);
         }
-        println!("moon {moon}: fastest {fastest:.1}, overturned {over}, went far {went} of {}", all.len());
-        assert!(fastest > 9.0, "moon {moon}: only {fastest}");
-        assert!(over <= 1, "moon {moon}: {over} overturned");
-        assert!(went >= all.len() * 7 / 10, "moon {moon}: {went} got anywhere");
+        println!("{what} with {load} kg, moon {moon}: fastest {fastest:.1}, overturned {over}, went far {went} of {}", all.len());
+        assert!(fastest > quick, "{what}, moon {moon}: only {fastest}");
+        assert!(over <= 1, "{what}, moon {moon}: {over} overturned");
+        assert!(went >= all.len() * 7 / 10, "{what}, moon {moon}: {went} got anywhere");
     }
 }
 
@@ -142,10 +148,13 @@ fn by_ramp<'a>(world: &'a World, model: &'static str, door: &str, side: f64) -> 
 /// Drudge's ramp is no trouble, but the room behind it is 2.85 m deep and the rover 3.2 m long.
 /// A bed stands by the middle of the Gannet's way in.
 #[test]
-fn it_fits_up_the_ramps_it_is_made_for() {
+fn each_fits_up_the_ramps_it_is_made_for() {
     let world = World::current();
-    for (model, door, deep, side) in [("tern", "door_cargo", 2.3, 0.0), ("relay", "door_cargo", 1.9, 0.0), ("shoal", "bay_ramp", 4.0, 0.0), ("gannet", "door_ramp", 6.0, -0.5), ("commons", "door_ramp", 4.0, 0.0)] {
+    let ramps = [("tern", "door_cargo", 2.3, 0.0), ("relay", "door_cargo", 1.9, 0.0), ("shoal", "bay_ramp", 4.0, 0.0), ("gannet", "door_ramp", 6.0, -0.5), ("commons", "door_ramp", 4.0, 0.0)];
+    let all = [("cob", 90.0), ("ox", 90.0), ("ox", 1290.0), ("wisp", 180.0)];
+    for ((what, load), (model, door, deep, side)) in all.into_iter().flat_map(|w| ramps.map(|r| (w, r))) {
         let mut r = by_ramp(&world, model, door, side);
+        (r.what, r.load) = (what, load);
         let d = cabin(model).unwrap().door(door).unwrap();
         r.rest(2.0);
         let inside = FrameId::Interior(EntityId(1));
@@ -165,10 +174,10 @@ fn it_fits_up_the_ramps_it_is_made_for() {
                 break;
             }
         }
-        assert_eq!(r.s.pose.frame, inside, "{model}: stuck {:.2} m from the sill, {:?}", sill(&r), r.s);
-        assert!(sill(&r) > deep - 0.5, "{model}: only {:.2} m in, {:?}", sill(&r), r.s);
+        assert_eq!(r.s.pose.frame, inside, "{what}, {model}: stuck {:.2} m from the sill, {:?}", sill(&r), r.s);
+        assert!(sill(&r) > deep - 0.5, "{what}, {model}: only {:.2} m in, {:?}", sill(&r), r.s);
         r.rest(3.0);
-        assert!(r.s.asleep && r.upright() > 0.99, "{model}: {:?}", r.s);
+        assert!(r.s.asleep && r.upright() > 0.99, "{what}, {model}: {:?}", r.s);
         for _ in 0..30 * 70 {
             let slow = (1.2 + r.s.speed()).clamp(0.0, 1.0);
             r.step(Some(DriveInput { throttle: -slow, brake: r.s.speed() < -1.5, ..GO }));
@@ -176,7 +185,7 @@ fn it_fits_up_the_ramps_it_is_made_for() {
                 break;
             }
         }
-        assert!(r.s.pose.frame != inside && r.upright() > 0.85, "{model}: did not get out again, {:?}", r.s);
-        assert!(r.worst < 2.5, "{model}: knocked at {} m/s", r.worst);
+        assert!(r.s.pose.frame != inside && r.upright() > 0.85, "{what}, {model}: did not get out again, {:?}", r.s);
+        assert!(r.worst < 2.5, "{what}, {model}: knocked at {} m/s", r.worst);
     }
 }

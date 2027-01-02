@@ -1010,7 +1010,7 @@ impl Fuzz {
         }
         self.wait(40);
         let loose = self.game.crates().crates().find(|(_, c)| c.held.is_none() && c.on.is_none() && self.game.jobs().ledger().holder(c.item).is_some_and(|h| h.owner == who(a)));
-        let bed = self.game.rover(who(a)).map(|r| tl_sim::rover::rover_spec("cob").unwrap().bed(&r.1.pose));
+        let bed = self.game.rover(who(a)).and_then(|r| tl_sim::rover::rover_spec("cob").unwrap().bed(&r.1.pose, 0));
         if let (Some((item, near)), Some(bed)) = (loose.map(|(id, c)| (id, c.pose)), bed) {
             let by = |p: &Pose, far: f64| Pose { pos: p.pos + p.rot * DVec3::new(0.0, 0.05, far), ..*p };
             let _ = self.act(a, by(&near, 1.2), Action::PickUp { item });

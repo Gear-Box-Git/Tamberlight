@@ -141,7 +141,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0 or _bed_near(feet) >= 0:
-			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the rover"})
+			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the %s" % entities.rovers[_bed_near(feet)].shape["name"]})
 		return out + _use_prompt(ship, feet, camera, false)
 	var here := _use_prompt(ship, feet, camera, true)
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
@@ -455,14 +455,14 @@ func _rovers(feet: Vector3, out: Array) -> void:
 		if rover.global_position.distance_to(feet) > 4.0:
 			continue
 		if Game.rover_over(id):
-			out.append({"at": rover.global_position, "reach": OVER_REACH, "text": "Put it back on its wheels", "action": _interact(id, "right")})
+			out.append({"at": rover.global_position, "reach": OVER_REACH, "text": "Turn it the right way up", "action": _interact(id, "right")})
 			continue
 		for s: Dictionary in rover.shape["seats"]:
 			if entities.riders.values().any(func(r: Array) -> bool: return r[0] == id and r[1] == s["name"]):
 				continue
 			var at: Array = s["pos"]
-			out.append({"at": rover.global_transform * Vector3(at[0], s["floor"], at[2]), "reach": ROVER_REACH, "text": "Drive" if s["name"] == "seat_driver" else "Sit beside the driver",
-				"action": _interact(id, s["name"]), "why": {"NotAllowed": "This is somebody else's rover.", "Busy": "Somebody sits there."}})
+			out.append({"at": rover.global_transform * Vector3(at[0], s["floor"], at[2]), "reach": ROVER_REACH, "text": "Drive" if s["name"] == "seat_driver" else "Sit behind the driver" if s.get("astride", false) else "Sit beside the driver",
+				"action": _interact(id, s["name"]), "why": {"NotAllowed": "This belongs to somebody else.", "Busy": "Somebody sits there."}})
 
 
 ## Empty for things that do nothing yet, such as benches: offering them would only be refused.
@@ -563,12 +563,14 @@ func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
 
 
-## The rover within reach with nothing on its bed yet, or -1.
+## The rover with a free place for a crate within reach, or -1.
 func _bed_near(feet: Vector3) -> int:
 	for id: int in entities.rovers:
-		var bed: Vector3 = entities.rovers[id].global_transform * entities.rovers[id].bed()
-		if bed.distance_to(feet) < BED_REACH and not id in entities.loads.values():
-			return id
+		var rover: RoverModel = entities.rovers[id]
+		var beds := rover.beds()
+		for n in beds.size():
+			if (rover.global_transform * (beds[n] as Vector3)).distance_to(feet) < BED_REACH and not [id, n] in entities.loads.values():
+				return id
 	return -1
 
 

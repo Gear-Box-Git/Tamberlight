@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 56;
+pub const PROTOCOL: u32 = 57;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,7 +295,7 @@ pub enum GameEvent {
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
-    CrateStrapped { id: EntityId, strapped: bool, on: Option<EntityId> },
+    CrateStrapped { id: EntityId, strapped: bool, on: Option<(EntityId, u8)> },
     Fight(FightEvent),
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.

@@ -177,7 +177,7 @@ def cleat(m, points, wide):
         f += [(p+2, q+2, q+3, p+3), (p, p+1, q+1, q), (p, q, q+2, p+2), (p+1, p+3, q+3, q+1)]
     e = 4*(len(points)-1)
     f += [(0, 2, 3, 1), (e, e+1, e+3, e+2)]
-    if points[-1][1] < points[0][1]:
+    if points[-1][1] > points[0][1]:
         f = [q[::-1] for q in f]
     m.add(v, f, RUBBER)
 
@@ -690,7 +690,7 @@ def info():
         "steering": {"pos": g(c), "axis": g(nw), "node": "steering_wheel", "local_axis": [0, 1, 0]},
         "hands": hands,
         "lamps": head+bar+tail,
-        "crate": {"pos": g((0, BED_Y, BED)), "size": CRATE},
+        "crates": [{"pos": g((0, BED_Y, BED)), "size": CRATE}],
         "solids": solids,
         "steer_max_deg": STEER,
         "suspension": {"up": TRAVEL_UP, "down": TRAVEL_DOWN,

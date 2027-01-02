@@ -250,7 +250,7 @@ pub struct Game<S> {
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
     /// Crates that players have been told are strapped, in order, and the rover each is on.
-    strapped: Vec<(EntityId, Option<EntityId>)>,
+    strapped: Vec<(EntityId, Option<(EntityId, u8)>)>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
     crates_lost: bool,
     /// The hardest knock each ship has had since crates last felt one, m/s.
@@ -510,8 +510,8 @@ impl crate::work::Around for Near<'_> {
     fn ship_item(&self, ship: EntityId) -> Option<ItemId> {
         self.ships.get(&ship).filter(|s| s.holds_crates()).map(|s| s.item)
     }
-    fn bed(&self, rover: ItemId) -> Option<(EntityId, Pose)> {
-        self.rovers?.bed(rover)
+    fn beds(&self, rover: ItemId) -> Option<(EntityId, Vec<Pose>)> {
+        self.rovers?.beds(rover)
     }
     fn hold(&self, ship: EntityId) -> Option<&Hold> {
         self.holds.get(&self.ships.get(&ship).filter(|s| s.holds_crates())?.model)
@@ -3680,7 +3680,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn tell_of_straps(&mut self) {
-        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, c)| (id, c.on.map(|o| o.0))).collect();
+        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, c)| (id, c.on.map(|o| (o.0, o.2)))).collect();
         now.sort_unstable();
         if now == self.strapped {
             return;

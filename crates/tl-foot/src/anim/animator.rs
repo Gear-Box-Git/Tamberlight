@@ -1203,6 +1203,15 @@ impl Animator {
             * pitch(0.05 - 0.035 * loll.abs() + 0.012 * mem.idle.breath());
         let feet = [0, 1].map(|i| {
             let dir = yaw(-SIDE[i] * 0.12);
+            if input.astride > 0.0 {
+                // A foot on each side, further back, and the knees apart.
+                return FootPlan {
+                    ankle: Vec3::new(SIDE[i] * (input.astride + 0.13), m.ankle, -0.2 * m.size),
+                    rot: dir,
+                    toe: dir,
+                    knee: Vec3::new(SIDE[i] * (input.astride + 0.3), 0.9, -1.0),
+                };
+            }
             FootPlan {
                 ankle: Vec3::new(SIDE[i] * m.build.track * 1.15, m.ankle, -0.42 * m.size),
                 rot: dir,

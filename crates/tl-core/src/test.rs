@@ -52,7 +52,7 @@ pub enum TestAsk {
     /// A scar on your face, as a bad head wound leaves.
     Scar,
     /// A rover of this model, a key into `data/vehicles`, right in front of you on foot. `load` puts
-    /// a crate of this good on its bed.
+    /// crates of this good on half its places for them.
     Rover { model: String, load: Option<String> },
 }
 

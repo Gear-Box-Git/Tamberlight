@@ -1,9 +1,10 @@
 extends SceneTree
 ## Pictures of a rover with two people in it, in plain daylight: from every side, from the driver's eyes, with the
 ## wheels turned and the springs at both ends, and at night with its lamps on.
-##   xvfb-run -a godot --path client --rendering-driver vulkan -s res://vehicles/lab/rover_shots.gd -- out=FOLDER
+##   xvfb-run -a godot --path client --rendering-driver vulkan -s res://vehicles/lab/rover_shots.gd -- out=FOLDER model=ox
 
 var out := "/tmp/rover"
+var model := "cob"
 var cam := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var air := Environment.new()
@@ -17,6 +18,8 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out = a.trim_prefix("out=")
+		elif a.begins_with("model="):
+			model = a.trim_prefix("model=")
 	DirAccess.make_dir_recursive_absolute(out)
 	RenderingServer.render_loop_enabled = false
 	sun.rotation_degrees = Vector3(-42, 35, 0)
@@ -40,18 +43,19 @@ func _run() -> void:
 	root.add_child(floor_mesh)
 	root.add_child(cam)
 	cam.current = true
-	var rover: Node3D = load("res://vehicles/rover_model.gd").create("cob")
+	var rover: Node3D = load("res://vehicles/rover_model.gd").create(model)
 	rover.set_process(false)
 	rover.own = true
 	root.add_child(rover)
 	var people := []
-	for seat: String in ["seat_driver", "seat_passenger"]:
+	for s: Dictionary in rover.shape["seats"]:
+		var seat: String = s["name"]
 		var rig := PersonRig.new()
 		rover.add_child(rig)
 		var body := "body_m" if seat == "seat_driver" else "body_f"
 		rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, true)
 		rig.set_seat(rover.seat_height(seat))
-		var s: Dictionary = rover.seat(seat)
+		rig.set_astride(rover.seat_astride(seat))
 		rig.set_motion(Vector3(s["pos"][0], s["floor"], s["pos"][2]), Basis(), Vector3.ZERO, 6, 0.0, 0.0)
 		rig.auto_update = false
 		people.append(rig)
@@ -60,18 +64,24 @@ func _run() -> void:
 	await _pose(rover, people, rest)
 	for side: Array in [["front", -2.6, 1.5, -4.0], ["left", -4.6, 1.3, 0.0], ["back", 2.6, 1.8, 4.0], ["top", -1.5, 5.0, -0.5]]:
 		await _shot(side[0], Vector3(side[1], side[2], side[3]), Vector3(0, 0.85, 0))
-	var crate := CargoCrate.create("tea_and_coffee")
-	rover.add_child(crate)
-	crate.transform.origin = rover.bed()
-	crate.set_strapped(true)
-	for side: Array in [["loaded_left", -3.6, 1.6, 2.4], ["loaded_back", 1.4, 1.9, 3.6], ["loaded_top", -0.6, 3.6, 1.6]]:
-		await _shot(side[0], Vector3(side[1], side[2], side[3]), Vector3(0, 0.9, 0.8))
-	crate.queue_free()
-	await _shot("hands", Vector3(-1.5, 1.75, -0.75), Vector3(-0.33, 1.1, -0.2))
-	await _shot("feet", Vector3(-1.7, 1.0, -0.2), Vector3(-0.33, 0.6, -0.3))
-	await _pose(rover, people, rest.merged({"steer": 0.55, "speed": 6.0, "wheels": [0.14, -0.12, -0.12, 0.14]}, true))
+	var crates := []
+	for at: Vector3 in rover.beds():
+		var crate := CargoCrate.create("tea_and_coffee")
+		rover.add_child(crate)
+		crate.transform.origin = at
+		crate.set_strapped(true)
+		crates.append(crate)
+	if not crates.is_empty():
+		for side: Array in [["loaded_left", -3.6, 1.6, 2.4], ["loaded_back", 1.4, 1.9, 3.6], ["loaded_top", -0.6, 3.6, 1.6]]:
+			await _shot(side[0], Vector3(side[1], side[2], side[3]), Vector3(0, 0.9, 0.8))
+	crates.map(func(c: Node) -> void: c.queue_free())
+	# From the driver's hips.
+	var sits := RoverModel.vec(rover.seat("seat_driver")["pos"])
+	await _shot("hands", sits + Vector3(-1.17, 0.97, -0.85), sits + Vector3(0, 0.32, -0.3))
+	await _shot("feet", sits + Vector3(-1.37, 0.22, -0.3), sits + Vector3(0, -0.18, -0.4))
+	await _pose(rover, people, rest.merged({"steer": deg_to_rad(rover.shape["steer_max_deg"]), "speed": 6.0, "wheels": [1.0, -1.0, -1.0, 1.0].map(func(w: float) -> float: return w * rover.shape["suspension"]["up" if w > 0.0 else "down"])}, true))
 	await _shot("full_lock", Vector3(-2.6, 1.0, -3.2), Vector3(0, 0.7, -0.3))
-	await _shot("hands_turned", Vector3(-1.5, 1.75, -0.75), Vector3(-0.33, 1.1, -0.2))
+	await _shot("hands_turned", sits + Vector3(-1.17, 0.97, -0.85), sits + Vector3(0, 0.32, -0.3))
 	await _pose(rover, people, rest.merged({"speed": 12.4}, true))
 	people[0].set_first_person(true)
 	cam.set_cull_mask_value(20, false)

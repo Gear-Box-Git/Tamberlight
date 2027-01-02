@@ -1,0 +1,14 @@
+// The Wisp, Halloran Volt's two-seat snow bike. Its shape is in client/assets/vehicles/wisp/wisp.json. Units as in
+// cob.ron. Light and quick: it is made for the ice of Sill.
+(
+    mass: 290.0,
+    weight_at: 0.36,
+    top_speed: 24.0,
+    reverse_speed: 3.0,
+    drive: 1900.0,
+    power: 22000.0,
+    brakes: 2800.0,
+    battery: 9.0,
+    bounce: 1.7,
+    damping: 0.6,
+)

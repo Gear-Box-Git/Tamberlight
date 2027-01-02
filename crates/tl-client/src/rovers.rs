@@ -24,7 +24,7 @@ struct Seen {
     model: String,
     lamps: u8,
     charge: u8,
-    /// What the crate on its bed weighs, kg.
+    /// What the crates on its bed weigh, kg.
     cargo: u32,
 }
 
@@ -32,8 +32,8 @@ struct Seen {
 pub struct Rovers {
     all: HashMap<EntityId, Seen>,
     riders: HashMap<EntityId, (EntityId, String)>,
-    /// The crates that are on one, and how large they are, metres.
-    crates: HashMap<EntityId, (EntityId, f64)>,
+    /// The crates that are on one, which place each has, and how large they are, metres.
+    crates: HashMap<EntityId, (EntityId, u8, f64)>,
 }
 
 impl Rovers {
@@ -48,11 +48,11 @@ impl Rovers {
             ToClient::Event(GameEvent::Seated { who, ship, seat }) if self.all.contains_key(ship) => drop(self.riders.insert(*who, (*ship, seat.clone()))),
             ToClient::Event(GameEvent::Seated { who, .. } | GameEvent::LeftSeat { who, .. }) => drop(self.riders.remove(who)),
             ToClient::Event(GameEvent::CrateStrapped { id, on, .. }) => match on {
-                Some(rover) => drop(self.crates.insert(*id, (*rover, crates.edge(*id)))),
+                Some((rover, place)) => drop(self.crates.insert(*id, (*rover, *place, crates.edge(*id)))),
                 None => drop(self.crates.remove(id)),
             },
             ToClient::Despawn { id } => {
-                self.crates.retain(|it, (rover, _)| it != id && rover != id);
+                self.crates.retain(|it, (rover, ..)| it != id && rover != id);
                 self.all.remove(id);
                 self.riders.retain(|who, (rover, _)| who != id && rover != id);
             }
@@ -68,9 +68,9 @@ impl Rovers {
     pub fn solid(&self, view: &View, but: Option<EntityId>) -> Vec<(FrameId, Block)> {
         let one = |id: &EntityId| Some((self.spec(*id)?, view.latest(*id)?.pose));
         let all = self.all.keys().filter(|id| Some(**id) != but).filter_map(one).flat_map(|(spec, pose)| spec.solid(&pose).collect::<Vec<_>>());
-        let crates = self.crates.values().filter(|(rover, _)| Some(*rover) != but).filter_map(|(rover, edge)| {
+        let crates = self.crates.values().filter(|(rover, ..)| Some(*rover) != but).filter_map(|(rover, place, edge)| {
             let (spec, pose) = one(rover)?;
-            Some((pose.frame, crate_block(&spec.bed(&pose), *edge)))
+            Some((pose.frame, crate_block(&spec.bed(&pose, *place)?, *edge)))
         });
         all.chain(crates).collect()
     }
@@ -90,12 +90,12 @@ impl Rovers {
         self.riders.values().filter(|r| r.0 == rover).count().max(1) as f64 * BODY + cargo
     }
 
-    /// Keeps whoever sits in one in their seat as it is drawn, and its crate on the bed: what this player drives is ahead of the rest.
+    /// Keeps whoever sits in one in their seat as it is drawn, and its crates on the bed: what this player drives is ahead of the rest.
     pub fn seat_all(&self, view: &mut View) {
         let seated = |who: EntityId, view: &View| view.latest(who).and_then(|s| s.person).is_some_and(|p| p.stance == Stance::Seated);
         let on = self.riders.iter().filter(|(who, _)| seated(**who, view));
         let on = on.filter_map(|(who, (rover, seat))| Some((*who, (*rover, self.spec(*rover)?.seat_at(seat)?))));
-        let crates = self.crates.iter().filter_map(|(id, (rover, _))| Some((*id, (*rover, self.spec(*rover)?.shape.bed.pos))));
+        let crates = self.crates.iter().filter_map(|(id, (rover, place, _))| Some((*id, (*rover, self.spec(*rover)?.shape.beds.get(usize::from(*place))?.pos))));
         let on = on.chain(crates).collect();
         view.ride(on);
     }

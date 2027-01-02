@@ -124,6 +124,7 @@ pub struct PersonRig {
     ladder: Option<Ladder>,
     #[init(val = 0.45)]
     seat_height: f32,
+    astride: f32,
     floor_vel: Vector3,
     hands: [Option<Grip>; 2],
     /// Floating, and holding on to what is near.
@@ -319,6 +320,12 @@ impl PersonRig {
     #[func]
     pub fn set_seat(&mut self, height: f32) {
         self.seat_height = height;
+    }
+
+    /// Sits as on a horse, over something that reaches this far to each side at the knees. 0 on a chair.
+    #[func]
+    pub fn set_astride(&mut self, half: f32) {
+        self.astride = half;
     }
 
     /// What each hand holds, as a `Transform3D` relative to this node, or null for a free hand.
@@ -713,6 +720,7 @@ impl PersonRig {
             left_hand: self.hands[0],
             right_hand: self.hands[1],
             seat_height: self.seat_height,
+            astride: self.astride,
             tool: self.tool,
             reading: self.reading,
             gun: self.gun,

@@ -1,0 +1,37 @@
+{
+ "name": "Wisp",
+ "maker": "Halloran Volt",
+ "seats": [
+  {"name": "seat_driver", "pos": [0.0, 0.8, 0.0], "faces": [0, 0, -1], "floor": 0.345, "astride": true, "knees": 0.151},
+  {"name": "seat_passenger", "pos": [0.0, 0.85, 0.62], "faces": [0, 0, -1], "floor": 0.345, "astride": true, "knees": 0.16}
+ ],
+ "wheels": [
+  {"name": "wheel_fl", "hub": [-0.47, 0.17, -0.88], "radius": 0.17, "width": 0.17, "steers": true, "rolls": false},
+  {"name": "wheel_fr", "hub": [0.47, 0.17, -0.88], "radius": 0.17, "width": 0.17, "steers": true, "rolls": false},
+  {"name": "wheel_bl", "hub": [-0.13, 0.17, 0.88], "radius": 0.17, "width": 0.1, "steers": false, "rolls": true},
+  {"name": "wheel_br", "hub": [0.13, 0.17, 0.88], "radius": 0.17, "width": 0.1, "steers": false, "rolls": true}
+ ],
+ "belt": {"node": "belt", "v_per_metre": -2.7432},
+ "steering": {"kind": "bars", "pos": [0.0, 0.985, -0.5], "axis": [0.0, 0.9272, 0.3746], "node": "steering_wheel", "local_axis": [0, 1, 0]},
+ "hands": [[-0.3322, 1.03, -0.4195], [0.3322, 1.03, -0.4195]],
+ "lamps": [
+  {"name": "head_l", "pos": [-0.312, 0.51, -1.055], "dir": [0, 0, -1], "kind": "head"},
+  {"name": "head_r", "pos": [0.312, 0.51, -1.055], "dir": [0, 0, -1], "kind": "head"},
+  {"name": "bar", "pos": [0.0, 1.286, -0.712], "dir": [0.0, -0.1191, -0.9929], "kind": "bar"},
+  {"name": "tail", "pos": [0.0, 0.676, 1.34], "dir": [0, 0, 1], "kind": "tail"}
+ ],
+ "crates": [],
+ "solids": [
+  {"pos": [0.0, 0.41, 0.37], "half": [0.235, 0.09, 0.87]},
+  {"pos": [0.0, 0.332, 0.28], "half": [0.455, 0.014, 0.78]},
+  {"pos": [0.0, 0.69, 0.415], "half": [0.165, 0.19, 0.915]},
+  {"pos": [0.0, 0.62, -0.955], "half": [0.195, 0.3, 0.465]},
+  {"pos": [0.0, 0.5275, -0.77], "half": [0.412, 0.153, 0.28]},
+  {"pos": [0.0, 1.095, -0.73], "half": [0.185, 0.215, 0.13]},
+  {"pos": [0.0, 1.02, -0.445], "half": [0.4, 0.04, 0.085]},
+  {"pos": [0.0, 0.8775, 0.95], "half": [0.215, 0.038, 0.21]}
+ ],
+ "steer_max_deg": 28,
+ "suspension": {"up": 0.1, "down": 0.08, "arms": [{"name": "arm_fl", "pivot": [-0.14, 0.24, -0.88], "wheel": "wheel_fl", "turn_up": -0.2981, "turn_down": 0.2518}, {"name": "arm_fr", "pivot": [0.14, 0.24, -0.88], "wheel": "wheel_fr", "turn_up": 0.2981, "turn_down": -0.2518}, {"name": "arm_bl", "pivot": [0.275, 0.2, 0.6], "wheel": "wheel_bl", "turn_up": -0.2472, "turn_down": 0.2004}, {"name": "arm_br", "pivot": [-0.275, 0.2, 0.6], "wheel": "wheel_br", "turn_up": 0.2472, "turn_down": -0.2004}]},
+ "bounds": {"min": [-0.555, 0.0, -1.441], "max": [0.555, 1.311, 1.3985]}
+}

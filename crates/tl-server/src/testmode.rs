@@ -83,7 +83,7 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Rover { model, load } => {
                 self.bring_rover(who, ctx, &model)?;
-                load.map_or(Ok(()), |good| self.load_rover(who, &good))
+                load.map_or(Ok(()), |good| self.load_rover(who, &model, &good))
             }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),

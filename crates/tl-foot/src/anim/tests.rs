@@ -60,6 +60,7 @@ fn standing() -> AnimInput {
         left_hand: None,
         right_hand: None,
         seat_height: 0.45,
+        astride: 0.0,
         tool: ToolPose::None,
         reading: false,
         gun: None,

@@ -1,0 +1,14 @@
+// The Ox, Harrow's one-seat cargo tug. Its shape is in client/assets/vehicles/ox/ox.json. Units as in cob.ron.
+// Slow and strong: with four full crates it still climbs a ship's ramp.
+(
+    mass: 780.0,
+    weight_at: 0.46,
+    top_speed: 11.0,
+    reverse_speed: 5.0,
+    drive: 12000.0,
+    power: 26000.0,
+    brakes: 9000.0,
+    battery: 20.0,
+    bounce: 1.9,
+    damping: 0.6,
+)

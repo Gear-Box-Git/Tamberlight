@@ -16,7 +16,7 @@ use tl_core::{rover::DriveInput, FrameId, Pose, Velocity, TICK_DT};
 use tl_foot::{testworld::Solid, Capsule, Collision, Exit, FootState};
 
 /// Every vehicle there is, by its name in `data/vehicles`.
-pub const ROVERS: &[&str] = &["cob"];
+pub const ROVERS: &[&str] = &["cob", "ox", "wisp"];
 /// The seat that the wheel is at.
 pub const DRIVER: &str = "seat_driver";
 /// What is used from outside to put an overturned one back on its wheels.
@@ -53,6 +53,9 @@ pub struct RoverSeat {
     pub pos: DVec3,
     /// How high the floor under it is.
     floor: f64,
+    /// As on a horse, with nothing round them.
+    #[serde(default)]
+    astride: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -61,7 +64,7 @@ struct Box3 {
     half: DVec3,
 }
 
-/// Where a crate goes: the middle of its underside, and the largest that fits, metres.
+/// Where a crate goes, in the order they fill up: the middle of its underside, and the largest that fits, metres.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Bed {
     pub pos: DVec3,
@@ -88,8 +91,8 @@ pub struct Shape {
     pub seats: Vec<RoverSeat>,
     wheels: [Wheel; 4],
     solids: Vec<Box3>,
-    #[serde(rename = "crate")]
-    pub bed: Bed,
+    #[serde(rename = "crates")]
+    pub beds: Vec<Bed>,
     steer_max_deg: f64,
     suspension: Springs,
     bounds: Bounds,
@@ -104,22 +107,29 @@ pub struct RoverSpec {
 
 /// How a vehicle drives and what it looks like to walls, by its name.
 pub fn rover_spec(model: &str) -> Option<&'static RoverSpec> {
-    static COB: OnceLock<RoverSpec> = OnceLock::new();
+    static ALL: OnceLock<[RoverSpec; 3]> = OnceLock::new();
     let read = |drive: &str, shape: &str| {
         let drive = ron::from_str(drive).expect("vehicle data is valid");
         let shape: Shape = serde_json::from_str(shape).expect("vehicle shape is valid");
         RoverSpec { balls: balls(&shape), drive, shape }
     };
-    match model {
-        "cob" => Some(COB.get_or_init(|| read(include_str!("../../../data/vehicles/cob.ron"), include_str!("../../../client/assets/vehicles/cob/cob.json")))),
-        _ => None,
-    }
+    // In the order of `ROVERS`.
+    let all = ALL.get_or_init(|| {
+        [
+            read(include_str!("../../../data/vehicles/cob.ron"), include_str!("../../../client/assets/vehicles/cob/cob.json")),
+            read(include_str!("../../../data/vehicles/ox.ron"), include_str!("../../../client/assets/vehicles/ox/ox.json")),
+            read(include_str!("../../../data/vehicles/wisp.ron"), include_str!("../../../client/assets/vehicles/wisp/wisp.json")),
+        ]
+    });
+    ROVERS.iter().position(|name| *name == model).map(|i| &all[i])
 }
 
-/// The lower body as two rows of balls that reach as far as the tyres do, and the corners of the cage.
+/// The lower body as two rows of balls that reach as far as the tyres do, the corners of the
+/// cage, and the heads of those who sit out in the open.
 fn balls(s: &Shape) -> Vec<(DVec3, f64)> {
     const LOW: f64 = 0.26;
     const CAGE: f64 = 0.13;
+    const HEAD: f64 = 0.2;
     let floor = s.solids.iter().map(|b| b.pos.y - b.half.y).fold(f64::MAX, f64::min);
     let (min, max) = (s.bounds.min, s.bounds.max);
     let mut out = Vec::new();
@@ -129,11 +139,19 @@ fn balls(s: &Shape) -> Vec<(DVec3, f64)> {
             out.push((DVec3::new(x, floor + LOW, z), LOW));
         }
     }
-    for x in [min.x + CAGE, max.x - CAGE] {
-        for z in [-0.5, 0.59] {
-            out.push((DVec3::new(x, max.y - CAGE, z), CAGE));
+    for b in s.solids.iter().filter(|b| b.pos.y + b.half.y > max.y - 0.12) {
+        let wide = b.pos.x.abs() + b.half.x - CAGE;
+        let long = (b.half.z - CAGE).max(0.0);
+        for x in [-wide, wide] {
+            for z in [b.pos.z - long, b.pos.z + long] {
+                let ball = (DVec3::new(x, max.y - CAGE, z), CAGE);
+                if !out.contains(&ball) {
+                    out.push(ball);
+                }
+            }
         }
     }
+    out.extend(s.seats.iter().filter(|s| s.astride).map(|s| (s.pos + DVec3::Y * 0.72, HEAD)));
     out
 }
 
@@ -228,9 +246,9 @@ impl RoverSpec {
         body.chain(wheels).map(|(at, half)| (pose.frame, Block { at: pose.pos + pose.rot * at, half, rot: pose.rot, point: None }))
     }
 
-    /// Where the crate on its bed stands.
-    pub fn bed(&self, rover: &Pose) -> Pose {
-        Pose { pos: rover.pos + rover.rot * self.shape.bed.pos, ..*rover }
+    /// Where the crate in this place on its bed stands.
+    pub fn bed(&self, rover: &Pose, place: u8) -> Option<Pose> {
+        self.shape.beds.get(usize::from(place)).map(|b| Pose { pos: rover.pos + rover.rot * b.pos, ..*rover })
     }
 
     /// Where it would stand if it were put down here, if it fits. `others` is what is solid of the other rovers.

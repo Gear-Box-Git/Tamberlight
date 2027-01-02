@@ -210,7 +210,7 @@ fn rover(model: &str) -> Value {
     let Some(s) = tl_sim::rover::rover_spec(model) else { return json!({ "model": model, "name": model, "about": about }) };
     json!({
         "model": model, "name": s.shape.name, "maker": s.shape.maker, "about": about, "length": s.length(), "mass": s.drive.mass,
-        "speed": s.drive.top_speed * 3.6, "crates": 1, "seats": s.shape.seats.len(), "crate_size": s.shape.bed.size,
+        "speed": s.drive.top_speed * 3.6, "crates": s.shape.beds.len(), "seats": s.shape.seats.len(), "crate_size": s.shape.beds.first().map_or(0.0, |b| b.size),
     })
 }
 

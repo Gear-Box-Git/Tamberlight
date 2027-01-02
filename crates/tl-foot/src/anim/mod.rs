@@ -56,6 +56,8 @@ pub struct AnimInput {
     /// Seat height above the feet when `Seated`, or 0 for a usual one. `pos` is then the floor right
     /// under the hips.
     pub seat_height: f32,
+    /// Sitting as on a horse, over something this much wide to each side at the knees, metres. 0 on a chair.
+    pub astride: f32,
     pub tool: ToolPose,
     /// Looking at the slate on the left forearm.
     pub reading: bool,

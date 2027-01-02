@@ -38,8 +38,8 @@ const STRAPPED: f64 = 0.25;
 pub trait Around {
     fn ship(&self, item: ItemId) -> Option<EntityId>;
     fn ship_item(&self, ship: EntityId) -> Option<ItemId>;
-    /// The rover of this item, if it is in the world, and where the crate on its bed stands.
-    fn bed(&self, _rover: ItemId) -> Option<(EntityId, Pose)> {
+    /// The rover of this item, if it is in the world, and where each crate on it stands.
+    fn beds(&self, _rover: ItemId) -> Option<(EntityId, Vec<Pose>)> {
         None
     }
     /// Where a crate can go aboard. `None` for ships that carry none.
@@ -163,11 +163,14 @@ impl Built {
     }
 }
 
-/// The bed of a rover that someone may load. It takes one crate.
+/// A place for one crate on a rover that someone may load.
 #[derive(Clone, Copy, Debug)]
 pub struct Bed {
     pub rover: EntityId,
     pub item: ItemId,
+    /// Which of them it is, and how many that rover has.
+    pub place: u8,
+    pub of: usize,
     /// Where its crate stands.
     pub pose: Pose,
     /// The largest that fits, metres.
@@ -183,8 +186,8 @@ pub struct Crate {
     pub pose: Pose,
     pub strapped: bool,
     pub held: Option<AccountId>,
-    /// The rover it is strapped on, and goes along with.
-    pub on: Option<(EntityId, ItemId)>,
+    /// The rover it is strapped on, and goes along with, and which place on it.
+    pub on: Option<(EntityId, ItemId, u8)>,
     pub edge: f64,
 }
 
@@ -206,6 +209,9 @@ struct Saved {
     aboard: Option<ItemId>,
     #[serde(default)]
     strapped: bool,
+    /// Which place on a rover.
+    #[serde(default)]
+    place: u8,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -360,7 +366,7 @@ impl Work {
             return Err(Refusal::NotAllowed.into());
         }
         // Where it was, in case the server stops while it is in someone's hands.
-        ctx.records.push(record(c.item, &c.pose, c.on.is_some(), c.on.map(|o| o.1), around));
+        ctx.records.push(record(c.item, &c.pose, c.on.is_some(), c.on.map(|o| (o.1, o.2)), around));
         jobs.pick_up(ctx, who, c.item)?;
         let c = self.crates.get_mut(&id).expect("found above");
         (c.held, c.strapped, c.on) = (Some(who), false, None);
@@ -385,16 +391,17 @@ impl Work {
         if strap {
             let bay = if let FrameId::Interior(ship) = pose.frame { around.hold(ship).and_then(|h| self.bay(ship, h, &pose, edge)) } else { None };
             let limit = bay.map_or(f64::INFINITY, |b| b.pos.distance(pose.pos));
-            let taken = |b: &Bed| self.crates.values().any(|c| c.on.is_some_and(|o| o.0 == b.rover));
+            let taken = |b: &Bed| self.crates.values().any(|c| c.on.is_some_and(|o| (o.0, o.2) == (b.rover, b.place)));
             let far = |b: &Bed| b.pose.pos.distance(pose.pos);
-            let near = beds.iter().filter(|b| b.pose.frame == pose.frame && far(b) < TO_BAY.min(limit)).min_by(|a, b| far(a).total_cmp(&far(b)));
-            match near {
-                Some(b) if edge <= b.size + 1e-6 && !taken(b) => {
+            let near: Vec<_> = beds.iter().filter(|b| b.pose.frame == pose.frame && far(b) < TO_BAY.min(limit)).collect();
+            let free = near.iter().filter(|b| edge <= b.size + 1e-6 && !taken(b)).min_by(|a, b| far(a).total_cmp(&far(b)));
+            match free {
+                Some(b) => {
                     self.reaches(around, &me, middle(&b.pose, edge), &b.pose)?;
                     return self.put_on(jobs, around, ctx, who, id, b);
                 }
-                Some(_) if bay.is_none() => return Err(Refusal::NoSpace.into()),
-                _ => {}
+                None if !near.is_empty() && bay.is_none() => return Err(Refusal::NoSpace.into()),
+                None => {}
             }
         }
         match pose.frame {
@@ -501,18 +508,18 @@ impl Work {
     }
 
     fn put_on<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, id: EntityId, bed: &Bed) -> Result<(), JobError> {
-        ctx.records.push(record(self.crates[&id].item, &bed.pose, true, Some(bed.item), around));
-        if jobs.load(ctx, who, self.crates[&id].item, bed.item, 1)? == Outcome::Applied {
+        ctx.records.push(record(self.crates[&id].item, &bed.pose, true, Some((bed.item, bed.place)), around));
+        if jobs.load(ctx, who, self.crates[&id].item, bed.item, bed.of)? == Outcome::Applied {
             self.rests(id, bed.pose, true);
-            self.crates.get_mut(&id).expect("carried").on = Some((bed.rover, bed.item));
+            self.crates.get_mut(&id).expect("carried").on = Some((bed.rover, bed.item, bed.place));
         }
         Ok(())
     }
 
-    /// Takes the crates on rovers along. `bed` is where the crate on a rover stands now.
-    pub fn ride(&mut self, bed: impl Fn(EntityId) -> Option<Pose>) {
+    /// Takes the crates on rovers along. `bed` is where the crate in a place on a rover stands now.
+    pub fn ride(&mut self, bed: impl Fn(EntityId, u8) -> Option<Pose>) {
         for c in self.crates.values_mut() {
-            if let Some(pose) = c.on.and_then(|(rover, _)| bed(rover)) {
+            if let Some(pose) = c.on.and_then(|(rover, _, place)| bed(rover, place)) {
                 c.pose = pose;
             }
         }
@@ -712,7 +719,7 @@ impl Work {
         let mut out: Vec<_> = gone.difference(&live).map(|i| RecordChange::delete(KIND_CRATE, key(*i))).collect();
         out.extend(self.crates.values().filter_map(|c| match c.held {
             Some(who) => around.person(who).filter(|p| p.frame != FrameId::System).map(|p| record(c.item, &p, false, None, around)),
-            None => fresh.contains(&c.item).then(|| record(c.item, &c.pose, c.strapped, c.on.map(|o| o.1), around)),
+            None => fresh.contains(&c.item).then(|| record(c.item, &c.pose, c.strapped, c.on.map(|o| (o.1, o.2)), around)),
         }));
         out
     }
@@ -736,9 +743,13 @@ impl Work {
                 let pose = known.map(|k| k.0).or_else(|| self.appear(jobs.content(), None, near, around, edge));
                 pose.map(|p| (p, false, Some(who)))
             }
-            Some(Held::Ship(rover)) if around.bed(rover).is_some() => around.bed(rover).map(|(id, pose)| {
-                on = Some((id, rover));
-                (pose, true, None)
+            Some(Held::Ship(rover)) if around.beds(rover).is_some() => around.beds(rover).and_then(|(id, beds)| {
+                // Where it was, or the first place that nothing else has.
+                let taken = |n: u8| self.crates.values().any(|c| c.item != item && c.on.is_some_and(|o| (o.1, o.2) == (rover, n)));
+                let was = old.and_then(|id| self.crates[&id].on).filter(|o| o.1 == rover).map(|o| o.2).or(saved.map(|s| s.place));
+                let place = was.into_iter().chain(0..beds.len() as u8).find(|n| usize::from(*n) < beds.len() && !taken(*n))?;
+                on = Some((id, rover, place));
+                Some((beds[usize::from(place)], true, None))
             }),
             Some(Held::Ship(ship)) => around.ship(ship).and_then(|ship| {
                 let frame = FrameId::Interior(ship);
@@ -980,17 +991,17 @@ fn bounds(place: &Place, area: &Area) -> Option<(DVec3, DVec3)> {
     }
 }
 
-fn record(item: ItemId, pose: &Pose, strapped: bool, rover: Option<ItemId>, around: &impl Around) -> RecordChange {
+fn record(item: ItemId, pose: &Pose, strapped: bool, rover: Option<(ItemId, u8)>, around: &impl Around) -> RecordChange {
     let ship = || if let FrameId::Interior(ship) = pose.frame { around.ship_item(ship) } else { None };
-    let aboard = rover.or_else(ship);
-    let saved = Saved { pose: *pose, aboard, strapped };
+    let aboard = rover.map(|r| r.0).or_else(ship);
+    let saved = Saved { pose: *pose, aboard, strapped, place: rover.map_or(0, |r| r.1) };
     RecordChange::put(KIND_CRATE, key(item), serde_json::to_vec(&saved).expect("finite numbers"))
 }
 
 fn restore(s: &Saved, around: &impl Around) -> Option<Pose> {
     let sound = s.pose.pos.is_finite() && s.pose.rot.is_finite() && s.pose.rot.length_squared() > 0.5;
     let frame = match (s.aboard, s.pose.frame) {
-        (Some(rover), _) if around.bed(rover).is_some() => return around.bed(rover).map(|b| b.1),
+        (Some(rover), _) if around.beds(rover).is_some() => return around.beds(rover).and_then(|b| b.1.get(usize::from(s.place)).or(b.1.first()).copied()),
         (Some(ship), _) => FrameId::Interior(around.ship(ship)?),
         (None, FrameId::Interior(_)) => return None,
         (None, f) => Some(f).filter(|f| around.is_there(*f))?,

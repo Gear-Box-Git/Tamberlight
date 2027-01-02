@@ -9,10 +9,11 @@ const LEVELS := [0.0, 22.0, 70.0]
 const GONE := 1500.0
 ## Further off than this nobody sees what its wheels do.
 const ALIVE := 120.0
-## The steering wheel turns this much further than the road wheels.
+## A steering wheel turns this much further than the road wheels. Handlebars turn with the skis.
 const GEARING := 2.2
-## The middle of a palm lies this far outside the rim, metres.
+## The middle of a palm lies this far outside the rim, metres, or over a handlebar, which is thicker.
 const GRIP := 0.02
+const GRIP_BAR := 0.032
 const DUST_FROM := 2.5 ## m/s
 const SCREEN := Vector2i(256, 160)
 
@@ -43,6 +44,7 @@ var _view: SubViewport
 var _speed: Label
 var _charge: Label
 var _level: ColorRect
+var _belt: BaseMaterial3D ## of a snow bike
 var _drawn := 1.0 # seconds since the screen was
 
 
@@ -67,9 +69,9 @@ static func vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
 
-## Where the crate on its bed stands, in its own axes.
-func bed() -> Vector3:
-	return vec(shape["crate"]["pos"])
+## Where each crate on its bed stands, in its own axes.
+func beds() -> Array:
+	return shape["crates"].map(func(c: Dictionary) -> Vector3: return vec(c["pos"]))
 
 
 ## Where somebody in this seat has their hips, in its own axes.
@@ -86,6 +88,11 @@ func seat_height(called: String) -> float:
 	return s["pos"][1] - s["floor"] if s else 0.0
 
 
+## How far what somebody sits astride reaches to each side at their knees, or 0 in a seat.
+func seat_astride(called: String) -> float:
+	return seat(called).get("knees", 0.0)
+
+
 func _build() -> void:
 	for i in LEVELS.size():
 		var root := (load("%s/%s/%s_lod%d.glb" % [FOLDER, model, model, i]) as PackedScene).instantiate() as Node3D
@@ -99,6 +106,9 @@ func _build() -> void:
 		for a: Dictionary in shape["suspension"]["arms"]:
 			parts["arms"].append(_part(root, a["name"]))
 		parts["steering"] = _part(root, shape["steering"]["node"])
+		if shape.has("belt"):
+			parts["belt"] = _part(root, shape["belt"]["node"])
+			_scroll(parts["belt"][0] as MeshInstance3D)
 		_levels.append(parts)
 		for kind: String in ["head", "bar", "tail"]:
 			_light_up(root.find_child("lamp_" + kind, true, false) as MeshInstance3D, kind)
@@ -127,6 +137,16 @@ func _build() -> void:
 			_bar = s
 	_sound = RoverSound.new()
 	add_child(_sound)
+
+
+## The belt does not turn: its picture runs along it.
+func _scroll(belt: MeshInstance3D) -> void:
+	if belt == null:
+		return
+	for i in belt.mesh.get_surface_count():
+		if _belt == null:
+			_belt = belt.mesh.surface_get_material(i).duplicate() as BaseMaterial3D
+		belt.set_surface_override_material(i, _belt)
 
 
 static func _part(root: Node, called: String) -> Array:
@@ -212,9 +232,16 @@ func _process(dt: float) -> void:
 func show_look(dt: float) -> void:
 	var s: Dictionary = shape["suspension"]
 	_roll = wrapf(_roll - look["speed"] * dt / shape["wheels"][0]["radius"], -PI, PI)
+	if _belt:
+		_belt.uv1_offset.y = fposmod(_belt.uv1_offset.y + look["speed"] * dt * shape["belt"]["v_per_metre"], 1.0)
+	# A belt is one piece, and goes up and down as a whole.
+	var both: float = (look["wheels"][2] + look["wheels"][3]) / 2.0
 	for level in _levels:
+		if level.has("belt") and level["belt"][0]:
+			var belt: Array = level["belt"]
+			belt[0].transform = belt[1].translated(Vector3.UP * both)
 		for i in 4:
-			var high: float = look["wheels"][i]
+			var high: float = both if _belt and i > 1 else look["wheels"][i]
 			var w: Dictionary = shape["wheels"][i]
 			var a: Dictionary = s["arms"][i]
 			var turn: float = a["turn_up"] * high / s["up"] if high > 0.0 else a["turn_down"] * -high / s["down"]
@@ -226,11 +253,11 @@ func show_look(dt: float) -> void:
 			if wheel[0]:
 				var pivot := vec(a["pivot"])
 				var hub := pivot + swing * (vec(w["hub"]) - pivot)
-				var to := Basis(Vector3.UP, look["steer"] if w["steers"] else 0.0) * Basis(Vector3.RIGHT, _roll)
+				var to := Basis(Vector3.UP, look["steer"] if w["steers"] else 0.0) * Basis(Vector3.RIGHT, _roll if w.get("rolls", true) else 0.0)
 				wheel[0].transform = Transform3D(to * wheel[1].basis, wheel[1].origin + hub - vec(w["hub"]))
 		var wheel: Array = level["steering"]
 		if wheel[0]:
-			wheel[0].transform = wheel[1] * Transform3D(Basis(vec(shape["steering"]["local_axis"]), look["steer"] * GEARING))
+			wheel[0].transform = wheel[1] * Transform3D(Basis(vec(shape["steering"]["local_axis"]), look["steer"] * _gearing()))
 	_light(int(look["lamps"]))
 	_hold()
 	_drawn += dt
@@ -253,7 +280,15 @@ func _light(lamps: int) -> void:
 		_glow[kind].emission_energy_multiplier = 3.0 if lamps > (1 if kind == "bar" else 0) else 0.0
 
 
-## The driver's hands on the rim, turning with it.
+func _bars() -> bool:
+	return shape["steering"].get("kind", "wheel") == "bars"
+
+
+func _gearing() -> float:
+	return 1.0 if _bars() else GEARING
+
+
+## The driver's hands on the rim or the bars, turning with them.
 func _hold() -> void:
 	if not is_instance_valid(driver):
 		return
@@ -266,15 +301,21 @@ func hand(side: int) -> Transform3D:
 	var wheel: Dictionary = shape["steering"]
 	var axis := vec(wheel["axis"]).normalized()
 	var middle := vec(wheel["pos"])
-	var turn := Basis(axis, look.get("steer", 0.0) * GEARING)
+	var turn := Basis(axis, look.get("steer", 0.0) * _gearing())
+	var s := seat("seat_driver")
+	var floor_under := Vector3(s["pos"][0], s["floor"], s["pos"][2])
+	if _bars():
+		# The palms lie on top of the grips, and the fingers go round them from above.
+		var along := (turn * (vec(shape["hands"][1]) - vec(shape["hands"][0]))).normalized()
+		var to := Basis(along, 0.2) * Basis(along, along.cross(Vector3.UP).cross(along).normalized(), along.cross(Vector3.UP).normalized())
+		return Transform3D(to, middle + turn * (vec(shape["hands"][side]) - middle) + to.y * GRIP_BAR - floor_under)
 	var out := vec(shape["hands"][side]) - middle
 	out -= axis * out.dot(axis)
 	var at := middle + turn * (out + out.normalized() * GRIP)
 	# The fingers go forward round the rim, and the palm faces the middle of the wheel.
 	var back := axis
 	var up := (turn * out).normalized()
-	var s := seat("seat_driver")
-	return Transform3D(Basis(up.cross(back), up, back), at - Vector3(s["pos"][0], s["floor"], s["pos"][2]))
+	return Transform3D(Basis(up.cross(back), up, back), at - floor_under)
 
 
 func _raise_dust(wheels_down: int) -> void:

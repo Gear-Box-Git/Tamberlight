@@ -1,8 +1,8 @@
 //! Rovers: who owns them, who sits in them, and where they are kept. How they drive is in `tl_sim::rover`.
 //!
 //! They are sold at Corrin with the ships. The books say whose each is, and whether it is in store or out in the
-//! world. Where it is out there is a record of its own, saved with each move that matters. The crate on its bed is
-//! aboard it in the books, as one in a hold is aboard the ship, and goes wherever it goes: see `work.rs`.
+//! world. Where it is out there is a record of its own, saved with each move that matters. The crates on its bed
+//! are aboard it in the books, as those in a hold are aboard the ship, and go wherever it goes: see `work.rs`.
 
 use super::*;
 use crate::work::Bed;
@@ -31,9 +31,9 @@ pub(super) struct Rover {
     pub(super) state: RoverState,
     /// What whoever is at the wheel holds down. `None` with nobody there.
     input: Option<DriveInput>,
-    /// The crate on its bed: its weight in kg, and its size in metres.
-    cargo: (u32, f64),
-    /// Lamps, percent of charge and weight of the crate, as last told to those who see it.
+    /// The crates on its bed: weight in kg, size in metres, and which place.
+    cargo: Vec<(u32, f64, u8)>,
+    /// Lamps, percent of charge and weight of the crates, as last told to those who see it.
     told: (u8, u8, u32),
 }
 
@@ -62,10 +62,13 @@ impl Rover {
         rover_spec(&self.model).expect("only known models are made")
     }
     fn news(&self) -> (u8, u8, u32) {
-        (self.state.lamps, (self.state.charge * 100.0).ceil() as u8, self.cargo.0)
+        (self.state.lamps, (self.state.charge * 100.0).ceil() as u8, self.weight())
+    }
+    fn weight(&self) -> u32 {
+        self.cargo.iter().map(|c| c.0).sum()
     }
     fn solid(&self) -> impl Iterator<Item = (FrameId, Block)> + '_ {
-        let load = (self.cargo.1 > 0.0).then(|| (self.state.pose.frame, crate_block(&self.spec().bed(&self.state.pose), self.cargo.1)));
+        let load = self.cargo.iter().filter_map(|(_, edge, place)| Some((self.state.pose.frame, crate_block(&self.spec().bed(&self.state.pose, *place)?, *edge))));
         self.spec().solid(&self.state.pose).chain(load)
     }
 }
@@ -133,9 +136,9 @@ impl Rovers {
     pub fn owner(&self, id: EntityId) -> Option<AccountId> {
         self.all.get(&id).map(|r| r.owner)
     }
-    /// Where the crate on one stands.
-    pub fn bed(&self, item: ItemId) -> Option<(EntityId, Pose)> {
-        self.all.iter().find(|(_, r)| r.item == item).map(|(id, r)| (*id, r.spec().bed(&r.state.pose)))
+    /// Where each crate on one stands.
+    pub fn beds(&self, item: ItemId) -> Option<(EntityId, Vec<Pose>)> {
+        self.all.iter().find(|(_, r)| r.item == item).map(|(id, r)| (*id, (0..).map_while(|n| r.spec().bed(&r.state.pose, n)).collect()))
     }
     pub fn states(&self) -> impl Iterator<Item = (EntityId, &RoverState)> {
         self.all.iter().map(|(id, r)| (*id, &r.state))
@@ -176,11 +179,12 @@ impl<S: Storage> Game<S> {
         let Some(mut rovers) = self.rovers.take() else { return };
         let changed = self.sort_rovers(&mut rovers);
         for r in rovers.all.values_mut() {
-            r.cargo = (0, 0.0);
+            r.cargo.clear();
         }
         for (_, c) in self.work.crates() {
-            let Some(r) = c.on.and_then(|(id, _)| rovers.all.get_mut(&id)) else { continue };
-            r.cargo = (self.jobs.content().goods.get(&c.good).map_or(0, |g| g.crate_mass_kg.round() as u32), c.edge);
+            let Some((id, _, place)) = c.on else { continue };
+            let Some(r) = rovers.all.get_mut(&id) else { continue };
+            r.cargo.push((self.jobs.content().goods.get(&c.good).map_or(0, |g| g.crate_mass_kg.round() as u32), c.edge, place));
         }
         let solid: Vec<Vec<_>> = rovers.all.values().map(|r| r.solid().collect()).collect();
         let mut knocks = Vec::new();
@@ -192,7 +196,8 @@ impl<S: Storage> Game<S> {
                 let others: Vec<_> = solid.iter().enumerate().filter(|(j, _)| *j != i).flat_map(|(_, b)| b.iter().cloned()).collect();
                 let spec = r.spec();
                 let input = r.input.take();
-                step_rover(&mut r.state, input.as_ref(), spec, aboard as f64 * BODY + f64::from(r.cargo.0), &around, &others);
+                let load = f64::from(r.weight());
+                step_rover(&mut r.state, input.as_ref(), spec, aboard as f64 * BODY + load, &around, &others);
                 if r.state.knock > 0.0 {
                     knocks.push((*id, r.state.knock));
                 }
@@ -221,7 +226,7 @@ impl<S: Storage> Game<S> {
         for (id, speed) in knocks {
             self.jolt(id, speed);
         }
-        self.work.ride(|id| rovers.all.get(&id).map(|r| r.spec().bed(&r.state.pose)));
+        self.work.ride(|id, place| rovers.all.get(&id).and_then(|r| r.spec().bed(&r.state.pose, place)));
         self.rovers = Some(rovers);
         // A rover that has come or gone has its crate with it.
         let loads: Vec<ItemId> = changed.into_iter().flat_map(|r| self.jobs.ledger().items_at(&Place::Ship(r)).collect::<Vec<_>>()).collect();
@@ -274,7 +279,7 @@ impl<S: Storage> Game<S> {
             state.charge = s.charge.clamp(0.0, 1.0);
             let id = self.new_id();
             changed.push(item);
-            rovers.all.insert(id, Rover { item, owner: s.owner, model: s.model, state, input: None, cargo: (0, 0.0), told: (0, 0, 0) });
+            rovers.all.insert(id, Rover { item, owner: s.owner, model: s.model, state, input: None, cargo: Vec::new(), told: (0, 0, 0) });
         }
         changed
     }
@@ -377,20 +382,21 @@ impl<S: Storage> Game<S> {
         self.set_down_rover(ctx, item, who, model, pose, |jobs, ctx| jobs.give_rover(ctx, who, model))
     }
 
-    /// A new crate on their rover in a test world, unless there is one on it.
-    pub(super) fn load_rover(&mut self, who: AccountId, good: &str) -> Result<(), Refusal> {
+    /// New crates on half the places of their rover in a test world, unless there is one on it.
+    pub(super) fn load_rover(&mut self, who: AccountId, model: &str, good: &str) -> Result<(), Refusal> {
         let edge = self.jobs.content().goods.get(good).ok_or(Refusal::Invalid)?.crate_edge_m;
-        let r = self.rovers.iter().flat_map(|r| r.all.values()).find(|r| r.owner == who).ok_or(Refusal::Gone)?;
-        let (item, size) = (r.item, r.spec().shape.bed.size);
-        if edge > size || self.jobs.has_aboard(item) {
-            return if edge > size { Err(Refusal::NoSpace) } else { Ok(()) };
+        let r = self.rovers.iter().flat_map(|r| r.all.values()).find(|r| r.owner == who && r.model == model).ok_or(Refusal::Gone)?;
+        let (item, beds) = (r.item, &r.spec().shape.beds);
+        let fits = beds.iter().filter(|b| edge <= b.size).count();
+        if fits == 0 || self.jobs.has_aboard(item) {
+            return if fits == 0 { Err(Refusal::NoSpace) } else { Ok(()) };
         }
-        self.jobs.stock(Ctx::new(TxId(rand::random()), self.now), who, good, 1, item, 1).map(drop).map_err(|e| refusal("a loaded rover", e))
+        self.jobs.stock(Ctx::new(TxId(rand::random()), self.now), who, good, fits.div_ceil(2) as u8, item, beds.len()).map(drop).map_err(|e| refusal("a loaded rover", e))
     }
 
     /// Puts one into the world with its record, if the books agree.
     fn set_down_rover(&mut self, mut ctx: Ctx, item: ItemId, owner: AccountId, model: &str, pose: Pose, books: impl FnOnce(&mut Jobs<S>, Ctx) -> Result<Outcome, JobError>) -> Result<(), Refusal> {
-        let rover = Rover { item, owner, model: model.into(), state: RoverState::new(pose), input: None, cargo: (0, 0.0), told: (0, 0, 0) };
+        let rover = Rover { item, owner, model: model.into(), state: RoverState::new(pose), input: None, cargo: Vec::new(), told: (0, 0, 0) };
         ctx.records.push(RecordChange::put(KIND_ROVER, key(item), serde_json::to_vec(&self.saved_rover(&rover)).expect("finite numbers")));
         if books(&mut self.jobs, ctx).map_err(|e| refusal("a rover", e))? == Outcome::Applied {
             let id = self.new_id();
@@ -401,10 +407,14 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
-    /// The beds this player may put a crate on: of their own rovers, and of those they may drive.
+    /// The places this player may put a crate on: of their own rovers, and of those they may drive.
     pub(super) fn beds_for(&self, who: AccountId) -> Vec<Bed> {
         let all = self.rovers.iter().flat_map(|r| r.all.iter()).filter(|(_, r)| self.may_fly(who, r.owner));
-        all.map(|(id, r)| Bed { rover: *id, item: r.item, pose: r.spec().bed(&r.state.pose), size: r.spec().shape.bed.size }).collect()
+        all.flat_map(|(id, r)| {
+            let beds = &r.spec().shape.beds;
+            let pose = |n| r.spec().bed(&r.state.pose, n).expect("counted");
+            (0u8..).zip(beds).map(move |(n, b)| Bed { rover: *id, item: r.item, place: n, of: beds.len(), pose: pose(n), size: b.size })
+        }).collect()
     }
 
     // The seller

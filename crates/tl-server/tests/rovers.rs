@@ -289,7 +289,7 @@ fn load(g: &mut Play) -> EntityId {
 fn off(g: &Play) -> f64 {
     let (r, c) = (at(g, ANN).1, the_crate(g).1);
     assert_eq!(r.pose.frame, c.pose.frame);
-    tl_sim::rover::rover_spec("cob").unwrap().bed(&r.pose).pos.distance(c.pose.pos)
+    tl_sim::rover::rover_spec("cob").unwrap().bed(&r.pose, 0).unwrap().pos.distance(c.pose.pos)
 }
 
 #[test]
@@ -386,4 +386,62 @@ fn a_test_world_gives_one_loaded() {
         still(&mut g, 1.0);
         assert!(the_crate(&g).1.on.is_some() && off(&g) < 1e-9);
     }
+}
+
+const HERE: Pose = Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: glam::DQuat::IDENTITY };
+
+/// Four places, filled one by one from beside it, each crate in its own, through a drive and a restart.
+#[test]
+fn a_tug_takes_four_crates_and_keeps_each_in_its_place() {
+    let disk = MemoryStorage::new();
+    let mut g = out(&disk, &[ANN]);
+    test(&mut g, ANN, TestAsk::Rover { model: "ox".into(), load: Some("tea_and_coffee".into()) });
+    test(&mut g, ANN, TestAsk::Crates { good: "tea_and_coffee".into(), count: 3 });
+    still(&mut g, 1.5);
+    let ox = |g: &Play| {
+        let who = g.jobs().rovers().into_iter().find(|r| r.2 == "ox").unwrap().0;
+        g.crates().crates().filter_map(|(id, c)| c.on.filter(|o| o.1 == who).map(|o| (o.2, id, c.clone()))).collect::<Vec<_>>()
+    };
+    assert_eq!(ox(&g).len(), 2, "half of them are full to begin with");
+    let spec = tl_sim::rover::rover_spec("ox").unwrap();
+    let whole = |g: &Play| {
+        let mut all = ox(g);
+        all.sort_by_key(|c| c.0);
+        let back = all[0].2.pose;
+        for (place, _, c) in &all {
+            let apart = spec.bed(&HERE, *place).unwrap().pos - spec.bed(&HERE, all[0].0).unwrap().pos;
+            assert!((back.pos + back.rot * apart).distance(c.pose.pos) < 1e-6, "{c:?}");
+        }
+        all.iter().map(|c| (c.0, c.2.item)).collect::<Vec<_>>()
+    };
+    for n in 3..=5 {
+        let (id, c) = g.crates().crates().find(|(_, c)| c.on.is_none() && c.held.is_none()).map(|(i, c)| (i, c.clone())).unwrap();
+        lift(&mut g, ANN, id, &c.pose);
+        let first = ox(&g).into_iter().find(|c| c.0 == 0).unwrap().2.pose;
+        let root = Pose { pos: first.pos - first.rot * spec.bed(&HERE, 0).unwrap().pos, ..first };
+        g.move_person(ANN, Pose { pos: root.pos + root.rot * DVec3::new(0.3, 0.1, 2.2), ..root });
+        still(&mut g, 0.1);
+        let near = Pose { pos: root.pos + root.rot * DVec3::new(0.2, 0.6, 1.5), ..root };
+        let done = ask(&mut g, ANN, Action::Place { pose: near, strap: true });
+        assert_eq!(done, if n > 4 { Err(Refusal::NoSpace) } else { Ok(()) }, "crate {n}");
+    }
+    still(&mut g, 0.5);
+    let was = whole(&g);
+    assert_eq!(was.iter().map(|c| c.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    g.save();
+    drop(g);
+    g = open(&disk, &[ANN]);
+    still(&mut g, 1.0);
+    assert_eq!(whole(&g), was, "each where it was");
+}
+
+#[test]
+fn a_snow_bike_carries_two_people_and_no_crate() {
+    let mut g = out(&MemoryStorage::new(), &[ANN]);
+    let bike = |load: Option<&str>| Action::Test(TestAsk::Rover { model: "wisp".into(), load: load.map(Into::into) });
+    assert_eq!(ask(&mut g, ANN, bike(Some("tea_and_coffee"))), Err(Refusal::NoSpace));
+    ask(&mut g, ANN, bike(None)).unwrap();
+    still(&mut g, 1.0);
+    assert!(g.crates().crates().all(|(_, c)| c.on.is_none()));
+    assert_eq!(g.jobs().rovers().len(), 2);
 }

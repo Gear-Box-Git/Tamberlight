@@ -2,4 +2,6 @@
 // what the buyer reads.
 [
     (model: "cob", price: 12000, about: "Two seats, a battery and a bed for one crate of up to 80 cm. Goes up the cargo ramp of a Tern, a Relay, a Shoal, a Gannet or a Commons."),
+    (model: "wisp", price: 8500, about: "A snow bike for two, one behind the other. The quickest thing on ice, and it carries nothing but you."),
+    (model: "ox", price: 19000, about: "One seat and a flat deck for four crates of up to 80 cm. Slow and strong, and no larger than a rover, so it goes up the same ramps. Low underneath: keep it off rough ground."),
 ]
