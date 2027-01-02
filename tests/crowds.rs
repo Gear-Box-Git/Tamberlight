@@ -73,9 +73,11 @@ fn battle(players: usize, ticks: usize) -> (f64, f64) {
 
 #[test]
 fn net_005_fifty_players_in_one_spot_keep_time() {
-    // Without optimising, all of this is some ten times slower.
-    let (middle, _) = battle(50, if cfg!(debug_assertions) { 30 } else { 300 });
-    assert!(middle < TICK_DT * 1000.0, "{middle} ms");
+    // Without optimising, all of this is some ten times slower, and other tests run beside it. Three ticks leave
+    // room for a slow machine and still ask for more than the real limit, which long-tests.yml holds the game to.
+    let (ticks, room) = if cfg!(debug_assertions) { (30, 3.0) } else { (300, 1.0) };
+    let (middle, _) = battle(50, ticks);
+    assert!(middle < TICK_DT * 1000.0 * room, "{middle} ms");
 }
 
 #[test]
