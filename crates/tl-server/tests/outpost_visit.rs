@@ -47,12 +47,18 @@ fn id(b: &Built) -> u16 {
 }
 /// Their ship on a pad there, at rest. The torn hull at False Bottom is too narrow for a Tern.
 fn land(g: &mut G, b: &Built) -> bool {
+    land_by(g, b, DVec3::ZERO)
+}
+/// On the pad nearest to a spot there.
+fn land_by(g: &mut G, b: &Built, spot: DVec3) -> bool {
     if b.name == "false_bottom" {
         return false;
     }
     // In a hangar, on its own pad.
     let all = tl_sim::pad_list(id(b));
-    let Some(pad) = all.iter().find(|p| p.bay.map(|i| &scene()[i].pose) == b.bay.map(|_| &b.pose)).map(|p| p.pose) else { return false };
+    let spot = b.out(spot, DQuat::IDENTITY).pos;
+    let here = all.iter().filter(|p| p.bay.map(|i| &scene()[i].pose) == b.bay.map(|_| &b.pose)).map(|p| p.pose);
+    let Some(pad) = here.min_by(|x, y| x.pos.distance(spot).total_cmp(&y.pos.distance(spot))) else { return false };
     let item = g.jobs().player(ANN).unwrap().first_ship;
     let at = Pose { pos: pad.pos + pad.up() * (ShipSpec::tern().standing_height() - 0.05), ..pad };
     let frame = tl_sim::frame_for(&g.world, &at, false, g.tick());
@@ -72,12 +78,12 @@ fn every_pump_and_job_board_at_an_outpost_works() {
     let mut places = Vec::<(String, Pose, EntityId)>::new(); // hangars of one kind share a name
     let (mut pumps, mut boards, mut bad) = (0, 0, vec![]);
     for b in scene().iter().filter(|b| b.is_outpost()) {
-        let there = land(&mut g, b);
         for p in b.place.points.iter().filter(|p| p.kind == "terminal") {
             let pump = p.name.starts_with("term_fuel") || p.name == "term_ship";
             if !pump && !p.name.starts_with("term_jobs") {
                 continue;
             }
+            let there = land_by(&mut g, b, p.at);
             g.move_person(ANN, b.out(p.at, DQuat::IDENTITY));
             g.ship_mut(item).unwrap().fuel = 300.0;
             g.ship_mut(item).unwrap().hull = 1.0;
@@ -237,9 +243,15 @@ fn a_full_tank_is_enough_to_come_home_from_any_outpost() {
     }
 }
 
-/// Sill Camp has a doctor and eight beds: whoever is shot there wakes there.
+/// Sill Camp has a doctor and eight beds, and Corrin Yards two: whoever is shot there wakes there.
 #[test]
-fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
+fn whoever_is_shot_at_a_town_wakes_in_its_clinic() {
+    for (town, by, clinic) in [("sill_camp", "term_jobs", "Noor's clinic at Sill Camp"), ("corrin_yards", "term_jobs_1", "the clinic at Corrin Yards")] {
+        assert_eq!(wakes_after_a_shot(town, by).as_deref(), Some(clinic));
+    }
+}
+
+fn wakes_after_a_shot(town: &str, by: &str) -> Option<String> {
     let mut g = open(&MemoryStorage::new());
     if g.fighting().is_none() {
         g.turn_on(Preview::Fight).unwrap();
@@ -247,19 +259,18 @@ fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
     let hurt = AccountId(7_050);
     g.join(hurt, "Bo").unwrap();
     run(&mut g, 2);
-    let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
-    g.move_person(hurt, camp.out(camp.place.point("term_jobs").unwrap().at, DQuat::IDENTITY));
+    let camp = scene().iter().find(|b| b.name == town).unwrap();
+    g.move_person(hurt, camp.out(camp.place.point(by).unwrap().at, DQuat::IDENTITY));
     run(&mut g, 2);
     g.take_out();
     g.with_fight(|f, h| f.harm_for_test(h, hurt, None, tl_core::person::Limb::Head, 400.0));
-    let woke = (0..20).find_map(|_| {
+    (0..20).find_map(|_| {
         run(&mut g, 1);
         g.take_out().into_iter().find_map(|(_, m)| match m {
             ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) => Some(place),
             _ => None,
         })
-    });
-    assert_eq!(woke.as_deref(), Some("Noor's clinic at Sill Camp"));
+    })
 }
 
 /// The bunks at Sill Camp were once given out as homes too, and a third of the players woke on the ice.
@@ -291,18 +302,18 @@ fn everybodys_own_bunk_is_at_corrin_however_many_bunks_there_are_elsewhere() {
     assert!(woke.values().all(|p| p == "your bunk at Corrin"), "{woke:?}");
 }
 
-/// The client offers "Buy and sell" at the camp, so the server must sell there.
+/// The client offers "Buy and sell" at the camp and the Yards, so the server must sell there.
 #[test]
-fn things_can_be_bought_at_sill_camp() {
+fn things_can_be_bought_in_the_towns_on_the_other_moons() {
     let mut g = open(&MemoryStorage::new());
-    let camp = scene().iter().find(|b| b.name == "sill_camp").unwrap();
-    for desk in ["term_port_1", "term_shop_1"] {
-        g.move_person(ANN, camp.out(camp.place.point(desk).unwrap().at, DQuat::IDENTITY));
+    for (town, desk) in [("sill_camp", "term_port_1"), ("sill_camp", "term_shop_1"), ("corrin_yards", "term_port"), ("corrin_yards", "term_shop")] {
+        let b = scene().iter().find(|b| b.name == town).unwrap();
+        g.move_person(ANN, b.out(b.place.point(desk).unwrap().at, DQuat::IDENTITY));
         run(&mut g, 1);
         let had = g.jobs().ledger().credits(ANN);
-        ask(&mut g, Action::Deal(DealAsk::Shop)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
+        ask(&mut g, Action::Deal(DealAsk::Shop)).unwrap_or_else(|e| panic!("{town} {desk}: {e:?}"));
         let buy = DealAsk::Buy { good: "cold_medicine".into(), crates: 1, at_most: 1_000_000, aboard: false };
-        ask(&mut g, Action::Deal(buy)).unwrap_or_else(|e| panic!("{desk}: {e:?}"));
-        assert!(g.jobs().ledger().credits(ANN) < had, "{desk}: for nothing");
+        ask(&mut g, Action::Deal(buy)).unwrap_or_else(|e| panic!("{town} {desk}: {e:?}"));
+        assert!(g.jobs().ledger().credits(ANN) < had, "{town} {desk}: for nothing");
     }
 }

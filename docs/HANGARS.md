@@ -29,6 +29,7 @@ The Shoal (125 m wide) and the Patience (300 m) fit no bay and lie off the stati
 |---|---|---|---|
 | Corrin Ring | 16 | 8 | 2 |
 | Vantry | 12 | 6 | the four open pads stay |
+| Corrin Yards | 6 | 4 | four open pads, the long berth for the largest |
 | Bastion, Stackhouse, Lantern Gardens, Harrow refinery, Reefwright shell, Odd Lot, Burrow | 6 | 4 | 1 |
 
 ## Names the code looks for
@@ -43,7 +44,7 @@ One file per kind of bay, stood up as often as needed. In the **port's own file*
 | `pitsmall_origin_n` | `pit_small` | small, sliding roof, for the ground |
 | `pitmedium_origin_n` | `pit_medium` | medium, sliding roof, for the ground |
 
-Corrin numbers its bays 1 to 8 medium (1 to 4 stay where they are), 9 to 24 small, 25 and 26 large. At Vantry pads 1 to 4 stay, and bays count on from 5: 5 to 10 medium, 11 to 22 small.
+Corrin numbers its bays 1 to 8 medium (1 to 4 stay where they are), 9 to 24 small, 25 and 26 large. At Vantry pads 1 to 4 stay, and bays count on from 5: 5 to 10 medium, 11 to 22 small. At Corrin Yards too: 5 to 8 medium, 9 to 14 small.
 
 **In every bay**, all with the floor at y = 0 and the ship's nose towards -Z:
 

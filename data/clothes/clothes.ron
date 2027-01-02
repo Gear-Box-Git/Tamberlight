@@ -42,7 +42,7 @@
             shops: ["corrin_hall", "vantry", "corrin_yards"]),
         (id: "low_shoes", kind: footwear, name: "Low shoes", line: "Light canvas and a flat sole, for days without cargo.", price: 50,
             colours: [("Chalk", "#c4c0b6"), ("Navy", "#2f3847"), ("Sand", "#ab9875"), ("Grey", "#6c6f72"), ("Brick", "#7b4539")],
-            shops: ["corrin_hall", "vantry"]),
+            shops: ["corrin_hall", "vantry", "corrin_yards"]),
         // Gloves
         (id: "work_gloves", kind: gloves, name: "Work gloves", line: "Thick palms for straps, crates and hot handles.", price: 30,
             colours: [("Hide", "#a3835a"), ("Grey", "#63666a"), ("Black", "#2b2b2d"), ("Ochre", "#99753a")],

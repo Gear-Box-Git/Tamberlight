@@ -158,11 +158,11 @@ def life(p):
     for i, (hull, name, color) in enumerate(BUILT):
         x, z = (-12.22, 0.0, 12.22)[i % 3], (19.0, 31.0)[i // 3]
         for s in (-1, 1):   # one to each side, so it reads from both ends of the hall
-            banner(m, (x + 0.05 * s, EAVES - 0.42, z), 1.9, 2.3, color, [(hull, 0.36, 0.75), (name, 0.24, 1.35)], yaw=90 * s, seed=i)
+            banner(m, (x + 0.05 * s, EAVES - 0.42, z), 1.9, 2.3, color, [(hull, 0.32, 0.75), (name, 0.2, 1.3)], yaw=90 * s, seed=i)
         for k in (-0.7, 0.7):
             m.rod("steel_dark", (x, EAVES - 0.44, z + k), (x, EAVES - 0.2, z + k), 0.012, seg=5, caps=False)
     # the bell, on its rim on a block of slag
-    bx, bz = -12.2, 25.0
+    bx, bz = -12.2, 31.5
     m.lathe("concrete", [(1.55, 0), (1.55, 0.42), (1.48, 0.5), (0, 0.5)], (bx, F, bz), seg=28, crease=30, color=0.8)
     bell = [(1.28, 0.0), (1.24, 0.3), (1.1, 0.8), (0.9, 1.3), (0.64, 1.75), (0.4, 2.02), (0.3, 2.14), (0.36, 2.28), (0.5, 2.5), (0.52, 2.62), (0, 2.64)]
     m.lathe("rust", bell, (bx, F + 0.5, bz), seg=32, crease=40, color=0.95)

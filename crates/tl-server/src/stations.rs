@@ -36,6 +36,11 @@ pub const PORTS: [(&str, &str, &str); 10] = [
     ("corrin_yards", "corrin_yards", "corrin_yards.hall"),
 ];
 
+/// What trade calls a port: by its building, as `data/market/outposts.ron` does. Jobs call one by another name.
+pub fn building<'a>(key: &'a str) -> &'a str {
+    PORTS.iter().find(|p| p.1 == key).map_or(key, |p| p.0)
+}
+
 /// A ship this close to a pad is on it.
 const ON_PAD: f64 = 25.0;
 /// Near enough to the middle of a pad in a hangar for the door to shut behind a ship, metres.
