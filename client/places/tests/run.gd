@@ -149,6 +149,18 @@ func _stations() -> void:
 			port.look_from(h.to_global(Vector3(0, 5, Bays.room_of(h).position.z - 20.0)))
 			check(h._inside_shown and port.hub._inside_shown, "hangar %d of %s can be seen from before its door" % [n, file])
 		port.hub.free()
+	# An outpost with pits instead: from the air they show through an open roof, and only then.
+	var yard := StationPort.new("burrow", [{"name": "pitsmall_origin_2", "at": [400, 0, 0], "yaw": 0.0}, {"name": "pitmedium_origin_3", "at": [480, 0, 0], "yaw": 90.0}])
+	yard.slowly = false
+	root.add_child(yard.hub)
+	yard.stand()
+	for h in yard.bays:
+		for open: float in [0.0, 1.0]:
+			h.set_point("door_main_1", open, 0.0)
+			yard.look_from(h.to_global(Vector3(0, 60, 0)))
+			check(yard.bays.filter(func(p: Place) -> bool: return p._inside_shown) == ([h] if open else []), "%s from above with its roof at %d" % [h.place, open])
+		h.set_point("door_main_1", 0.0, 0.0)
+	yard.hub.free()
 
 
 ## Of many people only the nearest few cast shadows, and what never cast one never does.

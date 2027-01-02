@@ -5,6 +5,9 @@ extends RefCounted
 
 ## How many numbers any model has painted on it.
 const NUMBERS := 26
+## From higher than a pit's walls and no further than this, what is in it shows through its open roof.
+const PIT_SEEN := 600.0
+const PIT_WALLS := 9.0
 ## The kinds of bay, by the mark that stands each up: its model, which way daylight gets in, and all of its
 ## rooms with some space to spare, in its own metres.
 const KINDS := {
@@ -47,6 +50,12 @@ static func stand(under: Node3D, marks: Array, most := NUMBERS, slowly := false)
 static func file_of(mark: String) -> String:
 	var parts := mark.split("_origin_")
 	return KINDS[parts[0]][0] if parts.size() == 2 and KINDS.has(parts[0]) else ""
+
+
+## Whether `eye` looks down on the pit `h`, from no further than it can be made out, with its roof open.
+static func seen_from_above(h: Place, eye: Vector3) -> bool:
+	var at := h.to_local(eye)
+	return at.y > PIT_WALLS and at.length() < PIT_SEEN and h.point_open("door_main_1") > 0.0
 
 
 ## All of a bay's rooms and some space to spare, in its own metres.
