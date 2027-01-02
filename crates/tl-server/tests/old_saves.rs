@@ -71,7 +71,7 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
     tl_world::set_outposts(true);
     let sites = World::current();
     let outposts: Vec<&Built> = scene().iter().filter(|b| b.is_outpost() && b.bay.is_none()).collect();
-    assert_eq!(outposts.len(), 58);
+    assert_eq!(outposts.len(), 60);
     let ways = ways_in();
     let disk = MemoryStorage::new();
     let crates: Vec<ItemId> = (0..outposts.len()).map(|i| give(&disk, who(i))).collect();

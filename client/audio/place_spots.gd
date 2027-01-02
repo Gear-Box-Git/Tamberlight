@@ -44,12 +44,33 @@ const ROOMS := {
 		{"bed": "flat", "box": AABB(Vector3(68.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_6_a"},
 		{"bed": "ring_hall", "box": AABB(Vector3(36.0, -1.0, -68.0), Vector3(42.0, 12.0, 26.0)), "crowd": true},
 	],
+	# No air outside, so its rooms are all there is to hear.
+	"sill_camp": [
+		{"bed": "clinic", "box": AABB(Vector3(-32.0, -0.2, -22.0), Vector3(22.0, 3.8, 12.0)), "walls": true, "door": "door_clinic"},
+		{"bed": "ring_hall", "box": AABB(Vector3(-12.0, -0.2, -38.0), Vector3(24.0, 4.6, 16.0)), "walls": true, "door": "door_thaw", "crowd": true},
+		{"bed": "flat", "box": AABB(Vector3(-34.0, -0.2, -36.0), Vector3(22.0, 3.8, 12.0)), "walls": true, "door": "door_bunks"},
+		{"bed": "flat", "box": AABB(Vector3(12.0, -0.2, -38.0), Vector3(12.0, 3.8, 10.0)), "walls": true, "door": "door_kitchen"},
+		{"bed": "hangar", "box": AABB(Vector3(24.0, -0.2, -38.0), Vector3(10.0, 3.8, 10.0)), "walls": true, "door": "door_plant"},
+		{"bed": "flat", "box": AABB(Vector3(26.0, -0.2, -20.0), Vector3(10.0, 3.8, 8.0)), "walls": true, "door": "door_weather"},
+		{"bed": "hangar", "box": AABB(Vector3(10.0, -0.2, -22.0), Vector3(16.0, 3.8, 12.0)), "walls": true, "door": "door_workshop"},
+		{"bed": "flat", "box": AABB(Vector3(-10.0, -0.2, -22.0), Vector3(20.0, 3.8, 12.0)), "crowd": true},
+	],
 	"vantry": [
 		{"bed": "clinic", "box": AABB(Vector3(64.6, 0.0, 2.95), Vector3(8.4, 3.4, 6.0)), "walls": true, "door": "door_clinic"},
 		{"bed": "vantry_street", "box": AABB(Vector3(36.0, -1.0, -3.3), Vector3(60.0, 14.0, 6.6)), "crowd": true},
 		{"bed": "canyon", "box": AABB(Vector3(44.0, -1.0, 41.0), Vector3(26.0, 20.0, 26.0))},
 		{"bed": "vantry_pad", "box": AABB(Vector3(-30.0, -3.0, -108.0), Vector3(74.0, 50.0, 280.0)), "crowd": true},
 		{"bed": "canyon", "box": AABB(Vector3(-700.0, -160.0, -700.0), Vector3(1000.0, 280.0, 1700.0))},
+	],
+	"corrin_yards": [
+		{"bed": "clinic", "box": AABB(Vector3(-108, 0, 10), Vector3(18, 4, 9))},
+		{"bed": "ring_hall", "box": AABB(Vector3(-22, -0.5, 11), Vector3(44, 12.0, 28)), "crowd": true},
+		{"bed": "ring_hall", "box": AABB(Vector3(-52, 0, -33), Vector3(28, 6, 24)), "crowd": true},
+		{"bed": "hangar", "box": AABB(Vector3(64, 0, -38), Vector3(44, 14, 28.3))},
+		{"bed": "flat", "box": AABB(Vector3(23, 0, -28), Vector3(18, 8, 19))},
+		{"bed": "hangar", "box": AABB(Vector3(-110, -1, -175), Vector3(220, 61, 139)), "crowd": true},
+		{"bed": "vantry_street", "box": AABB(Vector3(-120, -1, -36), Vector3(240, 21, 76)), "crowd": true},
+		{"bed": "vantry_pad", "box": AABB(Vector3(-210, -3, -120), Vector3(335, 53, 365)), "crowd": true},
 	],
 }
 static var _found: Dictionary[String, Array] = {}
@@ -75,6 +96,11 @@ const SPOTS := {
 		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, 23.0)},
 		{"sound": "place/vent", "at": Vector3(14.0, 2.8, 24.0), "db": -4.0},
 	],
+	"sill_camp": [
+		{"sound": "place/terminal", "at": Vector3(30.1, 1.1, -12.6)},
+		{"sound": "place/vent", "at": Vector3(28.5, 1.4, -36.9), "db": -2.0},
+		{"sound": "hangar/tool", "at": Vector3(12.1, 1.0, -21.3), "wait": Vector2(4, 12), "worker": Vector3(12.1, 0, -20.2)},
+	],
 	"vantry_hall": [
 		{"sound": "hangar/pa_chime", "at": Vector3(57.0, 7.0, -55.0), "wait": Vector2(100, 240), "db": -5.0, "near": 60.0},
 		{"sound": "place/terminal", "at": Vector3(39.5, 1.2, -66.4)},
@@ -96,6 +122,21 @@ const SPOTS := {
 		{"node": "tram/tram_car_1"}, {"node": "tram/tram_car_2"}, {"node": "tram/tram_car_3"},
 		{"node": "tram/tram_car_4"}, {"node": "tram/tram_car_5"}, {"node": "tram/tram_car_6"},
 		{"vfx": "street_dust", "at": Vector3(63.0, 0.35, 0.0), "size": Vector3(50.0, 1.2, 4.4), "near": 70.0},
+	],
+	"corrin_yards": [
+		# Welders and riveters in the slips, and the plate works across the gate.
+		{"sound": "hangar/tool", "at": Vector3(-8.0, 6.5, -96.0), "wait": Vector2(2, 7), "near": 70.0},
+		{"sound": "hangar/tool", "at": Vector3(9.0, 6.5, -128.0), "wait": Vector2(4, 13), "near": 70.0},
+		{"sound": "hangar/tool", "at": Vector3(82.0, 4.0, -92.0), "wait": Vector2(5, 15), "near": 60.0},
+		{"sound": "hangar/tool", "at": Vector3(65.0, 1.3, -20.5), "wait": Vector2(3, 10), "near": 30.0},
+		{"sound": "hangar/crane", "at": Vector3(0.0, 30.0, -110.0), "wait": Vector2(50, 140), "db": -6.0, "near": 120.0},
+		{"sound": "hangar/pa_chime", "at": Vector3(0.0, 9.0, 25.0), "wait": Vector2(110, 260), "db": -5.0, "near": 60.0},
+		# The pans of the canteen.
+		{"sound": "vantry/steam", "at": Vector3(73.9, 1.6, 25.3), "wait": Vector2(7, 19), "db": -6.0, "near": 20.0, "vfx": "steam", "show": Vector2(0.0, 2.6)},
+		{"sound": "vantry/steam", "at": Vector3(72.2, 1.6, 25.3), "wait": Vector2(11, 29), "db": -8.0, "near": 20.0, "vfx": "steam", "show": Vector2(0.0, 2.2)},
+		{"sound": "vantry/shutter", "at": Vector3(-20.0, 2.0, 12.0), "wait": Vector2(70, 200), "db": -4.0, "near": 45.0},
+		{"sound": "place/terminal", "at": Vector3(30.3, 1.3, -12.0)},
+		{"sound": "place/terminal", "at": Vector3(39.3, 1.3, 21.5)},
 	],
 	"first_landing": [
 		{"sound": "ship/reactor", "at": Vector3(10.2, 1.4, -14.1), "on": "term_start", "near": 60.0},

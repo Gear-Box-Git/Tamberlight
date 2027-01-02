@@ -16,7 +16,7 @@ const PLACES := {
 	"ondra": ["Ondra", "Gas giant, fuel in the clouds", Vector2(572, 432), 74.0, Vector2(-5, -141), "r", "A ringed gas giant. Ships with scoops skim fuel from its clouds."],
 	"oru": ["Oru", "Deserts and Vantry", Vector2(324, 552), 36.0, Vector2(-39, -33), "l", "A dry moon with one big city, old canyons and a buried first colony."],
 	"vantry": ["Vantry", "City and port", Vector2(343, 574), 0.0, Vector2(14, 14), "r", "The big city on Oru, dug into a canyon wall. Its tower gives you a pad to land on."],
-	"sill": ["Sill", "Ice and geysers", Vector2(913, 282), 28.0, Vector2(54, -11), "r", "An ice moon with blue dusk, deep crevasses and a small camp."],
+	"sill": ["Sill", "Ice and geysers", Vector2(913, 282), 28.0, Vector2(54, -11), "r", "An ice moon with blue dusk, deep crevasses, and Sill Camp: a strip of swept ice, a clinic, and a bar with a stove."],
 	"hale": ["Hale", "Mines and a prison", Vector2(985, 481), 21.0, Vector2(25, 37), "r", "A small grey moon of mines and scrapyards, with the prison below."],
 	"corrin": ["Corrin Ring", "Docks and home hangars", Vector2(744, 496), 0.0, Vector2(-2, 43), "c", "The big wheel above Ondra. Most ships pass through here."],
 	"lantern": ["Lantern Gardens", "Gardens in the sky", Vector2(339, 428), 0.0, Vector2(-27, -13), "l", "Three glass drums full of gardens."],

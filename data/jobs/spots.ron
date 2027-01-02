@@ -42,6 +42,32 @@
         drop: Some(Volume("drop_clinic")),
         crates: (69.0, 0.3, 5.6),
     ),
+    // Anywhere by the landing mats will do. What waits for a ship stands on the freight square.
+    "sill_camp.strip": (
+        place: "sill_camp",
+        area: [Volume("pad_1"), Volume("pad_2"), Volume("pad_3"), Volume("pad_4"), Box((0.0, 2.0, 49.0), (110.0, 3.0, 49.0)), Box((12.0, 2.0, -3.0), (36.0, 3.0, 4.0))],
+        crates: (30.5, 0.0, -4.9),
+    ),
+    "sill_camp.clinic": (
+        place: "sill_camp",
+        area: [Volume("interior_clinic")],
+        crates: (-29.4, 0.0, -16.0),
+    ),
+    "sill_camp.the_thaw": (
+        place: "sill_camp",
+        area: [Volume("interior_thaw")],
+        crates: (9.4, 0.0, -25.2),
+    ),
+    "sill_camp.bunks": (
+        place: "sill_camp",
+        area: [Volume("interior_bunks")],
+        crates: (-31.6, 0.0, -30.0),
+    ),
+    "sill_camp.weather_post": (
+        place: "sill_camp",
+        area: [Volume("interior_weather")],
+        crates: (34.4, 0.0, -18.2),
+    ),
     "ostrell_picket.dock": (
         place: "ostrell_picket",
         area: [Volume("hall")],
@@ -117,6 +143,49 @@
             (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
             (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
         ],
+    ),
+    "corrin_yards.hall": (
+        place: "corrin_yards",
+        area: [Volume("ship_hall")],
+        crates: (-1.0, 0.3, 35.8),
+        also: [
+            (place: "pit_small", area: [Volume("interior_bay")], crates: (-8.0, 0.0, 14.0)),
+            (place: "pit_medium", area: [Volume("interior_bay")], crates: (-12.0, 0.0, 30.0)),
+        ],
+    ),
+    "corrin_yards.freight": (
+        place: "corrin_yards",
+        area: [Volume("freight"), Volume("pad_1"), Volume("pad_2"), Volume("pad_3"), Volume("pad_4")],
+        crates: (0.0, 0.0, 46.0),
+        also: [
+            (place: "pit_small", area: [Volume("interior_bay")], crates: (-8.0, 0.0, 14.0)),
+            (place: "pit_medium", area: [Volume("interior_bay")], crates: (-12.0, 0.0, 30.0)),
+        ],
+    ),
+    "corrin_yards.harrow_yard": (
+        place: "corrin_yards",
+        area: [Volume("harrow_yard")],
+        crates: (0.0, 0.0, -52.0),
+    ),
+    "corrin_yards.harrow_office": (
+        place: "corrin_yards",
+        area: [Volume("harrow_office")],
+        crates: (31.9, 0.3, -19.7),
+    ),
+    "corrin_yards.committee_room": (
+        place: "corrin_yards",
+        area: [Volume("committee_room")],
+        crates: (-35.6, 0.3, -21.7),
+    ),
+    "corrin_yards.bunkhouses": (
+        place: "corrin_yards",
+        area: [Volume("bunkhouses")],
+        crates: (-84.9, 0.3, -19.6),
+    ),
+    "corrin_yards.slow_lorry": (
+        place: "corrin_yards",
+        area: [Volume("slow_lorry")],
+        crates: (-126.9, 0.0, 0.0),
     ),
     "corrin_hall.freight": (
         place: "corrin_hall",

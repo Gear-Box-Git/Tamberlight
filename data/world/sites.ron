@@ -164,5 +164,11 @@
             level: [(x: (-46.0, 46.0), z: (-42.0, 72.0))]),
         (id: 65, name: "Wreck of the Patience", scene: "the_patience", kind: Station, radius: 175.0,
             place: Near(body: 1, pos: (22001200.0, -999900.0, -16001100.0))),
+        (id: 66, name: "Sill Camp", scene: "sill_camp", kind: Site, radius: 152.0,
+            place: Ground(body: 3, lat: 23.5, lon: 13.9, heading: 0.0),
+            level: [(x: (-112.0, 112.0), z: (-4.0, 98.0)), (x: (-50.0, 78.0), z: (-66.0, 0.0))]),
+        (id: 67, name: "Corrin Yards", scene: "corrin_yards", kind: Site, radius: 270.0,
+            place: Ground(body: 4, lat: 36.22, lon: 17.0, heading: 0.0),
+            level: [(x: (-120.0, 120.0), z: (-175.0, 242.0)), (x: (-210.0, -120.0), z: (-115.0, 115.0))]),
     ],
 )

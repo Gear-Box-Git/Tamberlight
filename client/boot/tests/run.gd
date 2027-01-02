@@ -857,7 +857,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Send your crates to Corrin", "Ship desk", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the clothes", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships", "Send your crates to Corrin", "Ship desk", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
 	# A repair desk names the price once the server has said it, and not while the work is going on.
 	var shop := Place.new()
 	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
@@ -866,7 +866,7 @@ func _outpost_words() -> void:
 	shop.free()
 	# A shop desk sells wherever the server has a shop.
 	var shops := RegEx.create_from_string("outpost: \"([^\"]+)\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/market/outposts.ron")))
-	expect(hands.TRADES.slice(2), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
+	expect(hands.TRADES.slice(4), shops.map(func(m: RegExMatch) -> String: return m.get_string(1)))
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))
@@ -875,7 +875,7 @@ func _outpost_words() -> void:
 func _scenes(list: String) -> Array:
 	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(list.trim_prefix("res://../")))
 	var found := RegEx.create_from_string("scene: \"([^\"]+)\"").search_all(text)
-	expect(found.size(), 58)
+	expect(found.size(), 60)
 	return found.map(func(m: RegExMatch) -> PackedStringArray: return PackedStringArray([m.get_string(1)]))
 
 

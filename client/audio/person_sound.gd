@@ -36,6 +36,11 @@ const FLOORS := {
 		[AABB(Vector3(8.2, -0.5, 12.0), Vector3(7, 2.8, 12)), "wood"],
 		[AABB(Vector3(8.2, 1.0, 24.0), Vector3(7, 2.8, 12)), "wood"],
 		[AABB(Vector3(-10.5, -1.0, -48.5), Vector3(26, 16, 97)), "stone"]],
+	"sill_camp": [
+		[AABB(Vector3(-32, -0.5, -22), Vector3(22, 4, 12)), "tile"],
+		[AABB(Vector3(12, -0.5, -38), Vector3(12, 4, 10)), "tile"],
+		[AABB(Vector3(-34, -0.5, -38), Vector3(46, 5, 16)), "wood"],
+		[AABB(Vector3(26, -0.5, -20), Vector3(10, 4, 8)), "wood"]],
 	"vantry_hall": [
 		[AABB(Vector3(36, -0.5, -68), Vector3(42, 3, 27)), "stone"]],
 	"vantry": [
@@ -46,6 +51,11 @@ const FLOORS := {
 		[AABB(Vector3(20.9, -0.3, -66), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 24), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 92), Vector3(3.8, 0.6, 38)), "grate"]],
+	"corrin_yards": [
+		[AABB(Vector3(-22, -0.5, 11), Vector3(44, 12.0, 28)), "stone"],
+		[AABB(Vector3(-108, 0, 10), Vector3(18, 4, 9)), "tile"],
+		[AABB(Vector3(-52, 0, -33), Vector3(28, 6, 24)), "wood"],
+		[AABB(Vector3(-52, 1, -170), Vector3(162, 39, 125)), "grate"]],
 }
 
 

@@ -15,8 +15,9 @@ fn people_can_walk_between_spots_and_through_nothing() {
         all.entry(name).or_default().push(s.spot.at.into());
     }
     let (mut wrong, mut found, mut asked) = (Vec::new(), 0, 0);
-    // The rooms of an outpost have shut doors between them, so its people keep to their rooms. Towns are open.
-    let small = |name: &str| library.setting.home(name).is_some_and(|h| h.residents < 40);
+    // The rooms of an outpost have shut doors between them, so its people keep to their rooms. Towns are open, but for
+    // Corrin Yards, where the yard, the office, the committee room and the bunkhouses are each behind a gate or a door.
+    let small = |name: &str| name == "corrin_yards" || library.setting.home(name).is_some_and(|h| h.residents < 40);
     for (name, stands) in &all {
         let place = &tl_sim::scene().iter().find(|b| b.name == *name).unwrap().place;
         let t = Instant::now();

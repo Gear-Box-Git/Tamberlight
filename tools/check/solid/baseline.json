@@ -64,6 +64,13 @@
  },
  "corrin_hub": {},
  "corrin_rim": {},
+ "corrin_yards": {
+  "air": 1.9,
+  "door": 6,
+  "ghost": 15.4,
+  "hole": 32.1,
+  "unseen": 82.4
+ },
  "drudge": {
   "bare_share": 0.39,
   "ghost": 27.8,
@@ -358,6 +365,12 @@
   "hole": 4.9,
   "pokes_m": 39.4,
   "unseen": 108.6
+ },
+ "sill_camp": {
+  "air": 9.8,
+  "ghost": 116.0,
+  "hole": 6.3,
+  "unseen": 78.0
  },
  "slow_lorry": {
   "bare_share": 1.0,

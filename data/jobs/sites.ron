@@ -12,6 +12,13 @@
     "reefwright_shell.hall": (name: "Ship hall, Reefwright shell", station: "reefwright_shell"),
     "odd_lot.hall": (name: "Ship hall, Odd Lot", station: "odd_lot"),
     "burrow.hall": (name: "Ship hall, Burrow", station: "burrow"),
+    "corrin_yards.hall": (name: "Ship hall, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.freight": (name: "Freight floor, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.harrow_yard": (name: "Harrow's yard, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.harrow_office": (name: "Harrow's office, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.committee_room": (name: "Committee room, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.bunkhouses": (name: "Bunkhouses, Corrin Yards", station: "corrin_yards"),
+    "corrin_yards.slow_lorry": (name: "Lorry stand, Corrin Yards", station: "corrin_yards"),
     // The two depots, with a tug between them (crates/tl-server/src/depots.rs).
     "corrin_hall.freight": (name: "Freight floor, Corrin Ring", station: "corrin"),
     "harrow_depot.dock": (name: "Loading docks, Harrow depot", station: "harrow_depot"),

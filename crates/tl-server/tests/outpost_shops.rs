@@ -38,9 +38,9 @@ fn run(g: &mut G, seconds: u32) {
 fn deal(g: &mut G, ask: DealAsk) -> Result<(), Refusal> {
     g.request(ANN, TxId(rand::random()), Action::Deal(ask))
 }
-fn shop(g: &mut G) -> Shop {
+fn shop(g: &mut G, place: &str) -> Shop {
     g.take_out();
-    deal(g, DealAsk::Shop).unwrap();
+    deal(g, DealAsk::Shop).unwrap_or_else(|e| panic!("{place}: {e:?}"));
     let news = |(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Shop(s))) = m { Some(s) } else { None };
     g.take_out().into_iter().rev().find_map(news).expect("a shop")
 }
@@ -73,9 +73,15 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         let there = land(&mut g, b);
         g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
         run(&mut g, 15); // so many requests a minute
-        let s = shop(&mut g);
-        let own = b.name == "harrow_refinery";
-        assert_eq!((s.outpost.as_deref(), s.furnace), ((!own).then_some(b.name), own), "{}", b.name);
+        let s = shop(&mut g, b.name);
+        // Where its goods come out, if it is a town or the refinery, which have a stock of their own.
+        let own = match b.name {
+            "harrow_refinery" => Some("harrow_refinery.pad"),
+            "sill_camp" => Some("sill_camp.strip"),
+            "corrin_yards" => Some("corrin_yards.freight"),
+            _ => None,
+        };
+        assert_eq!((s.outpost.as_deref(), s.furnace), (own.is_none().then_some(b.name), b.name == "harrow_refinery"), "{}", b.name);
         // The cheapest freight that the shop has.
         let freight = |good: &str| !g.jobs().content().goods[good].by_hand;
         let row = s.shelves.iter().filter(|r| !r.buy.is_empty() && r.sell.is_some() && freight(&r.sold_as)).min_by_key(|r| r.buy[0]).unwrap_or_else(|| panic!("{}: bare shelves", b.name));
@@ -87,7 +93,7 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         }
         assert_eq!(had - g.jobs().ledger().credits(ANN), price, "{}", b.name);
         run(&mut g, 1);
-        let mine = shop(&mut g).crates;
+        let mine = shop(&mut g, b.name).crates;
         let [it] = &mine[..] else { panic!("{}: {mine:?}", b.name) };
         let (_, at) = crate_at(&g, it.item).unwrap_or_else(|| panic!("{}: the crate is nowhere", b.name));
         let over = ground_under(&g.world, &at, g.tick()).map_or(f64::MAX, |d| d.height);
@@ -100,7 +106,7 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         }
         if there {
             // Aboard and off again with the desk, then sold.
-            for (aboard, place) in [(true, Place::Ship(ship)), (false, Place::Site(format!("{}.pad", b.name)))] {
+            for (aboard, place) in [(true, Place::Ship(ship)), (false, Place::Site(own.map_or_else(|| format!("{}.pad", b.name), Into::into)))] {
                 if let Err(e) = deal(&mut g, DealAsk::Shift { items: vec![it.item], aboard }) {
                     bad.push(format!("{}: shifting, aboard {aboard}: {e:?}", b.name));
                 }
@@ -118,7 +124,7 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         assert!(got > 0 && got < price, "{}: {good} bought for {price}, sold for {got}", b.name);
         tried += 1;
     }
-    assert!(tried == 27 && bad.is_empty(), "{tried} tried\n{}", bad.join("\n"));
+    assert!(tried == 29 && bad.is_empty(), "{tried} tried\n{}", bad.join("\n"));
 }
 
 /// Somebody who has been round the moons compares the price of one good at four places, each with its age.
@@ -133,7 +139,7 @@ fn four_places_can_be_compared_once_their_shops_were_visited() {
         g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
         // The market's clock moves on every ten minutes: here between the second shop and the third.
         run(&mut g, if last.is_none() { 2 } else { 303 });
-        last = Some(shop(&mut g));
+        last = Some(shop(&mut g, b.name));
     }
     let s = last.unwrap();
     assert_eq!(s.ports, ["corrin_ring", "corrin_yards", "grindstone_station", "harrow_refinery", "sill_camp", "vantry"]);
@@ -165,6 +171,6 @@ fn ore_melts_at_the_harrow_refinery() {
     g.set_now(1_000 + 3_600);
     run(&mut g, 2);
     deal(&mut g, DealAsk::Pour { id: batch.id, aboard: false }).unwrap();
-    let plate = shop(&mut g).crates;
+    let plate = shop(&mut g, b.name).crates;
     assert!(!plate.is_empty() && plate.iter().all(|c| c.good.starts_with("hull_plate")), "{plate:?}");
 }

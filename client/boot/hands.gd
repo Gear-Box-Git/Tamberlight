@@ -50,7 +50,7 @@ const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the re
 ## Desks that send crates from one depot to the other. The same as `DEPOTS` in crates/tl-server/src/depots.rs.
 const FREIGHT := {"term_manifest": "Send your crates to Corrin", "term_port_freight": "Send your crates to the Harrow depot"}
 ## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
-const TRADES: Array[String] = ["corrin_hall", "vantry",
+const TRADES: Array[String] = ["corrin_hall", "vantry", "sill_camp", "corrin_yards",
 	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
 	"harrow_garage", "stack_halfway", "stack_pound", "stack_pithead", "stack_breakers", "stack_clinic",
 	"stack_greens", "stack_needle", "burrow_cellars", "picked_clean", "slow_puncture", "harrow_refinery",
@@ -58,7 +58,7 @@ const TRADES: Array[String] = ["corrin_hall", "vantry",
 	"false_bottom", "burrow", "burrow_hollow",
 ]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
-const OUTFITTERS := ["corrin_hall", "vantry"]
+const OUTFITTERS := ["corrin_hall", "vantry", "corrin_yards"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 

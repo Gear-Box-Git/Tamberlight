@@ -64,6 +64,7 @@ const TERN: f64 = 10.0;
 
 const RING: &str = "Corrin Ring";
 const VANTRY: &str = "Vantry";
+const YARDS: &str = "Corrin Yards";
 const MINE: &str = "Hale mine";
 const FLYING: &str = "In flight";
 
@@ -97,6 +98,11 @@ pub fn spots(world: &World) -> Vec<Spot> {
         find("vantry"),
         VANTRY,
         &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("term_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump"), ("tram_1", "Tram, Port"), ("tram_2", "Tram, Old Town"), ("tram_3", "Tram, East Wall"), ("tram_4", "Tram, The Towers")],
+    );
+    inside(
+        find("corrin_yards"),
+        YARDS,
+        &[("arrive_1", "Ship hall"), ("term_call_1", "Ship desk"), ("term_scale", "Yard gate"), ("term_jobs_1", "Committee room"), ("term_manifest", "Harrow's office"), ("term_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Clothes"), ("term_port", "Market hall"), ("bed_1", "Bunkhouse"), ("term_repair", "Ship repairs"), ("term_fuel_1", "Fuel pump")],
     );
     inside(
         find("hale_prison"),

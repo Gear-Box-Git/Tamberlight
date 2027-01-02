@@ -11,7 +11,8 @@ extends SceneTree
 var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "look": "", "time": "0"}
 
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)],
-	"corrin_hall": [6, CorrinRing.HALL.origin, CorrinRing.HALL.basis]}
+	"corrin_hall": [6, CorrinRing.HALL.origin, CorrinRing.HALL.basis],
+	"corrin_yards": [67, Vector3.ZERO]}
 
 
 func _initialize() -> void:
@@ -52,6 +53,8 @@ func _run() -> void:
 	if arg.world != "":
 		world = load("res://world/world.tscn").instantiate()
 		root.add_child(world)
+		if FRAMES[arg.place][0] > 7:
+			world.get_node("Ground").open_sites()
 		world.get_node("OndraLight").light_cull_mask &= ~Look.ROOMS
 		if arg.look != "":
 			UiSettings.shared().set_value("graphics", ["low", "medium", "high", "ultra"][int(arg.quality)])

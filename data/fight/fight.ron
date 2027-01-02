@@ -58,6 +58,9 @@
         (kind: "guard", place: "corrin_hangar", when: SentFor, at: [(20.6, 0.0, 1.6, 90.0), (20.6, 0.0, 5.0, 90.0)]),
         (kind: "local", place: "vantry", spots: ["npc_port_3", "npc_street_2", "npc_street_3", "npc_street_5", "npc_street_6"]),
         (kind: "medic", place: "vantry", spots: ["npc_clinic"]),
+        // One is enough for 130 people, and she stands where it is warm. More come with trouble.
+        (kind: "guard", place: "sill_camp", at: [(-8.4, 0.0, -13.2, -90.0)]),
+        (kind: "guard", place: "sill_camp", when: From(Crackdown), at: [(8.6, 0.0, -18.2, 90.0), (-2.2, 0.0, -3.4, 180.0)]),
         // In the gorge north of the street, out of sight of the pads.
         (kind: "robber", place: "gorge_camp", spots: ["npc_camp_1", "npc_camp_2", "npc_camp_3"]),
         (kind: "robber_rifle", place: "gorge_camp", spots: ["npc_camp_4"]),
@@ -90,6 +93,13 @@
         (place: "reefwright_limpet", beds: "bed_staff_", grade: Cot, stock: (6, 120.0)),
         (place: "reefwright_limpet", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
         (place: "reefwright_shell", beds: "bed_clinic", grade: SickBay, stock: (4, 180.0)),
+        // Four bunks for visitors, then Noor's eight beds.
+        (place: "sill_camp", beds: "bed_9", grade: Cot, stock: (6, 120.0)),
+        (place: "sill_camp", beds: "bed_10", grade: Cot, stock: (6, 120.0)),
+        (place: "sill_camp", beds: "bed_11", grade: Cot, stock: (6, 120.0)),
+        (place: "sill_camp", beds: "bed_12", grade: Cot, stock: (6, 120.0)),
+        (place: "sill_camp", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
+        (place: "corrin_yards", beds: "bed_clinic_", grade: SickBay, stock: (6, 120.0)),
         // The only hospital. Lie down here once and it is worth the flight: it wakes you from anywhere.
         (place: "lantern_quiet_lawn", beds: "bed_ward_", grade: Hospital, stock: (6, 300.0)),
     ],

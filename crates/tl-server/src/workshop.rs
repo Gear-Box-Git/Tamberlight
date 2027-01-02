@@ -7,7 +7,7 @@ use tl_sim::Built;
 
 /// The desk that mends ships.
 pub(super) const DESK: &str = "term_repair";
-/// A workshop looks after ships this near its desk, metres.
+/// A workshop looks after ships this near its desk, metres, and after all that stand at the port it belongs to.
 const YARD: f64 = 150.0;
 /// Whoever is this near the desk hears what it would cost, metres.
 const HEARS: f64 = 6.0;
@@ -27,8 +27,9 @@ impl<S: Storage> Game<S> {
     /// The nearest ship this person may have mended at a desk.
     fn to_mend(&self, who: AccountId, desk: &Built) -> Option<EntityId> {
         let theirs = self.ships.iter().filter(|(_, s)| s.state.on_ground() && !s.in_store() && self.may_fly(who, s.owner) && self.may_take(s.owner, who));
-        let near = theirs.filter_map(|(id, s)| Some((*id, self.desk_away(desk, &s.state.pose)?))).filter(|(_, d)| *d < YARD);
-        near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id)
+        let near = theirs.filter_map(|(id, s)| Some((*id, s, self.desk_away(desk, &s.state.pose)?)));
+        let ours = near.filter(|(_, s, d)| *d < YARD || s.at.is_some_and(|i| FrameId::Body(self.stations[i].id) == desk.pose.frame));
+        ours.map(|(id, _, d)| (id, d)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id)
     }
 
     /// Once a second: what the repair would cost, for whoever stands at a desk.
