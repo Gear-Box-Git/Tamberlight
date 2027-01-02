@@ -442,7 +442,8 @@ func _set_heat(kelvin: float) -> void:
 	var c := Color(1.0, 0.04, 0.0).lerp(Color(1.0, 0.3, 0.05), t)
 	for m in _tiles:
 		m.emission = c
-		m.emission_energy_multiplier = t * t * 2.0
+		# Soft enough that the tiles still show, and that the air in front makes the nose the brightest.
+		m.emission_energy_multiplier = t * t * 0.5
 
 
 # ---------------------------------------------------------------- lamps

@@ -2,8 +2,8 @@
 // Corrin's hangar stands in for the tower, Tamber Mutual, the Harbour Board and the marshals' office. The street
 // at Vantry by Oda's cart is also the survey office. False Bottom is Grindstone Station and Magda's key hall.
 // The Lost Drum is the inside of the Marrow, and a Relay drifting off its open end is the outside. The buoys
-// are in the space round it. The Cellars, on Hale, are First Landing, which is really on Oru: the two outer
-// passages and the middle one are its wings, and a door that does not open on the back east wall is the fifth.
+// are in the space round it. First Landing is itself: the cable runs along the fourth wing,
+// the one marked WORKS, and the fifth door is the plated one in the hall.
 // At Burrow, a Pick on the landing deck is the lifeboat that Philippa calls a shed.
 #![enable(implicit_some)]
 {
@@ -130,55 +130,47 @@
         ],
     ),
     "dig": (
-        way: "Land at The Cellars, on Hale, and go in by the airlock. Ines and Sefa are waiting in the first room of the old town.",
-        spot: (near: Place("burrow_cellars"), at: (0.0, 0.0, 7.6), yaw: 180.0),
+        way: "Land at First Landing, on Oru, and walk in through the long wing. Ines and Sefa are waiting by the stone in the hall of the old town.",
+        spot: (near: Place("first_landing"), at: (-1.6, 0.12, 4.4), yaw: 0.0),
         heard: 12.0,
         people: [
-            (who: "ines", spot: (near: Place("burrow_cellars"), at: (2.4, 0.0, 5.6), yaw: 130.0), until: 2),
-            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (-2.6, 0.0, 10.6), yaw: -41.0), until: 2),
-            (who: "ines", spot: (near: Place("burrow_cellars"), at: (17.3, 0.0, 37.5), yaw: 145.0), from: 3),
-            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (17.2, 0.0, 41.9), yaw: 39.0), from: 3),
+            (who: "ines", spot: (near: Place("first_landing"), at: (-2.9, 0.12, 2.2), yaw: -150.0), until: 2),
+            (who: "sefa", spot: (near: Place("first_landing"), at: (-1.5, 0.12, 1.9), yaw: 175.0), until: 2),
+            (who: "ines", spot: (near: Place("first_landing"), at: (4.2, 0.12, 2.9), yaw: -116.0), from: 3),
+            (who: "sefa", spot: (near: Place("first_landing"), at: (5.0, 0.12, 0.3), yaw: -147.0), from: 3),
         ],
         props: [
-            (model: "locker", spot: (near: Place("burrow_cellars"), at: (-15.0, 0.0, 4.55), yaw: 180.0)),
-            (model: "locker", spot: (near: Place("burrow_cellars"), at: (-17.6, 0.0, 38.6), yaw: -90.0)),
-            (model: "locker", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 9.2), yaw: 90.0)),
-            (model: "cable", spot: (near: Place("burrow_cellars"), at: (-13.6, 0.0, 4.6))),
-            (model: "cable", spot: (near: Place("burrow_cellars"), at: (-17.5, 0.0, 37.4))),
-            (model: "cable", spot: (near: Place("burrow_cellars"), at: (17.4, 0.0, 7.9))),
-            (model: "door", spot: (near: Place("burrow_cellars"), at: (17.95, 0.0, 40.0), yaw: 90.0)),
-            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (-16.2, 0.0, 4.6)), from: 1),
-            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (-17.6, 0.0, 40.0)), from: 2),
-            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 10.4)), from: 3),
+            (model: "lamp", spot: (near: Place("first_landing"), at: (1.8, 0.12, -9.1), yaw: 54.0), from: 1),
+            (model: "lamp", spot: (near: Place("first_landing"), at: (8.0, 0.12, -17.5), yaw: 54.0), from: 2),
+            (model: "lamp", spot: (near: Place("first_landing"), at: (14.5, 0.12, -26.4), yaw: 54.0), from: 3),
         ],
         tasks: [
-            (text: "First node: patch the cable, at the end of the right-hand tunnel", act: Tool(Patch), spot: (near: Place("burrow_cellars"), at: (-15.0, 1.1, 4.8)), radius: 3.0, seconds: 5.0,
+            (text: "First node: patch the cable at power box A, in the wing marked WORKS", act: Tool(Patch), spot: (near: Place("first_landing"), at: (2.3, 1.5, -9.95)), radius: 3.0, seconds: 5.0,
                 found: "The breaker is labelled in two hands. One wrote KITCHEN. The other wrote 'not during supper'."),
-            (text: "Second node: cut the rust off, through the long wing", act: Tool(Cutter), spot: (near: Place("burrow_cellars"), at: (-17.4, 1.1, 38.6)), radius: 3.0, seconds: 5.0,
+            (text: "Second node: cut the rust off power box B, past the old generator", act: Tool(Cutter), spot: (near: Place("first_landing"), at: (8.45, 1.5, -18.45)), radius: 3.0, seconds: 5.0,
                 found: "The cable tag says WINGS 1 TO 4. Under it is a fifth hole for a tag, and no tag."),
-            (text: "Third node: drill out the seized bolt, in the front room on the left", act: Tool(Drill), spot: (near: Place("burrow_cellars"), at: (17.4, 1.1, 9.2)), radius: 3.0, seconds: 5.0,
+            (text: "Third node: drill out the seized bolt on power box C, at the far end", act: Tool(Drill), spot: (near: Place("first_landing"), at: (13.75, 1.5, -25.73)), radius: 3.0, seconds: 5.0,
                 found: "This cable was not broken by a roof fall. It was cut, cleanly, and the end was taped so that nobody would get a shock."),
-            (text: "Go down the dark wing to the last door, and look up", act: Go, spot: (near: Place("burrow_cellars"), at: (15.6, 0.0, 39.9)), radius: 2.5,
-                found: "The roof is whole from one end to the other. No crack, no props, no fallen stone. The dust on the floor is smooth."),
+            (text: "Go back to the hall, to the plated door, and look up", act: Go, spot: (near: Place("first_landing"), at: (4.75, 0.12, 1.55)), radius: 1.6,
+                found: "The roof over the fifth door is whole. No crack, no props, no fallen stone. From the air, the sand over the wing was smooth from end to end."),
         ],
     ),
     "door": (
-        way: "The fifth door is at The Cellars, on Hale, at the back of the dark wing, on the left as you come in.",
-        spot: (near: Place("burrow_cellars"), at: (15.6, 0.0, 39.9), yaw: -90.0),
+        way: "The fifth door is in the hall at First Landing, on Oru: the one with a plate across it, on the right as you come in.",
+        spot: (near: Place("first_landing"), at: (4.5, 0.12, 1.5), yaw: -108.0),
         heard: 12.0,
         people: [
-            (who: "ines", spot: (near: Place("burrow_cellars"), at: (17.3, 0.0, 37.5), yaw: 145.0)),
-            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (17.2, 0.0, 41.9), yaw: 39.0)),
+            (who: "ines", spot: (near: Place("first_landing"), at: (4.2, 0.12, 2.9), yaw: -116.0)),
+            (who: "sefa", spot: (near: Place("first_landing"), at: (5.0, 0.12, 0.3), yaw: -147.0)),
         ],
         props: [
-            (model: "door", spot: (near: Place("burrow_cellars"), at: (17.95, 0.0, 40.0), yaw: 90.0)),
-            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 38.7))),
+            (model: "lamp", spot: (near: Place("first_landing"), at: (5.9, 0.12, 0.3), yaw: 72.0)),
         ],
         tasks: [
-            (text: "Look at the bolts", act: Look, spot: (near: Place("burrow_cellars"), at: (17.95, 1.2, 40.0)), radius: 2.4,
-                found: "Eight bolts, all on this side. They were greased first, so that they would not make a noise."),
-            (text: "Scan the door from top to bottom", act: Tool(Scan), spot: (near: Place("burrow_cellars"), at: (17.8, 1.1, 40.0)), radius: 3.0, seconds: 6.0,
-                found: "The order is written at eye height, in one steady hand. The scan shows the other face too: rows of scratches, in many different hands. They are names, 118 of them."),
+            (text: "Look at the bolts", act: Look, spot: (near: Place("first_landing"), at: (6.0, 1.3, 1.95)), radius: 2.2,
+                found: "Three bars, bolted at both ends, and a weld all round. All of it is on this side. CLOSED BY ORDER, says the plate. YEAR 9."),
+            (text: "Scan the door from top to bottom", act: Tool(Scan), spot: (near: Place("first_landing"), at: (6.0, 1.3, 1.95)), radius: 3.0, seconds: 6.0,
+                found: "Under the paint the whole order is scratched in one steady hand. The scan shows the other face too: rows of scratches, in many hands. They are names, 118 of them."),
         ],
     ),
     "compare": (
