@@ -192,7 +192,7 @@ def lining(m, r, z0, z1, seed, every=4.0, courses=9, color=0.5, high=3.4):
     return m
 
 
-def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", edge=0.34):
+def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", edge=0.34, t=0.018):
     """Riveted plates on a gable's face, which looks along Z by `way`, cut `edge` clear of its door."""
     g = np.random.default_rng(seed)
     rows = [0.0, 1.25, door[1] + edge]
@@ -206,11 +206,11 @@ def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", 
             n = max(1, round((b - a) / 2.3))
             for i in range(n):
                 x0, x1 = a + (b - a) * i / n + 0.006, a + (b - a) * (i + 1) / n - 0.006
-                m.box(mat, (x1 - x0, y1 - y0 - 0.012, 0.018), ((x0 + x1) / 2, (y0 + y1) / 2, z + 0.009 * way), bevel=0.003, color=color * (0.75 + 0.5 * g.random()))
+                m.box(mat, (x1 - x0, y1 - y0 - 0.012, t), ((x0 + x1) / 2, (y0 + y1) / 2, z + t / 2 * way), bevel=min(0.003, t / 4), color=color * (0.75 + 0.5 * g.random()))
                 if y0 < high:
                     for u in np.linspace(x0 + 0.08, x1 - 0.08, max(2, round((x1 - x0) / 0.45))):
                         for v in (y0 + 0.08, y1 - 0.08):
-                            m.cyl("steel_satin", 0.016, 0.008, (u, v, z + 0.018 * way), q @ rx(90), seg=6, color=0.7)
+                            m.cyl("steel_satin", 0.016, 0.008, (u, v, z + t * way), q @ rx(90), seg=6, color=0.7)
     return m
 
 

@@ -42,7 +42,7 @@ def build():
     pl.gable(m, R + 0.25, Z, d, color=paint(CREAM))
     for z, door, c, n in ((-Z, o, GREY, 20), (Z, d, CREAM, 30)):       # sheets and a door frame on both faces of both ends
         for way, r in ((-1, R + 0.2 if z < 0 else R - 0.1), (1, R - 0.1 if z < 0 else R + 0.2)):
-            pl.gable_plates(m, r, z + way * 0.1, door, n + way, way, color=paint(c), mat=PAINT, edge=0.15)
+            pl.gable_plates(m, r, z + way * 0.1, door, n + way, way, color=paint(c), mat=PAINT, edge=0.15, t=0.007)
             pl.door_trim(m, z + way * 0.1, door, way)
     m.slab("timber", -R - 0.2, R + 0.2, -0.05, 0.012, -Z, Z, bevel=0)
     for s in (-1, 1):  # a board along the foot of the vault, over the crack between it and the floor
