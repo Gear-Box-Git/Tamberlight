@@ -17,6 +17,7 @@ mod people;
 pub mod pilot;
 pub mod social;
 mod strolls;
+mod tear;
 pub mod tales;
 mod variant;
 pub mod view;
