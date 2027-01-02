@@ -45,6 +45,8 @@ func _run() -> void:
 			if say(await _until(func() -> bool: return boot.entities.rovers.size() == 1, 20), "loading_a_rover: a rover stands there"):
 				await _wait(2.0)
 				await _load("loading_a_rover")
+		elif title == "Buying a rover":
+			await _buy("buying_a_rover")
 		else:
 			await _drive(title.to_snake_case().replace(" ", "_"))
 	game.leave()
@@ -135,6 +137,39 @@ func _load(title: String) -> void:
 	await _wait(0.5)
 	var off: Vector3 = boot.entities.nodes[crate].global_position - rover.global_transform * rover.bed()
 	say(off.length() < 0.02, title + ": %.3f m from its place" % off.length())
+
+
+## Opens the seller's desk with the real key, buys a Cob and has it brought, all with the buttons of the screen.
+func _buy(title: String) -> void:
+	await _until(func() -> bool: return str(boot.hands.use.get("text", "")) != "", 5)
+	print("the desk says: ", boot.hands.use.get("text", "nothing"))
+	await _tap(KEY_F)
+	var yard := func() -> UiYardScreen:
+		var open: Array = boot.ui.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is UiYardScreen and n.is_visible_in_tree())
+		return open[0] if not open.is_empty() else null
+	if not say(await _until(func() -> bool: return yard.call() != null and not yard.call().listed(UiYardScreen.SALE).is_empty(), 8), title + ": the seller's screen opens"):
+		return
+	var screen: UiYardScreen = yard.call()
+	var choose := func(wanted: String) -> void:
+		for r in screen._rows.get_children():
+			if str(r.get_meta("key", "")) == wanted:
+				r.grab_focus()
+	var press := func(words: String) -> bool:
+		for c in screen._foot.get_children():
+			if c is Button and c.text.begins_with(words) and not c.disabled:
+				c.pressed.emit()
+				return true
+		return false
+	var mine := func() -> Array: return screen.ships().get("my_rovers", [])
+	choose.call("cob")
+	say(press.call("Buy for"), title + ": can be bought")
+	if not say(await _until(func() -> bool: return mine.call().size() == 1, 5), title + ": is theirs: " + screen.answer):
+		return
+	say(mine.call()[0]["in_store"], title + ": waits in store")
+	screen._pick_group(UiYardScreen.YOURS)
+	choose.call(mine.call()[0]["rover"])
+	say(press.call("Bring it"), title + ": can be brought")
+	say(await _until(func() -> bool: return mine.call().size() == 1 and not mine.call()[0]["in_store"], 5), title + ": stands by the ship: " + screen.answer)
 
 
 func _tap(key: Key) -> void:
