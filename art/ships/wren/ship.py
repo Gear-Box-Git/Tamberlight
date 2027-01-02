@@ -112,7 +112,7 @@ def outside(ship):
         ql = sorted(set(ql) | {HULL.q_at(9.6, z, port) for z in np.linspace(-.1, .36, 8) for port in (False, True)})
     out.join(HULL.skin(sl, ql, "paint", reg.uv, holes if d < 2 else [DOOR]+CABHOLES))
     out.join(HULL.jamb(*DOOR, .154, GREEN, step=.06))
-    if d > 0:                   # far off there is no room behind the glass: a dark floor, or one looks through the ship
+    if d == 2:                  # far off there is no room behind the glass: a dark floor, or one looks through the ship
         for a, b, q0, q1 in CABHOLES:
             out.join(HULL.skin([v for v in sl if a <= v <= b], [v for v in ql if q0 <= v <= q1], DARK, None))
     if d < 2:
