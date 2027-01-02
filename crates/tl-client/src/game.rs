@@ -846,6 +846,9 @@ impl Game {
         if let Some(p) = self.flying.as_ref().filter(|_| v["landing"].get("state").is_none()) {
             v["landing"] = nav::open_ground(&self.view, p.state());
         }
+        if let Some((points, facts)) = self.flying.as_ref().and_then(|p| p.way_down(self.view.newest())) {
+            nav::line_down(&self.view, seat.unwrap_or(me.id), &points, facts, &mut v["landing"]);
+        }
         if let Some(at) = seat.or(Some(me.id)).and_then(|id| self.view.pose(id)).and_then(|p| self.view.outside(p, 0)) {
             self.homes.show(&self.view, at, &mut v);
         }

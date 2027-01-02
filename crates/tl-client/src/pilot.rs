@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
-use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
+use tl_flight::{auto::{self, LANDING_FUEL}, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
 use tl_sim::{cabin::ship_spec, ground_under, no_room_to_turn, plot_course, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
@@ -14,6 +14,10 @@ use tl_world::World;
 
 /// How many seconds ahead the pilot is shown where the draught will blow.
 const FORESIGHT: f64 = 0.7;
+/// Metres to the pad over which the line down to it is drawn, and into how many points it is cut.
+const LINE_ENDS: f64 = 600.0;
+const LINE_STARTS: f64 = 400_000.0;
+const LINE_POINTS: usize = 33;
 
 /// The same as `Pilot::trips` for a ship that stands somewhere with nobody at the levers.
 pub fn trips_from(world: &World, model: &str, at: Pose, tick: Tick) -> Value {
@@ -103,6 +107,25 @@ impl Pilot {
     pub fn clearance(&self, tick: Tick) -> Option<f64> {
         let below = ground_under(&self.world, &self.state().pose, tick)?;
         Some((below.height - self.spec.standing_height()).max(0.0))
+    }
+
+    /// The way down to the pad as points in the ship's frame, nearest first, and how the descent goes: the
+    /// `way`, `off_line`, `line_speed` and `verdict` of the `landing` key. `None` without a pad, and for the last
+    /// stretch, where the pad itself is in sight.
+    pub fn way_down(&self, tick: Tick) -> Option<(Vec<Pose>, Value)> {
+        let s = self.state();
+        if s.is_down() || s.burn.is_some() {
+            return None;
+        }
+        let env = self.world.calm(&s.pose, tick);
+        let d = auto::descent(s, &env, &self.spec).filter(|d| d.range > LINE_ENDS && d.range < LINE_STARTS)?;
+        let verdict = match d.verdict {
+            auto::Verdict::Good => "",
+            auto::Verdict::TooSteep => "steep",
+            auto::Verdict::TooShallow => "shallow",
+        };
+        let points = auto::guide_line(s, &env, LINE_POINTS).into_iter().map(|pos| Pose { pos, ..s.pose }).collect();
+        Some((points, json!({ "off_line": d.off_line, "line_speed": d.speed, "verdict": verdict })))
     }
 
     /// The `wick` part of the interface's state. Nothing for a ship without the drive.
@@ -504,6 +527,33 @@ mod tests {
             me.predict(Tick(t), go, &doors);
         }
         assert_eq!(me.instruments(Tick(0)).0["burn_ended"], "no_fuel");
+    }
+
+    /// FLT-002: the line starts under the ship, ends at the pad, and says when the way down is too steep.
+    #[test]
+    fn the_way_down_leads_from_the_ship_to_its_pad() {
+        use tl_world::body;
+        let (spec, world) = (ShipSpec::tern(), World::tamber());
+        let radius = world.bodies().iter().find(|b| b.id == body::ORU).unwrap().radius;
+        let pad = DVec3::Y * radius;
+        let at = |range: f64, height: f64, down: f64| {
+            let out = DQuat::from_rotation_x(range / radius) * DVec3::Y;
+            let mut s = ShipState::new(Pose { frame: FrameId::Body(body::ORU), pos: out * (radius + height), rot: DQuat::IDENTITY }, &spec);
+            s.landing = Some(tl_flight::LandingTarget::open(pad, DVec3::Y, DVec3::Z));
+            s.vel.linear = DQuat::from_rotation_x(-down) * (DQuat::from_rotation_x(range / radius) * DVec3::NEG_Z) * 900.0;
+            (out, Pilot::new(EntityId(1), "tern", s, None))
+        };
+        for (down, verdict) in [(0.1, ""), (0.6, "steep"), (-0.1, "shallow")] {
+            let (out, me) = at(90_000.0, 30_000.0, down);
+            let (points, facts) = me.way_down(Tick(0)).unwrap();
+            assert_eq!(facts["verdict"], verdict, "{down} rad down");
+            assert!(points[0].pos.angle_between(out) < 1.0e-6 && points.last().unwrap().pos.distance(pad) < 1.0);
+            assert!(points.windows(2).all(|p| p[0].pos.length() >= p[1].pos.length() - 1.0), "it never climbs");
+        }
+        assert!(at(300.0, 200.0, 0.1).1.way_down(Tick(0)).is_none(), "the pad is in sight");
+        let mut free = at(90_000.0, 30_000.0, 0.1).1.state().clone();
+        free.landing = None;
+        assert!(Pilot::new(EntityId(1), "tern", free, None).way_down(Tick(0)).is_none(), "no pad");
     }
 
     #[test]

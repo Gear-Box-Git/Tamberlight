@@ -46,6 +46,10 @@ static func of(s: UiState) -> Array:
 		elif s.landing_itself: pass
 		elif v.get("sinking_fast", false) and not s.landing.get("leaving", false): # a door frame counts as ground too
 			bad.append("Coming down too fast")
+		if not s.landing_itself and not s.landing.get("leaving", false):
+			match str(s.landing.get("verdict", "")):
+				"steep": mild.append("Coming in too steep. Raise the nose")
+				"shallow": mild.append("Coming in too shallow. Lower the nose")
 		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")
 		if v.get("heat") != null:
 			if v["heat"] > 0.9: bad.append("Overheating. Cut engine power")

@@ -223,6 +223,20 @@ pub fn open_ground(view: &View, ship: &ShipState) -> Value {
     v
 }
 
+/// Adds the line down to the pad to the `landing` key. Only the way to each point matters on the screen, and
+/// far off one would be lost to rounding, so all are brought near.
+pub fn line_down(view: &View, me: EntityId, points: &[Pose], facts: Value, into: &mut Value) {
+    let Some((eye, _)) = view.drawn(me) else { return };
+    let way: Vec<Value> = points.iter().filter_map(|p| {
+        let to = view.draw_pose(*p)?.0 - eye;
+        let at = eye + to.normalize_or_zero() * to.length().min(10_000.0);
+        Some(json!({ "Vector3": [at.x, at.y, at.z] }))
+    }).collect();
+    let Some(into) = into.as_object_mut() else { return };
+    into.insert("way".into(), way.into());
+    into.extend(facts.as_object().cloned().unwrap_or_default());
+}
+
 /// The body whose tower answers here, or -1.
 fn tower_at(view: &View, here: &str) -> i64 {
     let named = |id: &u16| view.name(*id).is_some() && on_map(view, *id) == here;

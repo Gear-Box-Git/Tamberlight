@@ -84,6 +84,8 @@ var damper := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
 ##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
 ##  "base": the name of your own base that it goes to, over open ground only,
+##  "way": the line down to the pad as places to draw, nearest first, "off_line" m above it, "line_speed" m/s and
+##  "verdict": "", "steep" or "shallow", while a pad is between 600 m and 400 km away,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
 ## The landing computer is flying, and brakes later than a pilot should.
