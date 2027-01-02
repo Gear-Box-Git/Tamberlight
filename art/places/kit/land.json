@@ -33,7 +33,7 @@
   "stack_needle": {"tone": 0.832, "salt": 0.000},
   "burrow_cellars": {"tone": 0.419, "salt": 0.000},
   "burrow_through": {"tone": 0.850, "salt": 0.000},
-  "burrow_ledges": {"tone": 0.228, "salt": 0.000},
+  "burrow_ledges": {"tone": 0.221, "salt": 0.000},
   "picked_clean": {"tone": 0.404, "salt": 1.000},
   "slow_puncture": {"tone": 0.357, "salt": 0.000},
   "second_crop": {"tone": 0.149, "salt": 0.000},

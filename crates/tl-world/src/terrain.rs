@@ -4,13 +4,20 @@
 //! piece at any depth has the same number of triangles.
 
 use crate::boulder::Boulder;
+use crate::data::Body;
 use crate::ground::{self, Cover};
 use crate::World;
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, DVec4, Vec3, Vec4};
+use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_4;
 
 /// Tones above this are for the sand that has come out of a cave. To the eye it is pale enough already.
 const MOST_TONE: f64 = 0.85;
+
+/// Cover as the shader gets it: rock or dune, salt, scrub, tone.
+fn drawn(c: &Cover) -> [f32; 4] {
+    [c.rock_or_dune(), c.salt as f32, c.scrub as f32, c.tone.min(MOST_TONE) as f32]
+}
 
 /// Squares along one edge of a piece.
 pub const CELLS: usize = 64;
@@ -18,6 +25,8 @@ pub const CELLS: usize = 64;
 pub const FINEST: u8 = 11;
 /// Ground this close to the camera is always at its finest, whatever the graphics settings.
 pub const ALWAYS_FINE: f64 = 200.0;
+/// Seconds that ground takes to slide from the shape of a coarse piece into that of its four finer ones, or back.
+const SETTLE: f64 = 0.6;
 /// The coarsest pieces that carry boulders.
 pub const BOULDERS_FROM: u8 = FINEST - 2;
 /// The coarsest pieces that carry the big ones, which are solid: see [`crate::boulder`].
@@ -93,7 +102,7 @@ impl PieceId {
     }
 
     /// Direction of a grid point. Points outside 0..=CELLS belong to the neighbours.
-    fn point(self, i: f64, j: f64) -> DVec3 {
+    pub fn point(self, i: f64, j: f64) -> DVec3 {
         let step = 2.0 / (1u64 << self.depth) as f64;
         face_direction(self.face, -1.0 + step * (self.x as f64 + i / CELLS as f64), -1.0 + step * (self.y as f64 + j / CELLS as f64))
     }
@@ -108,6 +117,11 @@ impl PieceId {
 
     pub fn middle(self) -> DVec3 {
         self.point(CELLS as f64 / 2.0, CELLS as f64 / 2.0)
+    }
+
+    /// The piece this one is a quarter of.
+    pub fn parent(self) -> Option<Self> {
+        (self.depth > 0).then(|| Self { depth: self.depth - 1, x: self.x / 2, y: self.y / 2, ..self })
     }
 
     /// About how long one edge is on the ground.
@@ -127,6 +141,10 @@ pub struct Piece {
     pub cover: Vec<[f32; 5]>,
     /// Position modulo [`WRAP`], unbroken within the piece.
     pub texture: Vec<Vec3>,
+    /// The ground that this piece takes the place of, at each point. A piece is drawn in that shape when it comes, and
+    /// slides into its own, so nothing jumps: see [`Settling`].
+    /// May be shorter than `points`: what is missing stays where it is.
+    pub before: Vec<Before>,
     /// Counter-clockwise from above. The first `solid` entries are ground; the rest are skirts that
     /// hide gaps between pieces of different size, and must not be collided with.
     pub triangles: Vec<u32>,
@@ -137,6 +155,16 @@ pub struct Piece {
     pub boulders: Vec<Prop>,
     /// The ones too big to walk through, and where each stands on this piece as it is drawn.
     pub big: Vec<(Boulder, Vec3)>,
+}
+
+/// Coarse ground under or over a point of the finer piece that follows it.
+#[derive(Clone, Copy, Debug)]
+pub struct Before {
+    pub normal: Vec3,
+    /// How much higher it is, metres.
+    pub up: f32,
+    /// As in [`Piece::cover`], without the height.
+    pub cover: [f32; 4],
 }
 
 /// A loose stone or a tuft of scrub. Scenery only: too small to stop a foot or a wheel.
@@ -153,7 +181,32 @@ const ROW: usize = CELLS + 1;
 /// Places tried for a boulder on 100 m by 100 m.
 const BOULDERS: f64 = 45.0;
 
+/// A number in 16 bits. Good to one part in two thousand; nothing here is near the ends of its range.
+fn half(v: f32) -> u16 {
+    let bits = v.to_bits();
+    let sign = (bits >> 16 & 0x8000) as u16;
+    let size = bits & 0x7fff_ffff;
+    // Too small to matter, and too large to hold.
+    if size < 0x3880_0000 {
+        return sign;
+    }
+    sign | (((size - 0x3800_0000 + 0x1000) >> 13).min(0x7bff)) as u16
+}
+
 impl Piece {
+    /// What ground.gdshader slides this point away from, as four numbers of 16 bits: x and z of the normal folded out on a
+    /// square with y as the pole, how much higher it is, and 1. All are 0 where nothing is known, and the point stays.
+    pub fn packed(&self, point: usize) -> [u8; 8] {
+        let Some(was) = self.before.get(point) else { return [0; 8] };
+        let n = was.normal / was.normal.abs().element_sum();
+        let (x, z) = if n.y >= 0.0 { (n.x, n.z) } else { ((1.0 - n.z.abs()) * 1f32.copysign(n.x), (1.0 - n.x.abs()) * 1f32.copysign(n.z)) };
+        let mut out = [0; 8];
+        for (to, v) in out.chunks_mut(2).zip([x, z, was.up, 1.0]) {
+            to.copy_from_slice(&half(v).to_le_bytes());
+        }
+        out
+    }
+
     /// The point of the drawn ground at a place in the grid, on the same triangle as the ground.
     fn height_at(&self, grid: DVec2) -> Option<Vec3> {
         let cells = CELLS as f64;
@@ -176,6 +229,40 @@ pub(crate) fn square(i: usize, j: usize) -> [(usize, usize); 6] {
 }
 
 impl World {
+    /// Fills in `before`: the quarter of `whole` that `piece` stands on, on the same triangles as it is drawn with.
+    fn shape_before(&self, b: &Body, whole: PieceId, piece: &mut Piece) {
+        const HALF: usize = CELLS / 2;
+        const WIDE: usize = HALF + 3;
+        let spacing = whole.edge(b.radius) / CELLS as f64;
+        let (x0, y0) = ((piece.id.x % 2) as usize * HALF, (piece.id.y % 2) as usize * HALF);
+        // One extra point all round, for the normals.
+        let (grid, covers): (Vec<DVec3>, Vec<DVec4>) = (0..WIDE * WIDE).map(|k| {
+            let dir = whole.point((x0 + k % WIDE) as f64 - 1.0, (y0 + k / WIDE) as f64 - 1.0);
+            let (h, c) = self.land(b, dir, spacing).unwrap_or_default();
+            (dir * (b.radius + h), Vec4::from(drawn(&c)).as_dvec4())
+        }).unzip();
+        let at = |i: usize, j: usize| grid[(j + 1) * WIDE + i + 1];
+        let cover = |i: usize, j: usize| covers[(j + 1) * WIDE + i + 1];
+        let normal = |i: usize, j: usize| {
+            let g = |di: usize, dj: usize| grid[(j + dj) * WIDE + i + di];
+            (g(2, 1) - g(0, 1)).cross(g(1, 2) - g(1, 0)).normalize()
+        };
+        for y in 0..ROW {
+            for x in 0..ROW {
+                let (i, j) = ((x / 2).min(HALF - 1), (y / 2).min(HALF - 1));
+                let (s, t) = ((x - i * 2) as f64 * 0.5, (y - j * 2) as f64 * 0.5);
+                // The three corners it lies between, and how much of each.
+                let (m, of_m) = if s >= t { ((i + 1, j), s - t) } else { ((i, j + 1), t - s) };
+                let (of_a, of_d) = (1.0 - s.max(t), s.min(t));
+                let own = (piece.origin + piece.points[y * ROW + x].as_dvec3()).length();
+                let flat = at(i, j) * of_a + at(m.0, m.1) * of_m + at(i + 1, j + 1) * of_d;
+                let leans = normal(i, j) * of_a + normal(m.0, m.1) * of_m + normal(i + 1, j + 1) * of_d;
+                let cover = cover(i, j) * of_a + cover(m.0, m.1) * of_m + cover(i + 1, j + 1) * of_d;
+                piece.before.push(Before { normal: leans.normalize().as_vec3(), up: (flat.length() - own) as f32, cover: cover.as_vec4().to_array() });
+            }
+        }
+    }
+
     /// Builds one piece, or `None` if the body has no ground of its own.
     pub fn piece(&self, body: u16, id: PieceId) -> Option<Piece> {
         let b = self.body(body)?;
@@ -202,6 +289,7 @@ impl World {
             normals: Vec::with_capacity(total),
             cover: Vec::with_capacity(total),
             texture: Vec::with_capacity(total),
+            before: Vec::with_capacity(total),
             triangles: Vec::with_capacity((CELLS * CELLS + 4 * CELLS) * 6),
             solid: CELLS * CELLS * 6,
             props: Vec::new(),
@@ -215,7 +303,8 @@ impl World {
                 let normal = (at(2, 1) - at(0, 1)).cross(at(1, 2) - at(1, 0)).normalize();
                 piece.points.push((*p - origin).as_vec3());
                 piece.normals.push(normal.as_vec3());
-                piece.cover.push([c.rock_or_dune(), c.salt as f32, c.scrub as f32, c.tone.min(MOST_TONE) as f32, *h as f32]);
+                let [r, g, b, a] = drawn(c);
+                piece.cover.push([r, g, b, a, *h as f32]);
                 piece.texture.push((base + (*p - origin)).as_vec3());
             }
         }
@@ -223,6 +312,9 @@ impl World {
             for i in 0..CELLS {
                 piece.triangles.extend(square(i, j).map(|(a, b)| (b * ROW + a) as u32));
             }
+        }
+        if let Some(whole) = id.parent() {
+            self.shape_before(b, whole, &mut piece);
         }
         // Skirts: each edge again, dropped, facing outward.
         let drop = origin.normalize().as_vec3() * -(spacing * 2.0 + 0.5) as f32;
@@ -236,6 +328,9 @@ impl World {
                 piece.normals.push(piece.normals[from]);
                 piece.cover.push(piece.cover[from]);
                 piece.texture.push(piece.texture[from] + drop);
+                if let Some(was) = piece.before.get(from).copied() {
+                    piece.before.push(was);
+                }
             }
             for k in 0..CELLS {
                 let (a, b) = (edge(k) as u32, edge(k + 1) as u32);
@@ -417,41 +512,82 @@ fn scatter(piece: &mut Piece) {
 /// `ready` says whether a piece can be drawn now. A piece stands in for its children until all
 /// four are ready, so there is never a hole. Pieces still needed are pushed to `wanted`.
 pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut dyn FnMut(PieceId) -> bool, wanted: &mut Vec<PieceId>) -> Vec<PieceId> {
-    let Some(b) = world.body(body).filter(|b| b.ground.is_some()) else { return Vec::new() };
-    let distance = camera.length();
-    let mut draw = Vec::new();
-    let mut stack = Vec::new();
-    for root in PieceId::ROOTS {
-        if ready(root) { stack.push(root) } else { wanted.push(root) }
-    }
-    while let Some(id) = stack.pop() {
-        let edge = id.edge(b.radius);
-        let middle = id.middle();
-        // Over the horizon, allowing for hills on both sides.
-        let half = 0.75 * edge / b.radius;
-        let hill = 2_500.0;
-        let sight = ((b.radius - hill) / distance.max(b.radius)).clamp(-1.0, 1.0).acos() + ((b.radius - hill) / (b.radius + hill)).acos();
-        if middle.dot(camera / distance.max(1.0)).clamp(-1.0, 1.0).acos() - half > sight {
-            continue;
+    Settling::default().choose(world, body, camera, detail, None, ready, wanted).into_iter().map(|(id, _)| id).collect()
+}
+
+/// Which pieces have given way to finer ones, and how far those still have to slide into their own shape. Without it the
+/// edge of a canyon jumps by up to 48 pixels ahead of a ship that flies in.
+#[derive(Default)]
+pub struct Settling {
+    /// 1 when the finer ones have just come and lie as the coarse one did, 0 when they have settled.
+    split: HashMap<PieceId, f32>,
+    /// How many are on the move, or wait for the coarser ground round them to settle.
+    pub moving: usize,
+}
+
+impl Settling {
+    /// As [`choose`], with how much each piece still has of the shape of the one before it. `step` is the seconds since the
+    /// last time and the speed of the camera; with `None` everything is in its place at once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn choose(&mut self, world: &World, body: u16, camera: DVec3, detail: f64, step: Option<(f64, f64)>, ready: &mut dyn FnMut(PieceId) -> bool, wanted: &mut Vec<PieceId>) -> Vec<(PieceId, f32)> {
+        self.moving = 0;
+        let old = std::mem::take(&mut self.split);
+        let Some(b) = world.body(body).filter(|b| b.ground.is_some()) else { return Vec::new() };
+        let distance = camera.length();
+        let mut draw = Vec::new();
+        let mut stack = Vec::new();
+        for root in PieceId::ROOTS {
+            if ready(root) { stack.push((root, 0.0)) } else { wanted.push(root) }
         }
-        let height = (distance - b.radius).min(2_500.0);
-        let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
-        // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
-        // The same for ground under a site, which would poke through its floors if it were coarse.
-        let mouth = || gap < 1_200.0 && (world.caves().is_some_and(|c| c.opens(body, id)) || world.works_near(b, middle, edge * 0.71));
-        let split = id.depth < FINEST && (gap < (edge * detail).max(ALWAYS_FINE) || mouth());
-        if split {
-            let children = id.children();
-            let missing: Vec<_> = children.into_iter().filter(|c| !ready(*c)).collect();
-            if missing.is_empty() {
-                stack.extend(children);
+        while let Some((id, still)) = stack.pop() {
+            let edge = id.edge(b.radius);
+            let middle = id.middle();
+            // Over the horizon, allowing for hills on both sides.
+            let half = 0.75 * edge / b.radius;
+            let hill = 2_500.0;
+            let sight = ((b.radius - hill) / distance.max(b.radius)).clamp(-1.0, 1.0).acos() + ((b.radius - hill) / (b.radius + hill)).acos();
+            if middle.dot(camera / distance.max(1.0)).clamp(-1.0, 1.0).acos() - half > sight {
                 continue;
             }
-            wanted.extend(missing);
+            let height = (distance - b.radius).min(2_500.0);
+            let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
+            // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
+            // The same for ground under a site, which would poke through its floors if it were coarse.
+            let mouth = || gap < 1_200.0 && (world.caves().is_some_and(|c| c.opens(body, id)) || world.works_near(b, middle, edge * 0.71));
+            let from = (edge * detail).max(ALWAYS_FINE);
+            let near = id.depth < FINEST && (gap < from || mouth());
+            let was = old.get(&id).copied();
+            if near || was.is_some() {
+                let children = id.children();
+                let missing: Vec<_> = children.into_iter().filter(|c| !ready(*c)).collect();
+                // Faster than usual where the camera would otherwise be there first.
+                let by = step.map_or(1.0, |(seconds, speed)| seconds / SETTLE.min(0.25 * from / speed.max(1.0))) as f32;
+                let now = match was {
+                    _ if step.is_none() => near.then_some(0.0),
+                    // One step at a time: the finer ones start from the settled shape of this one.
+                    None if still > 0.0 => {
+                        self.moving += 1;
+                        None
+                    }
+                    None => Some(1.0),
+                    // Back again, once the finer ones have gone back themselves.
+                    Some(was) if !near && !children.iter().any(|c| old.contains_key(c)) => Some(was + by).filter(|w| *w < 1.0),
+                    Some(was) => Some((was - by).max(0.0)),
+                };
+                if let Some(now) = now.filter(|_| missing.is_empty()) {
+                    self.moving += usize::from(now > 0.0);
+                    self.split.insert(id, now);
+                    stack.extend(children.map(|c| (c, now)));
+                    continue;
+                }
+                if near {
+                    wanted.extend(missing);
+                }
+            }
+            draw.push((id, still * still * (3.0 - 2.0 * still)));
         }
-        draw.push(id);
+        // Biggest gaps in the picture first.
+        wanted.sort_by_key(|id| id.depth);
+        draw
     }
-    // Biggest gaps in the picture first.
-    wanted.sort_by_key(|id| id.depth);
-    draw
 }

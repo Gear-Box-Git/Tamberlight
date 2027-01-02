@@ -18,7 +18,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      NAME: ${{ github.event.workflow_run.name }}
+      NAME: ${{ github.event.workflow.name }}
       RUN: ${{ github.event.workflow_run.id }}
       COMMIT: ${{ github.event.workflow_run.head_sha }}
     steps:

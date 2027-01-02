@@ -1,11 +1,14 @@
 """python -m unittest art.places.test_ground     How yards, hills and loose stones meet the open ground."""
+import glob
 import json
 import re
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
+from PIL import Image
 
-from .burrow.common import Rock, ell, foot
+from .burrow.common import Rock, beds, ell, foot
 from .kit import drift
 from .kit.materials import MATERIALS
 from .kit.mesh import Mesh
@@ -102,6 +105,32 @@ class Ground(unittest.TestCase):
         self.assertGreater(y.max(1).min(), -0.7)
         far = np.hypot(t[..., 0], t[..., 2]).min(1) > 18
         self.assertLess(y[far].max(initial=-1), -LAND)      # and it does not lie over the open ground
+
+    def test_drifts_are_as_bright_as_the_land(self):
+        """Windfall's yard was a third brighter than the snow round it, and Last Light's drifts lay white on dark blue ice."""
+        for soil in ("sand", "snow", "dust"):
+            a = np.asarray(Image.open(f"client/assets/places/tex/blown_{soil}_a.jpg").convert("RGB")) / 255.0
+            self.assertAlmostEqual(np.where(a < 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4).mean(), drift.MEAN[soil], delta=0.035, msg=soil)
+        at = lambda name: np.array(drift.lie(SimpleNamespace(name=name), drift.ICE)["color"])
+        ice, snow = at("ostrell_ice_shelter"), at("lantern_seed_vault")
+        self.assertLess(ice.max(), 0.75 * snow.max())
+        self.assertGreater(ice[2], 1.4 * ice[0])      # blue
+
+    def test_sites_take_their_snow_from_the_land(self):
+        """One colour for the snow everywhere left the Seed Vault's bank in a hard line on the ground."""
+        for path in glob.glob("art/places/sites/*.py"):
+            with open(path) as f:
+                self.assertNotRegex(f.read(), r"color=(ld\.SNOW|(drift\.)?(ICE|SAND|DUST|SALT)\[)", path)
+
+    def test_a_hill_of_oru_has_beds_and_sand_at_its_foot(self):
+        """The back of The Ledges was one blurred brown, like cloth."""
+        paint = beds(SimpleNamespace(name="burrow_ledges"))
+        x = np.linspace(-20, 20, 60)
+        side, up = np.tile([0.0, 0, 1], (60, 1)), np.tile([0.0, 1, 0], (60, 1))
+        wall = paint(np.column_stack([0 * x, np.linspace(6, 20, 60), 0 * x]), side)
+        self.assertGreater(wall[:, 0].max(), 1.5 * wall[:, 0].min())
+        top, low = paint(np.column_stack([x, 0 * x + 9, x]), up), paint(np.column_stack([x, 0 * x - 2, x]), side)
+        self.assertLess(np.abs(top - low).max(), 1e-6)      # sand on both
 
     def test_hills_wrap_their_texture(self):
         """Each face took the nearest of three sides, and where the side changed the pattern was torn."""
