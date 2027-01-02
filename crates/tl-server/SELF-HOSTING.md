@@ -28,7 +28,7 @@ In the game, choose **Multiplayer**, type a name and the server's address, and p
 
 For friends somewhere else, first set your router to forward **UDP** port 28250 to this computer. The page for it is often called "port forwarding". It works only if your internet provider gives you a public address of your own. If the address on the router's page starts with `10.`, or with `100.64.` to `100.127.`, ask them for one.
 
-The server's window says who joins and leaves.
+The server's window says who joins and leaves. Friends, parties, companies and mentors are on, under **Friends and party** in the menu. Two players cannot have one name: the second gets a number behind it.
 
 Anyone who can reach the server can join it while there is a free place, so share the address only with people you trust.
 

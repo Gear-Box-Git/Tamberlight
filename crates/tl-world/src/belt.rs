@@ -221,6 +221,11 @@ impl Belt {
         Zone { depth, richness, danger: smoothstep(0.05, 0.95, richness) }
     }
 
+    /// A spot in the middle of the ring.
+    pub fn middle_for_test(&self) -> DVec3 {
+        self.centre + self.turn * DVec3::X * self.data.radius
+    }
+
     /// [`LAW_AREA`] in the unpatrolled middle. In the outer belt the usual law of open space holds.
     pub fn law_area(&self, pos: DVec3) -> Option<&'static str> {
         (self.zone(pos).depth >= self.data.lawless_from).then_some(LAW_AREA)

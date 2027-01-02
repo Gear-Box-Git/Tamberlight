@@ -272,7 +272,7 @@ def main():
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
-    p.add_argument("--part", choices=("live", "still"))
+    p.add_argument("--part", choices=("live", "live1", "live2", "still"))
     a = p.parse_args()
     library(a.release or a.export, ["-p", "tl-update"] if a.export else [])
     g = godot()
@@ -313,7 +313,8 @@ def main():
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         still = {t.relative_to(CLIENT).as_posix(): t for t in sorted(CLIENT.glob("*/tests/run.gd")) if t.parts[-3] != "ships"}
         live = [path for path, t in still.items() if "tamberlight-server" in t.read_text("utf-8")]
-        if a.part != "still":
+        # The plays are shared between live1 and live2, which take about as long as each other.
+        if a.part in (None, "live", "live1"):
             # These play on a real server, in real time. Anything beside them makes it stall for a second and more,
             # and then a player misses what is only on offer for a moment.
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
@@ -321,6 +322,7 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], WALK, "WALKABOUT OK", fresh_player())
+        if a.part in (None, "live", "live2"):
             # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.
             slow = ["--max-fps", "8"] if sys.platform == "linux" else []
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
@@ -335,7 +337,7 @@ def main():
                 except SystemExit as e:
                     sys.exit(f"failed: the export: {e}")
                 tried([exe, "--headless", "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
-        if a.part != "live":
+        if a.part in (None, "still"):
             # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
             ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
             # The short ones come first, because most faults show there.
