@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
-use tl_sim::{berths, mated, pad_frame, pads, ports, ship_docks};
+use tl_sim::{berths, mated, pad_frame, pads, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
 
@@ -173,8 +173,7 @@ pub fn open_ground(view: &View, ship: &ShipState) -> Value {
 /// The body whose tower answers here, or -1.
 fn tower_at(view: &View, here: &str) -> i64 {
     let named = |id: &u16| view.name(*id).is_some() && on_map(view, *id) == here;
-    let docks = ports().iter().filter_map(|p| if let FrameId::Body(b) = p.pose.frame { Some(b) } else { None });
-    [body::CORRIN, body::VANTRY].into_iter().chain(docks).find(named).map_or(-1, i64::from)
+    tl_sim::towers().iter().copied().find(named).map_or(-1, i64::from)
 }
 
 /// A ship with a course set is measured from the star, even in her hangar. For names, towers and pads she is

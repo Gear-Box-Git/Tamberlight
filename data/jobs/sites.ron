@@ -6,4 +6,11 @@
     "ostrell_picket.dock": (name: "Docking arm, Picket 9", station: "ostrell_picket"),
     "sill_camp.freight": (name: "Freight square, Sill Camp", station: "sill_camp"),
     "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
+    "harrow_refinery.hall": (name: "Ship hall, Harrow refinery", station: "harrow_refinery"),
+    "ostrell_bastion.hall": (name: "Ship hall, Ostrell Bastion", station: "ostrell_bastion"),
+    "stackhouse.hall": (name: "Ship hall, Stackhouse", station: "stackhouse"),
+    "lantern_gardens.hall": (name: "Ship hall, Lantern Gardens", station: "lantern_gardens"),
+    "reefwright_shell.hall": (name: "Ship hall, Reefwright shell", station: "reefwright_shell"),
+    "odd_lot.hall": (name: "Ship hall, Odd Lot", station: "odd_lot"),
+    "burrow.hall": (name: "Ship hall, Burrow", station: "burrow"),
 }

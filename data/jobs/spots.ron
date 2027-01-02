@@ -78,4 +78,75 @@
         area: [Volume("hall")],
         crates: (0.0, 0.0, -4.0),
     ),
+    // Ports with a ship hall. Their dock hands put down what they take out of a ship in the hall, or in the hangar.
+    "harrow_refinery.hall": (
+        place: "harrow_refinery",
+        area: [Box((16.0, 3.0, 5.0), (26.0, 2.4, 5.5))],
+        crates: (24.5, 1.2, 4.0),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "ostrell_bastion.hall": (
+        place: "ostrell_bastion",
+        area: [Volume("interior_hangar")],
+        crates: (-19.3, 0.0, -33.3),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "stackhouse.hall": (
+        place: "stackhouse",
+        area: [Volume("interior_hall")],
+        crates: (14.5, 0.0, -1.1),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "lantern_gardens.hall": (
+        place: "lantern_drum_two",
+        area: [Box((0.0, 2.5, -36.0), (12.0, 3.0, 8.0))],
+        crates: (-7.8, 0.0, -35.1),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "reefwright_shell.hall": (
+        place: "reefwright_shell",
+        area: [Volume("interior_rooms")],
+        crates: (10.2, 0.0, -35.1),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "odd_lot.hall": (
+        place: "odd_lot",
+        area: [Volume("interior_ship_hall")],
+        crates: (0.7, 0.0, 42.0),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
+    "burrow.hall": (
+        place: "burrow",
+        area: [Volume("interior_ship_hall")],
+        crates: (-4.2, 0.0, 70.8),
+        also: [
+            (place: "corrin_hangar", area: [Volume("interior_hangar")], crates: (18.4, 0.0, 3.2)),
+            (place: "bay_small", area: [Volume("interior_bay")], crates: (-9.0, 0.0, 13.8)),
+            (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
+        ],
+    ),
 }

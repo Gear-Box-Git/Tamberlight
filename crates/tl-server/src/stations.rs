@@ -7,6 +7,8 @@ use tl_world::{body, World};
 /// A port, in its own frame.
 pub struct Station {
     pub id: u16,
+    /// The frame `targets` are in.
+    host: FrameId,
     /// What jobs call it.
     pub key: &'static str,
     /// Where a ship standing here is, for jobs.
@@ -19,6 +21,19 @@ pub struct Station {
     pub tower: Tower,
 }
 
+/// The other ports by the file of their building: what jobs call them, and the site in `data/jobs/sites.ron` and
+/// `spots.ron` where their dock hands put things down. A place with a ship desk needs a line here.
+pub const PORTS: [(&str, &str, &str); 8] = [
+    ("ostrell_picket", "ostrell_picket", "ostrell_picket.dock"),
+    ("harrow_refinery", "harrow_refinery", "harrow_refinery.hall"),
+    ("ostrell_bastion", "ostrell_bastion", "ostrell_bastion.hall"),
+    ("stackhouse", "stackhouse", "stackhouse.hall"),
+    ("lantern_drum_two", "lantern_gardens", "lantern_gardens.hall"),
+    ("reefwright_shell", "reefwright_shell", "reefwright_shell.hall"),
+    ("odd_lot", "odd_lot", "odd_lot.hall"),
+    ("burrow", "burrow", "burrow.hall"),
+];
+
 /// A ship this close to a pad is on it.
 const ON_PAD: f64 = 25.0;
 /// Near enough to the middle of a pad in a hangar for the door to shut behind a ship, metres.
@@ -26,22 +41,45 @@ const IN_MIDDLE: f64 = 10.0;
 /// A ship this far from every pad has left.
 const LEFT: f64 = 400.0;
 
+/// The key of the port whose own frame this is.
+pub fn port_at(frame: FrameId) -> Option<&'static str> {
+    let FrameId::Body(id) = frame else { return None };
+    match id {
+        body::CORRIN | body::CORRIN_RIM => Some("corrin"),
+        body::VANTRY => Some("vantry"),
+        _ => {
+            let name = tl_sim::scene().iter().find(|b| b.pose.frame == frame && b.bay.is_none())?.name;
+            PORTS.iter().find(|p| p.0 == name).map(|p| p.1)
+        }
+    }
+}
+
 impl Station {
     pub fn all(world: &World) -> Vec<Station> {
         let make = |id, key, site| {
+            // Ships come to a town on a moon in the moon's frame.
+            let host = match world.anchor(id).map(|a| a.frame) {
+                Some(FrameId::Body(moon)) => moon,
+                _ => id,
+            };
             let pads = tl_sim::berths(id);
             let targets = (0..tl_sim::pads(id).len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
             // Docking ports take whatever their collar fits, which `takes` has looked at.
-            let port = Room { size: Size::Huge as u8, shut: false };
-            let rooms = tl_sim::pad_list(id).iter().map(|p| Room { size: p.size as u8, shut: p.bay.is_some() });
+            let port = Room { size: Size::Huge as u8, shut: false, by_hand: false };
+            let rooms = tl_sim::pad_list(id).iter().map(|p| Room { size: p.size as u8, shut: p.bay.is_some(), by_hand: p.by_hand });
             let tower = Tower::with(rooms.chain(std::iter::repeat(port)).take(pads.len()).collect());
             let ports = tl_sim::ports().iter().filter(|p| p.pose.frame == FrameId::Body(id)).collect();
-            Station { id, key, site, pads, ports, targets, tower }
+            Station { id, host: FrameId::Body(host), key, site, pads, ports, targets, tower }
         };
-        let mut all = vec![make(body::CORRIN, "corrin", "corrin.hangar"), make(body::VANTRY, "vantry", "vantry.pad")];
-        // Of the outposts, those that ships dock at have a tower.
-        all.extend(world.site("ostrell_picket").map(|b| make(b.id, "ostrell_picket", "ostrell_picket.dock")));
-        all
+        tl_sim::towers().iter().filter_map(|&id| match id {
+            body::CORRIN => Some(make(id, "corrin", "corrin.hangar")),
+            body::VANTRY => Some(make(id, "vantry", "vantry.pad")),
+            _ => {
+                let name = tl_sim::scene().iter().find(|b| b.pose.frame == FrameId::Body(id) && b.bay.is_none())?.name;
+                let (key, site) = PORTS.iter().find(|p| p.0 == name).map(|p| (p.1, p.2))?;
+                Some(make(id, key, site))
+            }
+        }).collect()
     }
 
     /// The nearest pad and its distance, for a ship in any frame.
@@ -84,7 +122,7 @@ impl Station {
     }
     /// The frame `target` is in.
     pub fn target_frame(&self) -> FrameId {
-        FrameId::Body(if self.id == body::VANTRY { body::ORU } else { self.id })
+        self.host
     }
     /// What a ship needs of a pad here. `shut` if nobody may see it come.
     pub fn need(&self, spec: &ShipSpec, shut: bool) -> Need {
@@ -93,12 +131,12 @@ impl Station {
     }
     /// Whether there is a pad here under the open sky for a ship.
     pub fn has_open(&self, spec: &ShipSpec) -> bool {
-        tl_sim::pad_list(self.id).iter().any(|p| p.bay.is_none() && Size::of(spec) <= p.size)
+        tl_sim::pad_list(self.id).iter().any(|p| p.bay.is_none() && !p.by_hand && Size::of(spec) <= p.size)
     }
     /// The smallest pad a ship fits with nothing on it or promised, for one that has to appear somewhere.
     pub fn free_pad(&self, spec: &ShipSpec, taken: impl Fn(u16) -> bool) -> Option<u16> {
         let list = tl_sim::pad_list(self.id);
-        let fits = |i: &u16| list.get(usize::from(*i)).is_none() || tl_sim::fits(self.id, *i, spec);
+        let fits = |i: &u16| list.get(usize::from(*i)).is_none_or(|p| !p.by_hand && Size::of(spec) <= p.size);
         let free = (0..self.pads.len() as u16).filter(|i| !taken(*i)).filter(fits);
         free.min_by_key(|i| list.get(usize::from(*i)).map_or(Size::Huge, |p| p.size))
     }
