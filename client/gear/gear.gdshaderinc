@@ -79,6 +79,21 @@ void vertex() {
 #endif
 }
 
+float speck(vec3 at) {
+	at = fract(at * 0.1031);
+	at += dot(at, at.zyx + 31.32);
+	return fract((at.x + at.y) * at.z);
+}
+
+// Soft blotches, one to a unit, from 0 to 1.
+float blotch(vec3 at) {
+	vec3 i = floor(at);
+	vec3 f = smoothstep(0.0, 1.0, at - i);
+	vec2 o = vec2(0.0, 1.0);
+	return mix(mix(mix(speck(i), speck(i + o.yxx), f.x), mix(speck(i + o.xyx), speck(i + o.yyx), f.x), f.y),
+			mix(mix(speck(i + o.xxy), speck(i + o.yxy), f.x), mix(speck(i + o.xyy), speck(i + o.yyy), f.x), f.y), f.z);
+}
+
 void fragment() {
 	vec3 w = pow(abs(facing), vec3(6.0));
 	w /= w.x + w.y + w.z;
@@ -96,7 +111,13 @@ void fragment() {
 	float light = (t.b - 0.5) * 2.0;
 	float rough = (t.a - 0.5) * 2.0;
 	vec3 colour = base * (1.0 + light * tone) * (0.94 + 0.12 * COLOR.b);
-	float worn = smoothstep(0.55, 0.75, COLOR.r * (0.55 + wear * 0.75) + light * 0.35 - 0.15 + wear * 0.1) * step(0.01, wear);
+	float rubbed = COLOR.r * (0.55 + wear * 0.75) + light * 0.35 - 0.15 + wear * 0.1;
+	// Well used paint goes on the flats too, in scuffs as big as a hand with ragged edges.
+	if (wear > 0.35) {
+		float wide = blotch(local * 14.0 + COLOR.b * 31.0) * 0.6 + blotch(local * 47.0) * 0.28 + blotch(local * 150.0) * 0.12;
+		rubbed += (wear - 0.35) * (0.1 + smoothstep(0.50, 0.72, wide) * 1.1);
+	}
+	float worn = smoothstep(0.55, 0.75, rubbed) * step(0.01, wear);
 	colour = mix(colour, bare * (1.0 + light * 0.3), worn);
 #ifdef NUMBER
 	if (pattern > 0) {

@@ -26,7 +26,7 @@ func _initialize() -> void:
 	var view := _studio(cell)
 	for i in shots.size():
 		var bits := shots[i].split(",")
-		var model := _open(bits[0])
+		var model := _open(bits[0], float(bits[4]) if bits.size() > 4 else 0.3, float(bits[5]) if bits.size() > 5 else 0.05)
 		var num := func(at: int, other: float) -> float: return float(bits[at]) if bits.size() > at else other
 		var turn := Node3D.new()
 		turn.add_child(model)
@@ -64,7 +64,7 @@ func _initialize() -> void:
 
 
 ## A model file, or gun_id+part+part for a gun with parts fitted.
-func _open(what: String) -> Node3D:
+func _open(what: String, wear := 0.3, dirt := 0.05) -> Node3D:
 	if what.ends_with(".glb"):
 		return (load("res://assets/gear/" + what) as PackedScene).instantiate() as Node3D
 	if what.begins_with("set:"):
@@ -75,7 +75,7 @@ func _open(what: String) -> Node3D:
 		bare.set_meta("pose_me", true)
 		return bare
 	if what.begins_with("body_"):
-		return _person(what.get_slice(":", 0), what.get_slice(":", 1))
+		return _person(what.get_slice(":", 0), what.get_slice(":", 1), wear, dirt)
 	return GunModel.new()
 
 
@@ -92,7 +92,7 @@ func _dressed(what: String) -> Node3D:
 	return person
 
 
-func _person(body: String, what: String) -> Node3D:
+func _person(body: String, what: String, wear := 0.3, dirt := 0.05) -> Node3D:
 	var person := (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate() as Node3D
 	person.set_meta("pose_me", true)
 	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -109,7 +109,7 @@ func _person(body: String, what: String) -> Node3D:
 		pieces[other.get_slice("_", 2)] = other
 	for slot: String in pieces:
 		var from: PackedStringArray = pieces[slot].split("_")
-		ArmourModel.wear(skeleton, ArmourModel.BONES, from[0], from[1], slot, [], 0.3, 0.05, body)
+		ArmourModel.wear(skeleton, ArmourModel.BONES, from[0], from[1], slot, [], wear, dirt, body)
 	# HOLDS="ostrell_p9 dray_courier" hangs these on the back and hip.
 	if OS.has_environment("HOLDS"):
 		var all: Array[Node3D] = []

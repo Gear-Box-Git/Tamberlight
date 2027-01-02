@@ -198,7 +198,7 @@ func _hoses() -> void:
 		for i in 180:
 			hose.step(1.0 / 60)
 		_check((swing.call() as Vector3).distance_to(still) < 0.001, "harrow %s: the hose did not settle" % weight)
-		GearPoses.strike(skeleton, "reach")
+		GearPoses.strike(skeleton, "aim")
 		skeleton.force_update_all_bone_transforms()
 		for i in 60:
 			hose.step(1.0 / 60)
