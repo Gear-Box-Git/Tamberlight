@@ -40,5 +40,6 @@
   "keel_up": {"tone": 0.695, "salt": 0.000},
   "windfall": {"tone": 0.505, "salt": 0.000},
   "tall_story": {"tone": 0.279, "salt": 0.000},
-  "first_landing": {"tone": 0.405, "salt": 0.000}
+  "first_landing": {"tone": 0.405, "salt": 0.000},
+  "sill_camp": {"tone": 0.643, "salt": 1.000}
 }
