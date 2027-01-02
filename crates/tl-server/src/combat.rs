@@ -341,12 +341,16 @@ impl<S: Storage> Game<S> {
         }
         match what {
             Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
-                let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
+                let mut crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
+                if crew.is_empty() {
+                    return;
+                }
+                self.beat_a_raider(&crew);
+                self.without_mentors(&mut crew, &by);
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
                     return;
                 }
-                self.beat_a_raider(&crew);
                 let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
                 if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
                     log("a bounty", e);
