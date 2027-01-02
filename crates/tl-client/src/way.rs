@@ -10,7 +10,7 @@ use std::{
 use tl_core::{msg::GameEvent, EntityId, FrameId, Pose};
 use tl_sim::{
     cabin::{cabin, Cabin},
-    route::{self, By, Stop, Ways},
+    route::{self, built_round, By, Stop, Ways},
     scene, Aboard, Built,
 };
 
@@ -163,19 +163,6 @@ pub fn in_town(view: &View, me: Pose) -> Option<Pose> {
     let mut last = None;
     let towns = scene().iter().map(|b| b.pose.frame).filter(|f| last.replace(*f) != Some(*f));
     towns.filter_map(|f| view.seen_from(star, f)).find(|p| built_round(p).is_some())
-}
-
-/// Someone aboard a ship, or on a lift, is no higher than this over the floor of the building they are in, metres.
-const OVER: f64 = 15.0;
-
-/// The building someone is in or nearest to, by its place in `scene()`. Halls and hangars stand under, over and
-/// inside the same port, some with one middle, so it is the one whose floor is next beneath their feet.
-fn built_round(at: &Pose) -> Option<(usize, &'static Built)> {
-    let away = |b: &Built| b.pose.pos.distance(at.pos);
-    let over = |b: &Built| b.above_floor(at.pos).filter(|h| *h < OVER).unwrap_or(OVER);
-    // Vantry's far tram stops are up to a kilometre from its middle.
-    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame && (away(b) < 400.0 || over(b) < OVER));
-    near.map(|(n, b)| (over(b), away(b), n, b)).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))).map(|(_, _, n, b)| (n, b))
 }
 
 /// The player's own ship that is nearest, as the server last told of it.

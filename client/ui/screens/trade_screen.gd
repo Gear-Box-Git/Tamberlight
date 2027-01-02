@@ -227,7 +227,7 @@ func fill_detail() -> void:
 		ALL, MINE:
 			_good(r)
 		CARGO:
-			_detail.add_child(UiKit.wrapped("This belongs to a job you hold. It weighs too much to carry, so the dock hands shift it."))
+			_detail.add_child(UiKit.wrapped("This belongs to a job you hold. %s" % ("The dock crew carries it for you, free of charge." if r["by_hand"] else "It weighs too much to carry, so the dock hands shift it.")))
 			# All together first: twenty tonnes one by one is more than the server listens to in a minute.
 			var all := listed(CARGO).map(func(c: Array) -> Dictionary: return c[1])
 			if all.size() > 1:
@@ -403,10 +403,10 @@ func _sell_buttons(r: Dictionary, mine: Array) -> void:
 			_open_form("stall"))
 
 
-## Dock hands take what is too heavy to carry. `%s` stands for how many.
+## Dock hands shift what is too heavy to carry, and the dock crew walks with the rest. `%s` stands for how many.
 func _shift_buttons(crates: Array, into: String, out_of: String) -> void:
 	for on_board: bool in [false, true]:
-		var some := crates.filter(func(c: Dictionary) -> bool: return c["aboard"] == on_board and not c["by_hand"]).slice(0, 24)
+		var some := crates.filter(func(c: Dictionary) -> bool: return c["aboard"] == on_board).slice(0, 24)
 		if some.is_empty():
 			continue
 		var words := out_of if on_board else into

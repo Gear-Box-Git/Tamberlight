@@ -185,13 +185,19 @@ pub struct Crate {
     pub held: Option<AccountId>,
     /// The rover it is strapped on, and goes along with.
     pub on: Option<(EntityId, ItemId)>,
+    /// The dock crew has it: where it stood, and whether it was strapped down. In the books it is still there.
+    pub crew: Option<(Pose, bool)>,
     pub edge: f64,
 }
 
 impl Crate {
     /// Nobody carries it, and it is on no rover.
-    fn stands(&self) -> bool {
-        self.held.is_none() && self.on.is_none()
+    pub(crate) fn stands(&self) -> bool {
+        self.held.is_none() && self.on.is_none() && self.crew.is_none()
+    }
+    /// Where it is in the books, and whether it is strapped down there.
+    fn rest(&self) -> (Pose, bool) {
+        self.crew.unwrap_or((self.pose, self.strapped))
     }
     fn block(&self) -> Block {
         crate_block(&self.pose, self.edge)
@@ -330,7 +336,7 @@ impl Work {
     /// The crate in someone's hands. Nobody can take the controls with one.
     /// The crates that stand at a site, in nobody's hands.
     pub fn waiting_at(&self, content: &Content, site: &str) -> Vec<ItemId> {
-        let here = |c: &&Crate| c.held.is_none() && !matches!(c.pose.frame, FrameId::Interior(_)) && self.at_site(content, site, &c.pose, Use::Wait);
+        let here = |c: &&Crate| c.held.is_none() && c.crew.is_none() && !matches!(c.pose.frame, FrameId::Interior(_)) && self.at_site(content, site, &c.pose, Use::Wait);
         let mut all: Vec<_> = self.crates.values().filter(here).map(|c| c.item).collect();
         all.sort_unstable();
         all
@@ -354,6 +360,9 @@ impl Work {
             return Ok(()); // asked again after a lost reply
         }
         let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
+        if c.crew.is_some() {
+            return Err(Refusal::Busy.into());
+        }
         let me = around.person(who).filter(|_| around.hands_free(who)).ok_or(Refusal::NotAllowed)?;
         self.reaches(around, &me, middle(&c.pose, c.edge), &c.pose)?;
         if jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand) {
@@ -549,8 +558,75 @@ impl Work {
 
     fn rests(&mut self, id: EntityId, pose: Pose, strapped: bool) {
         if let Some(c) = self.crates.get_mut(&id) {
-            (c.pose, c.strapped, c.held, c.on) = (pose, strapped, None, None);
+            (c.pose, c.strapped, c.held, c.on, c.crew) = (pose, strapped, None, None, None);
         }
+    }
+
+    // The dock crew
+
+    /// One of the dock crew lifts a crate that stands somewhere. Only what is seen changes: in the books it stays
+    /// where it was until [`Work::hauled`].
+    pub fn crew_lifts(&mut self, item: ItemId) -> Option<EntityId> {
+        let (id, c) = self.crates.iter_mut().find(|(_, c)| c.item == item && c.stands())?;
+        (c.crew, c.strapped) = (Some((c.pose, c.strapped)), false);
+        Some(*id)
+    }
+    /// Whether the dock crew still has it. Whoever sold it or gave up its job has taken it out of their hands.
+    pub fn crew_has(&self, id: EntityId) -> bool {
+        self.crates.get(&id).is_some_and(|c| c.crew.is_some())
+    }
+    pub fn crew_walks(&mut self, id: EntityId, person: &Pose) {
+        if let Some(c) = self.crates.get_mut(&id).filter(|c| c.crew.is_some()) {
+            c.pose = in_hands(person);
+        }
+    }
+    /// Back where it was, as if nobody had touched it.
+    pub fn crew_returns(&mut self, id: EntityId) {
+        if let Some((pose, strapped)) = self.crates.get(&id).and_then(|c| c.crew) {
+            self.rests(id, pose, strapped);
+        }
+    }
+    /// A crate that stands somewhere or is with the dock crew, and where it is in the books.
+    pub fn standing(&self, item: ItemId) -> Option<(Pose, f64)> {
+        self.crates.values().find(|c| c.item == item && c.held.is_none() && c.on.is_none()).map(|c| (c.rest().0, c.edge))
+    }
+    /// The bays of a ship that could take a crate of this size, the lowest of each stack first.
+    pub fn bays_left(&self, around: &impl Around, ship: EntityId, edge: f64) -> Vec<DVec3> {
+        let frame = FrameId::Interior(ship);
+        let used = |at: DVec3| self.crates.values().filter(|c| c.held.is_none() && c.on.is_none()).map(Crate::rest).any(|(p, _)| p.frame == frame && p.pos.distance(at) < 0.4);
+        around.hold(ship).map_or(Vec::new(), |h| h.bays.iter().filter(|b| b.size + 1e-6 >= edge && !used(b.pos)).map(|b| b.pos).collect())
+    }
+    /// The free bay by `near`, in the ship's own axes, or else the first that is free.
+    fn berth(&self, around: &impl Around, ship: EntityId, edge: f64, near: DVec3) -> Option<Pose> {
+        let hold = around.hold(ship)?;
+        let at = |pos| Pose { frame: FrameId::Interior(ship), pos, rot: DQuat::IDENTITY };
+        std::iter::once(near).chain(hold.bays.iter().map(|b| b.pos)).find_map(|pos| self.bay(ship, hold, &at(pos), edge))
+    }
+    /// Where the crew puts a crate down at a site, by `near`.
+    pub fn drop_spot(&self, content: &Content, around: &impl Around, site: &str, near: Pose, edge: f64) -> Option<Pose> {
+        self.appear(content, Some(site), Some(near), around, edge)
+    }
+
+    /// The dock crew straps a crate down in the bay by `near`. It moves in the books and here at once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hauled_aboard<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, item: ItemId, ship: EntityId, near: DVec3) -> Result<(), JobError> {
+        let (id, c) = self.crates.iter().find(|(_, c)| c.item == item).map(|(id, c)| (*id, c)).ok_or(Refusal::Gone)?;
+        let pose = self.berth(around, ship, c.edge, near).ok_or(Refusal::NoSpace)?;
+        let (hull, now) = (around.ship_item(ship).ok_or(Refusal::Gone)?, ctx.now);
+        ctx.records.push(record(item, &pose, true, None, around));
+        jobs.haul(ctx, who, item, Some((hull, usize::MAX)), "")?;
+        self.rests(id, pose, true);
+        self.stowed(jobs, who, id, now)
+    }
+    /// The dock crew puts a crate down at a site, or hands it over there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hauled_out<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, item: ItemId, site: &str, near: Pose) -> Result<(), JobError> {
+        let (id, c) = self.crates.iter().find(|(_, c)| c.item == item).map(|(id, c)| (*id, c)).ok_or(Refusal::Gone)?;
+        let pose = self.drop_spot(jobs.content(), around, site, near, c.edge).ok_or(Refusal::NoSpace)?;
+        ctx.records.push(record(item, &pose, false, None, around));
+        jobs.haul(ctx, who, item, None, site)?;
+        self.rests(id, pose, false);
+        Ok(())
     }
 
     // Knocks
@@ -724,7 +800,7 @@ impl Work {
         let edge = jobs.content().crate_edge(good);
         let known = saved.and_then(|s| Some((restore(s, around)?, s.strapped)));
         let known = known.or_else(|| self.due.remove(&item).map(|p| (p, false)));
-        let known = known.or_else(|| old.map(|id| (self.crates[&id].pose, self.crates[&id].strapped)));
+        let known = known.or_else(|| old.map(|id| self.crates[&id].rest()));
         let leader = job.and_then(|j| jobs.job(j)).map(|j| j.leader);
         // Bought goods have no job, so they come out near whoever owns them.
         let owner = jobs.ledger().holder(item).map(|h| h.owner);
@@ -779,7 +855,7 @@ impl Work {
                     *next_id += 1;
                     EntityId(*next_id - 1)
                 });
-                self.crates.insert(id, Crate { item, good: good.clone(), pose, strapped, held, on, edge });
+                self.crates.insert(id, Crate { item, good: good.clone(), pose, strapped, held, on, crew: None, edge });
             }
             None => drop(old.and_then(|id| self.crates.remove(&id))),
         }
@@ -889,7 +965,7 @@ impl Work {
     pub fn make_way(&mut self, around: &impl Around, frame: FrameId, up: DVec3, feet: &[DVec3]) {
         // The way a foot still has to go in the next moments, and its own width.
         let under = |b: &Block| feet.iter().any(|f| [0.0, 0.5, 1.0, 1.5, 2.0].iter().any(|down| gap(b, *f - up * *down) < FOOT));
-        let hit: Vec<_> = self.crates.iter().filter(|(_, c)| c.held.is_none() && !c.strapped && c.pose.frame == frame && under(&c.block())).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
+        let hit: Vec<_> = self.crates.iter().filter(|(_, c)| c.stands() && !c.strapped && c.pose.frame == frame && under(&c.block())).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
         for (id, item, pose, edge) in hit {
             if let Some(spot) = self.free_spot(around, &pose, edge, |p| !under(&crate_block(p, edge))) {
                 self.rests(id, spot, false);

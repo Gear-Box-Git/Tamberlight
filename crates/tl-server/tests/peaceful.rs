@@ -311,6 +311,18 @@ impl Play {
         }
         Err(format!("a crate cannot be picked up: {last}"))
     }
+    /// Whether the dock crew has seen to this crate. They walk while time passes for other things.
+    fn crew_took(&mut self, item: ItemId) -> bool {
+        let with_crew = |g: &G| g.crates().crates().any(|(_, c)| c.item == item && c.crew.is_some());
+        let before = self.g.jobs().ledger().holder(item).cloned();
+        for _ in 0..180 * 30 {
+            if !with_crew(&self.g) {
+                break;
+            }
+            self.g.step(|_, _| Control::None);
+        }
+        self.g.jobs().ledger().holder(item).cloned() != before
+    }
     fn load(&mut self) -> Result<(), String> {
         let items: Vec<ItemId> = self.g.jobs().job(self.job).unwrap().waiting().collect();
         if !self.g.jobs().content().goods[&self.def.good].by_hand {
@@ -319,6 +331,9 @@ impl Play {
             return self.ask(ANN, Action::Deal(DealAsk::Shift { items, aboard: true }));
         }
         for (n, item) in items.into_iter().enumerate() {
+            if self.crew_took(item) {
+                continue;
+            }
             let who = self.lift(item)?;
             let spots = &tl_sim::cabin::cabin("tern").unwrap().crates;
             let spot = spots.get(n).ok_or("the hold is full")?.pos;
@@ -345,6 +360,9 @@ impl Play {
         }
         let (b, mid, half) = self.site(&self.def.to.clone())?;
         for item in items {
+            if self.crew_took(item) {
+                continue;
+            }
             let who = self.lift(item)?;
             let mut put = Err("no room".to_owned());
             'put: for x in [0.0, -0.5, 0.5, -0.8, 0.8] {

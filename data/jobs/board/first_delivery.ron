@@ -22,7 +22,7 @@
         (
             goal: Load,
             title: "Load the medicine",
-            hint: "The crate is by the freight lift. Carry it aboard and strap it down.",
+            hint: "Bring your ship to the hangar. The dock crew carries the crate aboard, or you can do it yourself.",
             say: "fd_load",
         ),
         (
@@ -63,8 +63,8 @@
         ),
         (
             goal: Deliver,
-            title: "Carry the crate to the clinic",
-            hint: "Unstrap the crate, walk down the street and set it on the marked square in the clinic.",
+            title: "Get the medicine to the clinic",
+            hint: "The dock crew takes it from here. To be quicker, carry it to the marked square in the clinic yourself.",
             say: "fd_deliver",
         ),
     ],

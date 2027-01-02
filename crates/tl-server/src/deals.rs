@@ -632,8 +632,7 @@ impl Deals {
                 Some(Place::Ship(ship)) => town.docked(*ship).is_some_and(|d| d.0 == port.station),
                 _ => false,
             };
-            let freight = |good: &str| jobs.content().goods.get(good).is_some_and(|g| !g.by_hand);
-            at_port && jobs.item(*i).is_some_and(|i| matches!(&i.kind, ItemKind::Crate { good, job: Some(j) } if on.contains(j) && freight(good)))
+            at_port && jobs.item(*i).is_some_and(|i| matches!(&i.kind, ItemKind::Crate { job: Some(j), .. } if on.contains(j)))
         };
         let mut cargo: Vec<ItemId> = jobs.ledger().items().map(|(i, _)| i).filter(hauled).collect();
         cargo.sort_unstable();
@@ -872,7 +871,7 @@ pub(crate) fn market_of(station: &str) -> Option<&'static str> {
 
 impl Port {
     /// Sites are named `place.spot`, and places in jobs data go by the station's or the market's name.
-    fn has(&self, site: &str) -> bool {
+    pub(crate) fn has(&self, site: &str) -> bool {
         site.split('.').next().is_some_and(|p| p == self.station || p == self.market && self.is_its_own())
     }
     /// Whether the stock here is this place's own, and not that of a town it gets its goods from.

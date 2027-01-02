@@ -975,6 +975,22 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
+        let (at, job) = self.may_move(who, item)?;
+        let hands = Place::Hands(who);
+        if self.ledger.items_at(&hands).next().is_some() {
+            return Err(Refusal::Busy.into());
+        }
+        let mut c = Change::with(ctx.records);
+        let owner = if at.owner == crate::finders_keepers() { who } else { at.owner };
+        c.entries.extend(Entry::item(at.clone(), Holder::new(owner, hands), item));
+        if let Some(job) = job {
+            self.taken_off(&at, job, ctx.now, &mut c);
+        }
+        self.save(ctx.tx, c)
+    }
+
+    /// Where a crate is and the job it belongs to, if this player may have it moved.
+    fn may_move(&self, who: AccountId, item: ItemId) -> Result<(Holder, Option<Job>), JobError> {
         let job = self.crate_job(item)?.cloned();
         let at = self.ledger.holder(item).cloned().ok_or(Refusal::Gone)?;
         match at.place {
@@ -989,24 +1005,32 @@ impl<S: Storage> Jobs<S> {
         if !job.as_ref().map_or(at.owner == who || at.owner == crate::finders_keepers(), |j| j.has(who)) {
             return Err(Refusal::NotAllowed.into());
         }
-        let hands = Place::Hands(who);
-        if self.ledger.items_at(&hands).next().is_some() {
-            return Err(Refusal::Busy.into());
+        Ok((at, job))
+    }
+
+    /// Out of a ship again before the destination: the guide goes back to loading.
+    fn taken_off(&self, from: &Holder, mut job: Job, now: u64, c: &mut Change) {
+        let place = |g| self.steps(&job).iter().position(|s| s.goal == g).unwrap_or(0);
+        let (load, deliver) = (place(Goal::Load), place(Goal::Deliver));
+        let flew = matches!(from.place, Place::Ship(s) if self.rover(s).is_err());
+        if flew && (load + 1..deliver).contains(&usize::from(job.stage)) {
+            job.reached = load as u8;
+            self.go_on(job, true, now, c);
         }
-        let mut c = Change::with(ctx.records);
-        let owner = if at.owner == crate::finders_keepers() { who } else { at.owner };
-        c.entries.extend(Entry::item(at.clone(), Holder::new(owner, hands), item));
-        let flew = matches!(at.place, Place::Ship(s) if self.rover(s).is_err());
-        if let Some(mut job) = job.filter(|_| flew) {
-            // Taken off again before the destination: the guide goes back to loading.
-            let place = |g| self.steps(&job).iter().position(|s| s.goal == g).unwrap_or(0);
-            let (load, deliver) = (place(Goal::Load), place(Goal::Deliver));
-            if (load + 1..deliver).contains(&usize::from(job.stage)) {
-                job.reached = load as u8;
-                self.go_on(job, true, ctx.now, &mut c);
-            }
+    }
+
+    /// The dock crew has taken a crate into a ship, or out to a site, for someone who could have carried it. In
+    /// one save, and whatever that player has in their own hands meanwhile. `ship` comes with how many crates
+    /// it can hold.
+    pub fn haul(&mut self, ctx: Ctx, who: AccountId, item: ItemId, ship: Option<(ItemId, usize)>, site: &str) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
         }
-        self.save(ctx.tx, c)
+        let at = self.may_move(who, item)?.0;
+        match ship {
+            Some((ship, room)) => self.load_from(ctx, at, item, ship, room),
+            None => self.set_down_from(ctx, at, item, Some(site)),
+        }
     }
 
     /// Puts the carried crate down aboard a ship, strapped or not. `capacity` is how many crates
@@ -1015,12 +1039,16 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
+        let at = self.carried(who, item)?;
+        self.load_from(ctx, at, item, ship, capacity)
+    }
+
+    fn load_from(&mut self, ctx: Ctx, at: Holder, item: ItemId, ship: ItemId, capacity: usize) -> Result<Outcome, JobError> {
         // Only a ship takes a job's crates on their way: on a rover they have still to be loaded.
         let flies = self.rover(ship).is_err();
         if flies {
             self.ship(ship)?;
         }
-        let at = self.carried(who, item)?;
         let hold = Place::Ship(ship);
         if self.ledger.items_at(&hold).count() >= capacity {
             return Err(Refusal::NoSpace.into());
@@ -1045,6 +1073,10 @@ impl<S: Storage> Jobs<S> {
             return Ok(Outcome::AlreadyApplied);
         }
         let at = self.carried(who, item)?;
+        self.set_down_from(ctx, at, item, site)
+    }
+
+    fn set_down_from(&mut self, ctx: Ctx, at: Holder, item: ItemId, site: Option<&str>) -> Result<Outcome, JobError> {
         let place = self.at(site)?;
         let mut c = Change::with(ctx.records);
         match self.crate_job(item)?.cloned() {
@@ -1063,7 +1095,12 @@ impl<S: Storage> Jobs<S> {
                 }
                 self.go_on(job, true, ctx.now, &mut c);
             }
-            _ => c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, place), item)),
+            job => {
+                c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, place), item));
+                if let Some(job) = job {
+                    self.taken_off(&at, job, ctx.now, &mut c);
+                }
+            }
         }
         self.save(ctx.tx, c)
     }
