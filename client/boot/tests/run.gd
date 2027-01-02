@@ -435,6 +435,18 @@ func _run() -> void:
 	entities._on_event({"type": "Look", "who": 41, "look": look})
 	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
 	expect(stripped, [40, 41])
+	# Somebody else's slate comes up when the server says they read it, lit and empty. Your own follows your keys.
+	var calm := {"helmet_on": false, "tool": null, "tool_on": false, "carrying": null}
+	entities._dress(41, calm.merged({"reading": true}))
+	entities._dress(40, calm.merged({"reading": true}))
+	var theirs: UiWristSlate = entities.slate_of(41)
+	expect([theirs.raised(), entities.slate_of(40).raised(), theirs.viewport, theirs.apps], [true, false, null, null])
+	theirs.advance(1.0)
+	entities._tools[41].step(0.1)
+	expect(theirs.is_open() and theirs._glass.visible, true)
+	entities._dress(41, calm.merged({"reading": false}))
+	theirs.advance(1.0)
+	expect([theirs.raised(), theirs.fold, theirs._glass.visible], [false, 0.0, false])
 	# What injuries left is on the face and not in the look that was chosen.
 	var scars_on := func(id: int) -> Vector3: return entities.people[id].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)[0].get_active_material(0).get_shader_parameter("scars_much")
 	entities.set_scars(41, [0, 80, 0])
