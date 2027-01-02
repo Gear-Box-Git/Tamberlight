@@ -269,7 +269,7 @@ impl Packed {
                 (Some(p), _) => What::Person(PackedPerson {
                     stance: p.stance,
                     look: [p.look_yaw, p.look_pitch].map(pack_turn),
-                    does: u8::from(p.helmet_on) | u8::from(p.holding) << 1 | u8::from(p.tool_on) << 2,
+                    does: u8::from(p.helmet_on) | u8::from(p.holding) << 1 | u8::from(p.tool_on) << 2 | u8::from(p.reading) << 3,
                     hands: (p.carrying.is_some() || p.tool.is_some()).then_some((p.carrying, p.tool)),
                 }),
                 (None, Some(s)) => What::Ship(PackedShip {
@@ -313,7 +313,7 @@ impl Packed {
                 let [look_yaw, look_pitch] = p.look.map(unpack_turn);
                 let (carrying, tool) = p.hands.unwrap_or_default();
                 let does = |bit| p.does & bit != 0;
-                Some(PersonVisible { stance: p.stance, look_yaw, look_pitch, helmet_on: does(1), holding: does(2), carrying, tool, tool_on: does(4) })
+                Some(PersonVisible { stance: p.stance, look_yaw, look_pitch, helmet_on: does(1), holding: does(2), carrying, tool, tool_on: does(4), reading: does(8) })
             } else {
                 None
             },
@@ -596,7 +596,7 @@ mod tests {
         for (yaw, pitch, on) in [(-2.0, 1.5, true), (0.0, 0.0, false), (3.1, -1.5, true)] {
             let hands = on.then_some((Some(EntityId(77)), Some(ToolHead::Cutter)));
             let (carrying, tool) = hands.unwrap_or_default();
-            let was = PersonVisible { stance: Stance::Crouch, look_yaw: yaw, look_pitch: pitch, helmet_on: on, holding: !on, carrying, tool, tool_on: on };
+            let was = PersonVisible { stance: Stance::Crouch, look_yaw: yaw, look_pitch: pitch, helmet_on: on, holding: !on, carrying, tool, tool_on: on, reading: !on };
             e.person = Some(was);
             let is = Packed::new(&e).unpack().person.unwrap();
             assert!((is.look_yaw - yaw).abs() < 1e-4 && (is.look_pitch - pitch).abs() < 1e-4);

@@ -120,10 +120,7 @@ func look_up_trips() -> void:
 	var found: Dictionary = game.call("trips")
 	for id in found:
 		if found[id].get("blocked", false):
-			var wick: Variant = found[id].get("wick")
-			found[id] = {"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}
-			if wick != null:
-				found[id]["wick"] = wick
+			found[id].merge({"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}, true)
 	state.take({"places": found})
 
 

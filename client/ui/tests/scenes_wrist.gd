@@ -21,6 +21,15 @@ static func map(root: Node) -> void:
 	_screen(root, UiMapScreen.new())
 
 
+## As the game fills it, with the law on.
+static func map_told(root: Node) -> void:
+	var m := UiMapScreen.new()
+	_screen(root, m)
+	m.state.take({"places": {"oru": {"trip_min": 3.7, "fuel": 0.11, "weather": "A dust storm", "weather_tone": "", "crew": ["Moss"], "friends": [], "people": 15, "threat": "Watch"},
+		"vantry": {"weather": "Edge of a dust storm", "weather_tone": "attention", "crew": ["Moss"], "friends": ["Ari"], "people": 10, "threat": "Crackdown"}}})
+	m.view.select("vantry")
+
+
 static func map_wick(root: Node) -> void:
 	var m := UiMapScreen.new()
 	_screen(root, m)
@@ -112,3 +121,46 @@ static func wrist_3d(root: Node) -> void:
 	world.add_child(cam)
 	cam.look_at_from_position(Vector3(0.03, 0.16, 0.33), Vector3(0, 0.06, 0))
 	cam.current = true
+
+
+## Somebody else who reads their slate, as the others about see them.
+static func other_reading(root: Node) -> void:
+	for c in root.get_children():
+		if c is ColorRect:
+			c.hide()
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var cam := Camera3D.new()
+	cam.fov = 32
+	stage.add_child(cam)
+	var air := WorldEnvironment.new()
+	air.environment = Environment.new()
+	air.environment.background_mode = Environment.BG_COLOR
+	air.environment.background_color = Color("5b5148")
+	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.environment.ambient_light_color = Color.WHITE
+	air.environment.ambient_light_energy = 0.6
+	stage.add_child(air)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 150, 0)
+	stage.add_child(sun)
+	# From in front, from the side, and over the shoulder.
+	for turn: Array in [[-1.1, 200.0], [0.0, 100.0], [1.1, 20.0]]:
+		var rig: PersonRig = load("res://character/person.tscn").instantiate()
+		rig.auto_update = false
+		rig.always_animate = true
+		var floor_under := Node3D.new() # a rig moves itself over the floor it stands on
+		floor_under.position.x = turn[0]
+		floor_under.rotation_degrees.y = turn[1]
+		stage.add_child(floor_under)
+		floor_under.add_child(rig)
+		rig.set_look("res://assets/character/body_f.glb", "res://assets/character/suit_dray_body_f.glb", false)
+		var hands: PersonHands = rig.get_node("Hands")
+		hands.set_process(false)
+		hands.wear_slate(UiWristSlate.new().screen_only())
+		hands.read(true)
+		for i in 40:
+			hands.slate.advance(0.05)
+			hands.step(0.05)
+			rig.advance(0.05)
+	cam.look_at_from_position(Vector3(0, 1.5, 3.6), Vector3(0, 1.15, 0))

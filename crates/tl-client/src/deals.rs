@@ -108,10 +108,10 @@ impl Deals {
             .map(|r| {
                 // Every place that trades in it, so that a price nobody has looked at yet shows as unknown.
                 let elsewhere = self.market.iter().flat_map(|m| &m.places).filter(|p| p.key != s.place && p.shelves.iter().any(|x| x.good == r.good));
-                let mut places = vec![json!({ "name": self.place(&s.place), "price": r.price, "stock": r.stock_kg, "age": 0, "here": true })];
+                let mut places = vec![json!({ "name": self.place(&s.place), "price": r.price, "stock": r.stock_kg, "age": 0, "here": true, "open": true })];
                 places.extend(elsewhere.map(|p| {
                     let seen = s.seen.iter().find(|x| x.place == p.key && x.good == r.good);
-                    json!({ "name": p.name, "price": seen.map(|x| x.price), "stock": seen.map(|x| x.stock_kg), "age": seen.map(|x| x.age), "here": false })
+                    json!({ "name": p.name, "price": seen.map(|x| x.price), "stock": seen.map(|x| x.stock_kg), "age": seen.map(|x| x.age), "here": false, "open": s.ports.contains(&p.key) })
                 }));
                 json!({
                     "good": r.good,
@@ -236,7 +236,7 @@ mod tests {
         let mut d = deals();
         let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53] };
         let seen = SeenPrice { place: "vantry".into(), good: row.good.clone(), price: 88, stock_kg: 150_000, age: 12 };
-        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
+        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], ports: vec!["corrin_ring".into(), "vantry".into()], seen: vec![seen] })), None);
         let shop = &d.shown()["shop"];
         assert_eq!((&shop["place"], &shop["tax"]), (&json!("Corrin Ring"), &json!(0.02)));
         let places = shop["shelves"][0]["places"].as_array().unwrap();
@@ -244,6 +244,8 @@ mod tests {
         let vantry = places.iter().find(|p| p["name"] == "Vantry").unwrap();
         assert_eq!((&vantry["price"], &vantry["age"]), (&json!(88), &json!(12)));
         assert!(places.iter().any(|p| p["price"].is_null()), "places not seen yet are listed without a price");
+        let yards = places.iter().find(|p| p["name"] == "Corrin Yards").unwrap();
+        assert_eq!((&vantry["open"], &yards["open"]), (&json!(true), &json!(false)), "and it is known where nobody can walk in");
         let mine = &shop["crates"][0];
         assert_eq!((&mine["good"], &mine["by_hand"], &mine["condition"]), (&json!("tea_and_coffee"), &json!(false), &json!(0.9)));
 

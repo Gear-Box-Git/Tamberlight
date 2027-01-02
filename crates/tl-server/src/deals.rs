@@ -619,7 +619,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, ports: PORTS.iter().map(|p| p.market.into()).collect(), seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }

@@ -37,6 +37,10 @@ Off unless the server runs with `--preview wick`. `UiState.wick` and `UiState.da
 
 On in every shared world, and not in single player. `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
 
+## The map
+
+`UiState.places` comes from `Game.trips()`: `pilot.rs` plots the same course as the server would, and `map.rs` in tl-client adds the weather, the law and who is there. The party is named, as are friends in sight. Of everyone else the server says only how many there are, in fives, and nothing where there is no law.
+
 ## A new player's first job
 
 While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job board leads to it and the HUD says to choose. It sends `{"type": "Begin", "start": key}` and closes when `begin` comes back empty. `UiDemo.begin()` shows the shape.
@@ -55,7 +59,7 @@ While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job
 - Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`. `screen_crew` lists the crew, and `UiCockpitScreens.OTHER_NAMES` lists other names we understand, with numbers when a post has several (`screen_helm_2`). A name we do not know shows the ship's systems, so no screen stays dark. The glass is small from the seat: nothing is written under `UiCockpitPanel.NEAR` or `REST`, and `tests/test_cockpit_reading.gd` measures every ship's screens at 1080p. It also looks for hoods, rims and sticks in front of the words; where the model hides part of a screen, `UiCockpitScreens.OPEN` keeps the panel inside what is left. `screen_main` is the flight screen; while the gear or lift engines are out it shows the ground below, on ships with `marks.cam_belly` in their JSON.
 - Graphics quality: `Quality.level("sky")` gives 0 Low to 3 Ultra for `shadows`, `lighting`, `detail`, `effects`, `sky` and `textures`. `Quality.follow(self, _apply_quality)` calls you now and after every change. A level must never change what a player can make out: fog and dust hide the same amount, and ships, people, crates, cover and landing lights show from the same distance at every level. Start the game with `-- --quality=ultra` to take a picture at one level.
 - Your gear (`client/gear/kit`): `KitThings` turns what the server says of a player's kit, locker and the ground into one list of things and the ways each may go; `KitScreen` shows them and asks for the moves. `GearPictures` takes the small pictures from the models themselves, once each. Something new to carry needs a line in `GearBook.about`, a model, and nothing here. Look at it with `res://gear/dev/kit_shot.gd`.
-- Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
+- Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; `PersonHands.read(on)` raises the arm and opens it, when `reading` in what the server says of them asks for it. `UiRoot.is_reading()` is what we tell the server of ourselves.
 
 ## Sound buses
 
