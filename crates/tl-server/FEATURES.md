@@ -116,6 +116,10 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS=1000` for the long one), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
 
+## Warmth, food and breath
+
+`src/fight/survive.rs`, switched on by `survival`. The rules are in `tl_body::needs` and every number is in `data/body/needs.ron`. Twice a second the server looks at what is round each player (rooms, shade, caves, the air of the moon, Ondra's belt) and `Needs` changes slowly by it. Only heat, cold and a full dose hurt, after minutes. Computer people have none of it. A suit has one tank of air, `tl_sim::Suit`: a tear, hard breathing and held breath all drain that one. Players hear of it all by `FightEvent::Needs`, in coarse steps.
+
 ## The law on foot
 
 Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.

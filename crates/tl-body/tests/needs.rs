@@ -71,7 +71,6 @@ fn runs(mut n: Needs, load: f64) -> f64 {
 
 #[test]
 fn a_heavy_load_tires_sooner_and_a_hot_meal_helps() {
-    let spec = NeedsSpec::standard();
     let n = Needs::default();
     let (light, full, over) = (runs(n, 0.3), runs(n, 1.0), runs(n, 1.5));
     assert!(light > 1.8 * full && full > 1.5 * over, "{light} {full} {over}");

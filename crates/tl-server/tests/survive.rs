@@ -62,7 +62,7 @@ fn life(g: &G) -> Life {
     g.fighting().unwrap().body_of(ANN).unwrap().life
 }
 fn card(g: &mut G) -> Option<NeedsCard> {
-    g.take_out().into_iter().filter_map(|(a, m)| if let (ANN, ToClient::Event(GameEvent::Fight(FightEvent::Needs(c)))) = (a, m) { Some(c) } else { None }).last()
+    g.take_out().into_iter().rev().find_map(|(a, m)| if let (ANN, ToClient::Event(GameEvent::Fight(FightEvent::Needs(c)))) = (a, m) { Some(c) } else { None })
 }
 fn wear(g: &mut G, maker: Maker, weight: Weight, slots: &[PieceSlot]) {
     let cat = Catalogue::builtin();
