@@ -142,6 +142,10 @@ func _lay_out() -> void:
 		_open_large(v)
 	else:
 		_with_ship(v)
+	for spare: Control in [_list, _foot, _off, _lines, _words]: # this page has no room for these
+		if spare.get_parent() == null:
+			spare.visible = false
+			v.add_child(spare)
 	_redraw(held)
 
 
