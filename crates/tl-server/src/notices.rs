@@ -1,5 +1,5 @@
 //! The desks at outposts that tell people something. A weather post says where the storm is, and when it will be
-//! there. A relay or a radio passes on what the shops are short of and what is worth carrying between them. Only
+//! there. A relay or a radio passes on which wrecks lie about, what the shops are short of and what is worth carrying between them. Only
 //! words, to whoever asks: nothing here is saved.
 
 use super::*;
@@ -50,7 +50,11 @@ impl<S: Storage> Game<S> {
         }
         let (name, text) = match what {
             Desk::Weather => ("Weather post", weather(&self.world, &built.pose, self.tick)),
-            Desk::News => ("Relay", self.deals.as_ref().map_or_else(|| QUIET.into(), |d| news(d.market(), self.jobs.content()))),
+            Desk::News => {
+                let trade = self.deals.as_ref().map_or_else(|| QUIET.into(), |d| news(d.market(), self.jobs.content()));
+                let wrecks = self.wreck_news(MOST);
+                ("Relay", if wrecks.is_empty() { trade } else { format!("{wrecks} {trade}") })
+            }
         };
         let line = Said { id: format!("notice_{}", point.trim_start_matches("term_")), who: "resident".into(), text };
         self.send(who, ToClient::Event(GameEvent::Local(LocalNews::Says { name: name.into(), line })));

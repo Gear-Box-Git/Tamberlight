@@ -85,6 +85,8 @@ mod patrol_loans;
 mod boarding;
 #[path = "nets.rs"]
 mod nets;
+#[path = "wrecks.rs"]
+mod wrecks;
 #[path = "airlock.rs"]
 mod airlock;
 #[path = "hull_work.rs"]
@@ -2711,7 +2713,7 @@ impl<S: Storage> Game<S> {
                         Closed::Paid => None,
                         Closed::Abandoned => Some(JobLoss::GivenUp),
                         Closed::Expired => Some(JobLoss::TimeUp),
-                        Closed::Failed => Some(JobLoss::Failed),
+                        Closed::Failed | Closed::Gone => Some(JobLoss::Failed),
                         Closed::CargoLost => Some(JobLoss::CargoLost),
                     };
                     (to, why.map_or(GameEvent::JobChanged { job, stage, done: true }, |why| GameEvent::JobLost { job, why }))
@@ -2918,6 +2920,7 @@ impl<S: Storage> Game<S> {
             }
             self.tend_embers();
             self.end_unused_loans();
+            self.step_wrecks();
             self.tend_prizes();
             self.net_wicks();
             self.bring_in_the_lost();

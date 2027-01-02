@@ -190,6 +190,8 @@ pub struct Jobs<S> {
     shut: Vec<String>,
     /// Keys into [`Content::rush`] that are on offer now, each with the event it is for.
     rush: BTreeMap<String, u64>,
+    /// The same for wrecks, each with its number.
+    wrecks: BTreeMap<String, u64>,
     /// The last day clients were topped up.
     topped_up: u64,
     /// Unix seconds, as last heard.
@@ -217,6 +219,7 @@ impl<S: Storage> Jobs<S> {
             offer_fights: false,
             shut: Vec::new(),
             rush: BTreeMap::new(),
+            wrecks: BTreeMap::new(),
             topped_up: 0,
             clock: 0,
         };
@@ -332,6 +335,29 @@ impl<S: Storage> Jobs<S> {
         self.rush = now;
     }
 
+    /// The wrecks there are work for now, in the same way. `true` if the boards have changed.
+    pub fn set_wrecks(&mut self, now: BTreeMap<String, u64>) -> bool {
+        let changed = self.wrecks != now;
+        self.wrecks = now;
+        changed
+    }
+
+    /// The jobs about a wreck that somebody is on.
+    pub fn with_wrecks(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| j.about.is_some() && j.def.starts_with(crate::rush::WRECK))
+    }
+
+    /// What a job was about is no longer there, by nobody's fault who was on it. Nobody is paid or blamed.
+    pub fn call_off(&mut self, ctx: Ctx, job: u64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        let mut c = Change::with(ctx.records);
+        self.give_up(job, Closed::Gone, ctx.now, &mut c);
+        self.save(ctx.tx, c)
+    }
+
     // Reading
 
     pub fn content(&self) -> &Content {
@@ -408,7 +434,7 @@ impl<S: Storage> Jobs<S> {
                 ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
             })
             .map(|(key, _)| key)
-            .chain(self.rush.iter().filter(|(key, event)| {
+            .chain(self.rush.iter().chain(&self.wrecks).filter(|(key, event)| {
                 let d = self.content.rush.get(*key);
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 d.is_some_and(|d| self.stands(key, d) && self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
@@ -644,10 +670,11 @@ impl<S: Storage> Jobs<S> {
         }
         let client = npc_account(&d.client);
         let payer = if d.paid_by_mint { MINT } else { client };
+        let about = self.rush.get(&key).or_else(|| self.wrecks.get(&key)).copied();
         let mut c = Change::with(ctx.records);
         if let Some(p) = self.player_in(&mut c, leader) {
             *p.taken.entry(key.clone()).or_default() += 1;
-            p.rushed.extend(self.rush.get(&key).map(|event| (key.clone(), *event)));
+            p.rushed.extend(about.map(|event| (key.clone(), event)));
         }
         c.entries.extend(Entry::credits(Holder::wallet(payer), Holder::new(client, Place::Escrow(id)), d.pay));
         self.hold_deposit(leader, id, d.deposit, &mut c);
@@ -673,6 +700,7 @@ impl<S: Storage> Jobs<S> {
             missing: BTreeMap::new(),
             score: None,
             contract: None,
+            about,
             pay: d.pay,
             deposit: d.deposit,
             late_loses: d.late_loses,
@@ -911,6 +939,7 @@ impl<S: Storage> Jobs<S> {
             Closed::CargoLost => (-10, Why::LostCargo),
             Closed::Abandoned => (-5, Why::Quit),
             Closed::Expired | Closed::Failed => (-8, Why::Failed),
+            Closed::Gone => return,
         };
         let rival = self.content.clients.get(&d.client).and_then(|k| k.rival.clone()).filter(|_| points >= 10);
         for m in job.crew.iter().filter(|m| points > 0 || m.who == job.leader) {

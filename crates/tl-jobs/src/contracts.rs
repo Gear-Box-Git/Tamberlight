@@ -223,6 +223,7 @@ impl<S: Storage> Jobs<S> {
             missing: BTreeMap::new(),
             score: None,
             contract: Some(w.terms),
+            about: None,
             pay: w.flat,
             deposit: w.bond,
             late_loses: 0,

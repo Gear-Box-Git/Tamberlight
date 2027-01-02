@@ -720,6 +720,101 @@ fn a_beaten_raider_nobody_boarded_lies_there_for_a_day() {
     tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
 }
 
+/// Nobody puts this job on the boards: a beaten raider near a port is left, and there it is (COR-005). Whoever
+/// takes her is paid for it on top of the prize, and nobody else is blamed for being late.
+#[test]
+fn a_wreck_near_a_port_puts_a_job_on_the_boards() {
+    let on = [Preview::Combat];
+    let mut p = Play::with(&on);
+    let key = "wreck_corrin_ring_wren";
+    let at = |far: f64| Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 30_000.0, -60_000.0 - far), rot: DQuat::from_rotation_y(0.7) };
+    let offer = |p: &Play, who| p.game.jobs().offers(who).into_iter().find(|o| o.def == key).map(|o| o.id);
+    p.fly_to(at(0.0));
+    p.run(5);
+    let id = p.beaten("wren", off());
+    p.run(30);
+    assert_eq!(offer(&p, ANN), None, "she is not a wreck yet");
+    p.told.clear();
+    p.fly_to(at(5.0e6));
+    p.run(30 * 4);
+    assert_eq!(p.prize(), Some(id));
+    let told = |p: &Play, who: AccountId| p.told.iter().rev().find_map(|(a, m)| match m {
+        ToClient::Event(GameEvent::Jobs { offers, .. }) if *a == who => Some(offers.iter().any(|o| o.key == key)),
+        _ => None,
+    });
+    assert_eq!((told(&p, ANN), told(&p, BOB)), (Some(true), Some(true)), "on everybody's board without asking");
+
+    // It is still the same wreck after a restart, and nobody can take her job twice.
+    let job = offer(&p, ANN).unwrap();
+    p.ask(ANN, Action::AcceptJob { offer: job }).unwrap();
+    p.restart(&on);
+    p.fly_to(at(5.0e6));
+    p.run(40);
+    let id = p.prize().expect("still there");
+    assert_eq!(offer(&p, ANN), None);
+    let bobs = offer(&p, BOB).expect("for him too");
+    p.ask(BOB, Action::AcceptJob { offer: bobs }).unwrap();
+    let stage = |p: &Play, job| p.game.jobs().job(job).map(|j| j.stage);
+    let way = |p: &Play| p.told.iter().rev().find_map(|(a, m)| match m {
+        ToClient::Event(GameEvent::JobSpot { name, pose, .. }) if *a == BOB => Some((name.clone(), *pose)),
+        _ => None,
+    });
+    p.run(40);
+    let lies = p.pose(id);
+    let (name, to) = way(&p).expect("a marker leads to her");
+    assert!(["Plain Dealing", "No Receipt", "Good Neighbour"].contains(&name.as_str()) && to.pos.distance(lies.pos) < 1.0, "{name}");
+    assert_eq!(stage(&p, bobs), Some(0));
+
+    p.fly_to(Pose { pos: lies.pos - off(), rot: DQuat::from_rotation_y(0.7), ..lies });
+    p.run(45);
+    assert_eq!(stage(&p, bobs), Some(1), "found");
+    p.clamp(id);
+    assert_eq!(stage(&p, bobs), Some(2), "clamped");
+    p.put(BOB, FrameId::Interior(id), cabin("wren").unwrap().seat(PILOT).unwrap().pos);
+    p.press(BOB, id, PILOT).unwrap();
+    p.run(40);
+    assert_eq!((stage(&p, bobs), stage(&p, job)), (Some(3), Some(2)), "his");
+    assert_eq!(way(&p).unwrap().0, "Corrin Ring", "and now home");
+
+    let trust = |p: &Play, who| p.game.jobs().player(who).unwrap().trust.get("harbour_board").map_or(0, |t| t.points);
+    let before = (p.money(ANN), p.money(BOB), trust(&p, ANN), trust(&p, BOB));
+    p.fly_to(Pose { pos: DVec3::new(0.0, 900.0, 5_000.0), ..at(0.0) });
+    let mine = p.pose(p.ship());
+    p.game.ships_mut().find(|s| s.0 == id).unwrap().1.pose = mine;
+    p.run(90);
+    let got = (p.money(ANN) - before.0, p.money(BOB) - before.1);
+    assert!(got.0 > 100 && got.1 == got.0 + 600, "both have the prize and he has the job's pay too: {got:?}");
+    assert_eq!((stage(&p, bobs), stage(&p, job)), (None, None));
+    assert_eq!((trust(&p, ANN) - before.2, trust(&p, BOB) - before.3), (0, 10));
+    assert!(offer(&p, ANN).is_none() && offer(&p, BOB).is_none(), "she is off the boards");
+    tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
+}
+
+/// Work about a wreck that blows up before anybody gets there ends, and costs nothing.
+#[test]
+fn the_job_of_a_wreck_ends_with_her() {
+    let mut p = Play::with(&[Preview::Combat]);
+    let at = |far: f64| Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 30_000.0, -60_000.0 - far), rot: DQuat::IDENTITY };
+    p.fly_to(at(0.0));
+    p.run(5);
+    let id = p.beaten("scrap", off());
+    p.fly_to(at(5.0e6));
+    p.run(30 * 4);
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "wreck_corrin_ring_stray").unwrap().id;
+    p.ask(ANN, Action::AcceptJob { offer }).unwrap();
+    p.run(40);
+    let (money, trust) = (p.money(ANN), p.game.jobs().player(ANN).unwrap().trust.clone());
+    let mine = p.ship();
+    for _ in 0..400 {
+        p.game.combat_mut().unwrap().harm(mine, id, 500.0);
+    }
+    p.run(90);
+    assert_eq!(p.prize(), None);
+    assert!(p.game.jobs().job(offer).is_none());
+    assert!(p.told.iter().any(|(a, m)| *a == ANN && matches!(m, ToClient::Event(GameEvent::JobLost { job, .. }) if *job == offer)), "and she is told");
+    assert_eq!((p.money(ANN), &p.game.jobs().player(ANN).unwrap().trust), (money, &trust));
+}
+
 /// What raiders carry has to be something a person can lift and a game knows.
 #[test]
 fn raiders_carry_goods_that_exist() {
@@ -727,6 +822,19 @@ fn raiders_carry_goods_that_exist() {
     let content = Content::load(&data).unwrap();
     for good in tl_combat::goods_carried() {
         assert!(content.goods.get(&good).is_some_and(|g| g.by_hand), "{good}");
+    }
+}
+
+/// A raider's ship without a row in `data/events/jobs.ron` would leave a wreck that nobody is asked to bring in.
+#[test]
+fn every_ship_raiders_fly_has_a_job_for_her_wreck() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let content = Content::load(&data).unwrap();
+    for port in &content.ports {
+        for model in tl_combat::raider_models() {
+            let key = tl_jobs::rush::key(tl_jobs::rush::WRECK, &port.place, &model);
+            assert!(content.rush.contains_key(&key), "{key}");
+        }
     }
 }
 

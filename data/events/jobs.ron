@@ -9,6 +9,20 @@
     ],
     // A load costs about this much, and weighs so many tonnes at least and at most.
     load: (worth: 1500, least: 2, most: 8),
+    // The job that comes with a wreck, called `wreck_<place>_<ship>`, for as long as she lies near that port.
+    // Once for each player and wreck. {ship} is what people call her. The pay comes on top of the prize money.
+    wrecks: (
+        title: "Bring in a wrecked {ship}",
+        summary: "A raider's {ship} lies dead in space near {place}, and ships have to fly round her. Find her, clamp on, take her controls and bring her in. The prize money and whatever is in her hold are yours as well. Others may be after her too.",
+        ships: {
+            "stray": ("Stray", 500),
+            "pick": ("Pick", 500),
+            "wren": ("Wren", 600),
+            "stoat": ("Stoat", 800),
+            "magpie": ("Magpie", 1000),
+            "drudge": ("Drudge", 1200),
+        },
+    ),
     forms: {
         "relief": (
             way: In, pay: 900,

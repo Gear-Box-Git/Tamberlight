@@ -55,6 +55,9 @@ pub struct Job {
     /// Set when another player is the client.
     #[serde(default)]
     pub contract: Option<Contract>,
+    /// The number of the event or the wreck it came with.
+    #[serde(default)]
+    pub about: Option<u64>,
     pub pay: i64,
     pub deposit: i64,
     pub late_loses: u8,
@@ -210,6 +213,8 @@ pub enum Closed {
     Failed,
     /// The last crate still out was destroyed, or an earlier one was.
     CargoLost,
+    /// What it was about is gone, such as a wreck that others brought in. Nobody is blamed.
+    Gone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

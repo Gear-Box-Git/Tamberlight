@@ -24,7 +24,7 @@ pub mod trial;
 mod wire;
 
 pub use dock::Bill;
-pub use prize::{goods_carried, Prize};
+pub use prize::{goods_carried, raider_models, Prize};
 pub use police::{Patrol, Quarry};
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
