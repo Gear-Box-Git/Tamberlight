@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_glows()
 	await _unseen()
 	_floods()
+	_guides()
 	_drifting()
 	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
@@ -430,6 +431,25 @@ func _manners() -> void:
 			if s.kind == "stand":
 				check(Residents.pose(p, s.start + s.seconds - 0.5 - p.phase).doing == Manners.Doing.WAIT, "hands are empty before they set off")
 	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
+
+
+## The lights a tower says to follow: one for each lamp, the ring last, and light that runs the way the ship has to go.
+func _guides() -> void:
+	for leaving: bool in [false, true]:
+		var way := {"body": 7, "leaving": leaving, "rows": PackedVector3Array(), "edge": PackedVector3Array([Vector3(3, 0, 0), Vector3(-3, 0, 0)])}
+		for i in 6:
+			way.rows.append_array([Vector3(-10, 0, -40 * i), Vector3(10, 0, -40 * i)])
+		var g := GuideLamps.new()
+		g.change(1, way)
+		var mm: MultiMesh = (g.hung.get_node("Lights") as MultiMeshInstance3D).multimesh
+		check(mm.instance_count == 14 and g.hung.get_node("Flying").multimesh.instance_count == 12 and g.hung.get_node("Lying").multimesh.instance_count == 2, "every lamp has a light")
+		var pad_end := GuideLamps.turn_of(0, 6, leaving)
+		var far_end := GuideLamps.turn_of(5, 6, leaving)
+		check(pad_end < far_end if leaving else pad_end > far_end, "light runs %s" % ("out" if leaving else "in"))
+		var old := g.hung
+		g.change(0, {})
+		check(g.hung == null and old.is_queued_for_deletion(), "and they go out")
+		g.free()
 
 
 ## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.

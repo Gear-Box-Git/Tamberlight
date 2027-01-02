@@ -8,6 +8,7 @@ import numpy as np
 
 from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
+from ..kit.waymarks import waymarks
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, box12, corr, shop_sign
@@ -267,6 +268,11 @@ def build():
     for x, z in ((-14, CRANE + 1), (13, CRANE + 1)):  # lamps under the gantry
         p.put("sk_tube_lamp", (x, 12.8, z), 0)
         p.light((x, 12.6, z), "#FFE7C8", 9, 26, spot=62, far=200)
+    waymarks(p, "way_south", [(-22, 42), (-24, 52), (-16, 66)])
+    far = Mesh()  # boxes nobody has got to yet, sunk in the dust
+    wreck(far, (-34, -0.9, 51), 62, 5, "mustard", 12, 9)
+    wreck(far, (9, -0.7, 50), -24, -4, "cream", 13, 12)
+    p.own_mesh("far_boxes", far)
     p.view("hero", (-44, 24, -20), (2, 4, 16), 58)
     p.view("yard", (-6, 1.7, 1), (4, 6, 22), 82)
     p.view("cutting", (5, 1.7, 13.6), (13, 1.3, 8), 80)

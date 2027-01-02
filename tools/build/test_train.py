@@ -3,7 +3,7 @@ import contextlib, io, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-import art_tests, build, touches, train
+import art_tests, build, rust_tests, touches, train
 
 CODE = "pub const PROTOCOL: u32 = {};\nfn a() {{}}\n"
 
@@ -306,6 +306,20 @@ class Areas(unittest.TestCase):
         listed = re.search(r"^  art:.*?part: \[(.*?)\]", ci, re.M | re.S)[1].split(", ")
         self.assertEqual(listed, [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)])
         self.assertEqual(train.area("check / art (1/2)"), touches.AREAS["art"])
+
+    def test_the_shares_of_the_rust_tests_leave_nothing_out(self):
+        for package, folder in (("tl-bots", "tests"), ("tl-server", "crates/tl-server/tests")):
+            shares = [rust_tests.targets(package, f"{k}/2") for k in (1, 2)]
+            mine = [[t.removeprefix("--test=") for t in share if t.startswith("--test=")] for share in shares]
+            self.assertEqual(sorted(mine[0] + mine[1]), sorted(f.stem for f in (self.ROOT / folder).glob("*.rs")))
+            self.assertEqual(shares[0][:2], ["--lib", "--bins"])
+            takes = [sum(rust_tests.TAKES[package].get(t, rust_tests.REST) for t in share) for share in mine]
+            self.assertLess(abs(takes[0] - takes[1]), 60)
+            self.assertLessEqual(set(rust_tests.TAKES[package]), {*mine[0], *mine[1]})
+        # Everything that a group shares out is there from the first to the last.
+        ci = self.ROOT.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
+        for what in ("bots --part {}/2", "server --part {}/2", "live{}"):
+            self.assertEqual([f'"{what.format(k)}"' in ci for k in (1, 2, 3)], [True, True, False])
 
     def test_every_long_job_has_an_area(self):
         jobs = re.findall(r"^  (\w+):\n    needs: changes", (self.ROOT / ".github/workflows/ci.yml").read_text("utf-8"), re.M)

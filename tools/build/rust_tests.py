@@ -3,6 +3,7 @@
 
   rust_tests.py                         everything
   rust_tests.py --only tl-bots          these packages' tests
+  rust_tests.py --only tl-bots --part 1/2   one of two shares of them, that take about as long as each other
   rust_tests.py --except tl-bots        everything else, and the examples in the documentation
 
 It builds only what it runs: the test programs of tl-bots take longer to build than all the others.
@@ -17,6 +18,33 @@ from touches import tell
 ROOT = Path(__file__).resolve().parents[2]
 # These hold a real server to real seconds, so nothing else may run beside them.
 ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
+# Seconds that the long ones take on a machine of GitHub's, to share them out fairly. The others take about REST.
+TAKES = {
+    "tl-bots": {"server": 366, "fleet": 205, "previews": 132, "fortune": 123, "careless": 120, "nonsense": 290, "walk": 94, "trip": 82, "scramble": 73},
+    "tl-server": {"mine": 361, "online": 270, "calls": 233, "together": 177, "outpost_visit": 171, "fight": 132, "eva": 131, "stories": 122,
+                  "tactics": 120, "battle": 96, "store": 94, "open_ground": 73, "old_saves": 73, "making": 72, "game": 71, "cluster": 70},
+}
+REST = 30
+
+
+def share_of(names, takes, part):
+    """The names for the k-th of n machines: the longest first, each to whoever has least to do."""
+    k, n = map(int, part.split("/"))
+    assert 1 <= k <= n, part
+    shares = [[0, []] for _ in range(n)]
+    for name in sorted(names, key=lambda x: (-takes.get(x, REST), x)):
+        least = min(shares, key=lambda s: s[0])
+        least[0] += takes.get(name, REST)
+        least[1].append(name)
+    return shares[k - 1][1]
+
+
+def targets(package, part):
+    """What to tell cargo for one share of a package's tests. Whatever is not in /tests belongs to the first."""
+    about = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version=1"], cwd=ROOT, encoding="utf-8"))
+    found = next(p["targets"] for p in about["packages"] if p["name"] == package)
+    mine = share_of([t["name"] for t in found if t["kind"] == ["test"]], TAKES.get(package, {}), part)
+    return [*(["--lib", "--bins"] if part.startswith("1/") else []), *(f"--test={t}" for t in mine)]
 
 
 def programs(which):
@@ -42,12 +70,17 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--only", nargs="+")
     p.add_argument("--except", nargs="+", dest="without", default=[])
+    p.add_argument("--part")
     p.add_argument("--at-once", type=int, default=3)
     a = p.parse_args()
-    todo = list(programs([f"--package={o}" for o in a.only] if a.only else ["--workspace", *(f"--exclude={w}" for w in a.without)]))
+    if a.part and len(a.only or []) != 1:
+        p.error("--part needs --only with one package")
+    todo = list(programs([f"--package={o}" for o in a.only] + (targets(a.only[0], a.part) if a.part else []) if a.only else ["--workspace", *(f"--exclude={w}" for w in a.without)]))
     # Those in /tests belong to tl-bots, and run only if its Cargo.toml names them, which a merge can lose.
     if "tl-bots" in (a.only or ["tl-bots"]) and "tl-bots" not in a.without:
-        lost = {f.stem for f in ROOT.glob("tests/*.rs")} - {t[1] for t in todo}
+        # Every share looks at the whole list.
+        listed = {t.removeprefix("--test=") for k in (1, 2) for t in targets("tl-bots", f"{k}/2")}
+        lost = {f.stem for f in ROOT.glob("tests/*.rs")} - listed
         if lost:
             sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
     failed, passed = [], 0
