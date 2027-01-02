@@ -163,6 +163,8 @@ pub struct Before {
     pub normal: Vec3,
     /// How much higher it is, metres.
     pub up: f32,
+    /// For a rock of the belt, which has no up: the whole way there.
+    pub by: Vec3,
     /// As in [`Piece::cover`], without the height.
     pub cover: [f32; 4],
 }
@@ -182,7 +184,7 @@ const ROW: usize = CELLS + 1;
 const BOULDERS: f64 = 45.0;
 
 /// A number in 16 bits. Good to one part in two thousand; nothing here is near the ends of its range.
-fn half(v: f32) -> u16 {
+pub(crate) fn half(v: f32) -> u16 {
     let bits = v.to_bits();
     let sign = (bits >> 16 & 0x8000) as u16;
     let size = bits & 0x7fff_ffff;
@@ -258,7 +260,7 @@ impl World {
                 let flat = at(i, j) * of_a + at(m.0, m.1) * of_m + at(i + 1, j + 1) * of_d;
                 let leans = normal(i, j) * of_a + normal(m.0, m.1) * of_m + normal(i + 1, j + 1) * of_d;
                 let cover = cover(i, j) * of_a + cover(m.0, m.1) * of_m + cover(i + 1, j + 1) * of_d;
-                piece.before.push(Before { normal: leans.normalize().as_vec3(), up: (flat.length() - own) as f32, cover: cover.as_vec4().to_array() });
+                piece.before.push(Before { normal: leans.normalize().as_vec3(), up: (flat.length() - own) as f32, by: Vec3::ZERO, cover: cover.as_vec4().to_array() });
             }
         }
     }
@@ -520,12 +522,63 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
 #[derive(Default)]
 pub struct Settling {
     /// 1 when the finer ones have just come and lie as the coarse one did, 0 when they have settled.
-    split: HashMap<PieceId, f32>,
+    pub(crate) split: HashMap<PieceId, f32>,
     /// How many are on the move, or wait for the coarser ground round them to settle.
     pub moving: usize,
 }
 
+/// Slides start and end gently.
+pub(crate) fn eased(still: f32) -> f32 {
+    still * still * (3.0 - 2.0 * still)
+}
+
+/// When things slide and when they are in their place at once: after a jump, and until the first of them are there.
+pub(crate) struct Pace {
+    camera: DVec3,
+    fresh: bool,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self { camera: DVec3::ZERO, fresh: true }
+    }
+}
+
+impl Pace {
+    /// `step` for [`Settling::choose`].
+    pub(crate) fn step(&mut self, camera: DVec3, seconds: f64) -> Option<(f64, f64)> {
+        let (seconds, moved) = (seconds.clamp(0.001, 0.1), (camera - self.camera).length());
+        self.camera = camera;
+        self.fresh |= moved > 1_000.0;
+        (!self.fresh).then_some((seconds, moved / seconds))
+    }
+
+    pub(crate) fn all_here(&mut self, yes: bool) {
+        self.fresh &= !yes;
+    }
+}
+
 impl Settling {
+    /// Whether a piece is drawn as its finer ones now, and how much they still have of its shape. `near` is whether it
+    /// should be, `still` how much it has itself of the one before it, and `step` also has how far off it gives way.
+    pub(crate) fn give_way(&mut self, old: &HashMap<PieceId, f32>, id: PieceId, near: bool, still: f32, step: Option<((f64, f64), f64)>) -> Option<f32> {
+        let Some(((seconds, speed), from)) = step else { return near.then_some(0.0) };
+        // Faster than usual where the camera would otherwise be there first.
+        let by = (seconds / SETTLE.min(0.25 * from / speed.max(1.0))) as f32;
+        match old.get(&id) {
+            None if !near => None,
+            // One step at a time: the finer ones start from the settled shape of this one.
+            None if still > 0.0 => {
+                self.moving += 1;
+                None
+            }
+            None => Some(1.0),
+            // Back again, once the finer ones have gone back themselves.
+            Some(was) if !near && !id.children().iter().any(|c| old.contains_key(c)) => Some(was + by).filter(|w| *w < 1.0),
+            Some(was) => Some((was - by).max(0.0)),
+        }
+    }
+
     /// As [`choose`], with how much each piece still has of the shape of the one before it. `step` is the seconds since the
     /// last time and the speed of the camera; with `None` everything is in its place at once.
     #[allow(clippy::too_many_arguments)]
@@ -556,25 +609,10 @@ impl Settling {
             let mouth = || gap < 1_200.0 && (world.caves().is_some_and(|c| c.opens(body, id)) || world.works_near(b, middle, edge * 0.71));
             let from = (edge * detail).max(ALWAYS_FINE);
             let near = id.depth < FINEST && (gap < from || mouth());
-            let was = old.get(&id).copied();
-            if near || was.is_some() {
+            if near || old.contains_key(&id) {
                 let children = id.children();
                 let missing: Vec<_> = children.into_iter().filter(|c| !ready(*c)).collect();
-                // Faster than usual where the camera would otherwise be there first.
-                let by = step.map_or(1.0, |(seconds, speed)| seconds / SETTLE.min(0.25 * from / speed.max(1.0))) as f32;
-                let now = match was {
-                    _ if step.is_none() => near.then_some(0.0),
-                    // One step at a time: the finer ones start from the settled shape of this one.
-                    None if still > 0.0 => {
-                        self.moving += 1;
-                        None
-                    }
-                    None => Some(1.0),
-                    // Back again, once the finer ones have gone back themselves.
-                    Some(was) if !near && !children.iter().any(|c| old.contains_key(c)) => Some(was + by).filter(|w| *w < 1.0),
-                    Some(was) => Some((was - by).max(0.0)),
-                };
-                if let Some(now) = now.filter(|_| missing.is_empty()) {
+                if let Some(now) = self.give_way(&old, id, near, still, step.map(|s| (s, from))).filter(|_| missing.is_empty()) {
                     self.moving += usize::from(now > 0.0);
                     self.split.insert(id, now);
                     stack.extend(children.map(|c| (c, now)));
@@ -584,7 +622,7 @@ impl Settling {
                     wanted.extend(missing);
                 }
             }
-            draw.push((id, still * still * (3.0 - 2.0 * still)));
+            draw.push((id, eased(still)));
         }
         // Biggest gaps in the picture first.
         wanted.sort_by_key(|id| id.depth);

@@ -15,7 +15,7 @@ extends SceneTree
 ##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
 ## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
 ## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing),
-## detail=NUMBER (how many of its edges off ground gives way to finer pieces), slide=NUMBER (after the picture,
+## detail=NUMBER (how many of its edges off ground or belt rock gives way to finer pieces), slide=NUMBER (after the picture,
 ## detail becomes this, and ten more, NAME_0 to NAME_9, show finer ground settle; with --fixed-fps 10 they are 0.1 s apart).
 
 const RADIUS := {2: 200000.0, 3: 125000.0, 4: 90000.0}
@@ -188,13 +188,15 @@ func _take(w: PackedStringArray) -> void:
 	for part: Node3D in [world, caves, belt]:
 		part.position = eye
 	if words.has("slide"):  # so that it is all there when the film starts
-		ground.set_detail_level(float(words.slide), world.STONES_REACH[2], world.BOULDERS_REACH[2])
-		world.set_view(frame, at[0], at[1], at[2], seconds)
-		while int(world.surroundings.get("unfinished", 0)) > 0:
+		_detail(float(words.slide), w[1])
+		var steady := 0
+		while steady < 5:
 			await process_frame
-			world.set_view(frame, at[0], at[1], at[2], seconds)
+			for part: Node3D in [world, belt]:
+				part.set_view(frame, at[0], at[1], at[2], seconds)
+			steady = steady + 1 if int(world.surroundings.get("unfinished", 0)) + int(belt.surroundings.get("unfinished", 0)) == 0 else 0
 	if words.has("detail"):
-		ground.set_detail_level(float(words.detail), world.STONES_REACH[2], world.BOULDERS_REACH[2])
+		_detail(float(words.detail), w[1])
 	var quiet := 0
 	var rounds := 0
 	var waited := Time.get_ticks_msec()
@@ -232,12 +234,13 @@ func _take(w: PackedStringArray) -> void:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, w[0]], 0.92)
 	if words.has("slide"):
-		ground.set_detail_level(float(words.slide), world.STONES_REACH[2], world.BOULDERS_REACH[2])
+		_detail(float(words.slide), w[1])
 		for i in 10:
-			world.set_view(frame, at[0], at[1], at[2], seconds)
+			for part: Node3D in [world, belt]:
+				part.set_view(frame, at[0], at[1], at[2], seconds)
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/%s_%d.jpg" % [arg.out, w[0], i], 0.95)
-			print("%s_%d: %d pieces to come or to settle" % [w[0], i, int(world.surroundings.get("unfinished", 0))])
+			print("%s_%d: %d pieces to come or to settle" % [w[0], i, int(world.surroundings.get("unfinished", 0)) + int(belt.surroundings.get("unfinished", 0))])
 	RenderingServer.render_loop_enabled = false
 	for ship in ships:
 		ship.free()
@@ -245,6 +248,13 @@ func _take(w: PackedStringArray) -> void:
 	var s: Dictionary = world.surroundings
 	print("%s: time %.0f, altitude %.0f, dust %.2f, unfinished after %d rounds, cave %s, %.1f s, %.1f s a frame, %d draws, %d triangles" % [w[0], seconds, s.get("altitude", 0.0), s.get("dust", 0.0), rounds, caves.surroundings.get("cave", "no"), (Time.get_ticks_msec() - began) / 1000.0, (Time.get_ticks_msec() - start) / 1000.0 / drawn,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+
+
+func _detail(to: float, kind: String) -> void:
+	if kind == "rock":
+		belt.get_node("Rocks").detail = to
+	else:
+		ground.set_detail_level(to, world.STONES_REACH[2], world.BOULDERS_REACH[2])
 
 
 func _dir(lat: float, lon: float) -> Vector3:
