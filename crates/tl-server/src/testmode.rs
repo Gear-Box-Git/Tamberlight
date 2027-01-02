@@ -16,6 +16,9 @@ const GRANT: i64 = 10_000_000;
 const NEXT: &str = "story";
 /// Beside a raider of this kind, a name in `data/combat/raiders.ron`, who is beaten already.
 const BEATEN: &str = "beaten/";
+/// The same, some way off from her, and she has been left as a wreck.
+const WRECK: &str = "wreck/";
+const WRECK_OFF: f64 = 9_000.0;
 /// How far ahead a raider who runs is put, metres.
 const AHEAD: f64 = 8_000.0;
 /// Steps in which the sun is looked for, seconds.
@@ -204,8 +207,15 @@ impl<S: Storage> Game<S> {
         if to == NEXT {
             return self.go_on(who);
         }
+        if let Some(kind) = to.strip_prefix(WRECK) {
+            let her = self.go_to_beaten(who, kind)?;
+            self.leave_wreck(her);
+            let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+            let at = self.ships[&id].state.pose;
+            return self.put_ship(id, Berth::There(Pose { pos: at.pos + DVec3::Z * WRECK_OFF, ..at }));
+        }
         if let Some(kind) = to.strip_prefix(BEATEN) {
-            return self.go_to_beaten(who, kind);
+            return self.go_to_beaten(who, kind).map(drop);
         }
         let (foot, ship) = match to.strip_prefix("animal/") {
             Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
@@ -224,7 +234,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// To open space off Corrin, with a raider shot to a standstill within reach of the clamps.
-    fn go_to_beaten(&mut self, who: AccountId, kind: &str) -> Result<(), Refusal> {
+    fn go_to_beaten(&mut self, who: AccountId, kind: &str) -> Result<EntityId, Refusal> {
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
         let c = self.combat.as_ref().ok_or(Refusal::NotAllowed)?;
         // Away from whoever is still there from last time.
@@ -246,7 +256,7 @@ impl<S: Storage> Game<S> {
             }
             c.harm(id, her, 5.0);
         }
-        Ok(())
+        Ok(her)
     }
 
     /// To wherever the story in hand goes on.

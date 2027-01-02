@@ -3,7 +3,7 @@
 Things that happen to a place because of how the world is doing, and that everybody there has a part in. `crates/tl-server/src/events.rs` runs them, wherever the residents and the shops are on.
 
 - `events.ron`: each kind's cause, goal, length, what its two endings do, and its words.
-- `jobs.ron`: forms for the job that comes with it, the ports events can be at, and the goods they can be about.
+- `jobs.ron`: forms for the job that comes with it, the ports events can be at, and the goods they can be about. Also the job that comes with a wreck near a port, which is no event: see `crates/tl-server/src/wrecks.rs`.
 
 ## Kinds, for small talk
 

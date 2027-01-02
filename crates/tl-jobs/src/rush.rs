@@ -1,7 +1,8 @@
-//! Work that is on the boards only while an event is on: see `data/events` and `tl-server/src/events.rs`.
+//! Work that is on the boards only while an event is on: see `data/events` and `tl-server/src/events.rs`. And
+//! work about a wreck, for as long as she lies there: see `tl-server/src/wrecks.rs`.
 //! Both ends make the same jobs from the same forms, so only the key crosses the network.
 
-use crate::{Content, Danger, Goal, JobDef, Step, Verb, Work};
+use crate::{Content, Danger, Goal, JobDef, Prop, Step, Verb, Work};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -12,7 +13,21 @@ pub struct Forms {
     pub ports: Vec<Port>,
     load: Load,
     forms: BTreeMap<String, Form>,
+    wrecks: Wrecks,
 }
+
+/// The job of bringing in a wreck, for each port and each ship that raiders fly.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wrecks {
+    title: String,
+    summary: String,
+    /// By key in `data/ships`: what people call her, and the pay besides the prize money.
+    ships: BTreeMap<String, (String, i64)>,
+}
+
+/// What the steps of a wreck's job call her.
+pub const WRECK: &str = "wreck";
 
 /// A port that events can be at.
 #[derive(Clone, Debug, Deserialize)]
@@ -70,6 +85,9 @@ impl Forms {
                     out.insert(key(kind, &p.place, good), self.job(c, f, p, other, good)?);
                 }
             }
+            for (model, (name, pay)) in &self.wrecks.ships {
+                out.insert(key(WRECK, &p.place, model), self.wrecks.job(p, name, *pay));
+            }
         }
         Ok(out)
     }
@@ -83,44 +101,79 @@ impl Forms {
         let port = |p: &Port| c.sites[&p.site].station.clone();
         let low = name.to_lowercase();
         let words = |text: &str, good: &str| text.replace("{place}", &at.name).replace("{other}", &other.name).replace("{tonnes}", &tonnes.to_string()).replace("{good}", good);
-        let step = |goal, title: String, hint: &str| Step { goal, title, hint: hint.into(), say: None, optional: false, worth: 0 };
         let kg = tonnes as u32 * 1000;
         Ok(JobDef {
             title: words(&f.title, name),
             summary: words(&f.summary, &low),
-            work: Work::Trading,
-            grade: Default::default(),
-            open: false,
-            trial: false,
-            illegal: false,
-            trust: 0,
-            crew: 1,
-            ships: vec!["tern".into()],
-            client: at.client.clone(),
-            danger: Danger::Low,
-            good: String::new(),
-            crates: 0,
-            crates_at_step: 0,
             from: from.site.clone(),
             to: to.site.clone(),
-            pay: f.pay,
-            deposit: 0,
-            due_minutes: None,
-            late_loses: 0,
-            damage_loses: 0,
-            expires_minutes: Some(240),
-            once: false,
-            after: None,
-            paid_by_mint: false,
-            setup: vec![],
-            mishaps: vec![],
-            score: None,
             steps: vec![
                 step(Goal::Do(Verb::Buy, good.into(), kg), format!("Buy {tonnes} tonnes of {low}"), "Open the shop at the port and have it put in your ship."),
                 step(Goal::Leave(port(from)), format!("Leave {}", from.name), "Call the tower, then lift off."),
                 step(Goal::Land(port(to)), format!("Land at {}", to.name), "Call the tower for a pad and put the gear down."),
                 step(Goal::Do(Verb::Sell, good.into(), kg), format!("Sell it at {}", to.name), "Open the shop, choose What you have and sell it."),
             ],
+            ..plain(at, Work::Trading, f.pay)
         })
+    }
+}
+
+impl Wrecks {
+    fn job(&self, at: &Port, name: &str, pay: i64) -> JobDef {
+        let words = |text: &str| text.replace("{place}", &at.name).replace("{ship}", name);
+        let deed = |verb| Goal::Do(verb, WRECK.into(), 1);
+        JobDef {
+            title: words(&self.title),
+            summary: words(&self.summary),
+            // She is there already.
+            setup: vec![Prop { tag: WRECK.into(), what: key(WRECK, &at.place, name), at: at.site.clone(), count: 1 }],
+            steps: vec![
+                step(deed(Verb::Reach), format!("Find the wrecked {name}"), "Lift off and fly to the marker. She lies still, so slow down in good time."),
+                step(deed(Verb::Clamp), "Clamp on to her".into(), "Mark her as your target, come close and slow, then clamp on."),
+                step(deed(Verb::Take), "Sit down at her controls".into(), "Float across, cut her door if it is locked, and go to her cockpit. What is in her hold is yours."),
+                step(deed(Verb::Arrive), "Bring her to a port".into(), "Keep her on your clamps and fly up to the port, or let go and land her yourself. The prize money is paid as well."),
+            ],
+            ..plain(at, Work::Salvage, pay)
+        }
+    }
+}
+
+fn step(goal: Goal, title: String, hint: &str) -> Step {
+    Step { goal, title, hint: hint.into(), say: None, optional: false, worth: 0 }
+}
+
+/// A job for this port's client, without words or steps, that begins and ends there.
+fn plain(at: &Port, work: Work, pay: i64) -> JobDef {
+    JobDef {
+        title: String::new(),
+        summary: String::new(),
+        work,
+        grade: Default::default(),
+        open: false,
+        trial: false,
+        illegal: false,
+        trust: 0,
+        crew: 1,
+        ships: vec!["tern".into()],
+        client: at.client.clone(),
+        danger: Danger::Low,
+        good: String::new(),
+        crates: 0,
+        crates_at_step: 0,
+        from: at.site.clone(),
+        to: at.site.clone(),
+        pay,
+        deposit: 0,
+        due_minutes: None,
+        late_loses: 0,
+        damage_loses: 0,
+        expires_minutes: Some(240),
+        once: false,
+        after: None,
+        paid_by_mint: false,
+        setup: vec![],
+        mishaps: vec![],
+        score: None,
+        steps: vec![],
     }
 }

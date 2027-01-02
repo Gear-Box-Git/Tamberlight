@@ -31,6 +31,11 @@ pub fn goods_carried() -> BTreeSet<String> {
     all.kinds.values().chain([&trader]).flat_map(|k| &k.hold).map(|(good, _)| good.clone()).collect()
 }
 
+/// Every ship that raiders fly, by key in `data/ships`.
+pub fn raider_models() -> BTreeSet<String> {
+    RaiderData::builtin().kinds.values().map(|k| k.model.clone()).collect()
+}
+
 impl Combat {
     /// Whether this is a raider that lies dead in space, or has nobody left to fly her, or a freighter
     /// that stopped for players, so that she can be clamped on to.

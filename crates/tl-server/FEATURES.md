@@ -195,6 +195,8 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 
 `src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.
 
+`src/wrecks.rs` puts the job of bringing in a wreck on the boards for as long as she lies within 400 km of a port, and ends it without blame when she is gone. Its words and pay are under `wrecks` in `data/events/jobs.ron`, one row for each ship raiders fly: a new raider's ship needs a row there, or her wreck has no job.
+
 ## Tests that every feature needs
 
 - With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.

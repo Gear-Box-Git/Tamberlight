@@ -73,7 +73,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **COR-002** **[STEP 1]** First and third person views. _Accept:_ Player can switch view on foot and in the ship; every step 1 action works in both. (step 1; brief vision)
 - [ ] **COR-003** **[STEP 1]** New player gets a small ship and a guided first job, which they choose. _Accept:_ A fresh account with no outside help finishes the first job in every starting ship and is paid. (step 1; brief core loop, changed by Stephen)
 - [ ] **COR-004** Full loop: take job or spot shortage, fit, fly, work, repair, get paid, improve. _Accept:_ A bot completes the loop three times and each run ends with higher trust or better gear. (step 3; brief core loop)
-- [ ] **COR-005** Wrecks, shortages and battles persist and create the next jobs. _Accept:_ After a forced shortage and a forced wreck, matching jobs appear on boards without manual seeding. (step 5; brief vision)
+- [x] **COR-005** Wrecks, shortages and battles persist and create the next jobs. _Accept:_ After a forced shortage and a forced wreck, matching jobs appear on boards without manual seeding. (step 5; brief vision) _Evidence:_ `crates/tl-server/tests/events.rs`: `a_shortage_brings_an_event_and_a_job_that_nobody_put_there`. `crates/tl-server/tests/boarding.rs`: `a_wreck_near_a_port_puts_a_job_on_the_boards`, `the_job_of_a_wreck_ends_with_her`.
 - [ ] **COR-006** One finished, dense star system. _Accept:_ All bodies in WLD are reachable on one shard and no area is marked unfinished. (step 5; brief vision; #compare)
 - [ ] **COR-007** **[STEP 1]** Grounded industrial look, never cartoonish. _Accept:_ Independent reviewer matches captures to the style guide with no "cartoonish" finding. (step 1; brief vision)
 

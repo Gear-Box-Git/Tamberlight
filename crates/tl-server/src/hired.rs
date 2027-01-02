@@ -59,7 +59,7 @@ impl<S: Storage> Game<S> {
         self.flown_by(job).map(|(_, s)| s).or_else(|| self.holder_for(job.id))
     }
 
-    fn deed(&mut self, job: u64, verb: Verb, target: &str) {
+    pub(super) fn deed(&mut self, job: u64, verb: Verb, target: &str) {
         let Some(who) = self.jobs.job(job).map(|j| j.leader) else { return };
         if let Err(e) = self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, target, 1) {
             log("a fight for a job", e);
