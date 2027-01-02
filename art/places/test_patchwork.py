@@ -42,8 +42,8 @@ class Walls(unittest.TestCase):
         q = [(0, 0, 0), (8, 0, 0), (8, 4, 0), (0, 4, 0)]
         kw = dict(course=2, wide=(2, 4), studs=0)
         bare, held = Mesh(), Mesh()
-        O.armour(bare, q, np.random.default_rng(1), **kw)
-        O.armour(held, q, np.random.default_rng(1), heads=0.02, **kw)
+        O.armour(bare, q, np.random.default_rng(1), heads=0, **kw)
+        O.armour(held, q, np.random.default_rng(1), **kw)
         count = lambda m: sum(len(np.asarray(p[0]).reshape(-1, 3)) for ps in m.parts.values() for p in ps)
         self.assertGreater(count(held), count(bare))
 

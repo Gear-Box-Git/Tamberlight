@@ -253,7 +253,8 @@ def hangar(p):
             a, b = edge[i], edge[i + 1]
             for z in (-0.27, 0.27):
                 off = 0.35 if up_ else -0.35
-                d.beam("yellow" if i % 2 else "black", (a[0], a[1] + off, z), (b[0], b[1] + off, z), 0.45, 0.05 + 0.012 * (i % 2), bevel=0)
+                y0, y1 = a[1] + off, b[1] + off
+                d.prism("yellow" if i % 2 else "black", [(a[0], -y0 - 0.28), (b[0], -y1 - 0.28), (b[0], -y1 + 0.28), (a[0], -y0 + 0.28)], 0.06, (0, 0, 0.24 if z > 0 else -0.3), rx(90))
         lo, hi = (5.5, MH + 0.8) if up_ else (-0.5, 5.5)
         d.collide((2 * HX, hi - lo, 0.84), (0, (hi + lo) / 2, 0))
         p.moving(name, "bay", d, (0, 0, HZ0 + 0.8), (0, 5.9 if up_ else -6.6, 0), 9.0, radius=4.0, use_at=(-19.5, 0, HZ0 + 5))

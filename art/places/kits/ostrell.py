@@ -98,10 +98,11 @@ def on_quad(q, s, t):
     return (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t
 
 
-def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly", miss=0.0, heads=0.0):
+def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly", miss=0.0, heads=None):
     """Cover a flat face with courses of uneven plates. `q` is bottom left, bottom right, top right, top left
     seen from outside. `solid` adds colliders that thick, behind the face. `miss` is the share of plates gone.
-    `heads` is the radius of the screw heads round each plate, for faces people stand at."""
+    `heads` is the radius of the screw heads round each plate. Plates of the size people stand beside get them unasked."""
+    heads = (0.022 if course <= 2.4 else 0) if heads is None else heads
     q = [np.asarray(p, float) for p in q]
     R = quad_frame(q)
     n = R[:, 2]
@@ -565,6 +566,23 @@ def turret(m, r=5.0, barrel=17.0, twin=True):
             n *= np.sign(n @ (q.mean(0) - [0, q[:, 1].mean(), 0])) / np.linalg.norm(n)
             m.add(mat, q, np.tile(n, (4, 1)), [(0, 0), (3, 0), (3, 2), (0, 2)], [(0, 1, 2), (0, 2, 3)], c * (0.8 + 0.05 * (i % 4)))
 
+    def heads(lo, hi, paint, rad, pitch=0.55, inset=0.14):
+        """Screws round every facet, and a dark joint down each corner."""
+        mat, c = mc(paint)
+        for i in range(8):
+            q = np.array([lo[i], lo[(i + 1) % 8], hi[(i + 1) % 8], hi[i]])
+            n = np.cross(q[1] - q[0], q[3] - q[0])
+            n *= np.sign(n @ (q.mean(0) - [0, q[:, 1].mean(), 0])) / np.linalg.norm(n)
+            mid = q.mean(0)
+            d = mid - q
+            e = q + d / np.linalg.norm(d, axis=1, keepdims=True) * inset * 1.5
+            for j in range(4):
+                a, b = e[j], e[(j + 1) % 4]
+                k = max(1, round(np.linalg.norm(b - a) / pitch))
+                for t in range(k):
+                    m.cyl("steel", rad, rad * 0.45, a + (b - a) * t / k, O.align_y(n), seg=6, color=0.75)
+            m.rod("black", q[0], q[3], 0.012, seg=5)
+
     def cap(p, paint):
         mat, c = mc(paint)
         m.add(mat, p, np.tile([0, 1, 0], (8, 1)), p[:, [0, 2]], [(0, i, i + 1) for i in range(1, 7)], c)
@@ -577,6 +595,16 @@ def turret(m, r=5.0, barrel=17.0, twin=True):
     facets(lo, md, "belly")
     facets(md, hi, "grey")
     cap(hi, "grey")
+    heads(md, hi, "grey", 0.03)
+    heads(lo, md, "belly", 0.022)
+    m.lathe("rubber", [(r * 0.86, 0.0), (r * 0.9, 0.0), (r * 0.88, 0.1), (r * 0.84, 0.1)], (0, 0.9 * k, 0), ry(0), seg=32)  # seal the house turns on
+    for s in (-1, 1):  # lifting eyes, and a grab rail up to the sight
+        O.torus(m, "steel_satin", 0.11 * k, 0.025 * k, (s * r * 0.3, 4.06 * k, r * 0.18), ry(90), 20, 8)
+    # crew hatch on the roof, with hinges, a grip and a lock
+    m.cyl("steel_dark", 0.44 * k, 0.07 * k, (-r * 0.16, 3.98 * k, -r * 0.12), seg=28, bevel=0.015)
+    for x in (-0.18, 0.18):
+        bx(m, "belly", (0.09 * k, 0.1 * k, 0.2 * k), (-r * 0.16 + x * k, 4.03 * k, -r * 0.12 - 0.42 * k), bevel=0.008)
+    m.tube("steel_satin", [(-r * 0.16 - 0.14 * k, 4.04 * k, -r * 0.1), (-r * 0.16 - 0.14 * k, 4.13 * k, -r * 0.1), (-r * 0.16 + 0.14 * k, 4.13 * k, -r * 0.1), (-r * 0.16 + 0.14 * k, 4.04 * k, -r * 0.1)], 0.013, 8)
     for x in ((-0.85, 0.85) if twin else (0,)):
         x *= k
         bx(m, "belly", (1.0 * k, 1.1 * k, 2.2 * k), (x, 2.7 * k, r * 0.62), rx(-4), bevel=0.06)

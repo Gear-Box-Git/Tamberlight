@@ -107,7 +107,8 @@ def ramparts(p, g):
             bx(d, "grey", (1.5, 2.9, 0.12), (-3.6 + 1.8 * i, 1.72, z), bevel=0.04)
         e = teeth(-GATE, GATE, 1.7, 6, 0.4)
         for i in range(12):
-            d.beam("yellow" if i % 2 else "black", (*e[i], z * 1.3), (*e[i + 1], z * 1.3), 0.3, 0.03 + 0.012 * (i % 2), bevel=0)
+            (a, u), (b, v) = e[i], e[i + 1]  # a bar welded across the plates, mitred where it turns and cut flush with the gate
+            d.prism("yellow" if i % 2 else "black", [(a, -u - 0.2), (b, -v - 0.2), (b, -v + 0.2), (a, -u + 0.2)], 0.12, (0, 0, 0.195 if z > 0 else -0.315), rx(90))
     d.collide((2 * GATE, 3.45, 0.66), (0, 1.72, 0))
     p.moving("bay_gate", "bay", d, (0, 0, -A + 2.6), (2 * GATE + 0.3, 0, 0), 6.0, radius=5.5, use_at=(3.4, 0, -A + 6.2))
 
