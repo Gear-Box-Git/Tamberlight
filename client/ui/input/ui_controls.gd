@@ -9,6 +9,7 @@ extends Node
 signal device_changed(device: String)
 
 const LEVER_SPEED := 2.5 ## of the whole engine lever, per second while its key is held
+const LEAST_LIMIT := 5.0 ## m/s: with less, a ship could seem broken
 const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pixels is all the way
 const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const AROUND_RETURN := 5.0 ## how fast the view settles back after looking around, per second
@@ -17,7 +18,6 @@ const ZOOM_STEP := 1.15
 const TWICE_MS := 350 ## pressing "look around" again within this puts the view straight again
 const NEARLY := 0.05 ## a view let go this close to straight ahead, radians, goes back to it
 const KEEP_S := 1.0 ## a view is saved once it has been still this long
-const LEAST_LIMIT := 5.0 ## m/s: with less, a ship could seem broken
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
@@ -358,6 +358,8 @@ func _save_view() -> void:
 
 
 func _pressed(id: String) -> void:
+	if id == "autoland":
+		cruise = false
 	match id:
 		"look_around":
 			_straighten = stays() and _turned < NEARLY and Time.get_ticks_msec() - _around_ms < TWICE_MS
@@ -379,9 +381,7 @@ func _pressed(id: String) -> void:
 		"gear": gear_down = not gear_down
 		"panels": panels_open = not panels_open
 		"lift_engines": lift_engines = not lift_engines
-		"autoland":
-			autoland = not autoland
-			cruise = false
+		"autoland": autoland = not autoland
 		"dampeners":
 			if not blocked and (context == "pilot" or floating):
 				dampeners = not dampeners

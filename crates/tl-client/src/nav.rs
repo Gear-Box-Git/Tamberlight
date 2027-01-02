@@ -223,14 +223,6 @@ pub fn open_ground(view: &View, ship: &ShipState) -> Value {
     v
 }
 
-/// The same, but a ship on or close above a town's pads is at the town, though it is measured from the moon.
-pub fn town_at(view: &View, at: Pose) -> Option<u16> {
-    let b = body_at(view, at)?;
-    let town = view.bodies().iter().filter(|t| moon(view, t.id) == Some(b)).map(|t| t.id);
-    let near = |t: &u16| view.seen_from(at, FrameId::Body(*t)).is_some_and(|p| p.pos.length() < HERE);
-    Some(town.into_iter().find(near).unwrap_or(b))
-}
-
 /// The body whose tower answers here, or -1.
 fn tower_at(view: &View, here: &str) -> i64 {
     let named = |id: &u16| view.name(*id).is_some() && on_map(view, *id) == here;
@@ -263,6 +255,14 @@ pub fn body_at(view: &View, at: Pose) -> Option<u16> {
         Some(FrameId::Body(b)) => Some(b),
         _ => view.pulled_by(at),
     }
+}
+
+/// The same, but a ship on or close above a town's pads is at the town, though it is measured from the moon.
+pub fn town_at(view: &View, at: Pose) -> Option<u16> {
+    let b = body_at(view, at)?;
+    let town = view.bodies().iter().filter(|t| moon(view, t.id) == Some(b)).map(|t| t.id);
+    let near = |t: &u16| view.seen_from(at, FrameId::Body(*t)).is_some_and(|p| p.pos.length() < HERE);
+    Some(town.into_iter().find(near).unwrap_or(b))
 }
 
 /// A body's id on the map, where a town or an outpost on a moon is part of that moon.
