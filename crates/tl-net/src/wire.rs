@@ -368,7 +368,9 @@ pub(crate) const MAX_LABEL: usize = 128;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
-    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    // Nothing that turns the text round or cannot be seen either.
+    let hidden = |c: &char| matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    let name: String = name.chars().filter(|c| !c.is_control() && !hidden(c)).collect();
     let name = name.trim();
     (!name.is_empty() && name.len() <= MAX_NAME).then(|| name.to_string())
 }
@@ -468,6 +470,12 @@ fn social_ok(ask: &SocialAsk) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_hides_in_a_name() {
+        assert_eq!(clean_name(" \u{202e}A\u{200b}nn\n").as_deref(), Some("Ann"));
+        assert_eq!(clean_name("\u{200b}"), None);
+    }
 
     #[test]
     fn names_of_clothes_are_kept_short() {

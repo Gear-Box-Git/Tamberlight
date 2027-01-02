@@ -8,7 +8,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
 use tl_market::MarketSpec;
-use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::{scene, Built};
 use tl_world::body;
 
@@ -30,7 +30,7 @@ fn open(disk: &MemoryStorage) -> G {
     g.start = Start::Flat;
     g.data = Some(data);
     g.market = Some(MarketSpec::standard());
-    for p in Preview::OPEN {
+    for p in Preview::open_in(Kind::Solo) {
         g.turn_on(p).unwrap();
     }
     g.join(ANN, "Ann").unwrap();
