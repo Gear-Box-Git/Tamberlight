@@ -38,10 +38,9 @@ The world stops when you leave and goes on from the same moment. It does not sto
 | Bounties, piracy, marshals | NPC outlaws, traders and marshals. You can take any side |
 | Hired soldier, large battles | NPC ships fill both sides, by the normal ship rules |
 | Races | NPC racers, and your own best times |
-| Companies | You can found one for its bank, hangar and paint. Ranks have nobody to give them to |
 | Company wars | Against NPC companies, with the same signing, goal, end date and stakes |
-| Mentors | The guide from the first delivery. Mentor rewards stay multiplayer only |
-| Parties, matching, voice | Not shown |
+| Mentors | The guide from the first delivery. Mentors and their rewards are multiplayer only |
+| Friends, parties, companies, matching, voice | Not shown |
 | Server events | Run at a size for one player, from the state of your own world |
 
 A job that cannot be finished alone must not be offered in single player. `local_state()` has `solo`, which `UiState` carries, for screens that need to know.

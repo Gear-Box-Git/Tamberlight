@@ -13,8 +13,8 @@ use tl_combat::{Tell, To};
 use tl_sim::{alongside, cabin::CabinDoor, Alongside};
 
 /// Room between the two hulls, about, and how fast they may pass each other, to clamp on: metres and m/s.
-const NEAR: f64 = 80.0;
-const SLOW: f64 = 30.0;
+pub(super) const NEAR: f64 = 80.0;
+pub(super) const SLOW: f64 = 30.0;
 /// The clamps draw a ship in at about this speed, m/s, and never in less than this many seconds.
 const DRAW: f64 = 12.0;
 const LEAST: f64 = 4.0;

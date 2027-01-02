@@ -27,7 +27,6 @@ Q = lambda y, z, port=False: HULL.q_at(S(y), z, port)
 CAST = K.CAST
 LIFT = .45                                                       # how far armour stands off the frame
 DOOR_IN, DOOR_OUT = LIFT+.34, LIFT+.92                            # inner and outer face of the hangar doors, clear of the armour
-DEAD = pal("#14171A", .4)                                       # a window with nobody behind it
 GONE = []                                                        # plates the wreck has lost, as (s0, s1, q0, q1)
 HELD = [(-43.7, 21.5, -14.4), (16.4, -47.1, 14.5), (-7.4, 67.2, 11.5), (17, 28, 14)]    # fittings whose plate has held
 
@@ -96,16 +95,8 @@ def inside(x, y, o):
     return hit
 
 
-def lamps(wreck):
-    """What is behind the windows. In the wreck nearly all are dark; a few by the hangar still have power."""
-    if not wreck:
-        return "lightwarm"
-    rng = np.random.default_rng(31)
-    return lambda o: "lightwarm" if rng.random() < .22*max(0, 1-abs(o[1]+30)/45) else DEAD
-
-
 def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04):
-    """Rows of small lit windows on a flat face (corners as you see it, bottom left first). mat: a material, or a function of the place."""
+    """Rows of small lit windows on a flat face (corners as you see it, bottom left first)."""
     a, b, c, d = (np.asarray(q, float) for q in quad)
     n = np.cross(b-a, d-a)
     n /= np.linalg.norm(n)
@@ -124,12 +115,12 @@ def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06
 
 def pane(m, o, r, u, n, size, mat):
     w, h = size[0]/2, size[1]/2
-    m.add([o+r*a*w+u*b*h for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], mat(o) if callable(mat) else mat)
+    m.add([o+r*a*w+u*b*h for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], mat)
     if fine():                                                   # frame round each, let into the armour
         m.join(FRAME(w, h, n, r, u, o))
 
 
-def side_windows(m, y0, y1, rows, port, seed, fits, mat, every=3.1, size=(1.0, .62), skip=.18):
+def side_windows(m, y0, y1, rows, port, seed, fits, mat="lightwarm", every=3.1, size=(1.0, .62), skip=.18):
     """Rows of windows on the armour of the hull's side. One without a plate all round it moves a little, or is left out."""
     rng, lo, hi = np.random.default_rng(seed), HULL.cq(3, port), HULL.cq(4, port)
     k = int((y1-y0)*.92/every)
@@ -274,12 +265,12 @@ def legs_and_lift(ship):
 
 def tower(ship, wreck):
     """Two armoured steps, then the bridge with a window band all the way round."""
-    out, lit, lamp = ship.outside, ship.part("windows_tower"), lamps(wreck)
+    out, lit = ship.outside, ship.part("windows_tower")
     for k, (lo, hi, z0, z1, top, nose) in enumerate(TIERS):
         out.join(O.wedge(lo, hi, z0, z1, "armour", 3.0, top, nose, .5))
         fs, rim = faces(lo, hi, z0, z1, top, nose, .5)
         for i, (n, q) in enumerate(fs.items()):
-            windows(lit, q, (.36, .74), 2.4, seed=40+k*10+i, skip=.22, mat=lamp)
+            windows(lit, q, (.36, .74), 2.4, seed=40+k*10+i, skip=.22)
         if detail() < 2:
             for a, b in zip(rim, rim[1:]+rim[:1]):
                 out.join(O.beam(a, b, .4, O.DGREY))
@@ -317,7 +308,7 @@ def tower(ship, wreck):
             mid0, mid1 = q[0]+(q[1]-q[0])*t, q[3]+(q[2]-q[3])*t
             g, r = ([mid0, q[1], q[2], mid1], [q[0], mid0, mid1, q[3]]) if n == "right" else ([q[0], mid0, mid1, q[3]], [mid0, q[1], q[2], mid1])
             out.add(r, [(0, 1, 2, 3)], "armourdark")
-            windows(lit, r, (.5,), 2.2, seed=77, mat=lamp)
+            windows(lit, r, (.5,), 2.2, seed=77)
             q = g
         out.add(q, [(0, 1, 2, 3)], "glass")
         if detail() < 2:
@@ -394,11 +385,11 @@ def guns(ship):
 
 def details(ship, wreck):
     out, h = ship.outside, HULL
-    lit, fits, lamp = ship.part("windows_hull"), on_plate(wreck), lamps(wreck)
+    lit, fits = ship.part("windows_hull"), on_plate(wreck)    # lit in the wreck too: "Lights Still On" in data/stories is about that
     for port in (False, True):
         for y0, y1, rows, k in ((-126, -82, (.22, .62), 1), (-78, 40, (.22, .62, .84), 2), (46, 58, (.3, .66), 3)):
             for ya, yb in ((-78, -65), (-29, 40)) if wreck and port and k == 2 else ((y0, y1),):    # none where the hole is
-                side_windows(lit, ya, yb, rows, port, k+10*port, fits, lamp)
+                side_windows(lit, ya, yb, rows, port, k+10*port, fits)
     # crew ladder up the port side by the lock, with the painted plate beside it
     if detail() < 2:
         for y in (22.3,):

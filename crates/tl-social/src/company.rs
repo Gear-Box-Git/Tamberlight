@@ -3,7 +3,7 @@
 //! A company owns things under its own ledger account, so its bank is that account's wallet and its
 //! hangar is whatever that account holds.
 
-use crate::{good_key, good_name, Change, Ctx, Notice, Social, SocialError};
+use crate::{alike, good_key, good_name, Change, Ctx, Notice, Social, SocialError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{msg::Refusal, social::{Asking, Right}, AccountId, ItemId};
@@ -100,9 +100,8 @@ impl Social {
             if s.company_of(who).is_some() {
                 return Err(Refusal::Busy);
             }
-            let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
             let tag_fine = (2..=5).contains(&tag.len()) && tag.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-            if !good_name(name, 3, 32) || !tag_fine || s.companies.values().any(|x| same(&x.name, name) || x.tag == tag) {
+            if !good_name(name, 3, 32) || !tag_fine || s.companies.values().any(|x| alike(&x.name, name) || x.tag == tag) {
                 return Err(Refusal::Invalid);
             }
             let id = ctx.id();
