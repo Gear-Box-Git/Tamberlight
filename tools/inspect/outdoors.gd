@@ -9,7 +9,8 @@ extends SceneTree
 ##   NAME cave NUMBER X Y Z HEADING PITCH       in a cave's own frame; heading from +X towards +Z; the suit lamp is on
 ##   NAME space FRAME X Y Z TX TY TZ            from a point to another, in a body's or station's own axes; -1 is the system
 ##   NAME rock LEAST MOST ABOVE SIDE OFF        a belt rock by radius, from so many radii above it (see belt_lab.gd)
-##   NAME site SCENE X Y Z HEADING PITCH        at an outpost, which is built there; heading from its own -Z to +X
+##   NAME site SCENE X Y Z HEADING PITCH        at an outpost, which is built there; heading from its own -Z to +X;
+##                                              or at corrin_ring, all of it, from its hub's own axes
 ##   NAME ship MODEL AROUND ABOVE LENGTHS       a ship in open space, shut and stowed, from so many of its lengths off: AROUND 0 is its
 ##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
 ## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
@@ -122,7 +123,7 @@ func _take(w: PackedStringArray) -> void:
 				seconds = _when(frame, Vector3(at[0], at[1], at[2]).normalized(), float(words.sun))
 		"space", "site":
 			if w[1] == "site":
-				frame = ground.site(w[2])
+				frame = 5 if w[2] == "corrin_ring" else int(ground.site(w[2]))
 				var a := deg_to_rad(n[3])
 				var b := deg_to_rad(n[4])
 				look = Vector3(sin(a) * cos(b), sin(b), -cos(a) * cos(b))
@@ -132,12 +133,19 @@ func _take(w: PackedStringArray) -> void:
 					for old: String in built:
 						built[old][0].queue_free()
 					built.clear()
-					var place := Place.new()
-					place.place = w[2]
-					root.add_child(place)
-					place.show_group("standin_terrain", false)
-					place.show_group("standin_ship", false)
-					built[w[2]] = [place, frame]
+					if w[2] == "corrin_ring":
+						var ring := CorrinRing.new()
+						root.add_child(ring)
+						ring.set_time(seconds)
+						ring.look_from(Vector3(n[0], n[1], n[2]))
+						built[w[2]] = [ring, frame]
+					else:
+						var place := Place.new()
+						place.place = w[2]
+						root.add_child(place)
+						place.show_group("standin_terrain", false)
+						place.show_group("standin_ship", false)
+						built[w[2]] = [place, frame]
 				if words.has("sun"):
 					seconds = _when(frame, Vector3.UP, float(words.sun))
 			else:
