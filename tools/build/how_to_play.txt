@@ -35,7 +35,10 @@ You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, a
 a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:
 small ones cost a fine, and for the worst you are wanted. Then guards come on foot and patrol ships
 in space. Hold still and you are taken to the mine on Hale to work off your sentence, or pay the
-fines on the Law page. Nobody can fire a ship's guns close to Corrin or Vantry.
+fines on the Law page. Now and then a patrol ship scans you as you fly, and stops you if your hold
+looks wrong: hold still and answer with 1 to 4. Fly on, and it fires. To work for the law yourself,
+join the marshals beside a guard and start a shift on the Law page, which also lends you a ship.
+Nobody can fire a ship's guns close to Corrin or Vantry.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,

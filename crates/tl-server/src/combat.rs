@@ -357,7 +357,7 @@ impl<S: Storage> Game<S> {
             Happened::Lost { ship } => {
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
-                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner).or(self.lent_to(ship))) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
                 self.bring_home(ship);

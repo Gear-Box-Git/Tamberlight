@@ -199,7 +199,7 @@ impl Hull {
             tube_lock: 0.0,
             launch_tube: false,
             quiet: FRESH,
-            fired: FRESH,
+            fired: 1e3,
             hurt_by: BTreeMap::new(),
             docked: false,
             beyond: None,

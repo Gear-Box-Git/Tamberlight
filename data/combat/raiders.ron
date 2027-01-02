@@ -15,6 +15,7 @@
     // The police's ships. Which of them come for somebody is in crates/tl-server/src/patrols.rs.
     patrols: {
         "picket": (model: "stoat", names: ["Fair Warning", "Due Notice", "Plain Sight", "Good Order", "Second Reading", "Steady Hand"], crew: 1, hand: 0.022, bounty: 0, style: Circle, nerve: 0.0, rest: 1.1, dodge: 4.0),
+        "warship": (model: "patience", names: ["Rule of Law", "Last Resort", "Full Weight"], crew: 8, hand: 0.03, bounty: 0, style: Stand, nerve: 0.0, rest: 1.4, dodge: 8.0),
         "gunship": (model: "mastiff", names: ["Without Prejudice", "Final Demand", "Long Arm", "Called to Order"], crew: 4, hand: 0.026, bounty: 0, style: Stand, nerve: 0.0, rest: 1.0, dodge: 5.0),
     },
     // By how much of a match for them the players are: people crewing ships nearby.
