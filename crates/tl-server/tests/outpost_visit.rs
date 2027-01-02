@@ -302,7 +302,7 @@ fn whoever_is_shot_at_sill_camp_wakes_in_its_clinic() {
             _ => None,
         })
     });
-    assert_eq!(woke.as_deref(), Some("Noor's clinic at Sill Camp"));
+    assert_eq!(woke.as_deref(), Some("the clinic at Sill Camp"));
 }
 
 /// The bunks at Sill Camp were once given out as homes too, and a third of the players woke on the ice.

@@ -144,6 +144,16 @@
             (place: "bay_large", area: [Volume("interior_bay")], crates: (-20.0, 0.0, 108.5)),
         ],
     ),
+    "corrin_hall.freight": (
+        place: "corrin_hall",
+        area: [Volume("freight_floor")],
+        crates: (10.15, 0.55, -15.6),
+    ),
+    "harrow_depot.dock": (
+        place: "harrow_depot",
+        area: [Volume("drop_dock_1"), Volume("drop_dock_2"), Volume("drop_dock_3"), Volume("drop_dock_4")],
+        crates: (-6.0, 1.2, 12.5),
+    ),
     // Beside the pads of the outposts, where there is room. Worked out with
     // `cargo run -p tl-sim --example pad_spots`; tests/outpost_shops.rs in tl-server tries them all.
     "ostrell_canyon_fort.pad": (
