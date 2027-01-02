@@ -19,7 +19,9 @@ fn a_full_hall_opens_a_copy_at_every_port_and_its_hangars_do_not() {
     g.start = Start::Hall;
     g.hall_holds(2);
     let who: Vec<_> = (0..4).map(|i| AccountId(3_500 + i)).collect();
-    who.iter().for_each(|a| drop(g.join(*a, &format!("Guest {}", a.0)).unwrap()));
+    for a in &who {
+        g.join(*a, &format!("Guest {}", a.0)).unwrap();
+    }
     assert_eq!(ride::halls().count(), 9);
     for hall in ride::halls() {
         let b = &scene()[hall];
