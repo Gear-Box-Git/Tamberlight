@@ -53,6 +53,9 @@ pub enum TestAsk {
     Scar,
     /// Something goes wrong with your ship, to fly her with.
     Trouble(Trouble),
+    /// A rover of this model, a key into `data/vehicles`, right in front of you on foot. `load` puts
+    /// a crate of this good on its bed.
+    Rover { model: String, load: Option<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

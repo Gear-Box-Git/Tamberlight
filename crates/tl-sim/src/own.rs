@@ -9,6 +9,7 @@ use tl_foot::FootState;
 pub enum Own {
     Ship { id: EntityId, state: Box<ShipState>, wick: Option<Box<Fitted>> },
     Person { id: EntityId, state: Box<FootState> },
+    Rover { id: EntityId, state: Box<crate::rover::RoverState> },
 }
 
 impl Own {

@@ -1,0 +1,5 @@
+// Ground vehicles sold by the ship seller at Corrin Ring. Prices are in-game credits and nothing else. `about` is
+// what the buyer reads.
+[
+    (model: "cob", price: 12000, about: "Two seats, a battery and a bed for one crate of up to 80 cm. Goes up the cargo ramp of a Tern, a Relay, a Shoal, a Gannet or a Commons."),
+]

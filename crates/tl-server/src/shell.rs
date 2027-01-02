@@ -162,6 +162,11 @@ impl<S: Storage> Game<S> {
         self.ships.iter().filter(|(id, s)| s.along == Some(item) && **id != lead).map(|(id, _)| *id).collect()
     }
 
+    /// How far those that go along may be from a ship, metres. Nothing for one that burns alone.
+    pub(super) fn shell_width(&self, lead: EntityId) -> f64 {
+        if self.followers(lead).is_empty() { 0.0 } else { KEEP }
+    }
+
     /// The speed of the slowest drive among a ship and those that go along.
     pub(super) fn pace(&self, lead: EntityId) -> f64 {
         let all = self.followers(lead).into_iter().chain([lead]);
@@ -286,6 +291,7 @@ impl<S: Storage> Game<S> {
             (None, None) => self.left_out(id, ShellEnd::CalledOff),
             (None, Some(b)) => {
                 if let (Some(_), Some(lead)) = (b.elapsed, lead) {
+                    self.keep_clear_of_nets(lead); // first, so that all take the same way round
                     if let Err(why) = self.light_beside(id, lead) {
                         self.left_out(id, why);
                     }

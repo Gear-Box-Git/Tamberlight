@@ -705,7 +705,8 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     let square = state.pose.forward().dot(ahead) > 0.998 && state.pose.up().dot(up) > 0.998;
     let lined_up = square && side.length() < DOOR_OFF && (height - door_feet(spec)).abs() < 0.5 && state.visible.gear >= 1.0;
     // Once its tail is in the doorway there is no turning back for a small push off the line.
-    let inside = far < pad.door + half && side.length() < 3.0;
+    // Far behind it, over it or under it, it is as much outside as anywhere.
+    let inside = far < pad.door + half && far > -half && side.length() < 3.0 && height.abs() < 10.0;
     let over_pad = far.abs() < 0.6 && side.length() < 0.6 && vel.reject_from_normalized(up).length() < 0.4;
     let beside = far < gate - 10.0;
     let via = env.around.via.filter(|_| !inside);

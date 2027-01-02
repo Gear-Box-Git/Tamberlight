@@ -24,6 +24,13 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
+### Outposts
+
+- `notices.rs`: what the screens at weather posts, relays and radios say. On for everyone.
+- `fight/beds.rs`: every bed at an outpost is a bunk, and `wards` in `data/fight/fight.ron` says which are clinics, or the one hospital. Nobody wakes in one unless they lay down there last, or died close to a clinic. They go on with `fight`.
+- `depots.rs`: a tug takes people's own crates between the Harrow depot and Corrin's freight floor. On for everyone.
+- `vault.rs`: the keys and the vault of False Bottom, where no law and no tax reaches. On for everyone. `data/jobs` knows nothing of it: the crates are made like those out of a seam.
+
 ### Bases and crafting
 
 Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
@@ -200,3 +207,17 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 `src/game.rs` is shared by five threads. Keep each change to it small, put your hooks in one pull request of their own, and merge main just before you open it. Do not run `cargo fmt`: it rewrites the whole repository.
 
 Questions go to the multiplayer server thread.
+
+## Rovers
+
+`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. The ship seller at Corrin sells them (`data/market/rovers.ron`), and test worlds hand them out (`TestAsk::Rover`).
+
+- A rover is an item in the ledger. Nothing moves it but `crates/tl-jobs/src/yard.rs`, and where it stands is a record written in the same transaction. A player may own four.
+- A new one waits in store. `BringRover` puts it beside their ship in the hangar at Corrin, `StoreRover` puts it away. That is free when it is at Corrin and costs a twentieth of its price from anywhere else, so none is ever lost. One that left the world with a ship comes back the same way, and a crate on it goes to the yard at Corrin. It is sold back from the store for 60 %.
+- Its bed takes one crate that a person can carry. In the ledger that crate is in the rover; in the world `Crate::on` ties it to the bed. Only those who may drive it may load it, and a loaded one can't be put away or sold. Loading a rover does not count as loading the ship of a job.
+
+- Its owner drives, and so may whoever may fly their ships. Anyone may sit beside the driver. Nobody gets out above 2.5 m/s.
+- Somebody in a seat is measured from the same thing as the rover, never from the rover itself. Each tick puts them where their seat is, and the client draws them where it draws the rover.
+- It changes frame on a ramp as people do. In a hold it adds its weight to the ship, charges, and keeps the door from shutting on it.
+- It is saved with its ship. While she is out of the world, in a store, so is the rover.
+- It fits up the ramps of the Tern, Relay, Shoal, Gannet and Commons. The Drudge's hold is 35 cm too short and the Mastiff's door too narrow.

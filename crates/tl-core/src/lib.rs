@@ -16,6 +16,7 @@ pub mod make;
 pub mod msg;
 pub mod person;
 pub mod shell;
+pub mod rover;
 pub mod ship;
 pub mod test;
 pub mod social;

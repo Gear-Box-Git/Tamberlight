@@ -121,6 +121,19 @@ func test_air_and_space_readouts() -> void:
 	made[0].free()
 
 
+## The seats of a rover are open to the sky, so it is your own air that counts and not your ship's hull.
+func test_a_driver_sees_their_own_air_and_the_battery() -> void:
+	var made := _hud("hud_drive")
+	var h: UiHud = made[1]
+	await frames()
+	check(h.space_speed.visible, "speed shows")
+	for id: String in ["health", "air", "hull", "shield", "fuel"]:
+		same(h.status._bars[id].visible, id in ["health", "air"], id)
+	h.state.take({"person": h.state.person.merged({"air": 0.05, "outside": "none", "helmet": true}, true)})
+	same(UiWarnings.of(h.state).map(func(w: Dictionary) -> String: return w["text"]), ["Air nearly gone, 5%"], "air warning")
+	made[0].free()
+
+
 func test_subtitle_settings() -> void:
 	var speech := {"text": "Hi", "kind": "speech"}
 	var sound := {"text": "Alarm", "kind": "sound"}
@@ -173,6 +186,20 @@ func test_warnings_in_words() -> void:
 	same(UiWarnings.of(s).size(), 2, "helmet and air")
 	s.person = {"outside": "safe", "helmet": false, "air": 0.05}
 	same(UiWarnings.of(s), [], "neither matters in good air")
+	# In a seat the body is not drawn, and a pilot once bled to death without a word.
+	for seat in ["pilot", "gunner"]:
+		s.context = seat
+		s.ship = {}
+		s.fight = {"bleeding": 1}
+		s.person = {"outside": "safe", "helmet": false, "air": 1.0, "health": 0.9}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]), ["You are bleeding. Leave the seat and dress the wound"], "%s bleeds" % seat)
+		s.fight = {}
+		same(UiWarnings.of(s), [], "%s is well" % seat)
+		s.person = {"outside": "none", "helmet": false, "air": 1.0, "health": 0.2}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]),
+			["No good air here. Leave the seat and put your helmet on", "Badly hurt. Find a medical bed"], "%s has no air" % seat)
+		s.person = {"outside": "none", "helmet": true, "air": 1.0, "health": 0.9}
+		same(UiWarnings.of(s), [], "%s wears a helmet" % seat)
 
 
 func test_trip_panel() -> void:

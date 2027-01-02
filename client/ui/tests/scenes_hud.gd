@@ -73,6 +73,13 @@ static func hud_busy(root: Node) -> UiHud:
 	return h
 
 
+## At the wheel of a rover.
+static func hud_drive(root: Node) -> UiHud:
+	var h := _make(root, "foot", ["Ari", "Mind the edge."])
+	h.state.take({"context": "drive", "rover": {"id": 7, "model": "cob", "seat": "seat_driver", "speed": 11.6, "charge": 64.0, "lamps": 1}, "prompts": []})
+	return h
+
+
 static func _make(root: Node, scene: String, line: Array) -> UiHud:
 	var s := UiState.new()
 	UiDemo.fill(s, scene)

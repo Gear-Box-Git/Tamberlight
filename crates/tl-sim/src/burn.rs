@@ -89,20 +89,20 @@ fn plot_across(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, sp
 
     let moons = in_the_way(world, here.pos, Some(moon.id), tick);
     let mut burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &moons)?;
-    bend_clear(world, &mut burn, &moons, tick);
+    bend_clear(world, &mut burn, &moons, &[], tick);
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(burn);
     Ok((x, y))
 }
 
 /// Takes a route round the stations and the belt as well as round `moons`, if there is a way.
-fn bend_clear(world: &World, burn: &mut Burn, moons: &[Obstacle], tick: Tick) {
+fn bend_clear(world: &World, burn: &mut Burn, moons: &[Obstacle], more: &[Obstacle], tick: Tick) {
     let ends = |pos: DVec3| burn.from.distance(pos).min(burn.to.distance(pos)) - 100.0;
     let stations = world.bodies().iter().filter(|b| b.kind == Kind::Station).map(|b| {
         let pos = world.body_pose(b.id, tick).pos;
         Obstacle { pos, radius: (b.radius + PASSING).min(ends(pos)).max(0.0) }
     });
-    let solid: Vec<Obstacle> = moons.iter().copied().chain(stations).collect();
+    let solid: Vec<Obstacle> = moons.iter().chain(more).copied().chain(stations).collect();
     let meets = |a, b| solid.iter().position(|o| line_meets(a, b, o));
     // No way round the belt for one who sets off from inside it, or goes there.
     let belt = world.belt().filter(|b| b.gap(burn.from) > 0.0 && b.gap(burn.to) > 0.0);
@@ -115,13 +115,31 @@ fn bend_clear(world: &World, burn: &mut Burn, moons: &[Obstacle], tick: Tick) {
 
 /// Once the drive has lit: the ship may have moved a good way since the route was plotted.
 pub(crate) fn bend_again(world: &World, ship: &mut ShipState, tick: Tick) {
+    bend_round(world, ship, &[], tick);
+}
+
+/// Lays a course, or one that has just begun, round `more` as well if it would run into any of it. Each is
+/// made smaller where an end of the course lies in it. Says whether there was anything to go round.
+pub fn bend_past(world: &World, ship: &mut ShipState, more: &[Obstacle], tick: Tick) -> bool {
+    const PIECES: usize = 48;
+    let Some(burn) = ship.burn else { return false };
+    let more: Vec<_> = more.iter().map(|o| Obstacle { radius: o.radius.min(burn.from.distance(o.pos).min(burn.to.distance(o.pos)) - 1.0), ..*o }).filter(|o| o.radius > 0.0).collect();
+    let at = |i: usize| burn.at(burn.duration * i as f64 / PIECES as f64).0;
+    let meets = (0..PIECES).any(|i| more.iter().any(|o| line_meets(at(i), at(i + 1), o)));
+    if meets {
+        bend_round(world, ship, &more, tick);
+    }
+    meets
+}
+
+fn bend_round(world: &World, ship: &mut ShipState, more: &[Obstacle], tick: Tick) {
     let Some(mut burn) = ship.burn else { return };
     let moons: Vec<_> = world.bodies().iter().filter(|b| b.gravity.is_some()).map(|b| {
         let pos = world.body_pose(b.id, tick).pos;
         let solid = b.radius + b.air.map_or(0.0, |a| a.top);
         Obstacle { pos, radius: (solid + ABOVE_AIR / 2.0).min(burn.from.distance(pos).min(burn.to.distance(pos)) - 1.0) }
     }).collect();
-    bend_clear(world, &mut burn, &moons, tick);
+    bend_clear(world, &mut burn, &moons, more, tick);
     ship.burn = Some(burn);
 }
 
@@ -190,7 +208,7 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
             let obstacles = in_the_way(world, here.pos, None, tick);
             let first = match Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &obstacles) {
                 Ok(mut b) => {
-                    bend_clear(world, &mut b, &obstacles, tick);
+                    bend_clear(world, &mut b, &obstacles, &[], tick);
                     b
                 }
                 Err(e) => {
@@ -212,7 +230,7 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
     }
     let (mut course, mut first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
     let straight = first.duration;
-    bend_clear(world, &mut first, &in_the_way(world, here.pos, None, tick), tick);
+    bend_clear(world, &mut first, &in_the_way(world, here.pos, None, tick), &[], tick);
     course.seconds += first.duration - straight;
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(first);

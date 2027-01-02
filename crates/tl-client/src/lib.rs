@@ -17,6 +17,7 @@ pub mod nav;
 mod people;
 pub mod pilot;
 pub mod shell;
+pub mod rovers;
 pub mod social;
 mod strolls;
 pub mod tales;
