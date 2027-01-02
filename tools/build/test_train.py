@@ -3,7 +3,7 @@ import contextlib, io, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-import art_tests, touches, train
+import art_tests, build, touches, train
 
 CODE = "pub const PROTOCOL: u32 = {};\nfn a() {{}}\n"
 
@@ -288,6 +288,15 @@ class Areas(unittest.TestCase):
         text = Path(__file__).parents[2].joinpath(".github/workflows/long-tests.yml").read_text(encoding="utf-8")
         for job in train.LONG:
             self.assertIn(f"\n  {job}:\n", text)
+
+    def test_a_check_that_is_stopped_has_not_failed(self):
+        """A group's comment blamed the Gannet, whose test had only been cut off because another had failed."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            for code, kind in ((1, SystemExit), (-15, build.Stopped), (0xC000013A, build.Stopped)):
+                with mock.patch.object(build.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, "")):
+                    with self.assertRaises(SystemExit) as e:
+                        build.checked(["x"], 1)
+                self.assertIs(type(e.exception), kind)
 
     def test_the_parts_of_the_art_tests_leave_nothing_out(self):
         found = {("art/places", ".", str(n)): ["t"] * n for n in range(1, 8)}
