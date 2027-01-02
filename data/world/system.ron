@@ -38,5 +38,8 @@
     storms: [
         // The southern basin dust storm.
         (body: 2, lat: -28.0, lon: 40.0, radius: 3.0e4, top: 9.0e3, drift: -9.0, wind: 24.0, dust: 1.0),
+        // Each of these goes round in a belt of latitude that no town or outpost lies in (crates/tl-world/tests/storms.rs).
+        (body: 3, kind: Ice, lat: -29.0, lon: 20.0, radius: 2.4e4, top: 6.0e3, drift: 7.0, wind: 27.0, dust: 1.0),
+        (body: 4, kind: Metal, lat: -37.3, lon: 60.0, radius: 1.3e4, top: 2.6e3, drift: -5.0, wind: 34.0, dust: 1.0),
     ],
 )
