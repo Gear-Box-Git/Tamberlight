@@ -160,7 +160,7 @@ impl<S: Storage> Game<S> {
         let from = (turn * off, turn * pose.rot);
         let hold = Hold { by: ship, seconds: (from.0.distance(to.pos) / DRAW).max(LEAST), to, from, since: self.tick };
         if new {
-            self.take_over(target)?;
+            self.take_beaten(target)?;
         }
         if let Some(p) = self.prizes.get_mut(&target) {
             p.hold = Some(hold);
@@ -173,7 +173,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// A beaten ship of `tl-combat`'s becomes one of ours.
-    fn take_over(&mut self, target: EntityId) -> Result<(), Refusal> {
+    fn take_beaten(&mut self, target: EntityId) -> Result<(), Refusal> {
         let got = self.combat.as_mut().ok_or(Refusal::Invalid)?.hand_over(target)?;
         let lent = Ship {
             // Numbers of ships come round again after a restart, and this one may be saved.
@@ -479,7 +479,7 @@ impl<S: Storage> Game<S> {
     /// A beaten raider nobody came for. She lies there for a day, for whoever finds her.
     pub(super) fn leave_wreck(&mut self, id: EntityId) {
         let free = self.combat.as_ref().and_then(|c| c.may_board(id).ok()).is_some_and(|s| self.may_hold(s));
-        if free && self.take_over(id).is_ok() {
+        if free && self.take_beaten(id).is_ok() {
             self.make_wreck(id);
         }
     }
