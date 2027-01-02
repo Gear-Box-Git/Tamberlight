@@ -125,6 +125,11 @@ Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world.
 
 Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
 
+## Desks at the outposts
+
+- **Shops:** `deals::ports()` lists every port with a shop: `TOWNS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
+- **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
