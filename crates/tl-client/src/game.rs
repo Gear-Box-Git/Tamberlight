@@ -307,6 +307,12 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// How to draw a seam of ore and what it asks for: see `crate::seam`.
+    #[func]
+    fn seam(&self, place: GString, point: GString) -> VarDictionary {
+        to_dict(&crate::seam::shown(&place.to_string(), &point.to_string()))
+    }
+
     /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
     /// `station`, `seated` if it starts at the controls, and `fights` if it needs ship combat.
     #[func]

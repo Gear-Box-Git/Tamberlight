@@ -11,10 +11,6 @@ const DEEDS := {"Cutter": "Cut it", "Drill": "Take a sample", "Scan": "Scan it",
 ## As in crates/tl-server/src/mining.rs.
 const REACH := 2.6
 const ACROSS := 0.7
-## Above this, rock that is not ready is too hot rather than too cold.
-const HOT := 0.75
-## Rock can be cracked from 0.65, but it cools while you change tools and drill. Hot enough is a little more.
-const WARM := 0.72
 
 ## "" with the tool put away.
 var head := ""
@@ -60,16 +56,24 @@ func _work(rock: SeamRock) -> Array:
 	var state := rock.state
 	if state["gone"]:
 		return [_use("Work the rock", "nothing left in it for %d min, try another" % rock.minutes_left())]
-	var hot: bool = state["heat"] >= HOT and not state["ready"]
+	var ore := rock.lode
+	# Once it is tested, one knows what it is and what heat it wants.
+	var known: bool = state["tested"] != null
+	var what: String = "the " + (ore["name"] if known else "rock")
+	# Rock that is not ready is too hot rather than too cold above the middle of what it wants.
+	var hot: bool = state["heat"] >= (ore["low"] + ore["high"]) / 2.0 and not state["ready"]
 	if head == "Cutter":
-		if hot or (state["ready"] and state["heat"] >= WARM):
-			return [_use("Warm the rock", "too hot, let it cool" if hot else "hot enough to crack")]
-		return [_use("Warm the rock")]
-	if state["tested"] == null:
+		# It cools while you change tools and drill, so hot enough is a little more than it takes to crack.
+		if hot or (state["ready"] and state["heat"] >= ore["enough"]):
+			return [_use("Warm " + what, "too hot, let it cool" if hot else "hot enough to crack")]
+		if known:
+			return [_use("Warm %s to %d%%, now %d%%" % [what, ceili(ore["enough"] * 100.0), roundi(state["heat"] * 100.0)])]
+		return [_use("Warm " + what)]
+	if not known:
 		return [_use("Test the rock")]
 	if state["ready"]:
-		return [_use("Crack the rock")]
-	return [_use("Crack the rock", "too hot, let it cool" if hot else "warm it with the cutter first")]
+		return [_use("Crack " + what)]
+	return [_use("Crack " + what, "too hot, let it cool" if hot else ore["asks"])]
 
 
 static func _use(text: String, off := "") -> Dictionary:

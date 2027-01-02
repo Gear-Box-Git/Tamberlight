@@ -1,0 +1,90 @@
+// Seams of ore that can be worked by hand, and what each kind of ore stands (crates/tl-market/src/seams.rs).
+// The ten seams in the cutting at Vantry are points in client/assets/places/vantry.ron and hold `lampstone`.
+//
+// Heat runs from 0 to 1. `ready` is where the drill cracks the rock, and at `bursts` it is ruined. Half a second
+// too long with the cutter must still be safe, and a test holds every ore to that. To place a seam, take a spot
+// on a wall of the place's own model with 1.7 m of free floor before it: `cargo test -p tl-server --test mining`
+// stands somebody at each one and digs it out.
+(
+    lodes: {
+        // The usual rules, in data/market/digging.ron: hot, forgiving and quick to drill.
+        "lampstone": (
+            name: "lampstone", good: "lampstone", asks: "warm it until it glows, then drill",
+            stone: (1.0, 0.62, 0.42), crystal: (0.86, 0.71, 0.45),
+        ),
+        // Lampstone that has been cold for ever. It soaks up little heat, loses it fast and splinters.
+        "belt_lampstone": (
+            name: "belt lampstone", good: "lampstone", asks: "brittle, never drill it too cold or too hot",
+            rules: (warms: 0.1, cools: 0.05, ready: (0.45, 0.62), bursts: 0.85, test_s: 2.0, crack_s: 1.0, back_s: 300, brittle: true),
+            stone: (0.5, 0.46, 0.5), crystal: (0.95, 0.62, 0.3),
+        ),
+        // Tough all through. It has to be nearly white, holds its heat, and takes four seconds of drilling.
+        "hale_iron": (
+            name: "Hale iron", good: "metal_ore", asks: "make it very hot, then drill for a long time",
+            rules: (warms: 0.09, cools: 0.015, ready: (0.75, 0.95), test_s: 3.0, crack_s: 4.0, back_s: 300),
+            stone: (0.66, 0.46, 0.4), crystal: (0.55, 0.6, 0.68),
+        ),
+        // Melts early, and the drill rubs it warm as well.
+        "sill_ice": (
+            name: "Sill ice", good: "core_ice", asks: "only a touch of heat, the drill warms it too",
+            rules: (warms: 0.08, cools: 0.02, ready: (0.12, 0.38), bursts: 0.5, test_s: 1.5, crack_s: 2.0, back_s: 300, drill_warms: 0.04),
+            stone: (0.85, 1.15, 1.3), crystal: (0.8, 0.95, 1.0),
+        ),
+        // Old ice, full of air under pressure. Cold it splinters under the drill, and warm it melts.
+        "blue_ice": (
+            name: "old blue ice", good: "core_ice", asks: "brittle, warm it a little before you drill",
+            rules: (warms: 0.06, cools: 0.03, ready: (0.25, 0.42), bursts: 0.55, test_s: 2.5, crack_s: 1.5, back_s: 420, brittle: true),
+            stone: (0.28, 0.5, 0.78), crystal: (0.45, 0.78, 1.0),
+        ),
+    },
+    places: {
+        // Hale. The drifts east and west of the shaft, 24 m down.
+        "harrow_pithead": [
+            (name: "seam_1", lode: "hale_iron", at: (-30.0, -23.0, -2.8), yaw: 180.0),
+            (name: "seam_2", lode: "hale_iron", at: (-24.0, -23.0, -2.85), yaw: 180.0),
+            (name: "seam_3", lode: "hale_iron", at: (-18.0, -23.0, -2.72), yaw: 180.0),
+            (name: "seam_4", lode: "hale_iron", at: (-24.0, -23.0, 2.7), yaw: 0.0),
+            (name: "seam_5", lode: "hale_iron", at: (22.0, -23.0, -2.52), yaw: 180.0),
+            (name: "seam_6", lode: "hale_iron", at: (28.0, -23.0, -2.88), yaw: 180.0),
+            (name: "seam_7", lode: "hale_iron", at: (34.0, -23.0, -2.73), yaw: 180.0),
+            (name: "seam_8", lode: "hale_iron", at: (34.0, -23.0, 2.56), yaw: 0.0),
+        ],
+        // Hale. The gallery at the foot of the lift. Few seams, each worth coming back to.
+        "stack_pithead": [
+            (name: "seam_1", lode: "hale_iron", at: (12.5, -23.0, 4.46), yaw: 180.0, rich: 2),
+            (name: "seam_2", lode: "hale_iron", at: (20.5, -23.0, 4.55), yaw: 180.0, rich: 2),
+            (name: "seam_3", lode: "hale_iron", at: (23.18, -23.0, 8.0), yaw: 90.0, rich: 2),
+        ],
+        // Sill. In the ridges of ice west of the rig, where the pressure pushed them up.
+        "harrow_ice_rig": [
+            (name: "seam_1", lode: "sill_ice", at: (-46.3, 0.9, 8.98), yaw: 68.0),
+            (name: "seam_2", lode: "sill_ice", at: (-44.12, 0.9, -9.0), yaw: 120.0),
+            (name: "seam_3", lode: "sill_ice", at: (-43.06, 0.9, -27.36), yaw: 68.0),
+            (name: "seam_4", lode: "sill_ice", at: (-46.26, 0.9, 30.0), yaw: 11.0),
+            (name: "seam_5", lode: "sill_ice", at: (-40.42, 0.9, 35.91), yaw: 9.0),
+            (name: "seam_6", lode: "sill_ice", at: (-36.39, 0.9, 33.93), yaw: 67.0),
+        ],
+        // Sill. Humps of old ice that the wind has swept bare round the tower.
+        "windfall": [
+            (name: "seam_1", lode: "blue_ice", at: (8.0, 0.4, 10.0), yaw: 180.0, tilt: 50.0, rock: true),
+            (name: "seam_2", lode: "blue_ice", at: (27.0, 0.4, 10.0), yaw: 90.0, tilt: 50.0, rock: true),
+            (name: "seam_3", lode: "blue_ice", at: (10.0, 0.4, -10.0), yaw: 0.0, tilt: 50.0, rock: true),
+            (name: "seam_4", lode: "blue_ice", at: (30.0, 0.4, -9.0), yaw: 90.0, tilt: 50.0, rock: true),
+        ],
+        // The Grindstone. The one tunnel that two people dig in.
+        "burrow_prospect": [
+            (name: "seam_1", lode: "belt_lampstone", at: (7.0, 1.0, 4.18), yaw: 180.0),
+            (name: "seam_2", lode: "belt_lampstone", at: (9.0, 1.0, 7.84), yaw: 0.0),
+            (name: "seam_3", lode: "belt_lampstone", at: (10.5, 1.0, 4.14), yaw: 180.0),
+            (name: "seam_4", lode: "belt_lampstone", at: (16.73, 1.0, 6.0), yaw: 90.0),
+        ],
+        // The Grindstone. Round the mine face behind the pump room.
+        "burrow": [
+            (name: "seam_1", lode: "belt_lampstone", at: (-21.0, 1.0, 82.6), yaw: 0.0),
+            (name: "seam_2", lode: "belt_lampstone", at: (-21.9, 1.0, 80.5), yaw: 270.0),
+            (name: "seam_3", lode: "belt_lampstone", at: (-21.84, 1.0, 72.0), yaw: 270.0),
+            (name: "seam_4", lode: "belt_lampstone", at: (-21.72, 1.0, 74.0), yaw: 270.0),
+            (name: "seam_5", lode: "belt_lampstone", at: (-18.3, 1.0, 74.0), yaw: 90.0),
+        ],
+    },
+)

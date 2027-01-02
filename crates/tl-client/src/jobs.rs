@@ -159,7 +159,7 @@ impl Jobs {
             Goal::Load => station(&d.from),
             Goal::Do(Verb::Buy, ..) => station(&d.from),
             Goal::Do(..) if self.spots.contains_key(&c.id) => None,
-            Goal::Do(..) => self.point_at(c).filter(|port| !port.is_empty()),
+            g @ Goal::Do(..) => self.point_at(c).or_else(|| station(&d.from).filter(|_| at_a_seam(g))).filter(|port| !port.is_empty()),
             _ => None,
         }
     }
@@ -198,6 +198,7 @@ impl Jobs {
             Goal::Load | Goal::Do(Verb::Buy, ..) => station(&d.from),
             // Its points lead the way, if it has any.
             Goal::Do(..) if self.point_at(c).is_some() => None,
+            g if at_a_seam(g) => station(&d.from),
             _ => station(&d.to),
         }
     }
@@ -343,6 +344,11 @@ fn so_far(title: &str, goal: &Goal, done: u32) -> String {
     }
 }
 
+/// Seams are worked where the job begins, and the nearest of them shows the way.
+fn at_a_seam(g: &Goal) -> bool {
+    matches!(g, Goal::Do(Verb::Sample | Verb::Crack, what, _) if tl_market::seams::Seams::standard().give(what))
+}
+
 /// What the step wants, in one word, for the marker that leads there.
 fn goal(g: &Goal) -> &'static str {
     match g {
@@ -356,7 +362,7 @@ fn goal(g: &Goal) -> &'static str {
         Goal::Land(_) => "Land",
         Goal::Deliver => "Deliver",
         Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) => "Shop",
-        Goal::Do(Verb::Sample | Verb::Crack, what, _) if what == "lampstone" => "Seam",
+        g if at_a_seam(g) => "Seam",
         Goal::Do(..) => "Do",
     }
 }
@@ -478,9 +484,12 @@ mod tests {
         for key in jobs.content.jobs.iter().filter(|(k, d)| d.trial && !jobs.content.fights.contains_key(*k)).map(|(k, _)| k.clone()).collect::<Vec<_>>() {
             jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
             let from = &jobs.content.sites[&jobs.content.def(&key).unwrap().from].station;
-            let mined = key.starts_with("mining");
-            assert_eq!(jobs.done_at(), (!mined).then_some(from.as_str()), "{key}");
-            assert_eq!(mined.then(|| jobs.bound_for().unwrap()), mined.then_some("vantry"), "{key}");
+            // Some begin where their first point is, and not where they are given out.
+            let first = match jobs.content.def(&key).unwrap().steps[0].goal {
+                Goal::Burn | Goal::Air(_) | Goal::Sit => "",
+                _ => jobs.point_at(&card(2, &key, 0)).unwrap_or(from),
+            };
+            assert_eq!(jobs.done_at(), Some(first).filter(|port| !port.is_empty()), "{key}");
         }
         jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, "surveying_dark_lamps", 0)], balance: 0 });
         let mut v = json!({});

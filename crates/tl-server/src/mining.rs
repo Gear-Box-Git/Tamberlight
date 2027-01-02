@@ -1,5 +1,5 @@
 //! Seams of ore in the walls of built places, worked with the cutter and the drill. Switched on with
-//! trade. The rules of heat are in `tl_market::dig`; this finds who is working on what, and turns a
+//! trade. The rules of heat are in `tl_market::dig`, and the seams of outposts in `tl_market::seams`. This finds who is working on what, and turns a
 //! cracked seam into a crate that belongs to whoever cracked it.
 
 use crate::work::{Around, Work};
@@ -12,12 +12,10 @@ use tl_core::{
 };
 use tl_jobs::{Ctx, JobError, Jobs, Verb};
 use tl_ledger::{RecordChange, Storage};
-use tl_market::dig::{Event, Rules, Seam, Tool};
+use tl_market::{dig::{Event, Seam, Tool}, seams::{Lode, Seams}};
 use tl_sim::Built;
 
 pub const KIND_SEAM: &str = "seam";
-/// What a seam near a town holds. Richer places can say otherwise once they exist.
-const GOOD: &str = "lampstone";
 /// From the eyes to the rock, metres.
 const REACH: f64 = 2.6;
 /// How far from the middle of a seam a tool still works on it.
@@ -43,6 +41,12 @@ struct Spot {
     point: String,
     /// On the rock, with -Z facing out of it.
     face: Pose,
+    /// Level, with -Z the way to step back from it.
+    out: Pose,
+    lode: &'static Lode,
+    /// Crates in it when it is fresh, and now.
+    rich: u8,
+    left: u8,
     now: Seam,
     /// Unix seconds. Before this there is nothing to work on.
     back: u64,
@@ -50,8 +54,17 @@ struct Spot {
     told_at: u64,
 }
 
+/// What the save keeps of a seam: when it is back, and how many crates are left in one that is not empty.
+/// Older saves have only the first.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Saved {
+    Back(u64),
+    Left { back: u64, left: u8 },
+}
+
+#[derive(Default)]
 pub struct Mining {
-    rules: Rules,
     spots: Vec<Spot>,
 }
 
@@ -59,30 +72,41 @@ impl Mining {
     /// `buildings` are the ids of `scene`, in the same order.
     pub fn open<S: Storage>(jobs: &mut Jobs<S>, buildings: &[EntityId], scene: &[Built], now: u64) -> Result<Self, JobError> {
         let saved: BTreeMap<String, Vec<u8>> = jobs.ledger_mut().records(KIND_SEAM)?.into_iter().collect();
-        let mut spots = Vec::new();
+        let mut it = Self::default();
         for (id, b) in buildings.iter().zip(scene) {
+            let mut add = |name: &str, at: DVec3, yaw: f64, tilt: f64, rich: u8| {
+                let level = b.out(at, DQuat::from_rotation_y(yaw.to_radians()));
+                let key = format!("{}/{name}", b.name);
+                let (back, left) = match saved.get(&key).and_then(|v| serde_json::from_slice(v).ok()) {
+                    Some(Saved::Back(back)) => (back, rich),
+                    Some(Saved::Left { back, left }) => (back, left.clamp(1, rich)),
+                    None => (0, rich),
+                };
+                let told = SeamState { gone: back > now, ..Default::default() };
+                it.spots.push(Spot { back, left, told, ..Spot::new(key, *id, name, level, tilt, Seams::standard().lode(b.name, name), rich) });
+            };
             for p in b.place.points.iter().filter(|p| p.kind == "seam") {
-                let face = b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians()));
-                let key = format!("{}/{}", b.name, p.name);
-                let back: u64 = saved.get(&key).and_then(|v| serde_json::from_slice(v).ok()).unwrap_or(0);
-                spots.push(Spot { key, place: *id, point: p.name.clone(), face, now: Seam::default(), back, told: SeamState { gone: back > now, ..Default::default() }, told_at: 0 });
+                add(&p.name, p.at, p.yaw, 0.0, 1);
+            }
+            for s in Seams::standard().at(b.name) {
+                add(&s.name, s.at.into(), s.yaw, s.tilt, s.rich);
             }
         }
-        Ok(Self { rules: Rules::standard(), spots })
+        Ok(it)
     }
 
     /// For tests, to have a seam exactly where one is wanted.
     pub fn add(&mut self, place: EntityId, point: &str, face: Pose) {
-        self.spots.push(Spot { key: point.into(), place, point: point.into(), face, now: Seam::default(), back: 0, told: SeamState::default(), told_at: 0 });
+        self.spots.push(Spot::new(point.into(), place, point, face, 0.0, Seams::standard().lode("", point), 1));
     }
 
     fn state(&self, s: &Spot, now: u64) -> SeamState {
         SeamState {
             // Coarse, so that a cooling rock does not send a message every tick.
             heat: ((s.now.heat * 50.0).round() / 50.0) as f32,
-            tested: s.now.tested.then(|| GOOD.to_owned()),
+            tested: s.now.tested.then(|| s.lode.good.clone()),
             drilled: ((s.now.drilled * 10.0).round() / 10.0) as f32,
-            ready: if s.now.drilled > 0.0 { self.rules.is_ready(s.now.heat) } else { self.rules.stays_ready(s.now.heat) },
+            ready: if s.now.drilled > 0.0 { s.lode.rules.is_ready(s.now.heat) } else { s.lode.rules.stays_ready(s.now.heat) },
             gone: s.back > now,
             back_s: s.back.saturating_sub(now).min(u16::MAX.into()) as u16,
         }
@@ -127,14 +151,17 @@ impl Mining {
         for i in 0..self.spots.len() {
             let team = on.remove(&i).unwrap_or_default();
             let s = &mut self.spots[i];
-            let before = s.now;
+            let (before, lode) = (s.now, s.lode);
+            let rules = &lode.rules;
             let tools: Vec<Tool> = team.iter().map(|t| t.1).collect();
-            let event = s.now.step(&self.rules, &tools, dt);
-            let glows = !self.rules.is_ready(before.heat) && self.rules.is_ready(s.now.heat);
+            let event = s.now.step(rules, &tools, dt);
+            let glows = !rules.is_ready(before.heat) && rules.is_ready(s.now.heat);
             let by = |tool: Tool| team.iter().find(|t| t.1 == tool).map(|t| t.0);
             let ends = matches!(event, Some(Event::Cracked | Event::Shattered));
             if ends {
-                let who = by(if event == Some(Event::Cracked) { Tool::Drill } else { Tool::Cutter }).expect("a tool did this");
+                // Brittle rock can be ruined with the drill too.
+                let first = if event == Some(Event::Cracked) { Tool::Drill } else { Tool::Cutter };
+                let who = by(first).or(by(Tool::Drill)).expect("a tool did this");
                 let crack = event == Some(Event::Cracked);
                 match self.used_up(i, jobs, work, around, who, crack, now) {
                     Ok(()) => {}
@@ -149,12 +176,12 @@ impl Mining {
             let did = match event {
                 Some(Event::Tested) => by(Tool::Drill).map(|w| (w, Verb::Sample)),
                 Some(Event::Cracked) => by(Tool::Drill).map(|w| (w, Verb::Crack)),
-                Some(Event::Shattered) => by(Tool::Cutter).map(|w| (w, Verb::Shatter)),
+                Some(Event::Shattered) => by(Tool::Cutter).or(by(Tool::Drill)).map(|w| (w, Verb::Shatter)),
                 None if glows => by(Tool::Cutter).map(|w| (w, Verb::Heat)),
                 None => None,
             };
             if let Some((who, verb)) = did {
-                if let Err(e) = jobs.did(Ctx::new(TxId(rand::random()), now), who, None, verb, GOOD, 1) {
+                if let Err(e) = jobs.did(Ctx::new(TxId(rand::random()), now), who, None, verb, &lode.good, 1) {
                     eprintln!("mining: {e}");
                 }
             }
@@ -170,21 +197,35 @@ impl Mining {
         out
     }
 
-    /// Saves that a seam is spent and, if it cracked well, the crate that came of it, all at once.
+    /// Saves what is left of a seam and, if it cracked well, the crate that came of it, all at once.
     #[allow(clippy::too_many_arguments)]
     fn used_up<S: Storage>(&mut self, i: usize, jobs: &mut Jobs<S>, work: &mut Work, around: &impl Around, who: AccountId, crack: bool, now: u64) -> Result<(), JobError> {
         let s = &self.spots[i];
-        let back = now + self.rules.back_s;
-        let record = RecordChange::put(KIND_SEAM, s.key.clone(), serde_json::to_vec(&back).expect("a number"));
+        // Too much heat spoils all of it, however much there was.
+        let left = if crack { s.left - 1 } else { 0 };
+        let back = if left == 0 { now + s.lode.rules.back_s } else { 0 };
+        let saved = if left == 0 { Saved::Back(back) } else { Saved::Left { back, left } };
+        let record = RecordChange::put(KIND_SEAM, s.key.clone(), serde_json::to_vec(&saved).expect("numbers"));
         let mut ctx = Ctx::new(TxId(rand::random()), now);
         ctx.records.push(record);
         if crack {
-            let front = Pose { pos: s.face.pos + s.face.rot * DVec3::new(0.0, 0.0, -OUT), ..s.face };
-            work.dug(jobs, around, ctx, who, GOOD, front)?;
+            let front = Pose { pos: s.out.pos + s.out.rot * DVec3::new(0.0, 0.0, -OUT), ..s.out };
+            work.dug(jobs, around, ctx, who, &s.lode.good, front)?;
         } else {
             jobs.ledger_mut().commit(tl_ledger::Batch { tx: ctx.tx, entries: Vec::new(), records: ctx.records })?;
         }
-        self.spots[i].back = back;
+        let s = &mut self.spots[i];
+        s.back = back;
+        s.left = if left == 0 { s.rich } else { left };
+        // The same rock, so what is in it is known.
+        s.now.tested = left > 0;
         Ok(())
+    }
+}
+
+impl Spot {
+    fn new(key: String, place: EntityId, point: &str, out: Pose, tilt: f64, lode: &'static Lode, rich: u8) -> Self {
+        let face = Pose { rot: out.rot * DQuat::from_rotation_x(tilt.to_radians()), ..out };
+        Self { key, place, point: point.into(), face, out, lode, rich, left: rich, now: Seam::default(), back: 0, told: SeamState::default(), told_at: 0 }
     }
 }

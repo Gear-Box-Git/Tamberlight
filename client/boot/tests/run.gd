@@ -522,6 +522,34 @@ func _run() -> void:
 	expect(hints.call(), ["Crack the rock (hold)", "Put the tool away"])
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
+	# Every ore asks for something else, and says so once it is tested.
+	var game := root.get_node("/root/Game")
+	var wants: Dictionary = game.seam("burrow_prospect", "seam_1")
+	rock.lode = wants
+	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Crack the belt lampstone: brittle, never drill it too cold or too hot")
+	tools.head = "Cutter"
+	expect(hints.call()[0], "Warm the belt lampstone to %d%%, now 10%% (hold)" % ceili(wants["enough"] * 100.0))
+	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call()[0], "Warm the belt lampstone: too hot, let it cool")
+	tools.head = "Drill"
+	rock.lode = SeamRock.USUAL
+	var icy := SeamRock.create(2, game.seam("windfall", "seam_1"))
+	var bare := SeamRock.create(2)
+	expect(icy.lode["rock"] and icy.get_child_count() == bare.get_child_count() + 1, true)
+	bare.free()
+	icy.free()
+	var rig := Place.new()
+	rig.place = "windfall"
+	root.add_child(rig)
+	var out_there: Node3D = load("res://boot/entities.gd").new()
+	out_there.places[77] = rig
+	out_there._seam(77, "seam_2", {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false})
+	var lying: SeamRock = out_there.seams["77/seam_2"]
+	expect(lying.position, Vector3(27.0, 0.4, 10.0))
+	expect((lying.basis * Vector3.FORWARD).y > 0.7 and (lying.basis * Vector3.FORWARD).x < -0.5, true)
+	rig.free()
+	out_there.free()
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
 	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
