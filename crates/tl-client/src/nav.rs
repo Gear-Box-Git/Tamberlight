@@ -2,11 +2,12 @@
 
 use crate::view::View;
 use glam::DVec3;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use serde_json::{json, Value};
 use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
+use tl_sim::lamps::{lamps, Lamps};
 use tl_sim::{berths, mated, pad_frame, pads, ports, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
@@ -43,9 +44,28 @@ const ABROAD: f64 = 60_000.0;
 /// Nobody walks further than this from the middle of a town or station, metres.
 const ON_FOOT: f64 = 2_000.0;
 
+/// The lights to follow, and what they were lit for.
+struct Lit {
+    station: u16,
+    pad: u16,
+    leaving: bool,
+    /// Where the ship was, from the station.
+    from: DVec3,
+    /// Another one whenever they change.
+    number: u32,
+    lamps: Lamps,
+}
+
+/// Lights over land and round a station lead in from the side a ship comes from. Further off than this, metres, they
+/// move to the side it is on now, once that is this far round from where it was, as an angle.
+const MOVE_OVER: f64 = 3_500.0;
+const OTHER_SIDE: f64 = 0.9;
+
 #[derive(Default)]
 pub struct Nav {
     told: Cell<Option<Told>>,
+    lit: RefCell<Option<Lit>>,
+    lit_before: Cell<u32>,
     /// The number of the last call to a tower.
     call: Option<u32>,
 }
@@ -84,6 +104,7 @@ impl Nav {
         let Some(at) = view.pose(subject) else { return };
         let (place, here) = where_is(view, at);
         into["landing"] = self.landing(view, at, &here, flying.unwrap_or_default()).unwrap_or_else(|| json!({}));
+        into["lamps"] = self.light(view, at, flying, &into["landing"]).into();
         into["tower"] = tower_at(view, &here).into();
         into["place"] = place.into();
         into["here"] = here.into();
@@ -91,6 +112,36 @@ impl Nav {
         if flying.is_some() {
             into["markers"] = markers(view, at);
         }
+    }
+
+    /// Lights the way a tower has cleared, or puts it out. Gives its number, 0 for none.
+    fn light(&self, view: &View, at: Pose, flying: Option<&str>, landing: &Value) -> u32 {
+        let mut lit = self.lit.borrow_mut();
+        let leaving = landing["state"] == "leaving";
+        let on = (leaving || landing["state"] == "cleared") && landing["opening"] != true;
+        let wanted = self.told.get().filter(|_| on).and_then(|t| Some((t.station, t.pad?, flying?)));
+        let Some((station, pad, model)) = wanted else {
+            *lit = None;
+            return 0;
+        };
+        let Some(from) = view.seen_from(at, FrameId::Body(station)).map(|p| p.pos) else { return 0 };
+        let stays = |l: &Lit| {
+            let moved = from.length() > MOVE_OVER && !leaving && from.angle_between(l.from) > OTHER_SIDE;
+            (l.station, l.pad, l.leaving) == (station, pad, leaving) && !moved
+        };
+        if let Some(l) = lit.as_ref().filter(|l| stays(l)) {
+            return l.number;
+        }
+        let half = tl_sim::cabin::ship_spec(model).map_or(0.0, |s| s.size.z / 2.0);
+        let number = self.lit_before.get() + 1;
+        self.lit_before.set(number);
+        *lit = lamps(view.world(), station, pad, from, half, leaving).map(|lamps| Lit { station, pad, leaving, from, number, lamps });
+        lit.as_ref().map_or(0, |l| l.number)
+    }
+
+    /// The lights that `lamps` is the number of, in the frame of the body they hang by.
+    pub fn lights(&self) -> Option<(u16, bool, Lamps)> {
+        self.lit.borrow().as_ref().map(|l| (l.station, l.leaving, l.lamps.clone()))
     }
 
     fn landing(&self, view: &View, at: Pose, here: &str, model: &str) -> Option<Value> {
@@ -411,6 +462,39 @@ pub mod tests {
         nav.asked(body::CORRIN, Some(1));
         nav.hear(&GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 0 } });
         assert_eq!(shown(&nav, &v)["landing"]["state"], "cleared");
+    }
+
+    /// "Follow the lights", said the towers, and there were none.
+    #[test]
+    fn a_tower_lights_the_way_it_clears() {
+        let mut nav = Nav::default();
+        let v = ship_at(body::VANTRY, DVec3::new(3_000.0, 900.0, 0.0));
+        assert_eq!((&shown(&nav, &v)["lamps"], nav.lights().is_none()), (&json!(0), true));
+        nav.asked(body::VANTRY, Some(1));
+        assert_eq!(shown(&nav, &v)["lamps"], 0, "not before the tower has answered");
+        nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
+        let first = shown(&nav, &v)["lamps"].clone();
+        assert!(first != 0);
+        let (station, leaving, l) = nav.lights().unwrap();
+        assert_eq!((station, leaving), (body::VANTRY, false));
+        assert!(l.edge.iter().all(|e| e.distance(pads(body::VANTRY)[1].pos) < 30.0));
+        // They hang still while the ship comes in, and move over only for one that went round to the other side.
+        assert_eq!(shown(&nav, &ship_at(body::VANTRY, DVec3::new(1_000.0, 500.0, 900.0)))["lamps"], first);
+        let other = shown(&nav, &ship_at(body::VANTRY, DVec3::new(-6_000.0, 900.0, 0.0)))["lamps"].clone();
+        assert!(other != first && other != 0);
+        nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Landed });
+        assert_eq!(shown(&nav, &ship_at(body::VANTRY, pads(body::VANTRY)[1].pos))["lamps"], 0, "down, so out");
+    }
+
+    #[test]
+    fn a_ship_that_leaves_her_hangar_is_lit_the_way_out() {
+        let mut nav = Nav::default();
+        let v = ship_at(body::CORRIN, pads(body::CORRIN)[2].pos);
+        nav.asked(body::CORRIN, Some(1));
+        assert_eq!(shown(&nav, &v)["lamps"], 0, "the door is still shut");
+        nav.hear(&GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 2 } });
+        assert!(shown(&nav, &v)["lamps"] != 0);
+        assert!(nav.lights().unwrap().1, "out, not in");
     }
 
     /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.

@@ -234,6 +234,7 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
+	scenery.light_way(me.get("lamps", 0), me["time"])
 	story.run_to(me["time"], camera, dt)
 	_crowd.run(entities.people.values(), camera.global_position, Quality.level("shadows"))
 	var place: Array = Game.true_place(camera.global_position)
