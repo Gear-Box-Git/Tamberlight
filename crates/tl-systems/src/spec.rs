@@ -109,6 +109,30 @@ pub struct Bay {
     /// How far from it somebody may stand to work on it, metres along the deck.
     #[serde(default = "arm")]
     pub reach: f64,
+    /// The service hatch people open to get at it. Without one it is drawn at `at`, facing the room.
+    #[serde(default)]
+    pub hatch: Option<Hatch>,
+}
+
+/// Where a bay's hatch sits on the fitting it belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hatch {
+    /// The middle of its frame, on the face of the fitting.
+    pub at: DVec3,
+    /// Straight out of that face, towards whoever works on it. Length 1.
+    pub faces: DVec3,
+    /// Width of the frame, metres. Its height is three quarters of that.
+    pub wide: f64,
+    /// How far back its own housing reaches, metres, where it stands proud of the fitting. 0 is set flush into it.
+    #[serde(default)]
+    pub deep: f64,
+    /// How long the foot under that housing is, metres, where nothing behind carries it. 0 is none.
+    #[serde(default)]
+    pub foot: f64,
+    /// Which way its upper edge lies, for a lid on a low top: away from whoever opens it. Zero for all others, which are upright.
+    #[serde(default)]
+    pub up: DVec3,
 }
 
 fn arm() -> f64 {

@@ -32,6 +32,12 @@ const OUT := {"Busy": "Stop first.", "NoSpace": "There is no room to get out her
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
+## Service hatches as well: as far as this from the eyes, and this far out from the middle, where 1 is the edge of the frame.
+const HATCH_REACH := 2.6
+const HATCH_AIM := 1.2
+## From the feet to a unit on the deck. The same as GRAB in crates/tl-systems/src/refit.rs.
+const UNIT_REACH := 1.8
+const UNIT_AIM := 0.96
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
 ## Small talk and shutting a door come after whatever else is there, metres: a passer-by at a shut door is not
@@ -71,6 +77,8 @@ var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 ## `why` says in words why the server would refuse it, by refusal.
 var use := {}
+## What the second button does at a hatch: {"text", "order"}, or empty.
+var other := {}
 var _me := -1
 var _marks: Array = []
 var _trade := false # shops and trade are switched on here
@@ -92,6 +100,7 @@ func on_combat(e: Dictionary) -> void:
 ## The prompts to show. `me` is `Game.local_state()`, `ship` the ship around you or -1.
 func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
 	use = {}
+	other = {}
 	_me = me.get("id", -1)
 	_marks = me.get("marks", [])
 	_trade = me.get("deals", {}).get("open", false)
@@ -117,14 +126,23 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if not me.get("rover", {}).is_empty():
 			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
+	fight = me.get("combat", {})
 	if _spreads(me, ship):
 		return [{"action": "put_down", "text": "Spread the net"}] + _use_prompt(ship, feet, camera, false)
+	var bay := _bay(entities.ships[ship], camera) if entities.ships.has(ship) else {}
+	if fight.get("carried") != null:
+		return _bay_prompts(bay) + [{"action": "put_down", "text": "Put down"}] + (_use_prompt(ship, feet, camera, false) if bay.is_empty() else [])
+	if not bay.is_empty() and not has_crate(me):
+		return _bay_prompts(bay)
+	if entities.ships.has(ship) and _carried(me) < 0:
+		use = _unit(entities.ships[ship], feet, camera)
+		if not use.is_empty():
+			return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0 or _bed_near(feet) >= 0:
 			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the rover"})
 		return out + _use_prompt(ship, feet, camera, false)
-	fight = me.get("combat", {})
 	var here := _use_prompt(ship, feet, camera, true)
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
 		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
@@ -153,7 +171,12 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _spreads(me, ship) and pressed.call("put_down"):
 		return {"order": {"type": "LayNet"}}
-	if _carried(me) >= 0:
+	if not other.is_empty() and pressed.call("bay_other"):
+		return {"order": other["order"]}
+	if me.get("combat", {}).get("carried") != null:
+		if ship >= 0 and pressed.call("put_down"):
+			return {"order": _put_down(me)}
+	elif _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap or _bed_near(Game.transform_of(me["id"]).origin) >= 0):
 				return {"type": "Place", "pose": _in_front(me["pose"], me["person"].get("look_yaw", 0.0)), "strap": strap}
@@ -216,6 +239,73 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 		best = score
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
+
+
+## Where a unit goes down: as a crate does, but on the deck, by an order to the ship and in her axes, which are those the
+## player aboard is measured in.
+static func _put_down(me: Dictionary) -> Dictionary:
+	var at: Array = _in_front(me["pose"], me["person"].get("look_yaw", 0.0))["pos"]
+	return {"type": "Order", "value": {"type": "PutDown", "value": Vector3(at[0], at[1], at[2])}}
+
+
+## The bay whose hatch the eyes are on, or {}. They sit close together, so the one aimed at best wins.
+func _bay(model: ShipModel, camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := HATCH_AIM
+	if fight.get("doing") != null or not fight.has("bays"):
+		return out
+	var eye := model.global_transform.affine_inverse() * camera
+	for b: Dictionary in fight["bays"]:
+		if not b["near"] or b["hatch"] == null or b["acts"].is_empty():
+			continue
+		var h: Dictionary = b["hatch"]
+		var n: Vector3 = h["faces"]
+		var way := -eye.basis.z
+		var far: float = (h["at"] - eye.origin).dot(n) / minf(way.dot(n), -0.05) # where the line of sight meets its plane
+		if way.dot(n) > -0.1 or far < 0.0 or far > HATCH_REACH:
+			continue
+		var off: Vector3 = eye.origin + way * far - h["at"]
+		var side := Vector3.UP.cross(n).normalized() if n.y < 0.9 else Vector3.RIGHT
+		var half: float = h["wide"] / 2.0
+		var aim := maxf(absf(off.dot(side)) / half, absf(off.dot(n.cross(side))) / (half * (0.75 if n.y < 0.9 else 1.0)))
+		if aim < best:
+			best = aim
+			out = b
+	return out
+
+
+## Units on the deck that one person can lift.
+func _units() -> Array:
+	return fight.get("loose", []).filter(func(u: Dictionary) -> bool: return u["held"] == null and not u["part"]["heavy"]) if fight.get("doing") == null else []
+
+
+static func _lift(u: Dictionary) -> String:
+	return "Pick up the " + String(u["name"]).to_lower()
+
+
+## The one the eyes are on, or {}: it lies before its own hatch as often as not, where mending is offered as well.
+func _unit(model: ShipModel, feet: Vector3, camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := UNIT_AIM
+	for u: Dictionary in _units():
+		var at: Vector3 = model.global_transform * u["at"]
+		var aim := (at + model.global_basis.y * 0.15 - camera.origin).normalized().dot(-camera.basis.z)
+		if at.distance_to(feet) < UNIT_REACH and aim > best:
+			best = aim
+			out = {"text": _lift(u), "order": u["order"]}
+	return out
+
+
+## What can be done at the bay looked at: the likeliest on `use`, the next on a second button.
+func _bay_prompts(bay: Dictionary) -> Array:
+	if bay.is_empty():
+		return []
+	use = bay["acts"][0]
+	var out := [{"action": "use", "text": use["text"]}]
+	if bay["acts"].size() > 1:
+		other = bay["acts"][1]
+		out.append({"action": "bay_other", "text": other["text"]})
+	return out
 
 
 static func _facing(to: Vector3, ahead: Vector3) -> float:
@@ -333,6 +423,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				var at: Vector3 = model.global_transform * r["at"]
 				var up := model.global_basis.y.normalized()
 				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
+		for u: Dictionary in _units():
+			out.append({"at": model.global_transform * u["at"], "reach": UNIT_REACH, "text": _lift(u), "order": u["order"]})
 	if hands_free:
 		_rovers(feet, out)
 		for offer: Callable in more:
@@ -440,6 +532,11 @@ static func _story(ask: Variant) -> Dictionary:
 
 static func _interact(target: int, point: String) -> Dictionary:
 	return {"type": "Interact", "target": target, "point": point}
+
+
+## Whether they hold a crate: a unit out of a ship's bay is carried too, but it is no cargo.
+static func has_crate(me: Dictionary) -> bool:
+	return _carried(me) >= 0 and me.get("combat", {}).get("carried") == null
 
 
 ## Out in space with a pirate net in their arms.

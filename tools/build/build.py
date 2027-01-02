@@ -415,6 +415,7 @@ def main():
             # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.
             slow = ["--max-fps", "8"] if sys.platform == "linux" else []
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://engineering/tests/live.gd"], 180, "HATCHES OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 300, "FIRST DAY OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/rover.gd"], 120, "ROVER OK", fresh_player())
             for path in live:

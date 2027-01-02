@@ -8,7 +8,7 @@ const WALL := -9.0
 const EARSHOT := 40.0
 ## What work sounds like while it goes on, by how CombatState names it.
 const WORK := {"Patch": "tool/patch", "Seal": "tool/patch", "Put out": "cabin/extinguish",
-	"Load": "cabin/crank", "Brace": "cabin/crank", "Shut down": "cabin/crank", "Bring": "cabin/crank"}
+	"Load": "cabin/crank", "Brace": "cabin/crank", "Shut down": "cabin/crank", "Bring": "cabin/crank", "Pull out": "cabin/crank", "Fit": "cabin/crank"}
 ## The part, and the power, that each of a ship's own sounds needs.
 const RUNS := {"ship/reactor": ["Reactor", ""], "ship/cabin_air": ["Air plant", "Air"], "ship/cooler": ["Cooler", "Cooling"]}
 const DOCK := ["ship/clank", "knock/hull", "hangar/tool"]
