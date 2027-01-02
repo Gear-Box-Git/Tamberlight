@@ -518,7 +518,7 @@ def bunks(k):
             foot = (lvl+(side > 0)) % 2                    # which end it is pushed to
             wd = (.36, .46)[foot]
             k.put(soft.rail(b-a, .009, .056), side*(X-.056), (a+b)/2, zr, -90*side)
-            k.put(soft.curtain(wd, h, (6, 7)[foot], "canvas", .021, 11+lvl+2*side, .009), side*(X-.056), a+.07+wd/2 if foot else b-.07-wd/2, zr, 90)
+            k.put(soft.curtain(wd, h, (5, 6)[foot], "canvas", .021, 11+lvl+2*side, .009), side*(X-.056), a+.07+wd/2 if foot else b-.07-wd/2, zr, 90)
             # reading lamp at the head, books on a shelf at the foot, handle to climb in by
             zl = z+.47
             k.put(I.read_lamp(), side*(wx(23.9, zl)-.004), 23.98, zl, -90*side)
@@ -526,14 +526,14 @@ def bunks(k):
             xs, q = min(wx(22.6, zs-.10), wx(22.6, zs+.05)), a+.30
             k.put(soft.shelf(.46, dep), side*xs, q, zs, -90*side)
             k.put(I.books(6, 20+lvl+side, rack=False), side*(min(xs, wx(22.6, zs+.24))-.075), q+side*.19, zs, -90*side)
-            k.put(soft.grab(.28, .15, .012, plate=(.060, .027)), side*(X+.003), a+.90, z+.14, 90)
+            k.put(P.handle(.28, soft.CHROME, .012, .15), side*(X+.003), a+.90, z+.14, 90)
             k.term(f"bunk_{'starboard' if side > 0 else 'port'}_{'upper' if lvl else 'lower'}", side*X, 23.3, z+.15, "bunk", (-side, 0, 0))
         # red rungs up the end wall, on a plate bolted through it
         xr = side*(X+.115)
         k.put(P.box(.225, .006, 1.42, STEEL, .002, (0, -.003, 0)), xr, a, 1.17)
         for i in range(5):
             z = .55+.3*i
-            k.put(soft.grab(.165, .075, .013, RED, (.044, .034), bend=.03).turned("x", 90), xr, a-.006, z)
+            k.put(P.handle(.165, RED, .013, .075).turned("x", 90), xr, a-.006, z)
         for z in (.50, .85, 1.45, 1.84):
             for x in (-.098, .098):
                 k.put(P.cyl(.007, .004, DARK, 6).turned("x", 90), xr+x, a-.006, z)

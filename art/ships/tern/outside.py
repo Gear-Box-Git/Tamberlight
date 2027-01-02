@@ -13,10 +13,10 @@ TRIM, PALE = pal("#6B655E", .55), pal(OFFWHITE, .5)
 WELL, INNER = pal("#4D4B47", .7), pal("#B9B4A6", .5)
 
 
-def grip(length, mat, stand):
-    """Grab handle for the outside, where there are dozens: no bolted feet, which would use up her triangles."""
+def grip(length=.25, mat=YELLOW, r=.014, stand=.05):
+    """Grab handle like the one in fittings, but with no bolted feet: she has dozens, and they would use up her triangles."""
     h = length/2
-    return P.tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], .014, mat, 7, .03)
+    return P.tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], r, mat, 7, min(.03, stand*.7))
 
 
 def on_hull(s, q, out=0.0):
@@ -458,7 +458,7 @@ def tail(ship, art):
             g.join(K.thrusters().moved(chain(T(d["x"], Y(2.5), d["z"]), rot("y", 72), T(z=d["r"]))))
             g.join(P.box(.5, 2.6, .16, PALE, .04).at(3.2, Y(6), d["z"]+d["r"]*.95))
         out.join(put(g))
-        ship.engine(f"engine_small_tail_{nm}", (side*4.9, Y(2.5), -.2), (side, 0, .3), .1, "small")
+        ship.engine(f"engine_small_tail_{nm}", (side*4.9, Y(2.5), -.43), (side, 0, .3), .1, "small")
         ship.lamp(f"light_tail_{nm}", (side*4.28, Y(.8), d["z"]), "#FF3A26", .8, 5, "nav")
 
         # fins, leaning out
@@ -517,7 +517,7 @@ def tail(ship, art):
         r = ship.part(f"rudder_{nm}", tuple(hinge0))
         r.join(plate(rud, .10, tuple(hinge0)))
         ship.moves(r, f"rudder_{nm}", turn=25, axis=tuple(hinge1-hinge0))
-        r.join(P.rod((0, 0, 0), tuple(hinge1-hinge0), .05, DARK, 10))      # its hinge tube closes the slot
+        r.join(P.rod((0, 0, 0), tuple(hinge1-hinge0), .05, "tilegrey", 10))      # its hinge tube closes the slot
         if fine():
             for z in (2.75, 3.45, 4.2):
                 s = np.interp(z, [2.6, 4.4], [te[1][0]+cut, te[2][0]+cut*.72])
@@ -605,7 +605,7 @@ def cab(ship, art):
     ship.lamp("light_beacon", (0, Y(31.9), ROOF_Z+.5), "#FFA23A", .8, 9, "nav")
     if fine():
         out.join(P.ring(P.rounded(.9, .9, .15), P.rounded(.78, .78, .12), 0, .04, TRIM).at(.95, Y(33.0), ROOF_Z+.15))
-        out.join(grip(.3, YELLOW, .05).at(.95, Y(33.0), ROOF_Z+.15))
+        out.join(grip(.3, YELLOW, stand=.05).at(.95, Y(33.0), ROOF_Z+.15))
         for x in (-1.1, -.95, -.8):
             out.join(P.rod((x, Y(32.6), ROOF_Z+.12), (x, Y(32.45), ROOF_Z+.62), .012, DARK, 6))
         for i in (4, 5, 3):
@@ -751,7 +751,7 @@ def doors(ship, art):
     d = ship.part("door_side", tuple(hinge))
     d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07, step=.12, edge=K.HOSE), T(*-hinge))
     if fine():
-        d.join(grip(.22, YELLOW, .05), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
+        d.join(grip(.22, YELLOW, stand=.05), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
     ship.moves(d, "door_side", turn=155, axis="z", start=0, end=.42)      # far enough to leave the stair room
     ship.moves(d, "dock_side", slide=-.42, axis="x", start=.66, end=.80)    # straight in first: her side leans, and the foot of the door would cut into the frame
@@ -967,13 +967,13 @@ def dressing(ship):
         out.join(P.slab([(0, 0), (.42, 0), (.25, .45), (.10, .45)], -.02, .02, PALE).moved(chain(T(x, Y(s), 2.95), np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]]))))
     for s in (20.1, 21.7, 23.3, 6.5, 12.0):                                # grab rails along the roof
         for q in (.462, .538):
-            out.join(grip(.7, STEEL, .07), on_hull(s, q))
+            out.join(grip(.7, STEEL, stand=.07), on_hull(s, q))
     for s, q, w, h in ((13.4, .5, 1.1, .8), (27.4, .465, .7, .5), (10.4, .30, .5, .35), (22.0, .19, .8, .45), (19.6, .81, .6, .5), (29.6, .24, .5, .45), (6.2, .36, .6, .4)):
         out.join(P.ring(P.rounded(w, h, .06), P.rounded(w-.06, h-.06, .04), -.02, .014, TRIM), on_hull(s, q))
         out.join(P.box(.14, .03, .03, YELLOW, .006, (0, h/2-.09, .02)), on_hull(s, q))
     for s, z in ((33.3, -1.2), (34.4, -.55), (29.5, -.9)):
         for port in (False, True):
-            out.join(grip(.32, YELLOW, .06), on_hull(s, Q(s, z, port)))
+            out.join(grip(.32, YELLOW, stand=.06), on_hull(s, Q(s, z, port)))
     for port in (False, True):                                             # vent dots near the belly, fuel points
         for k in range(6):
             out.join(P.cyl(.035, .012, DARK, 10), on_hull(24.9+k*.33, Q(26, -1.55)) if not port else on_hull(17+k*.33, Q(18, -1.55, True)))
