@@ -102,6 +102,8 @@ def shell(p, g):
             n = "hg_window" if (i % 6) not in (0, 5) else "hg_window_dark"
         t = 0.62 if g.random() < 0.14 else 0.86 + 0.14 * g.random()
         p.put(n, c, yaw, ((SP if yaw in (90, -90) else EP) / 3.2, 1, 1), t if "window" not in n else None, solid=False)
+        if "window" not in n:
+            p.put(n + "_rivets", c, yaw, ((SP if yaw in (90, -90) else EP) / 3.2, 1, 1), t, solid=False)
     for i in range(20):
         z = -Z + SP * (i + 0.5)
         for j in range(5):

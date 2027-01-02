@@ -781,7 +781,7 @@ def ends(p, tone):
             m.cyl("lamp_amber", 0.13, 0.26, (s * (w + 1.59), y + 0.07, f + 0.62), seg=12)
         m.slab("steel_dark", *sorted((s * (w + 0.35), s * (w + 1.15))), 2.3, 3.7, f + 0.7, f + 0.76, bevel=0.02)
         for k, t in enumerate(("DOOR", "MOVES", "KEEP BACK")):
-            m.text("sign_amber", t, (0.24, 0.24, 0.15)[k], (s * (w + 0.75), 3.3 - 0.36 * k, f + 0.761), depth=0.0)
+            m.text("sign_amber", t, (0.2, 0.17, 0.11)[k], (s * (w + 0.75), 3.3 - 0.36 * k, f + 0.761), depth=0.0)
     m.slab("yellow", -w, w, h, h + 2.3, f - 0.45, f + 0.7, bevel=0.05)
     m.slab("black", -7.5, 7.5, h + 0.25, h + 2.05, f + 0.7, f + 0.78, bevel=0.02)
     bp.numbered(p, b, False, "sign_amber", b.say, 1.25, (0, h + 0.52, f + 0.782), depth=0.0, track=0.08)

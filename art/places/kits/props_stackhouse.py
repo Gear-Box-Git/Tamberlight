@@ -87,6 +87,7 @@ class Mesh(mesh.Mesh):
         return super().tube(mat, p, r, max(3 if r < 0.0036 else 4, sides(r, seg) - 2), color, caps)
 
 
+    @mesh.noted
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=mesh.SANS, align="c", color=1.0, track=0.0):
         if depth < 0.0055 or size < 0.03:  # too thin to show as relief
             at, depth = np.asarray(at, float) + rot @ np.array([0, 0, min(depth, 0.002)]), 0

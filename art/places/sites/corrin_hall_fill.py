@@ -272,8 +272,8 @@ def ships(p, i):
     counter(m, 12.4, -1.4, 1.4, front="timber")
     till(m, 12.4, -1.05)
     for k in range(3):  # papers for buyers
-        m.box("paper", (0.21, 0.004, 0.148), (12.32, 0.982 + 0.004 * k, 0.75), ry(4 * k - 5), bevel=0)
-    m.text("black", "What fits your hangar", 0.017, (12.32, 0.9925, 0.75), OUT @ rx(-90), 0.0)
+        m.box("paper", (0.148, 0.004, 0.21), (12.32, 0.982 + 0.004 * k, 0.75), ry(4 * k - 5), bevel=0)
+    m.text("black", "What fits your hangar", 0.0145, (12.32, 0.9925, 0.75), OUT @ rx(-90), 0.0)
     for y in (1.35, 2.15):  # shelves for the models
         m.box("timber_pale", (0.5, 0.035, 5.0), (BACK - 0.27, y, 0), bevel=0.006)
         for z in (-2.2, 0, 2.2):
@@ -509,12 +509,7 @@ def statue():
     m.box("terrazzo_hall", (1.42, 0.08, 1.42), (0, 1.5, 0), bevel=0.02, color=0.42)
     m.merge(cc.figure(), (0, 1.56, 0), ry(180), 1.55)
     for q in (I3, ry(180)):
-        f = q @ np.array([0, 0, 0.6525])
-        m.box("bronze", (0.9, 0.5, 0.01), f + [0, 0.98, 0], q, bevel=0.003, color="#5E4630")
-        f = q @ np.array([0, 0, 0.6585])
-        m.text("bronze", "AUREL CORRIN", 0.1, f + [0, 1.04, 0], q, 0.003, font=SERIF, color="#E8CF9A")
-        m.text("bronze", "Steward. He finished the Ring.", 0.045, f + [0, 0.92, 0], q, 0.003, font=SERIF, color="#E8CF9A")
-        m.text("bronze", "Year 33", 0.045, f + [0, 0.83, 0], q, 0.003, font=SERIF, color="#E8CF9A")
+        cc.plaque(m, (("AUREL CORRIN", 0.082), ("Steward. He finished the Ring.", 0.037), ("Year 33", 0.037)), q @ np.array([0, 0.95, 0.65]), q)
     m.collide((2.6, 0.18, 2.6), (0, 0.09, 0)).collide((2.2, 0.18, 2.2), (0, 0.27, 0)).collide((1.3, 1.3, 1.3), (0, 0.9, 0)).collide((0.9, 2.9, 0.7), (0, 2.9, 0))
     return m
 

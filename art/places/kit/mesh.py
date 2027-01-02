@@ -99,8 +99,26 @@ def text_width(s, size, font=SANS, track=0.0):
     return _layout(s, font, track)[1] * size / _font(font)[2]
 
 
+def noted(text):
+    """Wraps a text() so that the mesh remembers what was written and where, for writing.py to hold against what it stands on."""
+    def write(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=SANS, align="c", color=1.0, track=0.0):
+        words, self.words = self.words, []  # a kit's own text() may call this one
+        try:
+            text(self, mat, s, size, at, rot, depth, font, align, color, track)
+        finally:
+            self.words = words
+        wide = text_width(s, size, font, track)
+        left = {"l": 0.0, "c": -wide / 2, "r": -wide}[align]
+        words.append((s, size, left, left + wide, depth, np.asarray(at, float), np.asarray(rot, float)))
+        return self
+    return write
+
+
 class Mesh:
+    words = ()
+
     def __init__(self):
+        self.words = []  # (words, height of a capital, left, right, depth, at, axes as columns)
         self.parts = {}  # material -> list of (pos, nrm, uv, col, idx)
         self.col = []    # colliders: (centre, half, rot3x3)
 
@@ -121,6 +139,8 @@ class Mesh:
                 n2 = (n / s) @ rot.T
                 n2 /= np.maximum(np.linalg.norm(n2, axis=1, keepdims=True), 1e-9)
                 self.parts.setdefault(m, []).append(((p * s) @ rot.T + at, n2, uv, c * t, i))
+        for w, size, x0, x1, deep, a, r in other.words:
+            self.words.append((w, size, x0, x1, deep, rot @ (a * s) + at, rot @ (s[:, None] * r)))
         if col:
             for c, h, r in other.col:
                 self.col.append((rot @ (np.asarray(c) * s) + at, np.asarray(h) * s, rot @ r))
@@ -229,12 +249,23 @@ class Mesh:
 
     def cyl(self, mat, r, h, at=(0, 0, 0), rot=I3, seg=16, r2=None, caps=True, bevel=0.0, color=1.0):
         """Cylinder or cone standing on `at` along +Y."""
+        if seg == 6 and r2 is None and caps and r <= 0.035 and h <= 1.6 * r and mat.startswith("steel"):
+            return self.bolt(mat, r, at, rot, h, color)
         r2 = r if r2 is None else r2
         b = min(bevel, h / 3, r / 2)
         pr = [(r, 0), (r2, h)] if b == 0 else [(r - b, 0), (r, b), (r2, h - b), (r2 - b, h)]
         if caps:
             pr = [(0, 0)] + pr + [(0, h)]
         return self.lathe(mat, pr, at, rot, seg, color, crease=50 if b else 30)
+
+    def bolt(self, mat, r, at=(0, 0, 0), rot=I3, h=None, color=1.0):
+        """Six-sided bolt head along +Y on its washer, its top edge cut back so that it catches the light. Any low six-sided steel `cyl`
+        this small is one. Without these it is a flat dark hexagon from an arm's length. No kit may draw it with fewer sides."""
+        h, up = max(h or 0.0, 0.62 * r), 0.0
+        if r >= 0.01:
+            up = 0.13 * r
+            Mesh.lathe(self, mat, [(1.5 * r, 0), (1.44 * r, up), (0.8 * r, up)], at, rot, 12, color, crease=20)
+        return Mesh.lathe(self, mat, [(r, up * 0.5), (r, h - 0.17 * r), (0.8 * r, h), (0, h)], at, rot, 6, color, crease=20)
 
     def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):
         """Round bar from a to b. Its ends are closed with a flat face, unless `caps` is False: say so where both are buried."""
@@ -348,6 +379,7 @@ class Mesh:
                     np.vstack([o + [0, 1, 2], o + [0, 2, 3]]))
         return self
 
+    @noted
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=SANS, align="c", color=1.0, track=0.0):
         """Raised lettering facing +Z before `rot`. `size` is capital height, `at` the baseline."""
         if depth < 0.002:  # print, not relief: a flat face is enough

@@ -66,6 +66,7 @@ class Lean(Mesh):
         fine = min(bevel, min(size) * 0.45) < 0.0045
         return super().box(mat, size, at, rot, 0.0 if fine else bevel, color, solid, skip)
 
+    @_mesh.noted
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=_mesh.SANS, align="c", color=1.0, track=0.0):
         if size > 0.16:
             return super().text(mat, s, size, at, rot, depth, font, align, color, track)

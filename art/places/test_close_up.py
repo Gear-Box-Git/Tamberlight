@@ -14,7 +14,7 @@ from scipy.spatial.transform import Rotation
 from . import faults
 from .kit.mesh import Mesh, ry
 from .kit.place import OUT
-from .kits import burrow, ostrell, patchwork, reefwright, stackhouse, station
+from .kits import burrow, hangar, ostrell, patchwork, props_patchwork, props_stackhouse, reefwright, stackhouse, station
 from .ostrell import common
 from .stackhouse import ground
 
@@ -87,6 +87,21 @@ class CloseUp(unittest.TestCase):
             for x in np.arange(-1.5, 1.51, 0.02):
                 self.assertTrue(between(turned, x + 0.003, 1.63, -6.2, -5.4), (kind, x))
                 self.assertTrue(between(turned, x + 0.003, 1.63, 5.4, 6.2), (kind, x))
+
+    def test_bolts_are_bolts_in_every_kit(self):
+        for kind in (Mesh, props_patchwork.Lean, props_stackhouse.Mesh):
+            m = kind()
+            m.cyl("steel", 0.02, 0.007, seg=6)
+            pos = np.vstack([q[0] for q in m.parts["steel"]])
+            self.assertGreater(pos[:, 1].max(), 0.012, f"{kind}: a flat hexagon")
+            self.assertGreater(np.hypot(pos[:, 0], pos[:, 2]).max(), 0.027, f"{kind}: no washer")
+            top = pos[pos[:, 1] > pos[:, 1].max() - 1e-4]
+            self.assertLess(np.hypot(top[:, 0], top[:, 2]).max(), 0.018, f"{kind}: no sloped edge")
+
+    def test_rivets_stay_clear_of_what_hangs_on_a_hangar_panel(self):
+        for n, (x0, x1, y0, y1) in {"vent": (-0.78, 0.78, 0.14, 1.06), "service": (-1.0, -0.2, -0.65, 1.5)}.items():
+            pos = np.vstack([q[0] for parts in hangar.KIT.pieces[f"hg_panel_{n}_rivets"].parts.values() for q in parts])
+            self.assertFalse(((pos[:, 0] > x0) & (pos[:, 0] < x1) & (pos[:, 1] > y0) & (pos[:, 1] < y1)).any(), n)
 
     def test_shared_pieces_do_not_flicker(self):
         m = Mesh().box("steel", (1, 1, 1)).box("rust", (0.5, 1, 0.5))
