@@ -331,10 +331,14 @@ impl Trip {
         tl_sim::ground_under(&self.game.world, &self.pose, self.game.tick()).map_or(f64::INFINITY, |g| g.height) - ship_spec(&self.model).unwrap().standing_height()
     }
 
-    /// Whether the land under the ship's feet is level enough to stand on.
+    /// Whether what is under the ship's feet, land or roof, is level enough to stand on.
     fn level(&self) -> bool {
         let spec = ship_spec(&self.model).unwrap();
-        let ground = |p: DVec3| self.game.world.surface(tl_world::body::ORU, self.pose.pos + self.pose.rot * p.with_y(0.0)).map_or(0.0, |s| s.0);
+        // Roofs count as well: over a town, a narrow ship could come down into the gap between two houses.
+        let ground = |p: DVec3| {
+            let over = Pose { pos: self.pose.pos + self.pose.rot * p.with_y(0.0), ..self.pose };
+            tl_sim::ground_under(&self.game.world, &over, self.game.tick()).map_or(0.0, |g| -g.height)
+        };
         let feet: Vec<(DVec3, f64)> = spec.gear.feet.iter().map(|f| (*f, ground(*f))).collect();
         // A ship drifts a little on her way down, so no edge or rock within a few metres of her feet either.
         let round = |f: &DVec3| (0..8).map(|k| f64::from(k) * std::f64::consts::FRAC_PI_4).map(|a| ground(*f + DVec3::new(a.cos(), 0.0, a.sin()) * 4.0)).collect::<Vec<_>>();
@@ -386,11 +390,12 @@ impl Trip {
             }
         }
         // On to level ground, as anyone would look for.
-        let mut looked = 0.0;
+        let (mut looked, mut lent) = (0.0, false);
         while !self.level() {
             // Failing that, back to where it was lent.
             let home = (self.pose.rot.inverse() * (from - self.pose.pos)).with_y(0.0);
             if looked > 60.0 && home.length() < 15.0 {
+                lent = true;
                 break;
             }
             let way = if looked > 60.0 { (home / 60.0).clamp_length_max(1.0) } else { DVec3::NEG_Z * 0.3 };
@@ -409,6 +414,15 @@ impl Trip {
         // Down as a careful player would, slower near the ground.
         let mut down = 0.0;
         while self.flying()?.telemetry.feet_down < 3 {
+            // Roofs only show from nearer, and the gaps between them: on past those before going lower.
+            if !lent && (20.0..200.0).contains(&self.height()) && !self.level() {
+                self.steer(1.0, PilotInput { translate: DVec3::NEG_Z * 0.3, ..hover })?;
+                looked += 1.0;
+                if looked > 1800.0 {
+                    return Err("nowhere level to come down among the roofs".into());
+                }
+                continue;
+            }
             let sink = if self.height() > 150.0 { 1.0 } else if self.height() > 15.0 { 0.5 } else { 0.15 };
             // One foot down: let the ship settle on the others.
             let down_now = if self.flying()?.telemetry.feet_down > 0 { PilotInput { translate: DVec3::NEG_Y * 0.5, ..hover } } else { PilotInput { translate: DVec3::NEG_Y * sink, ..hover } };

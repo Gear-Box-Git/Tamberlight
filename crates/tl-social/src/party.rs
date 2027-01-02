@@ -203,6 +203,7 @@ impl Social {
     pub fn offer_link<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, leader: AccountId, other: AccountId) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
             let (id, p) = s.led_by(leader)?;
+            s.unblocked(leader, other)?;
             let (theirs, q) = s.party_of(other).ok_or(Refusal::Gone)?;
             if theirs == id || p.follows.is_some() || s.parties.values().any(|x| x.follows == Some(theirs)) {
                 return Err(Refusal::Invalid);

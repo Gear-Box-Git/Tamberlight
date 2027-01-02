@@ -8,7 +8,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
 use tl_market::MarketSpec;
-use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
 use tl_sim::{pads, scene, Built};
 use tl_world::body;
 
@@ -30,7 +30,7 @@ fn open(disk: &MemoryStorage) -> G {
     g.start = Start::Flat;
     g.data = Some(data);
     g.market = Some(MarketSpec::standard());
-    for p in Preview::OPEN {
+    for p in Preview::open_in(Kind::Solo) {
         g.turn_on(p).unwrap();
     }
     g.join(ANN, "Ann").unwrap();
@@ -105,6 +105,40 @@ fn every_pump_and_job_board_at_an_outpost_works() {
     }
     assert!(pumps > 40 && boards > 35, "{pumps} pumps, {boards} boards");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The weather posts, relays and radios had screens that did nothing.
+#[test]
+fn every_weather_post_and_relay_has_something_to_say() {
+    let mut g = open(&MemoryStorage::new());
+    let (mut read, mut places) = (0, HashMap::<String, EntityId>::new());
+    for b in scene().iter().filter(|b| b.is_outpost()) {
+        for p in b.place.points.iter().filter(|p| ["term_weather", "term_relay", "term_radio"].contains(&p.name.as_str())) {
+            g.move_person(ANN, b.out(p.at, DQuat::IDENTITY));
+            run(&mut g, 1);
+            for (_, m) in g.take_out() {
+                if let ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } = m {
+                    places.insert(name, id);
+                }
+            }
+            let id = places[b.name];
+            let desk = || Action::Interact { target: id, point: p.name.clone() };
+            ask(&mut g, desk()).unwrap_or_else(|e| panic!("{} in {}: {e:?}", p.name, b.name));
+            let said = g.take_out().into_iter().find_map(|(_, m)| match m {
+                ToClient::Event(GameEvent::Local(tl_core::story::LocalNews::Says { name, line })) => Some(format!("{name}: {}", line.text)),
+                _ => None,
+            });
+            let said = said.unwrap_or_else(|| panic!("{} in {} says nothing", p.name, b.name));
+            println!("{}: {said}", b.name);
+            assert!(said.len() > 40 && said.ends_with('.'), "{said}");
+            assert_eq!(said.starts_with("Weather"), p.name == "term_weather");
+            // Not from across the room.
+            g.move_person(ANN, b.out(p.at + DVec3::Y * 9.0, DQuat::IDENTITY));
+            assert_eq!(ask(&mut g, desk()), Err(Refusal::TooFar));
+            read += 1;
+        }
+    }
+    assert!(read >= 13, "{read}");
 }
 
 /// Only ports had a tow for a ship that lies there with some fuel left.

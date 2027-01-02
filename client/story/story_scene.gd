@@ -39,7 +39,7 @@ func people() -> Array:
 	for n in _items.size():
 		var i: Dictionary = _items[n]
 		if i["kind"] == "person" and not i.get("gone", false) and _shown.has(i["key"]) and _there(n):
-			var one := {"who": i["key"], "name": i["name"], "at": _feet(i["key"])}
+			var one := {"who": i["key"], "name": i["name"], "at": _feet(i["key"]), "awaited": i.get("awaited", false)}
 			if i.has("resident"):
 				one["resident"] = i["resident"]
 			out.append(one)

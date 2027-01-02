@@ -378,6 +378,11 @@ class Places(unittest.TestCase):
                         q = (at + (w * np.cos(a), y, w * np.sin(a)) - c["at"]) @ r
                         self.assertFalse((np.abs(q) < c["half"]).all(), f"{c} is in the way")
 
+    def test_nothing_is_in_the_way_of_the_tram(self):
+        """Its cars once went through the tops of four blocks of houses: what is drawn counts, not only what is solid."""
+        from .vantry import clearance
+        self.assertEqual(clearance.in_the_way(), [])
+
     def test_floors_do_not_lie_in_the_same_place(self):
         """Two floors at one height flicker, or one shows through the other."""
         from . import overlaps
@@ -474,6 +479,30 @@ class Places(unittest.TestCase):
         self.assertGreater(len(m.col), 8)
         self.assertGreater(len(m.parts), 5)
 
+    def test_spoil_heaps_run_out_into_the_ground_all_round(self):
+        """They had 28 big facets and a saw-tooth edge that lay on the ground."""
+        from .kit.borrow import Model
+        from .kit.stone import spoil
+        m = Mesh()
+        spoil(m, (0, 0, 0), 13, 7, 3, "blown_dust", 0.3, (0.3, 0.3, 0.3), stones=0)
+        q, tri = np.vstack([v[0] for v in m.parts["blown_dust"]]), m.parts["blown_dust"][0][4]
+        far = np.hypot(q[:, 0], q[:, 2])
+        self.assertLess(q[far > 13 * 1.34][:, 1].max(), -0.25)      # the land lies 0.2 m under a yard
+        self.assertLess(max(np.ptp(q[t], axis=0).max() for t in tri), 2.0)
+        self.assertIn("spoil", {n for n, node, _ in Model("assets/places/harrow_pithead.glb").nodes() if "mesh" in node})
+
+    def test_boulders_are_broken_rock_in_the_colour_of_their_moon(self):
+        """They were smooth as eggs, and grey on red sand."""
+        for site, red in (("harrow_storm_shelter", True), ("harrow_garage", True), ("harrow_depot", False), ("harrow_breakers", False), ("harrow_pithead", False)):
+            tints = [t for i in load(site)["instances"] if i["piece"].startswith("hx_rock") for t in i["tint"]]
+            self.assertGreater(len(tints), 3, site)
+            self.assertEqual(all(t[0] > 1.5 * t[2] for t in tints), red, site)
+        from .kits.harrow import KIT
+        for n in "abc":
+            (p, nrm, _, _, tri), = KIT.pieces[f"hx_rock_{n}"].parts["boulder"]
+            bend = np.degrees(np.arccos(np.clip((nrm[tri[:, 0]] * nrm[tri[:, 1]]).sum(1), -1, 1)))
+            self.assertGreater(np.percentile(bend, 95), 2.5 * np.median(bend), n)      # flats with edges between them; on an egg all bend alike
+
     def test_garage_doors_rise_into_their_housing(self):
         d = load("harrow_garage")
         boxes = [c for c in d["colliders"] if not c["point"] and c["at"][1] - c["half"][1] > 4.9 and c["half"][0] > 7]
@@ -491,15 +520,20 @@ class Places(unittest.TestCase):
         black = [v for v in m.parts["plaster"] if len(v[0]) == 4 and np.ptp(v[0][:, 1]) > 1.2 and v[0][:, 1].max() < 15 and np.max(v[3]) < 0.04]
         self.assertEqual(len(black), 0)
 
-    def test_houses_beside_the_pads_are_as_solid_as_they_look(self):
-        """One box stood for a whole row: people flew into the towers above it, and the gaps were shut."""
+    def test_towers_are_as_solid_as_they_look(self):
+        """One box stood for a whole row of houses: ships flew through the towers above it, and the gaps were shut."""
         from .kits import canyon
-        for name in ("b", "c", "short"):
-            m = canyon.KIT.pieces[f"cy_block_{name}_near"]
-            walls = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
-            lo, hi = (np.array([f([c[0][1] + s * c[1][1] for c in m.col]) for f, s in ((min, -1), (max, 1))]))
-            self.assertLess(walls[:, 1].max() - hi, 3.2, name)  # a hut for the stairs may stand on top
-            self.assertGreater(len(m.col), 12)
+        tall = 3.2      # a hut for the stairs may stand on a roof
+        for name in ("a", "b", "c", "d", "e", "low_a", "low_b", "short", "b_near", "c_near", "short_near"):
+            m = canyon.KIT.pieces[f"cy_block_{name}"]
+            q = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
+            q = q[(q[:, 1] > 9) & (q[:, 2] < -2)]
+            inside = np.zeros(len(q), bool)
+            for at, half, _ in m.col:  # balconies and frames stick out of a wall
+                inside |= (np.abs(q - at) < np.add(half, [0.5, tall, 1.6])).all(1)
+            self.assertGreater(inside.mean(), 0.94, name)
+            at, half = np.array([c[0] for c in m.col]), np.array([c[1] for c in m.col])
+            self.assertLess(q[:, 1].max() - (at + half)[:, 1].max(), tall, name)
 
     def test_cooling_boxes_hang_clear_of_the_next_house(self):
         from .kits import vantry as V

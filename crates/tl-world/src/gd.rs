@@ -3,7 +3,7 @@
 use crate::data::Kind;
 use crate::boulder::{self, Boulder, SHAPES};
 use crate::coarser::{coarser, Coarser};
-use crate::terrain::{Piece, PieceId, Prop, Settling, BIG_FROM, FINEST};
+use crate::terrain::{Pace, Piece, PieceId, Prop, Settling, BIG_FROM, FINEST};
 use crate::{body, Environment, World};
 use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
@@ -149,10 +149,7 @@ struct TamberWorld {
     threads: Threads,
     building: HashSet<PieceId>,
     settling: Settling,
-    /// Nothing slides: the camera has just come here.
-    fresh: bool,
-    /// Where the camera was last time.
-    camera: DVec3,
+    pace: Pace,
     pieces: HashMap<PieceId, Drawn>,
     ground: u16,
     /// Pieces are placed relative to this point, which jumps now and then to keep numbers small.
@@ -188,8 +185,7 @@ impl INode3D for TamberWorld {
             threads,
             building: HashSet::new(),
             settling: Settling::default(),
-            fresh: true,
-            camera: DVec3::ZERO,
+            pace: Pace::default(),
             pieces: HashMap::new(),
             ground: body::ORU,
             anchor: DVec3::ZERO,
@@ -415,7 +411,7 @@ impl TamberWorld {
             d.node.free();
         }
         self.settling = Settling::default();
-        self.fresh = true;
+        self.pace = Pace::default();
         self.unfinished = 0;
     }
 
@@ -481,7 +477,7 @@ impl TamberWorld {
             }
         }
         let detail = self.detail * (1.0 + 1.8 * crate::noise::smoothstep(4_000.0, 40_000.0, up));
-        let seconds = self.base().get_process_delta_time().clamp(0.001, 0.1);
+        let seconds = self.base().get_process_delta_time();
         let mut wanted = Vec::new();
         let frame = self.frame;
         let world = self.world.clone();
@@ -492,13 +488,9 @@ impl TamberWorld {
                 true
             })
         };
-        // After a jump, and until the first ground is there, it comes as it is.
-        let moved = (camera - self.camera).length();
-        self.camera = camera;
-        self.fresh |= moved > 1_000.0;
-        let step = (!self.fresh).then_some((seconds, moved / seconds));
+        let step = self.pace.step(camera, seconds);
         let draw: HashMap<PieceId, f32> = self.settling.choose(&world, on, camera, detail, step, &mut ready, &mut wanted).into_iter().collect();
-        self.fresh &= !wanted.is_empty();
+        self.pace.all_here(wanted.is_empty());
         for (id, d) in &mut self.pieces {
             let still = draw.get(id);
             if d.node.is_visible() != still.is_some() {
@@ -695,7 +687,7 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
 }
 
 /// Custom format 3 is four numbers of half the usual size.
-const HALVES: u64 = 3;
+pub(crate) const HALVES: u64 = 3;
 
 /// The ground each of these points slides away from: see [`Piece::packed`].
 fn before(piece: &Piece, points: impl Iterator<Item = usize>) -> PackedByteArray {

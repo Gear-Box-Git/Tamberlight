@@ -1327,11 +1327,12 @@ func _throat(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = THROAT_SHADER
 	var mouths := PackedVector4Array()
-	var fires := PackedVector3Array()
+	var fires := PackedVector4Array()
 	for e in data.engines.slice(0, MAX_ENGINES):
 		var p: Vector3 = e.pos - home
 		mouths.append(Vector4(p.x, p.y, p.z, e.radius))
-		fires.append(e.fires)
+		# Lift engines and thrusters are clusters of nozzles round one mark; a main engine is one bell.
+		fires.append(Vector4(e.fires.x, e.fires.y, e.fires.z, 1.05 if e.kind == "main" else 5.0))
 	out.set_shader_parameter(&"base", m.albedo_color)
 	out.set_shader_parameter(&"count", mouths.size())
 	out.set_shader_parameter(&"mouths", mouths)

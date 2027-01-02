@@ -12,8 +12,9 @@ from .burrow.common import Rock, beds, ell, foot
 from .kit import drift
 from .kit.materials import MATERIALS
 from .kit.mesh import Mesh
+from .kit.waymarks import poles, waymarks
 from .kits import lantern_domes as ld
-from .kits import patchwork_land, reefwright_ground  # noqa: F401  they must import without a place
+from .kits import patchwork_land, reefwright, reefwright_ground  # noqa: F401  they must import without a place
 
 LAND = 0.2      # how far the open ground lies under a yard, metres
 
@@ -145,8 +146,38 @@ class Ground(unittest.TestCase):
     def test_hills_wrap_their_texture(self):
         """Each face took the nearest of three sides, and where the side changed the pattern was torn."""
         for name, k in MATERIALS.items():
-            self.assertEqual(name.startswith("hill_"), k.get("wrap", False), name)
+            self.assertEqual(name.startswith(("hill_", "boulder")), k.get("wrap", False), name)
 
+
+class Waymarks(unittest.TestCase):
+    """Yards used to end in bare land, with nothing to judge distance by."""
+
+    def test_poles_stand_evenly_and_reach_into_ground_that_falls_away(self):
+        found = poles([(0, 40), (0, 76), (9, 76)], 9)
+        self.assertEqual(len(found), 6)
+        at = np.array([f[:2] for f in found])
+        self.assertTrue(np.allclose(np.linalg.norm(np.diff(at, axis=0), axis=1), 9))
+        made = {}
+        waymarks(SimpleNamespace(own_mesh=lambda n, m: made.update({n: m})), "way", [(0, 40), (0, 76)])
+        y = triangles(made["way"], "steel_dark")[..., 1]
+        self.assertLess(y.min(), -2)
+        self.assertEqual(len(made["way"].col), 5)
+
+    def test_every_bare_yard_has_its_marked_way(self):
+        for n in ("ostrell_motor_pool", "ostrell_cold_battery", "stack_breakers", "reefwright_urchin", "reefwright_terraces"):
+            with open(f"art/places/sites/{n}.py") as f:
+                self.assertIn("waymarks(p, ", f.read(), n)
+
+
+class Doors(unittest.TestCase):
+    def test_a_reefwright_door_shows_a_porthole_to_eyes_close_to_it_on_both_sides(self):
+        """Close up, all one saw was plain glaze, like the wall beside it."""
+        for w, h in ((2.0, 2.4), (2.4, 2.7)):
+            t = triangles(reefwright.leaf(Mesh(), w, h), "glass_dark").mean(1)
+            for s in (-1, 1):
+                side = t[t[:, 2] * s > 0.09]
+                self.assertGreater(len(side), 20)
+                self.assertAlmostEqual(side[:, 1].mean(), reefwright.PORT, 1)
 
 if __name__ == "__main__":
     unittest.main()

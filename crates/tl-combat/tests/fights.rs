@@ -546,7 +546,7 @@ fn balance() {
     let ship = &*std::env::var("SHIP").unwrap_or("tern".into());
     let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
-        for crew in 1..=if ship == "tern" { 3 } else { 1 } {
+        for crew in 1..=if ship.starts_with("tern") { 3 } else { 1 } {
             let runs: Vec<_> = std::thread::scope(|scope| {
                 let jobs: Vec<_> = (0..6)
                     .map(|seed| {

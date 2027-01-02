@@ -264,10 +264,12 @@ impl Tales {
                 return self.change(jobs, now, v.who, Some(whom), |story, run| Ok(run.did(story, goal.0, &goal.1, goal.2)));
             }
         }
+        // Whoever has a part in this chapter waits with their own story, or it would take the place of this one.
+        let busy = self.now(v.who).is_some_and(|(_, _, stage)| stage.people.iter().any(|p| p.who == whom));
         let tale = self.players.get_mut(&v.who).ok_or(refused(Refusal::Gone))?;
         let theirs = self.library.stories.values().filter(|s| s.beat(&s.start).is_some_and(|b| b.goal.1 == whom) && self.stages.beats.contains_key(&s.id));
         let open = theirs.filter(|s| tale.following.as_ref() != Some(&s.id) && tale.runs.get(&s.id).is_none_or(|r| r.ended.is_none()));
-        let offer = open.map(|s| s.id.clone()).next();
+        let offer = open.map(|s| s.id.clone()).next().filter(|_| !busy);
         let person = self.library.characters.get(whom).ok_or(refused(Refusal::Gone))?;
         let line = tale.memories.greeting(v.who.0, person, day(now));
         self.greeted.retain(|w| *w != v.who);

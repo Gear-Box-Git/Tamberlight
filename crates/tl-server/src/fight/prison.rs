@@ -48,7 +48,7 @@ impl Fight {
         let players: Vec<_> = self.fighters.iter().filter(|(_, f)| !f.is_npc()).map(|(a, _)| *a).collect();
         for who in players {
             let f = &self.fighters[&who];
-            let area = law::area(h.around.outside_frame(&outside(h.around, &f.foot.pose())));
+            let area = self.area_at(h, &f.foot.pose());
             let (threat, tax) = self.law.threat(area, h.now);
             let left = self.law.prison.left(who, h.now);
             let f = self.fighters.get_mut(&who).expect("just seen");
@@ -163,7 +163,6 @@ impl Fight {
             return Err(Refusal::NotAllowed);
         }
         let alive = !f.body.is_dead();
-        let area = law::area(h.around.outside_frame(&outside(h.around, &f.foot.pose())));
         if let Some(m) = &f.mind {
             let (kind, post) = (&self.data.kinds[&m.kind], match m.of {
                 npc::Of::Post(i) => self.posts[i].key.clone(),
@@ -187,6 +186,12 @@ impl Fight {
             self.leaves(h, on);
             return Ok(());
         }
+        self.bring_in(h, who, tx, on, alive)
+    }
+
+    /// An outlaw, or somebody with a sentence, goes to Hale, and whoever caught them is paid.
+    pub(super) fn bring_in(&mut self, h: &mut Here, who: AccountId, tx: TxId, on: AccountId, alive: bool) -> Result<(), Refusal> {
+        let area = self.area_of(h, on);
         if jail().is_none() && alive {
             return Err(Refusal::NotAllowed);
         }

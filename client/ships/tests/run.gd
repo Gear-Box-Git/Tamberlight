@@ -146,7 +146,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks, _print, _backs, _painted]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _nozzles, _rooms, _no_leaks, _print, _backs, _painted]:
 		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
 			continue
 		m = ShipModel.create(_ship)
@@ -988,11 +988,16 @@ func _worn_rooms(m: ShipModel) -> void:
 		_ok(m._all_rooms.ambient_color_energy >= ShipModel.ROOM_SOFT * ShipModel.SOFTER.get(m.data.name, 1.0) - 0.001, "the rooms are darker than they should be")
 	if m._rooms == null:
 		return
+	for over: Texture2D in [ShipFiles.GRAIN, load(PlaceMaterials.DIR + "tex/wear_a.png")]:
+		var covers := over.get_image()
+		if covers.is_compressed():
+			covers.decompress()
+		_ok(absf(covers.get_pixel(9, 9).a - (1.0 - 1.0 / PlaceMaterials.UNDER)) < 0.02, "the joints between panels are hidden under %s" % over.resource_path)
 	var worn := 0
 	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
 		for i in g.mesh.get_surface_count():
 			var k := g.mesh.surface_get_material(i) as BaseMaterial3D
-			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.jpg"):
+			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.png"):
 				worn += 1
 				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
 	_ok((worn > 0) == (m.data.name not in ShipFiles.SPOTLESS), "the rooms are %s" % ("dirty" if worn else "all flat colours"))
@@ -1155,6 +1160,31 @@ func _print(m: ShipModel) -> void:
 				if mat.resource_name != PrintPaper.SHADOW:
 					_ok(mat.albedo_texture is CompressedTexture2D and (mat.albedo_texture as Texture2D).get_image().has_mipmaps(), "%s has no mipmaps" % mat.resource_name)
 					_ok(mat.albedo_texture.get_image().is_compressed(), "%s fills the graphics card: import it as VRAM Compressed" % mat.resource_name)
+
+
+## The same sum as throat.gdshader: the inside of every main engine glows, and nothing beside or far behind it does.
+func _nozzles(m: ShipModel) -> void:
+	var deep: Dictionary[int, bool] = {}
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_surface_override_material(i) as ShaderMaterial
+			if mat == null or not mat in m._throats:
+				continue
+			var mouths: PackedVector4Array = mat.get_shader_parameter(&"mouths")
+			var fires: PackedVector4Array = mat.get_shader_parameter(&"fires")
+			for e in mouths.size():
+				if m.data.engines[e].kind != "main":
+					continue
+				_ok(fires[e].w < 1.2, "the wall beside %s glows" % m.data.engines[e].name)
+				for v: Vector3 in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+					var from := (Vector3(mouths[e].x, mouths[e].y, mouths[e].z) - v) / mouths[e].w
+					var way := Vector3(fires[e].x, fires[e].y, fires[e].z)
+					var up := from.dot(way)
+					if up > 1.28 and up < 3.8 and (from - way * up).length() < fires[e].w * (1.0 - 0.13 * minf(up, 2.0)):
+						deep[e] = true
+						break
+	for e in mini(m.data.engines.size(), ShipModel.MAX_ENGINES):
+		_ok(m.data.engines[e].kind != "main" or deep.has(e), "%s does not glow" % m.data.engines[e].name)
 
 
 func _heat(m: ShipModel) -> void:

@@ -17,27 +17,101 @@
         (near: Place("burrow"), at: (-24.45, 0.00, 64.80), yaw: 270.0, busy: Lean),
         (near: Place("burrow"), at: (-21.20, 0.00, 61.40), yaw: -168.0, busy: Read),
     ],
+    "burrow_cellars/cellar": [
+        (near: Place("burrow_cellars"), at: (1.40, 0.00, 10.20), yaw: -34.0, busy: Read),
+        (near: Place("burrow_cellars"), at: (2.20, 0.00, 9.00), yaw: 146.0, busy: Wait),
+        (near: Place("burrow_cellars"), at: (1.15, 0.00, 41.50), yaw: 180.0, busy: Work),
+    ],
+    "burrow_cellars/home": [
+        (near: Place("burrow_cellars"), at: (-24.50, -0.00, 7.90), yaw: -56.0, busy: Read),
+        (near: Place("burrow_cellars"), at: (-23.30, -0.00, 7.10), yaw: 124.0, busy: Wait),
+        (near: Place("burrow_cellars"), at: (-20.35, 0.00, 10.50), yaw: 90.0, busy: Lean),
+    ],
+    "burrow_hollow/desk": [
+        (near: Place("burrow_hollow"), at: (-11.00, 0.00, -38.30), yaw: 124.0, busy: Read),
+        (near: Place("burrow_hollow"), at: (-12.20, 0.00, -37.50), yaw: -56.0, busy: Wait),
+        (near: Place("burrow_hollow"), at: (5.55, 0.00, -16.23), yaw: 90.0, busy: Read),
+        (near: Place("burrow_hollow"), at: (-7.86, 0.00, 13.43), yaw: 90.0, busy: Read),
+    ],
+    "burrow_hollow/hall": [
+        (near: Place("burrow_hollow"), at: (-25.73, 4.00, -0.70), yaw: -124.0, busy: Read),
+        (near: Place("burrow_hollow"), at: (-24.53, 4.00, 0.10), yaw: 56.0, busy: Wait),
+        (near: Place("burrow_hollow"), at: (-14.32, 0.00, -20.52), yaw: 90.0, busy: Read),
+        (near: Place("burrow_hollow"), at: (24.44, 0.00, -6.90), yaw: -0.0, busy: Read),
+    ],
+    "burrow_ledges/medicines": [
+        (near: Place("burrow_ledges"), at: (-7.80, 4.00, 11.80), yaw: 34.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (-8.60, 4.00, 10.60), yaw: -146.0, busy: Wait),
+        (near: Place("burrow_ledges"), at: (1.10, -0.01, 4.00), yaw: -146.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (-10.80, 4.00, 13.15), yaw: 270.0, busy: Work),
+    ],
+    "burrow_ledges/rooms": [
+        (near: Place("burrow_ledges"), at: (19.70, 8.00, 15.70), yaw: 108.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (18.50, 8.00, 16.10), yaw: -72.0, busy: Wait),
+        (near: Place("burrow_ledges"), at: (15.50, 8.00, 12.90), yaw: -163.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (19.10, 7.99, 12.10), yaw: -175.0, busy: Read),
+    ],
+    "burrow_ledges/ward": [
+        (near: Place("burrow_ledges"), at: (9.00, 4.00, 12.40), yaw: -124.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (10.20, 4.00, 13.20), yaw: 56.0, busy: Wait),
+        (near: Place("burrow_ledges"), at: (18.00, 0.00, 6.00), yaw: -180.0, busy: Read),
+        (near: Place("burrow_ledges"), at: (1.15, 0.00, 9.00), yaw: 180.0, busy: Work),
+    ],
+    "burrow_listener/home": [
+        (near: Place("burrow_listener"), at: (0.30, 0.00, 18.50), yaw: -34.0, busy: Read),
+        (near: Place("burrow_listener"), at: (1.10, 0.00, 17.30), yaw: 146.0, busy: Wait),
+    ],
+    "burrow_listener/post": [
+        (near: Place("burrow_listener"), at: (-10.00, 0.00, -3.20), yaw: 124.0, busy: Read),
+        (near: Place("burrow_listener"), at: (-11.20, 0.00, -2.40), yaw: -56.0, busy: Wait),
+    ],
+    "burrow_old_four/counter": [
+        (near: Place("burrow_old_four"), at: (6.20, 0.00, -6.60), yaw: 34.0, busy: Read),
+        (near: Place("burrow_old_four"), at: (5.40, 0.00, -7.80), yaw: -146.0, busy: Wait),
+    ],
+    "burrow_old_four/den": [
+        (near: Place("burrow_old_four"), at: (1.80, -0.00, 12.00), yaw: 34.0, busy: Read),
+        (near: Place("burrow_old_four"), at: (1.00, -0.00, 10.80), yaw: -146.0, busy: Wait),
+    ],
+    "burrow_prospect/claim": [
+        (near: Place("burrow_prospect"), at: (9.00, 0.00, -5.20), yaw: -124.0, busy: Read),
+        (near: Place("burrow_prospect"), at: (10.20, 0.00, -4.40), yaw: 56.0, busy: Wait),
+    ],
+    "burrow_prospect/home": [
+        (near: Place("burrow_prospect"), at: (0.30, 0.00, 16.50), yaw: -34.0, busy: Read),
+        (near: Place("burrow_prospect"), at: (1.10, 0.00, 15.30), yaw: 146.0, busy: Wait),
+    ],
+    "burrow_through/garage": [
+        (near: Place("burrow_through"), at: (20.30, 0.00, 3.50), yaw: 56.0, busy: Read),
+        (near: Place("burrow_through"), at: (19.10, 0.00, 2.70), yaw: -124.0, busy: Wait),
+        (near: Place("burrow_through"), at: (8.80, 0.01, -2.85), yaw: 0.0, busy: Work),
+    ],
+    "burrow_through/home": [
+        (near: Place("burrow_through"), at: (19.70, 0.00, 9.30), yaw: 108.0, busy: Read),
+        (near: Place("burrow_through"), at: (18.50, 0.00, 9.70), yaw: -72.0, busy: Wait),
+        (near: Place("burrow_through"), at: (17.70, 0.00, -10.30), yaw: 81.0, busy: Read),
+    ],
     "corrin_ring/harbour_board": [
         (near: Place("corrin_hall"), at: (5.2, -0.00, 0.0), yaw: -0.0, busy: Read),
         (near: Place("corrin_hall"), at: (5.2, 0.00, -1.2), yaw: -180.0, busy: Wait),
         (near: Place("corrin_hall"), at: (0.0, 0.00, 1.6), yaw: -62.0, busy: Read),
     ],
     "corrin_ring/hiring_hall": [
-        (near: Place("corrin_hall"), at: (8.4, 0.18, 9.0), yaw: -158.0, busy: Read),
-        (near: Place("corrin_hall"), at: (8.8, 0.22, 10.0), yaw: 22.0, busy: Wait),
-        (near: Place("corrin_hall"), at: (12.6, 0.10, 6.6), yaw: 124.0, busy: Read),
-        (near: Place("corrin_hall"), at: (5.4, 0.07, 5.6), yaw: -180.0, busy: Wait),
-        (near: Place("corrin_hall"), at: (5.4, 0.11, 7.0), yaw: -0.0, busy: Read),
-        (near: Place("corrin_hall"), at: (5.2, 0.37, 12.8), yaw: -45.0, busy: Wait),
+        (near: Place("corrin_hall"), at: (8.8, 0.11, 7.0), yaw: -174.0, busy: Read),
+        (near: Place("corrin_hall"), at: (10.6, 0.28, 11.2), yaw: 172.0, busy: Wait),
+        (near: Place("corrin_hall"), at: (10.4, 0.35, 12.6), yaw: -8.0, busy: Read),
+        (near: Place("corrin_hall"), at: (5.4, 0.30, 11.6), yaw: -180.0, busy: Wait),
+        (near: Place("corrin_hall"), at: (5.4, 0.37, 12.8), yaw: -0.0, busy: Read),
+        (near: Place("corrin_hall"), at: (3.8, 0.34, 12.4), yaw: -76.0, busy: Wait),
     ],
     "corrin_ring/long_table": [
-        (near: Place("corrin_hall"), at: (8.3, 1.38, 24.8), yaw: -149.0, busy: Drink),
-        (near: Place("corrin_hall"), at: (8.9, 1.49, 25.8), yaw: 31.0, busy: Drink),
-        (near: Place("corrin_hall"), at: (11.9, 1.08, 22.0), yaw: 124.0, busy: Wait),
-        (near: Place("corrin_hall"), at: (7.5, 0.93, 20.4), yaw: -146.0, busy: Drink),
-        (near: Place("corrin_hall"), at: (8.3, 1.04, 21.6), yaw: 34.0, busy: Drink),
-        (near: Place("corrin_hall"), at: (5.1, 1.78, 28.2), yaw: -42.0, busy: Wait),
-        (near: Place("corrin_hall"), at: (12.3, 1.86, 28.8), yaw: 35.0, busy: Drink),
+        (near: Place("corrin_hall"), at: (8.5, 1.18, 23.0), yaw: 68.0, busy: Drink),
+        (near: Place("corrin_hall"), at: (7.5, 1.14, 22.6), yaw: -112.0, busy: Drink),
+        (near: Place("corrin_hall"), at: (11.9, 1.51, 26.0), yaw: 56.0, busy: Wait),
+        (near: Place("corrin_hall"), at: (5.9, 1.61, 26.8), yaw: -8.0, busy: Drink),
+        (near: Place("corrin_hall"), at: (6.1, 1.44, 25.4), yaw: 172.0, busy: Drink),
+        (near: Place("corrin_hall"), at: (12.3, 0.95, 20.6), yaw: 135.0, busy: Wait),
+        (near: Place("corrin_hall"), at: (8.7, 0.71, 17.8), yaw: -178.0, busy: Drink),
     ],
     "corrin_ring/marshals_office": [
         (near: Place("corrin_hall"), at: (-1.0, 2.75, -35.0), yaw: -22.0, busy: Read),
@@ -97,6 +171,51 @@
         (near: Place("hale_prison"), at: (-54.60, 0.00, -2.60), yaw: 150.0, busy: Read),
         (near: Place("hale_prison"), at: (-53.20, 0.00, 2.40), yaw: 20.0, busy: Wait),
     ],
+    "harrow_depot/bunks": [
+        (near: Place("harrow_depot"), at: (-43.20, 1.20, -12.40), yaw: -146.0, busy: Read),
+        (near: Place("harrow_depot"), at: (-42.40, 1.20, -11.20), yaw: 34.0, busy: Wait),
+        (near: Place("harrow_depot"), at: (-43.50, 1.20, -7.60), yaw: 270.0, busy: Lean),
+        (near: Place("harrow_depot"), at: (-40.50, 1.20, -12.60), yaw: 90.0, busy: Lean),
+    ],
+    "harrow_depot/docks": [
+        (near: Place("harrow_depot"), at: (-2.00, 1.20, 5.80), yaw: 68.0, busy: Read),
+        (near: Place("harrow_depot"), at: (-3.00, 1.20, 5.40), yaw: -112.0, busy: Wait),
+        (near: Place("harrow_depot"), at: (-0.80, 1.20, 1.40), yaw: 159.0, busy: Read),
+        (near: Place("harrow_depot"), at: (2.40, 1.20, 4.60), yaw: 90.0, busy: Read),
+    ],
+    "harrow_depot/office": [
+        (near: Place("harrow_depot"), at: (-39.20, 1.20, -3.90), yaw: 34.0, busy: Read),
+        (near: Place("harrow_depot"), at: (-40.00, 1.20, -5.10), yaw: -146.0, busy: Wait),
+        (near: Place("harrow_depot"), at: (-40.00, 1.20, -9.40), yaw: 180.0, busy: Lean),
+        (near: Place("harrow_depot"), at: (-35.80, 1.20, -13.40), yaw: 125.0, busy: Read),
+    ],
+    "harrow_garage/bays": [
+        (near: Place("harrow_garage"), at: (-23.60, 0.50, -16.20), yaw: 135.0, busy: Read),
+        (near: Place("harrow_garage"), at: (-24.60, 0.50, -15.20), yaw: -45.0, busy: Wait),
+        (near: Place("harrow_garage"), at: (-27.40, 0.50, -12.20), yaw: 90.0, busy: Work),
+    ],
+    "harrow_garage/cafe": [
+        (near: Place("harrow_garage"), at: (-3.40, 0.50, -12.80), yaw: 34.0, busy: Drink),
+        (near: Place("harrow_garage"), at: (-4.20, 0.50, -14.00), yaw: -146.0, busy: Drink),
+        (near: Place("harrow_garage"), at: (-8.00, 0.50, -6.60), yaw: 0.0, busy: Lean),
+    ],
+    "harrow_pithead/bunks": [
+        (near: Place("harrow_pithead"), at: (-32.50, 0.50, 4.90), yaw: -61.0, busy: Read),
+        (near: Place("harrow_pithead"), at: (-31.40, 0.50, 4.30), yaw: 119.0, busy: Wait),
+        (near: Place("harrow_pithead"), at: (-30.70, 0.50, 9.10), yaw: 0.0, busy: Lean),
+        (near: Place("harrow_pithead"), at: (-28.10, 0.50, 4.90), yaw: 14.0, busy: Read),
+    ],
+    "harrow_pithead/face": [
+        (near: Place("harrow_pithead"), at: (-2.60, 0.00, -23.40), yaw: 146.0, busy: Read),
+        (near: Place("harrow_pithead"), at: (-3.40, 0.00, -22.20), yaw: -34.0, busy: Wait),
+        (near: Place("harrow_pithead"), at: (9.00, -24.00, -2.70), yaw: -0.0, busy: Read),
+    ],
+    "harrow_pithead/hut": [
+        (near: Place("harrow_pithead"), at: (-24.90, 0.50, 5.80), yaw: -68.0, busy: Read),
+        (near: Place("harrow_pithead"), at: (-23.90, 0.50, 5.40), yaw: 112.0, busy: Wait),
+        (near: Place("harrow_pithead"), at: (-20.30, 0.50, 2.50), yaw: 180.0, busy: Lean),
+        (near: Place("harrow_pithead"), at: (-22.70, 0.50, 9.10), yaw: 0.0, busy: Lean),
+    ],
     "harrow_refinery/furnace_floor": [
         (near: Place("harrow_refinery"), at: (10.80, 1.92, 8.40), yaw: 99.0, busy: Read),
         (near: Place("harrow_refinery"), at: (9.60, 1.92, 8.60), yaw: -81.0, busy: Wait),
@@ -109,12 +228,136 @@
         (near: Place("harrow_refinery"), at: (57.65, 5.29, -1.45), yaw: 0.0, busy: Work),
         (near: Place("harrow_refinery"), at: (47.60, 5.20, 1.20), yaw: -75.0, busy: Read),
     ],
+    "harrow_relay_nineteen/bunks": [
+        (near: Place("harrow_relay_nineteen"), at: (23.40, 0.50, -20.10), yaw: 270.0, busy: Work),
+    ],
+    "harrow_relay_nineteen/records": [
+        (near: Place("harrow_relay_nineteen"), at: (17.20, 0.50, -19.40), yaw: 22.0, busy: Read),
+        (near: Place("harrow_relay_nineteen"), at: (16.80, 0.50, -20.40), yaw: -158.0, busy: Wait),
+    ],
+    "harrow_relay_nineteen/relay": [
+        (near: Place("harrow_relay_nineteen"), at: (-0.10, 12.00, -12.30), yaw: 117.0, busy: Read),
+        (near: Place("harrow_relay_nineteen"), at: (-1.10, 12.00, -11.80), yaw: -63.0, busy: Wait),
+    ],
+    "harrow_storm_shelter/beds": [
+        (near: Place("harrow_storm_shelter"), at: (-1.80, 0.12, -2.00), yaw: -117.0, busy: Read),
+        (near: Place("harrow_storm_shelter"), at: (-0.60, 0.12, -1.40), yaw: 63.0, busy: Wait),
+    ],
+    "harrow_storm_shelter/radio": [
+        (near: Place("harrow_storm_shelter"), at: (11.80, 0.00, 2.00), yaw: 124.0, busy: Read),
+        (near: Place("harrow_storm_shelter"), at: (10.60, 0.00, 2.80), yaw: -56.0, busy: Wait),
+    ],
+    "keel_up/loft": [
+        (near: Place("keel_up"), at: (1.10, 0.00, -2.40), yaw: -98.0, busy: Read),
+        (near: Place("keel_up"), at: (2.50, 0.00, -2.20), yaw: 82.0, busy: Wait),
+    ],
+    "keel_up/rescue": [
+        (near: Place("keel_up"), at: (1.70, 0.00, -6.00), yaw: -68.0, busy: Read),
+        (near: Place("keel_up"), at: (2.70, 0.00, -6.40), yaw: 112.0, busy: Wait),
+    ],
+    "keel_up/table": [
+        (near: Place("keel_up"), at: (-2.40, 0.00, -4.00), yaw: -124.0, busy: Drink),
+        (near: Place("keel_up"), at: (-1.20, 0.00, -3.20), yaw: 56.0, busy: Drink),
+    ],
     "lantern_gardens/drum_two": [
         (near: Place("lantern_drum_two"), at: (5.10, 0.00, -34.00), yaw: 158.0, busy: Read),
         (near: Place("lantern_drum_two"), at: (4.70, 0.00, -33.00), yaw: -22.0, busy: Wait),
         (near: Place("lantern_drum_two"), at: (0.70, 0.00, -35.20), yaw: -108.0, busy: Read),
         (near: Place("lantern_drum_two"), at: (6.10, 0.00, -38.40), yaw: -180.0, busy: Read),
         (near: Place("lantern_drum_two"), at: (6.10, 0.00, -37.20), yaw: -0.0, busy: Wait),
+    ],
+    "lantern_high_table/kitchen": [
+        (near: Place("lantern_high_table"), at: (3.30, 0.00, 14.40), yaw: 124.0, busy: Drink),
+        (near: Place("lantern_high_table"), at: (2.10, 0.00, 15.20), yaw: -56.0, busy: Drink),
+        (near: Place("lantern_high_table"), at: (-14.85, 0.00, 1.20), yaw: 90.0, busy: Work),
+    ],
+    "lantern_high_table/sleep": [
+        (near: Place("lantern_high_table"), at: (46.33, 0.00, -3.75), yaw: 56.0, busy: Read),
+        (near: Place("lantern_high_table"), at: (45.13, 0.00, -4.55), yaw: -124.0, busy: Wait),
+        (near: Place("lantern_high_table"), at: (46.33, 0.00, 3.75), yaw: -180.0, busy: Read),
+    ],
+    "lantern_high_table/tables": [
+        (near: Place("lantern_high_table"), at: (-7.88, 0.00, -5.75), yaw: 124.0, busy: Drink),
+        (near: Place("lantern_high_table"), at: (-9.08, 0.00, -4.95), yaw: -56.0, busy: Drink),
+        (near: Place("lantern_high_table"), at: (1.20, 0.00, -9.10), yaw: 90.0, busy: Wait),
+    ],
+    "lantern_long_acre/bunks": [
+        (near: Place("lantern_long_acre"), at: (24.30, 0.00, 2.80), yaw: -56.0, busy: Read),
+        (near: Place("lantern_long_acre"), at: (25.50, 0.00, 2.00), yaw: 124.0, busy: Wait),
+        (near: Place("lantern_long_acre"), at: (25.90, 0.00, -3.65), yaw: 180.0, busy: Lean),
+        (near: Place("lantern_long_acre"), at: (25.70, 0.00, -0.80), yaw: 9.0, busy: Read),
+    ],
+    "lantern_long_acre/hall": [
+        (near: Place("lantern_long_acre"), at: (-0.80, 0.00, 1.00), yaw: 146.0, busy: Read),
+        (near: Place("lantern_long_acre"), at: (-1.60, 0.00, 2.20), yaw: -34.0, busy: Wait),
+        (near: Place("lantern_long_acre"), at: (-7.20, 0.00, 3.65), yaw: 0.0, busy: Lean),
+        (near: Place("lantern_long_acre"), at: (-3.95, 0.00, -0.65), yaw: 270.0, busy: Work),
+    ],
+    "lantern_long_acre/house": [
+        (near: Place("lantern_long_acre"), at: (23.40, 0.00, -1.10), yaw: 56.0, busy: Read),
+        (near: Place("lantern_long_acre"), at: (22.20, 0.00, -1.90), yaw: -124.0, busy: Wait),
+        (near: Place("lantern_long_acre"), at: (28.85, 0.00, 0.30), yaw: 270.0, busy: Lean),
+        (near: Place("lantern_long_acre"), at: (20.05, 0.00, 0.85), yaw: 270.0, busy: Lean),
+    ],
+    "lantern_lost_drum/camp": [
+        (near: Place("lantern_lost_drum"), at: (2.92, 0.00, 35.89), yaw: 30.0, busy: Read),
+        (near: Place("lantern_lost_drum"), at: (2.27, 0.00, 34.79), yaw: -150.0, busy: Wait),
+    ],
+    "lantern_lost_drum/fire": [
+        (near: Place("lantern_lost_drum"), at: (5.46, 0.00, 30.79), yaw: -34.0, busy: Read),
+        (near: Place("lantern_lost_drum"), at: (6.26, 0.00, 29.59), yaw: 146.0, busy: Wait),
+    ],
+    "lantern_quiet_lawn/lawn": [
+        (near: Place("lantern_quiet_lawn"), at: (1.85, 0.00, -5.00), yaw: 146.0, busy: Read),
+        (near: Place("lantern_quiet_lawn"), at: (1.05, 0.00, -3.80), yaw: -34.0, busy: Wait),
+        (near: Place("lantern_quiet_lawn"), at: (3.11, 0.00, 0.86), yaw: -180.0, busy: Read),
+        (near: Place("lantern_quiet_lawn"), at: (4.11, 0.00, 5.26), yaw: 17.0, busy: Read),
+    ],
+    "lantern_quiet_lawn/reception": [
+        (near: Place("lantern_quiet_lawn"), at: (0.00, 0.00, 17.34), yaw: 34.0, busy: Read),
+        (near: Place("lantern_quiet_lawn"), at: (-0.80, 0.00, 16.14), yaw: -146.0, busy: Wait),
+        (near: Place("lantern_quiet_lawn"), at: (-4.65, 0.00, 20.34), yaw: 90.0, busy: Lean),
+        (near: Place("lantern_quiet_lawn"), at: (-4.65, 0.00, 12.94), yaw: 90.0, busy: Lean),
+    ],
+    "lantern_quiet_lawn/ward": [
+        (near: Place("lantern_quiet_lawn"), at: (16.74, 0.00, -8.16), yaw: 22.0, busy: Read),
+        (near: Place("lantern_quiet_lawn"), at: (16.34, -0.00, -9.16), yaw: -158.0, busy: Wait),
+        (near: Place("lantern_quiet_lawn"), at: (-19.31, -0.00, 10.04), yaw: -0.0, busy: Read),
+        (near: Place("lantern_quiet_lawn"), at: (16.04, -0.00, 9.58), yaw: 81.0, busy: Read),
+    ],
+    "lantern_seed_vault/shelter": [
+        (near: Place("lantern_seed_vault"), at: (-1.50, 0.00, 20.60), yaw: 34.0, busy: Read),
+        (near: Place("lantern_seed_vault"), at: (-2.30, 0.00, 19.40), yaw: -146.0, busy: Wait),
+    ],
+    "lantern_seed_vault/vault": [
+        (near: Place("lantern_seed_vault"), at: (1.20, 0.00, -15.00), yaw: 146.0, busy: Read),
+        (near: Place("lantern_seed_vault"), at: (0.40, 0.00, -13.80), yaw: -34.0, busy: Wait),
+    ],
+    "lantern_sunken_acre/acre": [
+        (near: Place("lantern_sunken_acre"), at: (7.40, 0.00, -2.90), yaw: 56.0, busy: Read),
+        (near: Place("lantern_sunken_acre"), at: (6.20, 0.00, -3.70), yaw: -124.0, busy: Wait),
+        (near: Place("lantern_sunken_acre"), at: (8.60, 0.00, -7.50), yaw: 161.0, busy: Read),
+    ],
+    "lantern_sunken_acre/pool": [
+        (near: Place("lantern_sunken_acre"), at: (-5.70, 0.00, 0.90), yaw: 22.0, busy: Read),
+        (near: Place("lantern_sunken_acre"), at: (-6.10, 0.00, -0.10), yaw: -158.0, busy: Wait),
+        (near: Place("lantern_sunken_acre"), at: (-10.10, 0.00, 2.10), yaw: -69.0, busy: Read),
+    ],
+    "lantern_sunken_acre/porch": [
+        (near: Place("lantern_sunken_acre"), at: (8.60, 0.00, 4.30), yaw: 56.0, busy: Read),
+        (near: Place("lantern_sunken_acre"), at: (7.40, 0.00, 3.50), yaw: -124.0, busy: Wait),
+        (near: Place("lantern_sunken_acre"), at: (10.80, 0.00, 0.30), yaw: 142.0, busy: Read),
+    ],
+    "lantern_warm_pools/bunks": [
+        (near: Place("lantern_warm_pools"), at: (-17.12, 1.60, 0.64), yaw: -180.0, busy: Read),
+    ],
+    "lantern_warm_pools/pool": [
+        (near: Place("lantern_warm_pools"), at: (2.80, 1.60, 4.40), yaw: 34.0, busy: Read),
+        (near: Place("lantern_warm_pools"), at: (2.00, 1.60, 3.20), yaw: -146.0, busy: Wait),
+    ],
+    "lantern_warm_pools/watch": [
+        (near: Place("lantern_warm_pools"), at: (17.18, 1.60, -1.20), yaw: -124.0, busy: Read),
+        (near: Place("lantern_warm_pools"), at: (18.38, 1.60, -0.40), yaw: 56.0, busy: Wait),
     ],
     "ostrell_bastion/command": [
         (near: Place("ostrell_bastion"), at: (12.00, 0.00, -12.00), yaw: 22.0, busy: Read),
@@ -127,6 +370,94 @@
         (near: Place("ostrell_bastion"), at: (-10.20, 0.00, -13.00), yaw: -22.0, busy: Wait),
         (near: Place("ostrell_bastion"), at: (-10.80, 0.00, -18.40), yaw: -167.0, busy: Read),
     ],
+    "ostrell_canyon_fort/bunks": [
+        (near: Place("ostrell_canyon_fort"), at: (3.40, 0.00, 23.00), yaw: -34.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (4.20, 0.00, 21.80), yaw: 146.0, busy: Wait),
+        (near: Place("ostrell_canyon_fort"), at: (-0.20, 0.00, 24.40), yaw: -74.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (4.00, 0.00, 18.20), yaw: -173.0, busy: Read),
+    ],
+    "ostrell_canyon_fort/gate": [
+        (near: Place("ostrell_canyon_fort"), at: (3.40, 0.00, -39.00), yaw: -124.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (4.60, 0.00, -38.20), yaw: 56.0, busy: Wait),
+        (near: Place("ostrell_canyon_fort"), at: (0.60, 0.00, 19.40), yaw: 90.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (22.70, 0.00, 9.80), yaw: -0.0, busy: Read),
+    ],
+    "ostrell_canyon_fort/hall": [
+        (near: Place("ostrell_canyon_fort"), at: (4.80, 0.00, 14.80), yaw: 34.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (4.00, 0.00, 13.60), yaw: -146.0, busy: Wait),
+        (near: Place("ostrell_canyon_fort"), at: (-1.80, 0.00, 12.20), yaw: 90.0, busy: Read),
+        (near: Place("ostrell_canyon_fort"), at: (-5.20, 0.00, 15.20), yaw: -36.0, busy: Read),
+    ],
+    "ostrell_cold_battery/den": [
+        (near: Place("ostrell_cold_battery"), at: (-0.80, 0.00, 11.40), yaw: -34.0, busy: Read),
+        (near: Place("ostrell_cold_battery"), at: (0.00, 0.00, 10.20), yaw: 146.0, busy: Wait),
+    ],
+    "ostrell_cold_battery/front": [
+        (near: Place("ostrell_cold_battery"), at: (1.70, 0.00, 6.50), yaw: -22.0, busy: Read),
+        (near: Place("ostrell_cold_battery"), at: (2.10, 0.00, 5.50), yaw: 158.0, busy: Wait),
+    ],
+    "ostrell_dust_clinic/bunks": [
+        (near: Place("ostrell_dust_clinic"), at: (-0.60, 0.00, 15.00), yaw: 34.0, busy: Read),
+        (near: Place("ostrell_dust_clinic"), at: (-1.40, 0.00, 13.80), yaw: -146.0, busy: Wait),
+        (near: Place("ostrell_dust_clinic"), at: (-5.20, 0.00, 11.40), yaw: -137.0, busy: Read),
+        (near: Place("ostrell_dust_clinic"), at: (-5.20, 0.00, 15.40), yaw: -83.0, busy: Read),
+    ],
+    "ostrell_dust_clinic/triage": [
+        (near: Place("ostrell_dust_clinic"), at: (-2.20, 0.00, 2.00), yaw: -131.0, busy: Read),
+        (near: Place("ostrell_dust_clinic"), at: (-1.40, 0.00, 2.70), yaw: 49.0, busy: Wait),
+        (near: Place("ostrell_dust_clinic"), at: (-4.55, 0.00, 7.65), yaw: 0.0, busy: Lean),
+        (near: Place("ostrell_dust_clinic"), at: (-0.20, 0.00, 7.10), yaw: 87.0, busy: Read),
+    ],
+    "ostrell_dust_clinic/ward": [
+        (near: Place("ostrell_dust_clinic"), at: (9.30, 0.00, 5.80), yaw: 56.0, busy: Read),
+        (near: Place("ostrell_dust_clinic"), at: (8.10, 0.00, 5.00), yaw: -124.0, busy: Wait),
+        (near: Place("ostrell_dust_clinic"), at: (-9.80, 0.00, 11.80), yaw: -0.0, busy: Read),
+        (near: Place("ostrell_dust_clinic"), at: (-11.50, 0.00, 6.80), yaw: -0.0, busy: Read),
+    ],
+    "ostrell_high_watch/bunks": [
+        (near: Place("ostrell_high_watch"), at: (4.40, 36.00, -0.40), yaw: 90.0, busy: Read),
+    ],
+    "ostrell_high_watch/desk": [
+        (near: Place("ostrell_high_watch"), at: (5.20, 36.00, -8.00), yaw: 146.0, busy: Read),
+        (near: Place("ostrell_high_watch"), at: (4.40, 36.00, -6.80), yaw: -34.0, busy: Wait),
+    ],
+    "ostrell_high_watch/watch": [
+        (near: Place("ostrell_high_watch"), at: (-2.80, 0.00, -0.90), yaw: 34.0, busy: Read),
+        (near: Place("ostrell_high_watch"), at: (-3.60, 0.00, -2.10), yaw: -146.0, busy: Wait),
+    ],
+    "ostrell_ice_shelter/stores": [
+        (near: Place("ostrell_ice_shelter"), at: (-0.80, 1.20, 2.60), yaw: -180.0, busy: Read),
+        (near: Place("ostrell_ice_shelter"), at: (-0.80, 1.20, 3.80), yaw: -0.0, busy: Wait),
+    ],
+    "ostrell_ice_shelter/stove": [
+        (near: Place("ostrell_ice_shelter"), at: (1.20, 1.20, 4.40), yaw: 130.0, busy: Drink),
+    ],
+    "ostrell_motor_pool/bays": [
+        (near: Place("ostrell_motor_pool"), at: (-11.00, 0.00, 7.80), yaw: 124.0, busy: Read),
+        (near: Place("ostrell_motor_pool"), at: (-12.20, 0.00, 8.60), yaw: -56.0, busy: Wait),
+        (near: Place("ostrell_motor_pool"), at: (-3.70, 0.00, 17.80), yaw: -90.0, busy: Read),
+    ],
+    "ostrell_motor_pool/bunks": [
+        (near: Place("ostrell_motor_pool"), at: (13.20, 4.00, 6.20), yaw: -0.0, busy: Read),
+    ],
+    "ostrell_motor_pool/office": [
+        (near: Place("ostrell_motor_pool"), at: (13.80, 4.00, -1.40), yaw: 56.0, busy: Read),
+        (near: Place("ostrell_motor_pool"), at: (12.60, 4.00, -2.20), yaw: -124.0, busy: Wait),
+        (near: Place("ostrell_motor_pool"), at: (9.80, 0.00, 3.20), yaw: 270.0, busy: Work),
+    ],
+    "ostrell_picket/booth": [
+        (near: Place("ostrell_picket"), at: (-2.00, 0.00, -2.20), yaw: 34.0, busy: Read),
+        (near: Place("ostrell_picket"), at: (-2.80, 0.00, -3.40), yaw: -146.0, busy: Wait),
+        (near: Place("ostrell_picket"), at: (13.00, 0.00, -1.20), yaw: 270.0, busy: Work),
+    ],
+    "ostrell_picket/bunks": [
+        (near: Place("ostrell_picket"), at: (3.40, 0.00, 9.20), yaw: -180.0, busy: Read),
+    ],
+    "ostrell_picket/hall": [
+        (near: Place("ostrell_picket"), at: (-5.00, 0.00, 2.20), yaw: -34.0, busy: Read),
+        (near: Place("ostrell_picket"), at: (-4.20, 0.00, 1.00), yaw: 146.0, busy: Wait),
+        (near: Place("ostrell_picket"), at: (0.00, 0.00, 2.80), yaw: 81.0, busy: Read),
+    ],
     "patchwork_wheel/salvage_yard": [
         (near: Place("odd_lot"), at: (3.40, 0.00, 11.80), yaw: 135.0, busy: Read),
         (near: Place("odd_lot"), at: (2.60, 0.00, 12.60), yaw: -45.0, busy: Wait),
@@ -134,10 +465,122 @@
         (near: Place("odd_lot"), at: (3.40, 0.00, 17.40), yaw: -90.0, busy: Read),
         (near: Place("odd_lot"), at: (4.60, 0.00, 17.40), yaw: 90.0, busy: Wait),
     ],
+    "picked_clean/bunks": [
+        (near: Place("picked_clean"), at: (33.65, 0.00, -17.00), yaw: 90.0, busy: Lean),
+    ],
+    "picked_clean/office": [
+        (near: Place("picked_clean"), at: (28.60, 0.00, -6.70), yaw: 56.0, busy: Read),
+        (near: Place("picked_clean"), at: (27.40, 0.00, -7.50), yaw: -124.0, busy: Wait),
+        (near: Place("picked_clean"), at: (31.60, 0.00, -21.20), yaw: 81.0, busy: Read),
+    ],
+    "picked_clean/yard": [
+        (near: Place("picked_clean"), at: (-17.50, 0.00, 8.80), yaw: 56.0, busy: Read),
+        (near: Place("picked_clean"), at: (-18.70, 0.00, 8.00), yaw: -124.0, busy: Wait),
+        (near: Place("picked_clean"), at: (21.80, 0.00, 9.80), yaw: 99.0, busy: Read),
+    ],
+    "reefwright_cowrie/stores": [
+        (near: Place("reefwright_cowrie"), at: (-0.80, 0.00, 2.00), yaw: 34.0, busy: Read),
+        (near: Place("reefwright_cowrie"), at: (-1.60, 0.00, 0.80), yaw: -146.0, busy: Wait),
+    ],
+    "reefwright_cowrie/stove": [
+        (near: Place("reefwright_cowrie"), at: (2.80, 0.00, -1.80), yaw: -180.0, busy: Drink),
+        (near: Place("reefwright_cowrie"), at: (2.80, 0.00, -0.60), yaw: -0.0, busy: Drink),
+    ],
+    "reefwright_fan/bays": [
+        (near: Place("reefwright_fan"), at: (9.00, 0.00, 2.70), yaw: -56.0, busy: Read),
+        (near: Place("reefwright_fan"), at: (10.20, 0.00, 1.90), yaw: 124.0, busy: Wait),
+        (near: Place("reefwright_fan"), at: (-7.80, 0.00, 1.50), yaw: 90.0, busy: Read),
+    ],
+    "reefwright_fan/bunks": [
+        (near: Place("reefwright_fan"), at: (-18.63, 0.00, 5.67), yaw: -0.0, busy: Read),
+    ],
+    "reefwright_fan/counter": [
+        (near: Place("reefwright_fan"), at: (-12.52, 0.00, 9.95), yaw: 34.0, busy: Read),
+        (near: Place("reefwright_fan"), at: (-13.32, 0.00, 8.75), yaw: -146.0, busy: Wait),
+        (near: Place("reefwright_fan"), at: (17.81, 0.00, 4.92), yaw: 270.0, busy: Work),
+    ],
+    "reefwright_husk/bunks": [
+        (near: Place("reefwright_husk"), at: (4.63, 0.00, -26.05), yaw: -90.0, busy: Read),
+    ],
+    "reefwright_husk/counter": [
+        (near: Place("reefwright_husk"), at: (4.53, 0.00, -11.44), yaw: 34.0, busy: Read),
+        (near: Place("reefwright_husk"), at: (3.73, 0.00, -12.64), yaw: -146.0, busy: Wait),
+        (near: Place("reefwright_husk"), at: (6.10, 0.00, -5.95), yaw: 270.0, busy: Work),
+    ],
+    "reefwright_husk/hold": [
+        (near: Place("reefwright_husk"), at: (8.18, 0.00, -20.95), yaw: 34.0, busy: Read),
+        (near: Place("reefwright_husk"), at: (7.38, 0.00, -22.15), yaw: -146.0, busy: Wait),
+        (near: Place("reefwright_husk"), at: (5.47, 0.00, -34.17), yaw: 90.0, busy: Read),
+    ],
+    "reefwright_limpet/desk": [
+        (near: Place("reefwright_limpet"), at: (-3.20, 0.00, -7.62), yaw: 146.0, busy: Read),
+        (near: Place("reefwright_limpet"), at: (-4.00, 0.00, -6.42), yaw: -34.0, busy: Wait),
+        (near: Place("reefwright_limpet"), at: (-7.40, 0.00, -9.42), yaw: -121.0, busy: Read),
+    ],
+    "reefwright_limpet/staff": [
+        (near: Place("reefwright_limpet"), at: (1.20, 0.00, -25.80), yaw: 148.0, busy: Read),
+        (near: Place("reefwright_limpet"), at: (0.50, 0.00, -24.70), yaw: -32.0, busy: Wait),
+        (near: Place("reefwright_limpet"), at: (3.50, 0.00, -21.30), yaw: 9.0, busy: Read),
+    ],
+    "reefwright_limpet/ward": [
+        (near: Place("reefwright_limpet"), at: (-6.68, 0.00, 1.39), yaw: 146.0, busy: Read),
+        (near: Place("reefwright_limpet"), at: (-7.48, 0.00, 2.59), yaw: -34.0, busy: Wait),
+        (near: Place("reefwright_limpet"), at: (7.88, 0.00, 2.59), yaw: -0.0, busy: Read),
+    ],
     "reefwright_shell/new_chamber": [
         (near: Place("reefwright_shell"), at: (10.00, 0.00, -29.00), yaw: 68.0, busy: Read),
         (near: Place("reefwright_shell"), at: (9.00, 0.00, -29.40), yaw: -112.0, busy: Wait),
         (near: Place("reefwright_shell"), at: (14.40, 0.00, -28.00), yaw: 77.0, busy: Read),
+    ],
+    "reefwright_spire/bunks": [
+        (near: Place("reefwright_spire"), at: (-3.05, 0.00, 1.14), yaw: 90.0, busy: Read),
+    ],
+    "reefwright_spire/instruments": [
+        (near: Place("reefwright_spire"), at: (-0.95, 18.00, -0.43), yaw: -146.0, busy: Read),
+        (near: Place("reefwright_spire"), at: (-0.15, 18.00, 0.77), yaw: 34.0, busy: Wait),
+    ],
+    "reefwright_spire/table": [
+        (near: Place("reefwright_spire"), at: (2.33, 0.00, 2.12), yaw: 34.0, busy: Drink),
+        (near: Place("reefwright_spire"), at: (1.53, 0.00, 0.92), yaw: -146.0, busy: Drink),
+    ],
+    "reefwright_terraces/bunks": [
+        (near: Place("reefwright_terraces"), at: (-3.58, 4.80, -16.61), yaw: -32.0, busy: Read),
+    ],
+    "reefwright_terraces/house": [
+        (near: Place("reefwright_terraces"), at: (1.20, 4.80, -20.20), yaw: 146.0, busy: Read),
+        (near: Place("reefwright_terraces"), at: (0.40, 4.80, -19.00), yaw: -34.0, busy: Wait),
+        (near: Place("reefwright_terraces"), at: (-3.60, 4.80, -21.20), yaw: -106.0, busy: Read),
+    ],
+    "reefwright_terraces/terraces": [
+        (near: Place("reefwright_terraces"), at: (6.20, 0.00, 29.00), yaw: 146.0, busy: Read),
+        (near: Place("reefwright_terraces"), at: (5.40, 0.00, 30.20), yaw: -34.0, busy: Wait),
+        (near: Place("reefwright_terraces"), at: (-7.58, 0.00, 29.19), yaw: 0.0, busy: Work),
+    ],
+    "reefwright_urchin/bunks": [
+        (near: Place("reefwright_urchin"), at: (0.61, 8.00, 3.35), yaw: 90.0, busy: Read),
+    ],
+    "reefwright_urchin/relay": [
+        (near: Place("reefwright_urchin"), at: (1.76, 8.00, -3.15), yaw: 152.0, busy: Read),
+        (near: Place("reefwright_urchin"), at: (1.19, 8.00, -2.09), yaw: -28.0, busy: Wait),
+    ],
+    "reefwright_urchin/table": [
+        (near: Place("reefwright_urchin"), at: (13.91, 0.00, 7.49), yaw: -112.0, busy: Drink),
+        (near: Place("reefwright_urchin"), at: (14.91, 0.00, 7.89), yaw: 68.0, busy: Drink),
+    ],
+    "second_crop/house": [
+        (near: Place("second_crop"), at: (29.40, 0.00, -1.20), yaw: 56.0, busy: Read),
+        (near: Place("second_crop"), at: (28.20, 0.00, -2.00), yaw: -124.0, busy: Wait),
+        (near: Place("second_crop"), at: (23.65, 0.00, 0.85), yaw: 180.0, busy: Work),
+    ],
+    "second_crop/market": [
+        (near: Place("second_crop"), at: (14.60, 0.00, -2.60), yaw: 146.0, busy: Read),
+        (near: Place("second_crop"), at: (13.80, 0.00, -1.40), yaw: -34.0, busy: Wait),
+        (near: Place("second_crop"), at: (-6.00, 0.00, -22.60), yaw: -90.0, busy: Read),
+    ],
+    "second_crop/rows": [
+        (near: Place("second_crop"), at: (-11.53, 0.00, -12.53), yaw: 135.0, busy: Read),
+        (near: Place("second_crop"), at: (-12.53, 0.00, -11.53), yaw: -45.0, busy: Wait),
+        (near: Place("second_crop"), at: (-11.53, 0.00, 12.53), yaw: 99.0, busy: Read),
     ],
     "sill_camp/clinic": [
         (near: Place("harrow_ice_rig"), at: (-14.00, 8.00, -9.30), yaw: 90.0, busy: Read),
@@ -156,6 +599,114 @@
         (near: Place("harrow_ice_rig"), at: (-7.40, 8.00, -22.00), yaw: 270.0, busy: Lean),
         (near: Place("harrow_ice_rig"), at: (-11.30, 8.00, -22.50), yaw: 0.0, busy: Lean),
     ],
+    "slow_puncture/bunks": [
+        (near: Place("slow_puncture"), at: (7.80, 0.00, 8.20), yaw: 180.0, busy: Lean),
+    ],
+    "slow_puncture/garage": [
+        (near: Place("slow_puncture"), at: (-3.20, 0.00, -3.00), yaw: 34.0, busy: Read),
+        (near: Place("slow_puncture"), at: (-4.00, 0.00, -4.20), yaw: -146.0, busy: Wait),
+    ],
+    "slow_puncture/shop": [
+        (near: Place("slow_puncture"), at: (10.80, 0.00, -4.10), yaw: 146.0, busy: Read),
+        (near: Place("slow_puncture"), at: (10.00, 0.00, -2.90), yaw: -34.0, busy: Wait),
+    ],
+    "stack_breakers/office": [
+        (near: Place("stack_breakers"), at: (19.10, 4.01, 0.20), yaw: 153.0, busy: Read),
+        (near: Place("stack_breakers"), at: (18.60, 4.01, 1.20), yaw: -27.0, busy: Wait),
+        (near: Place("stack_breakers"), at: (13.80, 4.01, 2.45), yaw: 0.0, busy: Read),
+    ],
+    "stack_breakers/yard": [
+        (near: Place("stack_breakers"), at: (11.00, 0.00, 9.40), yaw: 124.0, busy: Read),
+        (near: Place("stack_breakers"), at: (9.80, 0.00, 10.20), yaw: -56.0, busy: Wait),
+        (near: Place("stack_breakers"), at: (-2.80, 0.14, 5.40), yaw: -90.0, busy: Read),
+    ],
+    "stack_clinic/hall": [
+        (near: Place("stack_clinic"), at: (3.80, 0.01, 21.50), yaw: 124.0, busy: Read),
+        (near: Place("stack_clinic"), at: (2.60, 0.01, 22.30), yaw: -56.0, busy: Wait),
+        (near: Place("stack_clinic"), at: (15.70, 0.01, 15.15), yaw: -99.0, busy: Read),
+    ],
+    "stack_clinic/staff": [
+        (near: Place("stack_clinic"), at: (2.60, 0.01, 29.20), yaw: 124.0, busy: Read),
+        (near: Place("stack_clinic"), at: (1.40, 0.01, 30.00), yaw: -56.0, busy: Wait),
+        (near: Place("stack_clinic"), at: (-0.40, 0.01, 26.40), yaw: -143.0, busy: Read),
+    ],
+    "stack_clinic/ward": [
+        (near: Place("stack_clinic"), at: (13.70, 0.01, 19.10), yaw: 146.0, busy: Read),
+        (near: Place("stack_clinic"), at: (12.90, 0.01, 20.30), yaw: -34.0, busy: Wait),
+        (near: Place("stack_clinic"), at: (-9.70, 0.01, 15.40), yaw: 0.0, busy: Work),
+    ],
+    "stack_greens/home": [
+        (near: Place("stack_greens"), at: (-23.40, 0.01, -4.80), yaw: 124.0, busy: Read),
+        (near: Place("stack_greens"), at: (-24.60, 0.01, -4.00), yaw: -56.0, busy: Wait),
+        (near: Place("stack_greens"), at: (-31.40, 0.01, -3.60), yaw: 90.0, busy: Read),
+        (near: Place("stack_greens"), at: (-32.60, 0.01, -9.45), yaw: 180.0, busy: Lean),
+    ],
+    "stack_greens/packing": [
+        (near: Place("stack_greens"), at: (32.10, 0.01, 2.00), yaw: 56.0, busy: Read),
+        (near: Place("stack_greens"), at: (30.90, 0.01, 1.20), yaw: -124.0, busy: Wait),
+        (near: Place("stack_greens"), at: (-0.85, 0.01, 0.65), yaw: 180.0, busy: Lean),
+        (near: Place("stack_greens"), at: (26.25, 0.01, -0.45), yaw: 90.0, busy: Work),
+    ],
+    "stack_greens/tubes": [
+        (near: Place("stack_greens"), at: (18.00, 0.01, 15.20), yaw: 90.0, busy: Read),
+        (near: Place("stack_greens"), at: (16.80, 0.01, 15.20), yaw: -90.0, busy: Wait),
+        (near: Place("stack_greens"), at: (-6.00, 0.01, 20.60), yaw: -180.0, busy: Read),
+        (near: Place("stack_greens"), at: (18.00, 0.01, 10.60), yaw: -180.0, busy: Read),
+    ],
+    "stack_halfway/desk": [
+        (near: Place("stack_halfway"), at: (18.20, 0.01, 15.70), yaw: 146.0, busy: Read),
+        (near: Place("stack_halfway"), at: (17.40, 0.01, 16.90), yaw: -34.0, busy: Wait),
+        (near: Place("stack_halfway"), at: (13.25, 0.01, 31.05), yaw: 90.0, busy: Work),
+        (near: Place("stack_halfway"), at: (8.40, 0.01, 30.80), yaw: -74.0, busy: Read),
+    ],
+    "stack_halfway/diner": [
+        (near: Place("stack_halfway"), at: (-6.80, 0.01, 29.40), yaw: 34.0, busy: Drink),
+        (near: Place("stack_halfway"), at: (-7.60, 0.01, 28.20), yaw: -146.0, busy: Drink),
+        (near: Place("stack_halfway"), at: (-11.00, 0.01, 31.20), yaw: -59.0, busy: Wait),
+        (near: Place("stack_halfway"), at: (-5.00, 0.01, 34.35), yaw: 180.0, busy: Lean),
+    ],
+    "stack_halfway/rooms": [
+        (near: Place("stack_halfway"), at: (21.30, 0.01, 19.20), yaw: 81.0, busy: Read),
+        (near: Place("stack_halfway"), at: (20.10, 0.01, 19.00), yaw: -99.0, busy: Wait),
+        (near: Place("stack_halfway"), at: (16.50, 0.01, 21.00), yaw: -50.0, busy: Read),
+        (near: Place("stack_halfway"), at: (20.30, 0.01, 22.80), yaw: -0.0, busy: Read),
+    ],
+    "stack_needle/radio": [
+        (near: Place("stack_needle"), at: (-3.10, 4.01, 20.60), yaw: 34.0, busy: Read),
+        (near: Place("stack_needle"), at: (-3.90, 4.01, 19.40), yaw: -146.0, busy: Wait),
+        (near: Place("stack_needle"), at: (-5.45, 4.01, 24.60), yaw: 270.0, busy: Lean),
+    ],
+    "stack_needle/store": [
+        (near: Place("stack_needle"), at: (0.40, 0.00, 12.80), yaw: 34.0, busy: Read),
+        (near: Place("stack_needle"), at: (-0.40, 0.00, 11.60), yaw: -146.0, busy: Wait),
+    ],
+    "stack_pithead/bunks": [
+        (near: Place("stack_pithead"), at: (24.00, 0.01, -19.50), yaw: 146.0, busy: Read),
+        (near: Place("stack_pithead"), at: (23.20, 0.01, -18.30), yaw: -34.0, busy: Wait),
+        (near: Place("stack_pithead"), at: (18.60, 0.01, -20.05), yaw: 180.0, busy: Lean),
+        (near: Place("stack_pithead"), at: (27.40, 0.01, -18.70), yaw: 80.0, busy: Read),
+    ],
+    "stack_pithead/canteen": [
+        (near: Place("stack_pithead"), at: (6.40, 0.01, -16.30), yaw: -34.0, busy: Drink),
+        (near: Place("stack_pithead"), at: (7.20, 0.01, -17.50), yaw: 146.0, busy: Drink),
+        (near: Place("stack_pithead"), at: (2.10, 0.01, -13.65), yaw: 0.0, busy: Lean),
+        (near: Place("stack_pithead"), at: (13.35, 0.01, -18.25), yaw: 270.0, busy: Work),
+    ],
+    "stack_pithead/face": [
+        (near: Place("stack_pithead"), at: (8.00, 0.00, 6.20), yaw: -90.0, busy: Read),
+        (near: Place("stack_pithead"), at: (9.20, 0.00, 6.20), yaw: 90.0, busy: Wait),
+        (near: Place("stack_pithead"), at: (19.20, 0.01, -14.60), yaw: 0.0, busy: Work),
+        (near: Place("stack_pithead"), at: (28.40, 12.00, 4.10), yaw: 81.0, busy: Read),
+    ],
+    "stack_pound/cabin": [
+        (near: Place("stack_pound"), at: (3.95, 0.01, 39.20), yaw: 90.0, busy: Read),
+        (near: Place("stack_pound"), at: (2.75, 0.01, 39.20), yaw: -90.0, busy: Wait),
+        (near: Place("stack_pound"), at: (19.20, 12.01, 3.60), yaw: 90.0, busy: Read),
+    ],
+    "stack_pound/customs": [
+        (near: Place("stack_pound"), at: (-1.40, 0.00, 34.10), yaw: 34.0, busy: Read),
+        (near: Place("stack_pound"), at: (-2.20, 0.00, 32.90), yaw: -146.0, busy: Wait),
+    ],
     "stackhouse/front_desk": [
         (near: Place("stackhouse"), at: (-2.20, 0.00, -8.80), yaw: 82.0, busy: Read),
         (near: Place("stackhouse"), at: (-3.60, 0.00, -9.00), yaw: -98.0, busy: Wait),
@@ -163,6 +714,18 @@
         (near: Place("stackhouse"), at: (1.40, 0.00, -6.00), yaw: -68.0, busy: Read),
         (near: Place("stackhouse"), at: (2.40, 0.00, -6.40), yaw: 112.0, busy: Wait),
         (near: Place("stackhouse"), at: (-8.20, 0.00, -7.45), yaw: 180.0, busy: Lean),
+    ],
+    "tall_story/bunk": [
+        (near: Place("tall_story"), at: (1.80, 4.40, 2.60), yaw: 34.0, busy: Read),
+        (near: Place("tall_story"), at: (1.00, 4.40, 1.40), yaw: -146.0, busy: Wait),
+    ],
+    "tall_story/power": [
+        (near: Place("tall_story"), at: (0.40, 0.00, -1.40), yaw: 56.0, busy: Read),
+        (near: Place("tall_story"), at: (-0.80, 0.00, -2.20), yaw: -124.0, busy: Wait),
+    ],
+    "tall_story/relay": [
+        (near: Place("tall_story"), at: (1.80, 8.80, -2.30), yaw: 146.0, busy: Read),
+        (near: Place("tall_story"), at: (1.00, 8.80, -1.10), yaw: -34.0, busy: Wait),
     ],
     "vantry/council_hall": [
         (near: Place("vantry"), at: (77.00, 0.30, 1.60), yaw: 90.0, busy: Read),
@@ -216,7 +779,17 @@
         (near: Place("vantry"), at: (61.70, 0.30, -1.60), yaw: -82.0, busy: Drink),
     ],
     "vantry/tram": [
-        (near: Place("vantry"), at: (87.60, 0.30, -2.00), yaw: -180.0, busy: Read),
-        (near: Place("vantry"), at: (87.60, 0.30, -0.60), yaw: -0.0, busy: Wait),
+        (near: Place("vantry"), at: (31.00, 6.00, 78.00), yaw: 22.0, busy: Wait),
+        (near: Place("vantry"), at: (30.60, 6.00, 77.00), yaw: -158.0, busy: Read),
+        (near: Place("vantry"), at: (28.00, 6.00, 75.20), yaw: 34.0, busy: Wait),
+        (near: Place("vantry"), at: (27.20, 6.00, 74.00), yaw: -146.0, busy: Read),
+    ],
+    "windfall/bunk": [
+        (near: Place("windfall"), at: (-2.20, 9.00, 2.60), yaw: -34.0, busy: Read),
+        (near: Place("windfall"), at: (-1.40, 9.00, 1.40), yaw: 146.0, busy: Wait),
+    ],
+    "windfall/instruments": [
+        (near: Place("windfall"), at: (1.80, 9.00, -2.50), yaw: 146.0, busy: Read),
+        (near: Place("windfall"), at: (1.00, 9.00, -1.30), yaw: -34.0, busy: Wait),
     ],
 }
