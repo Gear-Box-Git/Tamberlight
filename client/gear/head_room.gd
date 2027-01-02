@@ -1,11 +1,12 @@
-## The space a helmet or its collar takes up, for shoulder plates to keep out of: how wide it is at each height.
+## The space a helmet, its collar or a chest plate takes up, for shoulder plates to keep out of: how wide it is at
+## each height.
 class_name HeadRoom
 extends RefCounted
 
 const BANDS := 10
 const NAME := &"head_rooms"
 
-var _node: Node3D ## the helmet or collar, hanging from its bone
+var _node: Node3D ## the helmet, collar or chest plate, hanging from its bone
 var _bone := -1
 var _low := 0.0
 var _tall := 0.0
