@@ -124,15 +124,15 @@ jobs:
     if: needs.changes.outputs.client
     name: client (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: ${{ inputs.base != '' }}
       max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '2' || '20') }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
-        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still1", "still2"]' || '["live", "still"]') }}
+        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still1", "still2"]' || '["live1", "live2", "still"]') }}
         # A group leaves what needs no server to main on Windows: it is the same there, and would take longest of all.
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || inputs.ref && '[{"os":"windows-latest","part":"still1"},{"os":"windows-latest","part":"still2"}]' || '[]') }}
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"},{"os":"ubuntu-latest","part":"live2"}]' || inputs.ref && '[{"os":"windows-latest","part":"still1"},{"os":"windows-latest","part":"still2"}]' || '[]') }}
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
@@ -146,8 +146,8 @@ jobs:
             build/godot
           key: client2-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'tools/build/godot.sha512') }}
           restore-keys: client2-${{ matrix.os }}-
-      # Godot's converted copies of the assets, and the pictures it unpacks from ship and cargo models. The two
-      # must travel together. Godot redoes whatever has changed since.
+      # Godot's converted copies of the assets, and the pictures it unpacks from ship, cargo and vehicle models.
+      # The two must travel together. Godot redoes whatever has changed since.
       - id: imported
         uses: actions/cache/restore@v5
         with:
@@ -163,10 +163,15 @@ jobs:
             client/assets/cargo/*/*_l1_*.jpg*
             client/assets/cargo/*/*_l2_*.jpg*
             client/assets/cargo/*/*_palette_*.png*
-          key: imported3-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
+            client/assets/vehicles/*/*_t_*.jpg*
+            client/assets/vehicles/*/*_paint_*.jpg*
+            client/assets/vehicles/*/*_l1_*.jpg*
+            client/assets/vehicles/*/*_l2_*.jpg*
+            client/assets/vehicles/*/*_palette_*.png*
+          key: imported4-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
           restore-keys: |
+            imported4-${{ matrix.os }}-
             imported3-${{ matrix.os }}-
-            imported2-${{ matrix.os }}-
       # What Godot needs to export the game, for the last of the checks on a server.
       - id: templates
         if: runner.os == 'Linux' && startsWith(matrix.part, 'live')
@@ -177,19 +182,19 @@ jobs:
       # On Linux after landing it only builds and imports, for the caches.
       - id: tests
         run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '--templates' }}
-      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live1' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *templates
           key: ${{ steps.templates.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live1' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported

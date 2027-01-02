@@ -44,6 +44,14 @@ class Unpacked(unittest.TestCase):
             build.models_without_pictures()
             self.assertEqual(sorted(f.name for f in copies.iterdir()), ["plain.glb-abc.md5", "whole.glb-abc.md5"])
 
+    def test_the_cache_keeps_every_picture_that_git_leaves_out(self):
+        """Where Godot unpacks pictures beside a model, git ignores them, so the build machines must keep them with Godot's copies."""
+        kept = (build.ROOT / ".github/workflows/ci.yml").read_text("utf-8").split("path: &imported |")[1].split("key:")[0].split()
+        for f in build.CLIENT.glob("assets/*/.gitignore"):
+            for line in f.read_text("utf-8").splitlines():
+                if line.startswith("*/"):
+                    self.assertIn(f"client/assets/{f.parent.name}/{line}", kept)
+
 
 if __name__ == "__main__":
     unittest.main()
