@@ -639,6 +639,20 @@ impl Game {
         docked.unwrap_or("").into()
     }
 
+    /// How `id` turns and goes at the moment that is drawn: `rot`, and `vel` as in `state_changed`. Empty if it is gone.
+    /// What `state_changed` tells is a tenth of a second ahead of the body on screen.
+    #[func]
+    fn motion_of(&self, id: i64) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let id = EntityId(id as u64);
+        if let (Some(at), Some(v)) = (self.view.pose(id), self.view.motion(id)) {
+            let three = |v: DVec3| varray![v.x, v.y, v.z];
+            out.set("rot", &varray![at.rot.x, at.rot.y, at.rot.z, at.rot.w]);
+            out.set("vel", &vdict! { "linear" => &three(v.linear), "angular" => &three(v.angular) });
+        }
+        out
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {

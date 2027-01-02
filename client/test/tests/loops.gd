@@ -637,6 +637,30 @@ func play_storm() -> void:
 	await land_here()
 
 
+func play_dust_on_foot() -> void:
+	await start("Standing out in a dust storm")
+	await until(func() -> bool: return ui.state.person.get("air", 1.0) < 0.98, 30)
+	say(ui.state.person.get("air", 1.0) < 0.98, "the suit's air runs down: %s" % ui.state.person.get("air"))
+
+
+func play_ice_storm() -> void:
+	await start("The ice storm on Sill")
+	await fly_in_storm(1)
+
+
+func play_metal_storm() -> void:
+	await start("The metal storm on Hale")
+	await fly_in_storm(2)
+
+
+## No tower answers so far from any town, so she only has to fly on in it.
+func fly_in_storm(kind: int) -> void:
+	await wait(15.0)
+	var around: Dictionary = boot.world.surroundings
+	say(around.get("storm_kind", -1) == kind and around.get("dust", 0.0) > 0.5, "in the thick of it: kind %s, dust %s" % [around.get("storm_kind"), around.get("dust")])
+	say(ui.state.ship.get("hull", 0.0) > 0.99, "flying on, whole: %s m up, %s m/s" % [ui.state.ship.get("height"), ui.state.ship.get("speed")])
+
+
 func play_burn() -> void:
 	await start("A long burn")
 	await burn_to("oru")

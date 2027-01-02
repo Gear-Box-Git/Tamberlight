@@ -43,7 +43,7 @@ def numbered(p, mat, words, size, at, rot=np.eye(3), depth=0.0, **k):
 
 def numbers(p):
     for (n, out), m in p.numbers.items():
-        p.own_mesh(f"number_{n}{'_out' * out}", m, group=f"home_{n}", solid=False, shadow=False, indoors=not out, far=450 if out else 90)
+        p.own_mesh(f"number_{n}{'_out' * out}", m, group=f"home_{n}", solid=False, shadow=False, indoors=not out, far=1000 if out else 90)
 
 
 def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):

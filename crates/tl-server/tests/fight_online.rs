@@ -95,7 +95,8 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
     for (i, who) in accounts.iter().enumerate() {
         game.join(*who, "Someone").unwrap();
         let turn = i as f64 * std::f64::consts::TAU / PLAYERS as f64;
-        let at = locker.at + DVec3::new(turn.cos(), 0.0, turn.sin()) * locker.radius * 0.8;
+        // On the hall's side of it, near each other.
+        let at = locker.at + DVec3::new(-locker.at.x.signum() * 0.9 + 0.7 * turn.cos(), 0.0, 0.7 * turn.sin());
         game.move_person(*who, lodge().out(at, DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2 - turn)));
         game.give(TxId(rand::random()), &Entry::credits(Holder::wallet(MINT), Holder::wallet(*who), MONEY));
     }
@@ -166,7 +167,8 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
                         (3, _) => FightAction::Reload { round: RoundKind::Standard },
                         (4, _) => FightAction::Store { gun: 1 },
                         (6, _) => FightAction::Take { stored: 0 },
-                        (7, _) if p.asked % 3 == 0 => FightAction::LetGo,
+                        // Only who is down and gives up dies within this test. Asked less often, some runs had no death.
+                        (7, _) => FightAction::LetGo,
                         _ => FightAction::Draw { gun: Some(0) },
                     };
                     p.client.request(Action::Fight(ask));

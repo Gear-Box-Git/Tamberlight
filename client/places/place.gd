@@ -31,6 +31,7 @@ const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lam
 const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const SHELL := 5.0  ## Lower things than this are furniture and side rooms. Higher ones are the walls that an open hangar shows from far off.
+const LIFT_SEEN := 320.0
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 ## Building in flight may take this long out of each frame, microseconds.
@@ -83,7 +84,8 @@ func _ready() -> void:
 		build()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_advance(delta)
 	PlaceGlow.tune(get_viewport())
 
 
@@ -324,18 +326,24 @@ func _is_clutter(longest: float, far: float) -> bool:
 func set_point(point: String, open: float, seconds := -1.0) -> void:
 	if not is_built:
 		_early[point] = open
+	if _groups.has("on_" + point):  # what burns only while a switch is on
+		_groups["on_" + point].visible = open > 0.5
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return
-	if m.tween:
-		m.tween.kill()
-	var t: float = (m.spec.seconds if seconds < 0.0 else seconds) * absf(open - m.open)
-	if t <= 0.0:
+	m.goal = open
+	m.seconds = m.spec.seconds if seconds < 0.0 else seconds
+	if m.seconds <= 0.0:
 		_pose(m, open)
-	else:
-		m.tween = create_tween()
-		m.tween.tween_method(func(v: float) -> void: _pose(m, v), m.open, open, t)
 	point_moved.emit(point, open)
+
+
+## Moves doors and lifts on their way, as the server does (Doors::step in crates/tl-sim/src/place.rs): a lift waits
+## until the doors at its landings have shut, or it left through them and through the floor under whoever rides it.
+func _advance(delta: float) -> void:
+	for m: Dictionary in _movers.values():
+		if m.open != m.goal and not m.landings.any(func(d: String) -> bool: return _movers[d].open > 0.0):
+			_pose(m, move_toward(m.open, m.goal, delta / m.seconds))
 
 
 func point_open(point: String) -> float:
@@ -362,7 +370,8 @@ func _group(group: String) -> Node3D:
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
 		# So are the numbers of all but one of the hangars that this is a model of: Bays shows each its own.
-		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
+		# What belongs to a switch, `on_` and its name, waits for that.
+		n.visible = group != "standin_ship" and not group.begins_with("on_") and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
@@ -399,7 +408,7 @@ func _copies(set: Dictionary) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = not set.tint.is_empty()
-		mm.mesh = mesh
+		mm.mesh = FarPieces.of(mesh) if FarPieces.is_far(set.piece) else mesh
 		mm.instance_count = ids.size()
 		var o := (Vector3(k[1]) + Vector3.ONE * 0.5) * float(k[0])
 		for j in ids.size():
@@ -424,7 +433,7 @@ func _copies(set: Dictionary) -> void:
 			n.layers = HULL_LAYER
 		_seen_from(n, set, k[0])
 		if set.far > 0.0:
-			n.visibility_range_end = set.far + k[0]
+			n.visibility_range_end = set.far + _spare(set.far, k[0])
 			if _is_clutter(longest, set.far):
 				_clutter.append([n, n.visibility_range_end])
 		if meshes(set.kit).has(set.piece + "_far"):
@@ -442,6 +451,10 @@ func _copies(set: Dictionary) -> void:
 			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
 			n.visibility_range_end = plain.visibility_range_begin
 			_group(set.group).add_child(plain)
+		if set.get("shadow", true) is String:
+			PlaceShades.use_far(n)
+		if longest < 1.5 and set.far <= 0.0 and not k[2]:
+			PlaceGlow.ends(n)
 		_shade(n, meshes(set.kit).get(set.piece + "_shade", meshes(set.kit).get(set.piece + "_far")))
 		if k[2]:
 			PlaceGlow.use(n)
@@ -500,10 +513,16 @@ func _layer(at: Vector3) -> int:
 	return SHUT_LAYER
 
 
+## How much later than made for a model of this half length changes, because its near end is that much closer. Far off half
+## of that will do: a fault of a quarter more than a pixel, against a wheel drawn twice as fine as it need be.
+static func _spare(far: float, half: float) -> float:
+	return half if far < 400.0 else half * 0.5
+
+
 ## A big hull has simpler copies of itself for far off, drawn from `near` metres on, and one that only casts its shadow.
 static func _seen_from(n: GeometryInstance3D, how: Dictionary, half: float) -> void:
 	if how.get("near", 0.0) > 0.0:
-		n.visibility_range_begin = how.near + half
+		n.visibility_range_begin = how.near + _spare(how.near, half)
 	var shadow: Variant = how.get("shadow", true)
 	if shadow is String:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -518,7 +537,7 @@ func _own_models() -> void:
 	for name: String in own:
 		var n := MeshInstance3D.new()
 		n.name = name
-		n.mesh = own[name]
+		n.mesh = FarPieces.of(own[name]) if FarPieces.is_far(name) else own[name]
 		if _is_mover(name):
 			PlaceMaterials.bare(n)
 		var how: Dictionary = data.get("how", {}).get(name, {})
@@ -532,12 +551,18 @@ func _own_models() -> void:
 			n.layers = HULL_LAYER
 		_seen_from(n, how, box.get_longest_axis_size() * 0.5)
 		if how.get("far", 0.0) > 0.0:
-			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
+			n.visibility_range_end = how.far + _spare(how.far, box.get_longest_axis_size() * 0.5)
 			if _is_clutter(box.get_longest_axis_size(), how.far):
 				_clutter.append([n, n.visibility_range_end])
 		if how.get("near", 0.0) <= 0.0:  # simpler copies for far off have the same lights
 			PlaceGlow.use(n)
 		_shade(n)
+		if how.get("shadow", true) is String:
+			PlaceShades.use_far(n)
+		if name.begins_with("door_main"):
+			FarPieces.use(n)
+		elif _is_mover(name) and not how.has("far"):
+			n.visibility_range_end = LIFT_SEEN  # lifts and small doors, which are all indoors or in a wall
 		_group(data.groups.get(name, "")).add_child(n)
 		await _rest()
 
@@ -546,11 +571,32 @@ func _own_models() -> void:
 func _take_movers() -> void:
 	for p: Dictionary in data.points:
 		if p.moves:
-			var m := {"node": null if hull else get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
+			var m := {"node": null if hull else get_node(NodePath(p.name)), "spec": p, "open": 0.0, "goal": 0.0, "seconds": 0.0, "landings": []}
 			_movers[p.name] = m
 			_pose(m, 0.0)
 			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
 				_light_car(m.node)
+	_take_landings()
+
+
+## Which lift each landing door (`door_lift*`) opens onto: the one with a floor nearest to it, as Place::landing in Rust.
+func _take_landings() -> void:
+	for door: String in _movers:
+		if not door.begins_with("door_lift"):
+			continue
+		var at := _v(_movers[door].spec.at)
+		var nearest := ""
+		var far := INF
+		for lift: String in _movers:
+			var s: Dictionary = _movers[lift].spec
+			if s.kind != "lift":
+				continue
+			for floor_at: Vector3 in [_v(s.origin), _v(s.origin) + _v(s.travel)]:
+				if floor_at.distance_squared_to(at) < far:
+					far = floor_at.distance_squared_to(at)
+					nearest = lift
+		if nearest != "":
+			_movers[nearest].landings.append(door)
 
 
 ## The lamps of a shaft stay behind, and a car between two floors was black. This one rides along.
@@ -586,7 +632,8 @@ func _is_mover(name: String) -> bool:
 func _pose(m: Dictionary, open: float) -> void:
 	m.open = open
 	var s: Dictionary = m.spec
-	var e := smoothstep(0.0, 1.0, open)
+	# A lift keeps to the server's steady pace, or whoever rides it floats over its floor or sinks through it.
+	var e := open if s.kind == "lift" else smoothstep(0.0, 1.0, open)
 	if m.node == null:  # the ship draws its own doors
 		hull.set_group(StringName(s.name), e)
 		return

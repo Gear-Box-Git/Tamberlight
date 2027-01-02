@@ -16,6 +16,7 @@ pub mod marks;
 pub mod twists;
 pub mod cases;
 pub mod mining;
+pub mod old_power;
 pub mod preview;
 pub mod residents;
 pub mod save;

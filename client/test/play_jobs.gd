@@ -43,6 +43,8 @@ func run(from: Node, words: PackedStringArray) -> bool:
 	for j: Dictionary in Game.test_jobs():
 		if not words.is_empty() and not Array(words).any(func(w: String) -> bool: return w in j["key"]):
 			continue
+		if j["key"] in ELSEWHERE: # crates/tl-server/tests/docks.rs delivers it
+			continue
 		if j["fights"] and not Game.has_preview("combat"):
 			continue
 		n += 1
@@ -287,11 +289,18 @@ func _step(goal: String, step: String) -> void:
 	var said := 0.0
 	var so_far := ""
 	var latest := Time.get_ticks_msec() + 1800000 # picked up and put down for ever is not getting on
+	var nearest := INF
 	while here.call():
+		# So does coming nearer, where the walk is long.
+		var far: float = _lead().get("distance", INF)
+		if far < nearest - 5.0:
+			nearest = far
+			end = maxf(end, Time.get_ticks_msec() + 60000.0)
 		# A crate picked up or put down counts as getting on, since loading is one step however many there are.
 		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
 		if now_at != so_far:
 			so_far = now_at
+			nearest = INF
 			# Convoys take their time, and so do heavy crates.
 			end = Time.get_ticks_msec() + PATIENCE * 1000.0 * (7.0 if _fights else 1.0 if Game.local_state()["person"]["carrying"] == null else 2.5)
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
@@ -299,6 +308,7 @@ func _step(goal: String, step: String) -> void:
 			print("        %s: %s" % [_job()["now"], _where()])
 			if _fights:
 				print("        about: %s" % [boot.ui.state.combat.get("contacts", []).map(func(c: Dictionary) -> String: return "%s %d %s %.0f m%s" % [c["name"], c["id"], c["status"], c["far"], ", running" if c.get("running") else ""])])
+				print("        pilot: %s" % [boot.ui.state.person])
 				print("        aboard: power for %s, %s" % [boot.ui.state.combat.get("preset"), boot.ui.state.combat.get("parts", []).filter(func(p: Dictionary) -> bool: return p["state"] < 1.0 or p["note"] != "").map(func(p: Dictionary) -> String: return "%s %.2f %s" % [p["name"], p["state"], p["note"]])])
 		if Time.get_ticks_msec() > mini(int(end), latest):
 			fault = "stuck at \"%s\": %s. Refused: %s" % [_job()["now"], _where(), refused.slice(-3)]
@@ -348,7 +358,12 @@ func _on_foot(here: Callable) -> void:
 	var spot: Vector3 = m["aim"]
 	var reach: float = minf(m["radius"] * 0.75, 3.0) if m["tool"] != null else 0.6
 	if _flat(spot).length() > reach:
-		_walk(spot, reach)
+		# A long way goes from corner to corner, as the marker leads.
+		var led: Vector3 = _lead().get("position", spot)
+		if _flat(spot).length() > 30.0 and _flat(led).length() > 0.6:
+			_walk(led, 0.6)
+		else:
+			_walk(spot, reach)
 		await _wait(0.05)
 		return
 	_hold(KEY_W, false)
@@ -401,7 +416,7 @@ func _carry(goal: String, here: Callable) -> void:
 		return
 	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
 	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
-	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (0.8 if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Goods for the shop must not lie over its edge
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < ((0.8 if _whole else 2.0) if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Beside the crate that already lies there, if that is in the way. Goods for the shop must not lie over its edge
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
@@ -876,7 +891,10 @@ func _ships_between(to: Vector3) -> Array:
 # Flying
 
 func _fly(here: Callable) -> void:
-	if boot.ui.state.context != "pilot":
+	# On a pad the nose cannot come round to where the gates are, so it begins in the air.
+	var hers: Variant = Game.local_state().get("ship")
+	var on_pad: bool = hers is Dictionary and hers.get("speed", 1.0) < 0.5 and _lead().get("distance", 0.0) > 1000.0 and not _fights
+	if boot.ui.state.context != "pilot" or on_pad:
 		await _ask(["ship", "flight/vantry" if Game.local_state().get("here", "") == "oru" else "flight/near"])
 		await _until(func() -> bool: return boot.ui.state.context == "pilot", 4.0)
 	while boot.ui.controls.flight_mode != "Work":

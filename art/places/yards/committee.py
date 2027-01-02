@@ -366,7 +366,7 @@ def hall(p):
     # stove, job board and light
     p.put("hp_stove", (-50.4, F, -17.4))
     p.put("hp_job_board_breakers", (-28.8, F, Z1 - 0.15), 180)
-    p.point("term_jobs_1", "terminal", (-28.8, F, Z1 - 1.1), 1.8, label="Job board")
+    p.point("term_jobs_1", "terminal", (-28.8, F, Z1 - 1.1), 1.8, yaw=180, label="Job board")
     p.put("hp_extinguisher", (-40.2, F, Z1 - 0.5))
     l = Mesh()
     for x, z, e in ((-46.5, -25.0, 3.6), (-39.5, -25.0, 3.2), (-46.5, -14.5, 3.6), (-39.0, -13.5, 3.6), (-34.0, -18.0, 3.4)):

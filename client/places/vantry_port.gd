@@ -24,6 +24,7 @@ func look_from(eye: Vector3) -> void:
 	var here := Bays.holding(pits, eye)
 	for h in pits:
 		Bays.show(h, h == here if here else Bays.seen_from_above(h, eye))
+		Bays.light_outside(h, here == null or h == here)
 	var out := hall.to_local(eye)
 	var far := out.distance_to(out.clamp(HALL_ROOM.position, HALL_ROOM.end))
 	Bays.show(hall, here == null and far < HALL_SEEN)

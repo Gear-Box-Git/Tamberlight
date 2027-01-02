@@ -14,13 +14,13 @@ pub mod cases;
 pub mod fights;
 mod testing;
 pub mod marks;
-pub mod outposts;
 mod prize;
 pub mod rush;
 mod tower;
 mod trade;
 mod travel;
 pub mod twists;
+pub mod outposts;
 mod yard;
 
 pub use content::{Area, BeginAs, Client, Content, ContentError, Danger, Goal, Good, Grade, JobDef, Line, Mishap, NewPlayer, Prop, Score, Site, Spot, Step, Verb, Work, BODIES};

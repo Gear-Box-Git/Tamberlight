@@ -247,6 +247,10 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_ship":
 				t["screen"] = "ships"
 				t["pump"] = _interact(id, p["name"])
+			elif p["kind"] == "terminal" and p.get("moves", false): # a switch or a lever, not a desk
+				t["action"] = _interact(id, p["name"])
+				if p["name"] == "term_start":
+					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
 			elif p["name"] == "term_repair":
@@ -258,6 +262,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
+				elif p["name"].begins_with("door_old_"):
+					t["why"] = {"NotAllowed": "There is no power to this door. The old generator stands in the wing marked WORKS."}
 				elif _is_pump(p["name"]):
 					t["why"] = {"TooFar": "Your ship has to stand near the pump."}
 			out.append(t)
@@ -330,6 +336,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 
 ## Empty for things that do nothing yet, such as benches: offering them would only be refused.
 func _point_words(p: Dictionary, place: Node3D) -> String:
+	# What an old power box or generator drives stays on, and the doors it opens stay open: crates/tl-server/src/old_power.rs.
+	if p.get("moves", false) and _is_old(p["name"]) and place.point_open(p["name"]) > 0.5:
+		return ""
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
@@ -340,6 +349,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			if p["name"] == "ride_ring":
 				return "Go up to the hall"
 			return "Go to your hangar" if p["name"].begins_with("ride_") else "Use the lift"
+		"terminal" when p.get("moves", false) and p["name"] == "term_start":
+			return "Start the old generator"
+		"terminal" when p.get("moves", false) and p["name"].begins_with("term_power_"):
+			return "Throw the old switch"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when p["name"] == "term_ship":
@@ -368,6 +381,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"terminal" when _trade and place.get("place") in TRADES and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
+
+
+static func _is_old(point: String) -> bool:
+	return point == "term_start" or point.begins_with("term_power_") or point.begins_with("door_old_")
 
 
 static func _story(ask: Variant) -> Dictionary:

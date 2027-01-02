@@ -49,14 +49,18 @@ func let_go(p: Place) -> bool:
 
 
 ## Draws the rooms of only what can be seen from `eye`. Hangar doors face away from the building, so from in one
-## nothing of the others shows, nor of the halls.
+## nothing of the others shows, nor of the halls. From far off a shut door's windows show nothing either.
 func look_from(eye: Vector3) -> void:
 	if bays.is_empty():
 		return
 	var here := Bays.holding(bays, eye)
 	for h in bays:
-		var seen := Bays.seen_from_above(h, eye) if h.place.begins_with("pit_") else h.to_local(eye).z < Bays.room_of(h).position.z + 3.0
+		var at := h.to_local(eye)
+		var seen := at.z < Bays.room_of(h).position.z + 3.0 and (at.length() < CorrinRing.DOOR_SEEN or h.point_open("door_main_1") > 0.0)
+		if h.place.begins_with("pit_"):
+			seen = Bays.seen_from_above(h, eye)
 		Bays.show(h, h == here if here else seen)
+		Bays.light_outside(h, here == null or h == here)
 	hub.show_inside(here == null)
 
 

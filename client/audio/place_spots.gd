@@ -76,6 +76,7 @@ const ROOMS := {
 static var _found: Dictionary[String, Array] = {}
 
 ## `at` or a moving part's `node`; `wait` is seconds between, shortest and longest; `near` is how close you must be.
+## `on`: only while this switch of the place is on.
 ## `worker`: only while one of the residents stands within reach of that spot.
 ## `vfx` runs between the two `show` seconds of it.
 const SPOTS := {
@@ -136,6 +137,9 @@ const SPOTS := {
 		{"sound": "vantry/shutter", "at": Vector3(-20.0, 2.0, 12.0), "wait": Vector2(70, 200), "db": -4.0, "near": 45.0},
 		{"sound": "place/terminal", "at": Vector3(30.3, 1.3, -12.0)},
 		{"sound": "place/terminal", "at": Vector3(39.3, 1.3, 21.5)},
+	],
+	"first_landing": [
+		{"sound": "ship/reactor", "at": Vector3(10.2, 1.4, -14.1), "on": "term_start", "near": 60.0},
 	],
 }
 const TRAM := {"sound": "vantry/tram", "wait": Vector2(0, 0.5), "near": 130.0, "moving": true}

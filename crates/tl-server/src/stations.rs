@@ -37,7 +37,7 @@ pub const PORTS: [(&str, &str, &str); 10] = [
 ];
 
 /// What trade calls a port: by its building, as `data/market/outposts.ron` does. Jobs call one by another name.
-pub fn building<'a>(key: &'a str) -> &'a str {
+pub fn building(key: &str) -> &str {
     PORTS.iter().find(|p| p.1 == key).map_or(key, |p| p.0)
 }
 
