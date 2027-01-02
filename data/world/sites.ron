@@ -110,7 +110,7 @@
             level: [(x: (-60.0, 60.0), z: (-70.0, 50.0))]),
         (id: 42, name: "The Ledges", scene: "burrow_ledges", kind: Site, radius: 77.0, under: 0.03,
             place: Ground(body: 2, lat: 39.75, lon: -78.75, heading: 0.0),
-            level: [(x: (-48.0, 50.0), z: (-58.0, 22))]),
+            level: [(x: (-48.0, 50.0), z: (-58.0, 22)), (x: (-50.0, 58.0), z: (22, 68.0))]),
         (id: 43, name: "Picked Clean", scene: "picked_clean", kind: Site, radius: 72.0,
             place: Ground(body: 2, lat: 34.987, lon: 151.874, heading: 180.0),
             level: [(x: (-56.0, 40.0), z: (-32.0, 44.0))]),

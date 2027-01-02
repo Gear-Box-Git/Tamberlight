@@ -146,7 +146,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks, _print, _backs]:
 		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
 			continue
 		m = ShipModel.create(_ship)
@@ -1106,6 +1106,16 @@ func _own_hull(m: ShipModel) -> void:
 	m.set_aboard(false)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)
+
+
+## Panels, covers and hatches have a back: once open they are seen from behind. The Mastiff's were only rods in the air.
+func _backs(m: ShipModel) -> void:
+	for root in m._levels:
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var of := mi.mesh.surface_get_material(i) as BaseMaterial3D
+				if of and mi.name != &"Shade" and of.resource_name not in ShipFiles.GLASS and not PrintPaper.is_print(of.resource_name):
+					_ok(of.cull_mode == BaseMaterial3D.CULL_DISABLED, "%s/%s is not there from behind" % [mi.name, of.resource_name])
 
 
 func _print(m: ShipModel) -> void:

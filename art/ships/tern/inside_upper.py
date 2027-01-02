@@ -325,11 +325,13 @@ def washroom(k):
     k.b(-.45, .55, 17.35, s1, Z, Z+.09, PORCELAIN, .02)
     k.solid(-.45, .55, 17.35, s1, Z, Z+.09)
     k.put(P.cyl(.05, .006, STEEL, 14), .05, 17.72, Z+.09)
-    k.b(-.47, -.455, 17.3, s1, Z+.1, 2.4, pal("#B9C4C0", .3), 0)
-    k.b(-.47, .58, s1-.02, s1, Z+.1, 2.4, pal("#B9C4C0", .3), 0)
+    k.b(-.47, -.455, 17.3, s1+.01, Z+.1, 2.4, pal("#B9C4C0", .3), 0)
+    k.b(-.47, .58, s1-.02, s1+.01, Z+.1, 2.4, pal("#B9C4C0", .3), 0)
     k.b(.55, .59, 17.36, s1, Z, 2.35, PANEL, .008)
     k.solid(.55, .59, 17.36, s1, Z, 2.35)
-    k.tube([(.05, s1-.02, 1.3), (.05, s1-.05, 2.22), (.05, s1-.3, 2.22), (.05, s1-.3, 2.18)], .012, CHROME, 8, .03)
+    k.rod((-.05, s1-.05, 1.35), (.15, s1-.05, 1.35), .016, CHROME)            # the mixer: both taps feed the riser
+    k.b(.03, .07, s1-.06, s1-.01, 1.335, 1.365, CHROME, .004)
+    k.tube([(.05, s1-.05, 1.35), (.05, s1-.05, 2.22), (.05, s1-.3, 2.22), (.05, s1-.3, 2.18)], .012, CHROME, 8, .03)
     k.put(P.lathe([(.07, 0), (.075, .02), (.015, .045)], CHROME, 18, True), .05, s1-.3, 2.15)
     k.put(I.valve(.035, CHROME), -.05, s1-.02, 1.35)
     k.put(I.valve(.035, RED), .15, s1-.02, 1.35)
@@ -516,7 +518,7 @@ def bunks(k):
             foot = (lvl+(side > 0)) % 2                    # which end it is pushed to
             wd = (.36, .46)[foot]
             k.put(soft.rail(b-a, .009, .056), side*(X-.056), (a+b)/2, zr, -90*side)
-            k.put(soft.curtain(wd, h, (6, 7)[foot], "canvas", .021, 11+lvl+2*side, .009), side*(X-.056), a+.07+wd/2 if foot else b-.07-wd/2, zr, 90)
+            k.put(soft.curtain(wd, h, (5, 6)[foot], "canvas", .021, 11+lvl+2*side, .009), side*(X-.056), a+.07+wd/2 if foot else b-.07-wd/2, zr, 90)
             # reading lamp at the head, books on a shelf at the foot, handle to climb in by
             zl = z+.47
             k.put(I.read_lamp(), side*(wx(23.9, zl)-.004), 23.98, zl, -90*side)
@@ -524,14 +526,14 @@ def bunks(k):
             xs, q = min(wx(22.6, zs-.10), wx(22.6, zs+.05)), a+.30
             k.put(soft.shelf(.46, dep), side*xs, q, zs, -90*side)
             k.put(I.books(6, 20+lvl+side, rack=False), side*(min(xs, wx(22.6, zs+.24))-.075), q+side*.19, zs, -90*side)
-            k.put(soft.grab(.28, .15, .012, plate=(.060, .027)), side*(X+.003), a+.90, z+.14, 90)
+            k.put(P.handle(.28, soft.CHROME, .012, .15), side*(X+.003), a+.90, z+.14, 90)
             k.term(f"bunk_{'starboard' if side > 0 else 'port'}_{'upper' if lvl else 'lower'}", side*X, 23.3, z+.15, "bunk", (-side, 0, 0))
         # red rungs up the end wall, on a plate bolted through it
         xr = side*(X+.115)
         k.put(P.box(.225, .006, 1.42, STEEL, .002, (0, -.003, 0)), xr, a, 1.17)
         for i in range(5):
             z = .55+.3*i
-            k.put(soft.grab(.165, .075, .013, RED, (.044, .034), bend=.03).turned("x", 90), xr, a-.006, z)
+            k.put(P.handle(.165, RED, .013, .075).turned("x", 90), xr, a-.006, z)
         for z in (.50, .85, 1.45, 1.84):
             for x in (-.098, .098):
                 k.put(P.cyl(.007, .004, DARK, 6).turned("x", 90), xr+x, a-.006, z)

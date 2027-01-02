@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from ..kit.drift import ICE, lie
+from ..kit.drift import ICE, lay, lie
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -30,6 +30,7 @@ def build():
     pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **snow)
     pl.ramp(ground, 0, -44, 180, 8, **snow)
     pl.ramp(ground, 9, 4, 90, 4, **snow)
+    lay(ground, lie(p, ICE)["turn"])       # the yard is snow too, and its rows run on into the drifts
     pl.pad(p, ground, "pad_1", 0, -31, 10)
     p.own_mesh("ground", ground)
 
