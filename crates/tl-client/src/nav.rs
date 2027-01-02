@@ -8,7 +8,7 @@ use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
 use tl_sim::lamps::{lamps, Lamps};
-use tl_sim::{berths, mated, pad_frame, pads, ports, ship_docks};
+use tl_sim::{berths, mated, pad_frame, pad_list, pads, ports, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
 
@@ -157,16 +157,21 @@ impl Nav {
             }
             Some(there.rot.inverse() * (ship.pos - there.pos))
         };
+        // In a long hangar a ship may have rolled far towards the door before that is open.
+        let at_home = |p: u16| {
+            let inside = || Some(pad_list(t.station).get(usize::from(p))?.has_in_it(&view.seen_from(at, FrameId::Body(t.station))?));
+            from(p).is_some_and(|f| f.length() < ON_PAD) || inside() == Some(true)
+        };
         // Asked while standing on a pad: the tower answers once the door is open.
-        let on = (0..pads(t.station).len() as u16).find(|p| from(*p).is_some_and(|f| f.length() < ON_PAD));
+        let on = (0..pads(t.station).len() as u16).find(|p| at_home(*p));
         let opening = t.state == "asked" && on.is_some();
         if opening {
             (t.state, t.pad) = ("leaving", on);
         }
-        let from = t.pad.and_then(from);
-        if std::mem::take(&mut t.fresh) && from.is_some_and(|f| f.length() < ON_PAD) {
+        if std::mem::take(&mut t.fresh) && t.pad.is_some_and(at_home) {
             t.state = "leaving";
         }
+        let from = t.pad.and_then(from);
         if !opening {
             self.told.set(Some(t));
         }
@@ -495,6 +500,13 @@ pub mod tests {
         nav.hear(&GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 2 } });
         assert!(shown(&nav, &v)["lamps"] != 0);
         assert!(nav.lights().unwrap().1, "out, not in");
+
+        // One that rolled up to the door while it opened was taken for one that wants to come in.
+        let pad = pads(body::CORRIN)[2];
+        let mut nav = Nav::default();
+        nav.hear(&GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 2 } });
+        let out = shown(&nav, &ship_at(body::CORRIN, pad.pos + pad.up() * 3.0 + pad.forward() * 27.0));
+        assert_eq!(out["landing"]["state"], "leaving");
     }
 
     /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.

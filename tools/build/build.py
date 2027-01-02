@@ -319,6 +319,7 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/follow_lights.gd"], 180, "FOLLOW LIGHTS OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], WALK, "WALKABOUT OK", fresh_player())
             # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.

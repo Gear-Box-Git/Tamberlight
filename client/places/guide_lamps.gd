@@ -64,7 +64,7 @@ static func hang(way: Dictionary) -> Node3D:
 		# Which pair it is, counted the way the light runs; how far along that is; and that it runs at all.
 		@warning_ignore("integer_division")
 		var pair := i / 2
-		var nth := pair if way["leaving"] else pairs - 1 - pair
+		var nth := turn_of(pair, pairs, way["leaving"])
 		lights.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, rows[i]))
 		lights.multimesh.set_instance_color(i, GREEN)
 		lights.multimesh.set_instance_custom_data(i, Color(nth, float(nth) / maxf(pairs, 1.0), 1.0, 0.0))
@@ -86,6 +86,11 @@ static func hang(way: Dictionary) -> Node3D:
 		bodies.name = of[0]
 		out.add_child(bodies)
 	return out
+
+
+## When the light gets to a pair of lamps, counted from where it starts. Pair 0 is the one at the pad.
+static func turn_of(pair: int, pairs: int, leaving: bool) -> int:
+	return pair if leaving else pairs - 1 - pair
 
 
 static func _copies(mesh: Mesh, count: int, marked: bool) -> MultiMeshInstance3D:

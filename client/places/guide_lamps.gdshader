@@ -30,7 +30,7 @@ void vertex() {
 	// Dust between here and there
 	float up = max(atmo_camera_altitude * 0.001, 0.0);
 	// From far off all of them fall on one spot, and together would hide the port.
-	on *= mix(1.0, 0.3, smoothstep(1200.0, 4000.0, dist));
+	on *= mix(1.0, 0.3, smoothstep(300.0, 3000.0, dist));
 	vec3 from_planet = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz - CAMERA_POSITION_WORLD - atmo_planet_center;
 	float there = max((length(from_planet) - atmo_ground_radius) * 0.001, 0.0);
 	float dusty = max(atmo_dust_scale_height * 0.001, 0.001);

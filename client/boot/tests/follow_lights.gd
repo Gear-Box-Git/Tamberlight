@@ -66,6 +66,7 @@ func _part(name: String, spot: String, station: int, hour: String, leaving: bool
 	if not await _until(func() -> bool: return boot.ui.state.context == "pilot" and int(game.local_state().get("tower", -1)) == station, 20):
 		return say(false, "%s: at the controls near the tower" % name)
 	await _wait(0.5)
+	boot.ui.controls.throttle = 0.0 # the last flight's would take her out of the hangar before anyone looked
 	boot._press(KEY_T, true)
 	await _wait(0.2)
 	boot._press(KEY_T, false)
@@ -77,7 +78,7 @@ func _part(name: String, spot: String, station: int, hour: String, leaving: bool
 		return
 	var way: Dictionary = game.guide_lamps()
 	var rows: PackedVector3Array = way["rows"]
-	say(way["body"] == station and way["leaving"] == leaving and rows.size() >= 20, "%s: %d lamps in rows, %d round the pad" % [name, rows.size(), way["edge"].size()])
+	say(way["body"] == station and way["leaving"] == leaving and rows.size() >= 20, "%s: leaving %s, %d lamps in rows, %d round the pad" % [name, way["leaving"], rows.size(), way["edge"].size()])
 	# Hung by the port itself, so the ring round the pad is where the ship is told to go.
 	var pad := Vector3.ZERO
 	for e: Vector3 in way["edge"]:
