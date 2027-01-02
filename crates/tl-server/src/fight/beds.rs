@@ -133,16 +133,16 @@ impl Fight {
             return Berth { bed, pose, name: "your cell on Hale".into(), grade: Grade::SickBay, stock: None };
         }
         let f = &self.fighters[&who];
-        // Whoever has no hangar with a flat has the use of the first one.
-        let mut flats = self.berths(h).into_iter().filter(|b| b.grade == Grade::Cot && b.bed.ship.is_none());
-        let at_home = if flats.any(|b| b.bed.nth == f.home) { f.home } else { 0 };
+        // Each has a bunk of their own in the lodgings at Corrin, so that not all wake in the first.
+        let bunks: Vec<_> = self.berths(h).into_iter().filter(|b| b.grade == Grade::Cot && b.bed.ship.is_none()).map(|b| b.bed).collect();
+        let bunk = &bunks[(who.0 % bunks.len() as u128) as usize];
         let here = outside(h.around, &f.foot.pose());
         let mine = |b: &Berth| f.bed.as_ref() == Some(&b.bed);
-        // Other people's flats and ships are not open to them, unless they have lain down there.
-        let open = |b: &Berth| mine(b) || b.bed.place == BASE || if b.grade == Grade::Cot { b.bed.ship.is_none() && b.bed.nth == at_home } else { b.bed.ship.is_none() };
+        // Other people's bunks and ships are not open to them, unless they have lain down there.
+        let open = |b: &Berth| mine(b) || b.bed.place == BASE || if b.grade == Grade::Cot { b.bed == *bunk } else { b.bed.ship.is_none() };
         // One in a base of their own counts as chosen: that is what they put it up for.
         let homes = h.making.and_then(|m| m.homes()).map(|b| b.beds(who)).unwrap_or_default().into_iter().map(|(point, pose, name)| {
-            Berth { bed: Bed { place: BASE.into(), ship: None, nth: f.home, point }, pose, name, grade: Grade::Cot, stock: None }
+            Berth { bed: Bed { place: BASE.into(), ship: None, nth: 0, point }, pose, name, grade: Grade::Cot, stock: None }
         });
         let mut all: Vec<_> = self.berths(h).into_iter().chain(homes).filter(open).map(|b| (apart(h.around, &here, &outside(h.around, &b.pose)), b)).collect();
         let ready = |(far, b): &(f64, Berth)| *far < self.body.bed(b.grade).reach && self.stock(h, b).is_none_or(|s| s.left > 0);
@@ -153,6 +153,6 @@ impl Fight {
         };
         let best = (0..all.len()).filter(|i| ready(&all[*i])).max_by(|a, b| order(&all[*a], &all[*b]));
         let best = best.or_else(|| all.iter().position(|(_, b)| b.grade == Grade::Cot && b.bed.ship.is_none() && b.bed.place != BASE));
-        all.swap_remove(best.expect("everyone has a flat")).1
+        all.swap_remove(best.expect("everyone has a bunk")).1
     }
 }

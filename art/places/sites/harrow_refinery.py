@@ -10,6 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
+from ..kits import array, bays, concourse
 from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
 
@@ -143,7 +144,7 @@ def furnace_floor(p):
         hearth.box("yellow", (4.2, 0.012, 0.14), (19, F + 0.006, 5.5 + s * 2.03), bevel=0, color=YEL)
         hearth.box("yellow", (0.14, 0.012, 3.92), (19 + s * 2.03, F + 0.006, 5.5), bevel=0, color=YEL)
     p.own_mesh("hearths", hearth)
-    for i, x in enumerate((-4.5, -2.9, 9.4, 11.0, 28.0, 29.6)):
+    for i, x in enumerate((-4.5, -2.9)):
         p.put("hp_ingots", (x, F, 8.8 if i % 3 else 8.6), 90 if i % 2 else 0)
     p.put("hp_desk", (10.5, F, -1.2))
     p.point("term_tap", "terminal", (10.5, F, 0), 1.8, label="Tap a batch")
@@ -326,9 +327,6 @@ def yard(p):
             continue
         s = 0.35 + 1.5 * g.random() ** 3
         p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.1, z), 360 * g.random(), s)
-    p.spawn("arrive_1", (20.0, 0, 13.0), 0)
-    for i, x in enumerate((18.4, 21.6, 23.2)):
-        p.spawn(f"arrive_{i + 2}", (x, 0, 13.0), 0)
     for n, x, y, z, w in (("stores", -19.6, F, 8.55, 0), ("control", -10.6, F, -7.4, 60), ("furnace", 13.6, F, 2.4, 40), ("mess", -31.6, F, 3.2, 180), ("pier", 74.0, G, 0.6, 90)):
         p.spawn(f"npc_{n}", (x, y, z), w)
 
@@ -348,6 +346,19 @@ def standin(p):
     P, N, U, C, I = m.parts["concrete"][0]
     m.parts["concrete"][0] = (P, N * np.sign(np.median(N.reshape(-1, 3)[:, 1])), U, C, I)
     p.own_mesh("ground", m, group="standin_terrain", solid=False)
+
+
+def hangars(p):
+    """The stack of hangars beyond the west end of the yard, and the lifts and ship desks for it on the furnace deck."""
+    array.stack(p, (-85, -37, 10), 90)
+    m = Mesh()
+    for z in (-6, 26):
+        array.joint(m, (-61.5, -4.0, z), (-77.3, -4.0, z), mat="wall_panel")
+    p.own_mesh("stack_joint", bays.unmarked(m))
+    array.lifts(p, (16.0, F, 6.85), 180, n=5)
+    for n in range(6):
+        array.desk(p, n + 1, (29.0 + 1.75 * n, F, 9.75), 180)
+    array.arrive(p, [(-6.0 + 1.2 * (n % 6), F, 3.6 + 1.3 * (n // 6), -90) for n in range(12)])
 
 
 def lights(p):
@@ -374,7 +385,7 @@ def lights(p):
 
 
 def build():
-    p = Place("harrow_refinery", [STATION, KIT])
+    p = Place("harrow_refinery", [STATION, KIT, array.KIT, concourse.KIT])
     yard(p)
     pad(p)
     house(p)
@@ -382,6 +393,7 @@ def build():
     furnace_floor(p)
     pier(p)
     works(p)
+    hangars(p)
     lights(p)
     standin(p)
     p.volume("interior_house", "interior", (-22, F + 2, 0), (28, 4, 20))
@@ -395,6 +407,8 @@ def build():
     p.view("front", (-46, 34, 84), (12, 7, -14), 62)
     p.view("arrive", (24, 2.0, 40), (6, 9, -12), 78)
     p.view("floor", (-6.5, F + 1.7, 7.5), (30, F + 3, -5), 78)
+    p.view("lifts", (4.0, F + 1.7, 0.5), (20, F + 1.3, 7.5), 75)
+    p.view("stack", (-330, 90, -190), (-90, 5, 10), 60)
     p.view("corridor", (-35.2, F + 1.65, 0.25), (-10, F + 1.3, 0), 72)
     p.view("mess", (-24.6, F + 1.7, 2.8), (-34, F + 1.0, 8.5), 80)
     p.view("stores", (-23.4, F + 1.65, 2.8), (-18.5, F + 1.3, 9), 78)

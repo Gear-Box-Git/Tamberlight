@@ -349,6 +349,66 @@
   "radius": 0.0,
   "seconds": 3.307
  },
+ "voice/tower_corrin_cleared_21": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_21.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.477
+ },
+ "voice/tower_corrin_cleared_22": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_22.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.499
+ },
+ "voice/tower_corrin_cleared_23": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_23.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.477
+ },
+ "voice/tower_corrin_cleared_24": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_24.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.499
+ },
+ "voice/tower_corrin_cleared_25": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_25.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.541
+ },
+ "voice/tower_corrin_cleared_26": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_corrin_cleared_26.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.52
+ },
  "voice/tower_corrin_cleared_3": {
   "bus": "Speech",
   "files": [
@@ -698,6 +758,26 @@
   "loop": false,
   "radius": 0.0,
   "seconds": 3.329
+ },
+ "voice/tower_vantry_cleared_21": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_vantry_cleared_21.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.654
+ },
+ "voice/tower_vantry_cleared_22": {
+  "bus": "Speech",
+  "files": [
+   "voice/tower_vantry_cleared_22.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.553
  },
  "voice/tower_vantry_cleared_3": {
   "bus": "Speech",

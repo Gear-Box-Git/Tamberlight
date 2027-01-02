@@ -388,8 +388,6 @@ pub struct Fighter {
     pub resting: Option<Grade>,
     /// Ore dug in the Hale mine and not yet weighed, grams.
     pub ore: i64,
-    /// Which of the buildings of its name holds their own flat.
-    pub home: usize,
     pub outside: Outside,
     pub stamina: f64,
     /// The gun lies on something while they aim.
@@ -470,7 +468,6 @@ impl Fighter {
             up_at: Tick(0),
             resting: None,
             ore: 0,
-            home: 0,
             outside: Outside::Safe,
             stamina: 1.0,
             rested: false,

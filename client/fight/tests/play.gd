@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays through a fight on a real server with a real client, by pressing the player's own keys.
-##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
+##   tamberlight-server --port 28999 --save FOLDER --start lodgings --preview fight
 ##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
 ## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1, and --part=door one with --start vantry:69,8 (which is up on a roof).
 ## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
@@ -154,7 +154,7 @@ func _gun() -> void:
 
 
 func _gear() -> void:
-	# The lockers in the flat.
+	# The gun wall in the lodgings over the hall, where they woke.
 	await go_to("term_guns")
 	await tap(KEY_F)
 	await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
@@ -796,11 +796,24 @@ func go_to(point: String) -> void:
 				at = here
 	var end := Time.get_ticks_msec() + 25000
 	var walking := false
+	var trail := PackedVector3Array()
 	while Time.get_ticks_msec() < end:
 		var t: Transform3D = game.call("transform_of", me)
 		var way: Vector3 = (at - t.origin).slide(t.basis.y)
 		if way.length() < 0.9:
 			break
+		var found: Dictionary = game.call("way_to", at) # round whatever stands between
+		if found.has("trail"):
+			trail = found["trail"]
+		var flat := func(p: Vector3) -> float: return (p - t.origin).slide(t.basis.y).length()
+		var near := 0
+		for i in trail.size():
+			if flat.call(trail[i]) < flat.call(trail[near]):
+				near = i
+		for i in range(near, trail.size()):
+			if flat.call(trail[i]) > 0.8:
+				way = (trail[i] - t.origin).slide(t.basis.y)
+				break
 		var ahead: Vector3 = -boot.get("camera").global_basis.z.slide(t.basis.y).normalized()
 		var turn := ahead.signed_angle_to(way.normalized(), t.basis.y)
 		var c: Node = boot.get("ui").controls

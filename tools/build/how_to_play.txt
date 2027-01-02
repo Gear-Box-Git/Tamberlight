@@ -60,8 +60,8 @@ and the notes that go with it. Please send both.
 
 To play with friends: one of you chooses Multiplayer, then Host a game. The menu
 (Escape) then shows the address the others type in, and who is playing. Everyone
-needs this same version. You each wake in a flat beside your own hangar at Corrin
-Ring, and are told which hangar a friend's ship is in when they join.
+needs this same version. You each wake in the lodgings over the arrivals hall at
+Corrin Ring, and are told which hangar a friend's ship is in when they join.
 
 On foot:
   W A S D, mouse    walk, look

@@ -84,7 +84,7 @@ func _course() -> void:
 	var open: bool = land.get("state", "") == "open"
 	if land.get("state", "none") not in ["none", "landed", "down"] and not (open and land.get("distance") == null):
 		var pad: Variant = land.get("pad")
-		_head(str(land.get("base", "Open ground")) if open else str(land.get("station", "")) + (", pad %d" % int(pad) if pad != null else ""),
+		_head(str(land.get("base", "Open ground")) if open else str(land.get("station", "")) + ((", hangar %d" if land.get("hangar", false) else ", pad %d") % int(pad) if pad != null else ""),
 			{"asked": "Asked", "queued": "Waiting", "cleared": "Cleared", "open": "Landing"}.get(land["state"], ""),
 			UiStyle.good() if land["state"] in ["cleared", "open"] else UiStyle.attention())
 		# Looking down the approach: the pad is the ring, you are the mark.

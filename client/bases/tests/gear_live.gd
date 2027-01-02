@@ -20,7 +20,7 @@ func _initialize() -> void:
 		return
 	part = "made" if made else "none"
 	var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server") + (".exe" if OS.get_name() == "Windows" else "")
-	_server = OS.create_process(exe, ["--port", "28317", "--bind", "127.0.0.1", "--save", OS.get_user_data_dir().path_join("server_gear"), "--start", "flat",
+	_server = OS.create_process(exe, ["--port", "28317", "--bind", "127.0.0.1", "--save", OS.get_user_data_dir().path_join("server_gear"), "--start", "lodgings",
 		"--preview", "fight", "--preview", "trade", "--preview", "craft", "--data", ProjectSettings.globalize_path("res://../data")])
 	address = "127.0.0.1:28317"
 	for a in OS.get_cmdline_user_args():

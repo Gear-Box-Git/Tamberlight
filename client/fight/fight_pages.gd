@@ -94,7 +94,7 @@ static func gear(apps: UiWristApps) -> void:
 		left.add_child(apps._small("Everything you carry", func() -> void: apps.go.emit("kit"), "kit"))
 	left.add_child(apps._heading("Guns"))
 	if kit["guns"].is_empty():
-		left.add_child(UiKit.wrapped("You carry no gun. There is a gun locker in your flat."))
+		left.add_child(UiKit.wrapped("You carry no gun. There is a gun wall in the lodgings over Corrin's hall."))
 	for i in kit["guns"].size():
 		var g: Dictionary = kit["guns"][i]
 		var drawn: bool = kit["in_hand"] != null and int(kit["in_hand"]) == i
@@ -117,7 +117,7 @@ static func gear(apps: UiWristApps) -> void:
 		right.add_child(apps._small("%s, %d%s" % [FightWords.thing(t[0]), t[1], " (chosen)" if chosen else ""], func() -> void: act.call("throw", t[0]), "throw:" + t[0]))
 	right.add_child(apps._heading("Worn"))
 	if kit["worn"].is_empty():
-		right.add_child(UiKit.wrapped("No armour. The wardrobe in your flat sells some."))
+		right.add_child(UiKit.wrapped("No armour. The wardrobe in the lodgings over Corrin's hall sells some."))
 	for p: Dictionary in kit["worn"]:
 		var worst: float = p["sides"].min()
 		right.add_child(UiKit.fact(p["name"], UiWords.percent(worst), "danger" if worst < 0.35 else ""))

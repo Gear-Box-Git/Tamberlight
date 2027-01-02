@@ -55,6 +55,10 @@ impl Drop for Program {
     }
 }
 
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn open(folder: &Path) -> Game<tl_store::SqliteStore> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     std::fs::create_dir_all(folder).unwrap();
@@ -86,15 +90,13 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
     let ids: Vec<_> = (0..PLAYERS).map(|_| Identity::generate().unwrap()).collect();
     let accounts: Vec<_> = ids.iter().map(|i| i.account()).collect();
     let mut game = open(&folder.0);
-    // Close together round the gun locker of Corrin's hall, so that they can buy between shots. Not in a
-    // hangar: whoever comes back to one that is not theirs comes back in the hall.
-    let hall = scene().iter().find(|b| b.name == "corrin_hall").unwrap();
-    let locker = hall.place.point("term_gunsmith").unwrap();
+    // Close together round the gun wall over the hall, so that they can buy between shots.
+    let locker = lodge().place.point("term_guns").unwrap();
     for (i, who) in accounts.iter().enumerate() {
         game.join(*who, "Someone").unwrap();
         let turn = i as f64 * std::f64::consts::TAU / PLAYERS as f64;
         let at = locker.at + DVec3::new(turn.cos(), 0.0, turn.sin()) * locker.radius * 0.8;
-        game.move_person(*who, hall.out(at, DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2 - turn)));
+        game.move_person(*who, lodge().out(at, DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2 - turn)));
         game.give(TxId(rand::random()), &Entry::credits(Holder::wallet(MINT), Holder::wallet(*who), MONEY));
     }
     let credits = |g: &Game<tl_store::SqliteStore>| accounts.iter().map(|w| g.jobs().ledger().credits(*w)).sum::<i64>();
@@ -137,6 +139,7 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
                         }
                     }
                     ClientEvent::Message(ToClient::Spawn { id, kind: EntityKind::Place { name }, .. }) if name == "corrin_hall" => {
+                        // The first of them is the one they stand in.
                         p.hangar = Some(p.hangar.filter(|h| h.0 < id.0).unwrap_or(id));
                     }
                     ClientEvent::Message(ToClient::Welcome { .. }) => p.hangar = None,
@@ -155,7 +158,7 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
                 p.client.send_input(InputFrame { tick: t, control: Control::Foot(input) });
                 if (t.0 + i as u64 * 7).is_multiple_of(20) {
                     p.asked += 1;
-                    let point = || "term_gunsmith".to_string();
+                    let point = || "term_guns".to_string();
                     let pick = (!p.shelf.is_empty()).then(|| p.shelf[(p.asked as usize * 13 + i * 31) % p.shelf.len()].id.clone());
                     let ask = match (p.asked % 8, p.hangar) {
                         (0, Some(target)) => FightAction::Browse { target, point: point() },

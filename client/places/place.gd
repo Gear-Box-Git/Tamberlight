@@ -50,7 +50,8 @@ var residents: Residents  ## The people here, if it has any.
 var hull: ShipModel  ## The ship this place is made of, if it is one: a wreck that people walk about in.
 var _movers: Dictionary = {}
 var _early: Dictionary = {}  # points moved before they were built: name -> how far open
-var _slice := 0  # when this frame's turn at building began
+static var _slice := 0  # when this frame's turn at building began, one turn for all that is being built
+static var _slice_frame := -1
 var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
 var _lamps: Array = []  # [lamp, may cast a shadow], strongest first
@@ -89,7 +90,7 @@ func _process(_delta: float) -> void:
 func build() -> void:
 	if not data.has("name"):
 		data = _read(place)
-	_slice = Time.get_ticks_usec()
+	_turn()
 	for set: Dictionary in data.instances:
 		await _copies(set)
 	await _own_models()
@@ -154,7 +155,7 @@ func _fetch() -> void:
 		ResourceLoader.load_threaded_request(path)
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await get_tree().process_frame
-		_slice = Time.get_ticks_usec()
+		_turn()
 		await _dress(file)
 
 
@@ -183,11 +184,22 @@ func _dress(file: String) -> void:
 	_kits[file] = out
 
 
-## Waits for the next frame once this one has given enough time to building.
+## Waits for the next frame once this one has given enough time to building. A station comes with eleven hangars, and
+## they share the one turn, or each would take its own out of the same frame.
 func _rest() -> void:
-	if slowly and Time.get_ticks_usec() - _slice > patience:
+	if not slowly or _turn() <= patience:
+		return
+	await get_tree().process_frame
+	while patience >= 0 and _turn() > patience:
 		await get_tree().process_frame
+
+
+## How long this frame has been building, microseconds.
+static func _turn() -> int:
+	if _slice_frame != Engine.get_process_frames():
+		_slice_frame = Engine.get_process_frames()
 		_slice = Time.get_ticks_usec()
+	return Time.get_ticks_usec() - _slice
 
 
 ## Moves the people here to where they are at `seconds` on the shared clock. Call it every frame.

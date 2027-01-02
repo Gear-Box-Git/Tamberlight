@@ -6,7 +6,7 @@ extends SceneTree
 ##   base:<kind of module, or a few joined with +>
 ## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, flames, far. For a place: floors, things, doors, use, reach.
 ##   For the rest: still, motion, damaged (people and base modules). levels works on all of them, when asked for.
-## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
+## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground. bays=1 stands a port's hangars too.
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
 ## views.json lists every camera with the share of both, so any picture can be taken again.
 
@@ -17,7 +17,7 @@ const EYE := 1.65
 const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far above Vantry, in its light.
 const FOV := 80.0
 
-var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
+var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "", "bays": "",
 	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": "", "torch": ""}
 var world: Node3D
 var caves: Node3D                    ## Beside open ground, so that a cave's mouth is not a hole into nothing.
@@ -707,6 +707,8 @@ func _plan_place(name: String) -> void:
 	_place.with_collision = true
 	_stage.add_child(_place)
 	_place.show_group("standin_ship", false)
+	if arg.bays != "":  # a port's hangars stand where its file marks them, as in the game
+		Bays.stand(_place, _place.data.spawns)
 	if on_ground:
 		_place.show_group("standin_terrain", false)
 	if arg.ship != "" and name in ["vantry", "corrin_hangar"]:

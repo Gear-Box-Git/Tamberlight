@@ -66,7 +66,14 @@
         (kind: "inmate", place: "hale_prison", spots: ["npc_dig_1", "npc_dig_2", "npc_dig_3", "npc_canteen", "npc_cell", "npc_below"]),
     ],
     beds: [
-        (place: "corrin_hangar", point: "bed_1", name: "your flat at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_1", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_2", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_3", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_4", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_5", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_6", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_7", name: "your bunk at Corrin", grade: Cot),
+        (place: "corrin_hall", point: "bed_8", name: "your bunk at Corrin", grade: Cot),
         (place: "vantry", point: "bed_clinic_1", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
         (place: "vantry", point: "bed_clinic_2", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
     ],
@@ -81,8 +88,8 @@
         (place: "hale_prison", spot: "arrive_1", way: (-1.0, 0.4), high: 2.4),
     ],
     shelves: [
-        (place: "corrin_hangar", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
-        (place: "corrin_hangar", point: "term_wardrobe", sells: [Armour]),
+        (place: "corrin_hall", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
+        (place: "corrin_hall", point: "term_wardrobe", sells: [Armour]),
     ],
     // What a counter of this name sells in every place that has one.
     counters: {

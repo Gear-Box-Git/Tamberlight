@@ -313,9 +313,8 @@ impl Fight {
     fn set_free(&mut self, _: &Here, who: AccountId) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
         f.ore = 0;
-        let home = f.home;
-        let flat = scene().iter().filter(|b| b.name == "corrin_hangar").nth(home).or_else(|| scene().first());
-        if let Some((b, s)) = flat.and_then(|b| Some((b, b.place.spawn("flat_2")?))) {
+        let hall = tl_sim::ride::hall(body::CORRIN).map(|i| &scene()[i]);
+        if let Some((b, s)) = hall.and_then(|b| Some((b, b.place.spawn(&format!("arrive_{}", who.0 % 12 + 1))?))) {
             self.moves.push((who, b.out(s.at, s.rot())));
         }
         self.me(who, FightEvent::Freed { place: "your flat at Corrin".into() });
