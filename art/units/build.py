@@ -410,11 +410,11 @@ def air_plant(k):
     for s in (-1, 1):
         x, y = s * 0.058, 0.030
         k.turned("z", (x, y, FACE), [(0, 0.056), (0.012, 0.056), (0.016, 0.050), (0.016, 0.043), (0.010, 0.040)], "kind", 12)
-        for i in range(-2, 3):
-            if i:
-                h = 0.030 if abs(i) == 1 else 0.020
-                u = x + i * 0.0125
-                k.flat([(u - 0.0035, y - h), (u + 0.0035, y - h), (u + 0.0035, y + h), (u - 0.0035, y + h)], FACE + 0.0104, "ink")
+        # Air holes like petals round the middle, none under the bar.
+        for turn in (-48, 0, 48, 132, 180, 228):
+            c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+            petal = [(0.013, -0.003), (0.030, -0.0075), (0.034, 0), (0.030, 0.0075), (0.013, 0.003)]
+            k.flat([(x + u * c - v * d, y + u * d + v * c) for u, v in petal], FACE + 0.0104, "ink")
         k.span((x - 0.006, y - 0.041, FACE + 0.008), (x + 0.006, y + 0.041, FACE + 0.026), "ceramic")
     k.turned("z", (-0.028, -0.082, FACE), [(0, 0.020), (0.008, 0.018)], "dark_steel", 10)
     k.turned("z", (0.028, -0.082, FACE), [(0, 0.020), (0.008, 0.018)], "dark_steel", 10)
