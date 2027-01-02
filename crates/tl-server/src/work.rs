@@ -293,6 +293,13 @@ impl Work {
         self.crates.get(&id)
     }
     /// The crate in someone's hands. Nobody can take the controls with one.
+    /// The crates that stand at a site, in nobody's hands.
+    pub fn waiting_at(&self, content: &Content, site: &str) -> Vec<ItemId> {
+        let here = |c: &&Crate| c.held.is_none() && !matches!(c.pose.frame, FrameId::Interior(_)) && self.at_site(content, site, &c.pose, Use::Wait);
+        let mut all: Vec<_> = self.crates.values().filter(here).map(|c| c.item).collect();
+        all.sort_unstable();
+        all
+    }
     pub fn carried_by(&self, who: AccountId) -> Option<EntityId> {
         self.crates.iter().find(|(_, c)| c.held == Some(who)).map(|(id, _)| *id)
     }

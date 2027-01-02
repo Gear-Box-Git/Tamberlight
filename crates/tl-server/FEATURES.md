@@ -28,6 +28,7 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 - `notices.rs`: what the screens at weather posts, relays and radios say. On for everyone.
 - `fight/beds.rs`: every bed at an outpost is a bunk, and `wards` in `data/fight/fight.ron` says which are clinics, or the one hospital. Nobody wakes in one unless they lay down there last, or died close to a clinic. They go on with `fight`.
+- `depots.rs`: a tug takes people's own crates between the Harrow depot and Corrin's freight floor. On for everyone.
 - `vault.rs`: the keys and the vault of False Bottom, where no law and no tax reaches. On for everyone. `data/jobs` knows nothing of it: the crates are made like those out of a seam.
 
 ### Bases and crafting

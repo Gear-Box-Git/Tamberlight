@@ -39,6 +39,8 @@ const PUT_DOWN := 0.9
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
 ## The vault of False Bottom and the hooks of its keys. The same as `KEYS` in crates/tl-server/src/vault.rs.
 const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the red key, one notch", "term_bar": "Take the blue key, two notches", "term_stall_1": "Take the yellow key, three notches"}
+## Desks that send crates from one depot to the other. The same as `DEPOTS` in crates/tl-server/src/depots.rs.
+const FREIGHT := {"term_manifest": "Send your crates to Corrin", "term_port_freight": "Send your crates to the Harrow depot"}
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
@@ -236,7 +238,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["pump"] = _interact(id, p["name"])
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]) and not _of_vault(p, place):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]) and not _of_vault(p, place) and not FREIGHT.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -334,6 +336,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
+		"terminal" when FREIGHT.has(p["name"]):
+			return FREIGHT[p["name"]]
 		"terminal" when _of_vault(p, place):
 			return VAULT[p["name"]]
 		"terminal" when p["name"] == "term_map":

@@ -803,7 +803,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "See to your ships", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
+	expect(all, ["Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "See to your ships", "Send your crates to Corrin", "Take the blue key, two notches", "Take the red key, one notch", "Take the yellow key, three notches", "Use the vault's lock"])
 	# An outfitter's counter is for clothes only where somebody sells them.
 	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
 	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))

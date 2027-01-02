@@ -87,6 +87,8 @@ mod open_ground;
 mod notices;
 #[path = "vault.rs"]
 mod vault;
+#[path = "depots.rs"]
+mod depots;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -238,6 +240,7 @@ pub struct Game<S> {
     /// Seams of ore. Comes with trade.
     mining: Option<Mining>,
     vault: Option<vault::Vault>,
+    depots: depots::Depots,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
     /// Who did what, in investigations. Comes with trade.
@@ -744,6 +747,7 @@ impl<S: Storage> Game<S> {
             making: None,
             mining: None,
             vault: None,
+            depots: Default::default(),
             marks: None,
             cases: None,
             market: None,
@@ -1720,6 +1724,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             Action::Interact { target, point } if self.vault.as_ref().is_some_and(|v| v.has(self.building(target), &point)) => self.use_vault(who, &point),
+            Action::Interact { target, point } if self.is_freight_desk(target, &point) => self.book_freight(who, target, &point),
             Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2803,6 +2808,7 @@ impl<S: Storage> Game<S> {
         }
         self.use_tools(&walks);
         self.step_vault();
+        self.step_depots();
         self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {

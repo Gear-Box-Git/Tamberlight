@@ -47,4 +47,14 @@
         area: [Volume("hall")],
         crates: (0.0, 0.0, -4.0),
     ),
+    "corrin_hall.freight": (
+        place: "corrin_hall",
+        area: [Volume("freight_floor")],
+        crates: (10.15, 0.55, -15.6),
+    ),
+    "harrow_depot.dock": (
+        place: "harrow_depot",
+        area: [Volume("drop_dock_1"), Volume("drop_dock_2"), Volume("drop_dock_3"), Volume("drop_dock_4")],
+        crates: (-6.0, 1.2, 12.5),
+    ),
 }
