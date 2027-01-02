@@ -713,7 +713,12 @@ for _n, _hole in (("lg_wall", None), ("lg_wall_door", DOOR)):
             _a, _b = sorted((_s * (_hole[0] / 2 + 0.12), _s * 2))
             _m.slab("timber_pale", _a, _b, 0.92, 1.08, -0.005, 0.045, bevel=0.01)
             _m.slab("green", _a, _b, 0.12, 0.98, 0.002, 0.022, bevel=0, color="#D5E5D0")
+            _m.slab("steel_dark", *sorted((_s * (_hole[0] / 2 + 0.1), _s * 2)), 0, 0.14, 0, 0.025, bevel=0.008)
     if _hole is None:
+        for _x in (-2, 0):      # a screw where four panels meet, which hides the black hole between their corners
+            for _y in (4 / 3, 8 / 3):
+                _m.cyl("steel_satin", 0.026, 0.004, (_x, _y, -0.003), rx(90), seg=12)
+                _m.box("steel_dark", (0.03, 0.004, 0.001), (_x, _y, 0.0012), rz(40), bevel=0)
         _m.box("timber_pale", (4, 0.16, 0.05), (0, 1.0, 0.02), bevel=0.01)
         _m.box("green", (3.98, 0.86, 0.02), (0, 0.55, 0.012), bevel=0, color="#D5E5D0")
 

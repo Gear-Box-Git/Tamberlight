@@ -168,6 +168,14 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
         m.box("white_panel", (0.2, h, length), (s * (w / 2 + 0.1), h / 2, 0), bevel=0)
         m.box("timber", (0.3, 0.07, length - 0.02), (s * (w / 2 + 0.1), h, 0), bevel=0)
         m.collide((0.3, h + 0.4, length), (s * (w / 2 + 0.12), (h + 0.4) / 2, 0))
+        if look == "glass":     # a low wall of cast pieces: plinth, and a cover strip at every rib, on both faces
+            for x, e in ((s * w / 2, -s), (s * (w / 2 + 0.2), s)):
+                m.box("steel_dark", (0.016, 0.16, length - 0.02), (x + 0.008 * e, 0.08, 0), bevel=0)
+                for i in range(1, n):
+                    z = -length / 2 + length * i / n
+                    m.box("white", (0.016, h - 0.2, 0.09), (x + 0.008 * e, 0.16 + (h - 0.2) / 2, z), bevel=0.003, color=CREAM)
+                    for y in (0.26, h * 0.5, h - 0.14):
+                        m.cyl("steel_satin", 0.009, 0.004, (x + 0.016 * e, y, z), rz(-90 * e), seg=8)
         if look != "glass":
             dado(m, (s * w / 2, 0, 0), ry(-90 * s), length - 0.36)
             for i in range(1, n):  # joints between the wall's sheets
@@ -196,6 +204,16 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
             rim = [(dw / 2 + 0.01, -0.03)] + rim + [(-dw / 2 - 0.01, -0.03), (-dw / 2 - 0.01, dh + 0.01), (dw / 2 + 0.01, dh + 0.01)]
         m.prism("white_panel", [(x, -v) for x, v in rim], 0.16, (0, 0, z - 0.08), rx(90))
         j = (w - dw) / 2 if door else w / 2
+        if look == "glass" and not door:        # cover strips over the joints of a closed end, and its plinth
+            zf = z - s * 0.08
+            m.box("steel_dark", (w, 0.16, 0.016), (0, 0.08, zf - s * 0.008), bevel=0)
+            m.box("timber", (w, 0.09, 0.04), (0, h, zf - s * 0.02), bevel=0.006)
+            for x in (-w / 4, 0, w / 4):
+                top = h + rise * math.sqrt(1 - (2 * x / w) ** 2) - 0.07
+                m.box("white", (0.09, top - 0.16, 0.016), (x, (top + 0.16) / 2, zf - s * 0.008), bevel=0.003, color=CREAM)
+                for y in np.linspace(0.3, top - 0.15, max(3, round(top / 0.7))):
+                    if abs(y - h) > 0.08:
+                        m.cyl("steel_satin", 0.009, 0.004, (x, y, zf - s * 0.016), rx(-90 * s), seg=8)
         if look != "glass":
             if door:
                 for e in (-1, 1):

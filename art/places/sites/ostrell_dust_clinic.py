@@ -77,6 +77,13 @@ def build():
         for i in range(4):
             c = np.array([s * 17, 0, -1.6]) + r @ np.array([0, 0, -2.0 - 3.4 * i])
             bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.05, solid=True)
+            top = 4.8 - 1.1 * i
+            f = lambda x, y, z: c + [0, y, 0] + r @ np.array([x, 0, z])
+            for e in (-1, 1):  # plates on both faces, and a coping
+                armour(m, [f(0.4 * e, -0.3, 1.7 * e), f(0.4 * e, -0.3, -1.7 * e), f(0.4 * e, top - 0.06, -1.7 * e), f(0.4 * e, top - 0.06, 1.7 * e)], g, 1.3, (1.3, 2.4), (0.04, 0.09))
+            bx(m, "belly", (1.08, 0.12, 3.46), c + [0, top + 0.02, 0], r, bevel=0.02)
+            if i == 3:
+                armour(m, [f(0.4, -0.3, -1.7), f(-0.4, -0.3, -1.7), f(-0.4, top - 0.06, -1.7), f(0.4, top - 0.06, -1.7)], g, 1.3, (0.8, 0.8), (0.04, 0.07))
     q = ry(180) @ rx(-10.5)  # on the front of the dust lock, where you land
     bx(m, "teal", (4.9, 0.68, 0.3), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.14, -0.148]), q, bevel=0.03)
     bx(m, "teal", (4.7, 0.5, 0.04), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.15, -0.032]), q, bevel=0)  # inside it, behind the letters
