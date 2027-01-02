@@ -41,6 +41,7 @@ func _moving(id: String) -> void:
 	for piece: String in ["bolt", "pump", "lever", "mag", "barrels"]:
 		if gun.point(piece):
 			start[piece] = gun.to_local(gun.point(piece).global_position)
+	_check(gun.point("muzzle").global_position.z < minf(0.0, gun.eye().z) - 0.05, id + " does not point along -Z (ANI-003)")
 	_check(start.has("bolt") or start.has("barrels") or start.has("pump") or id == "harrow_torch" or id == "kettle_pocket", id + " has no action to show")
 	# Loading a gun takes a long frame, which would swallow the whole action.
 	Engine.time_scale = 2.0
@@ -123,7 +124,8 @@ func _load(gun: GunModel, id: String, empty: bool) -> void:
 		for piece: String in gun._rest:
 			var node := gun.point(piece)
 			_check(node == null or node.transform.is_equal_approx(gun._rest[piece]) or piece in gun._moves, "%s: %s left out of place" % [id, piece])
-		_check(gun.point("mag") == null or gun.point("mag").visible, id + ": no magazine at the end")
+		# Broken off after the old magazine came out, there is none in it, and the next time there is none to take out.
+		_check(gun.point("mag") == null or gun.point("mag").visible != broken_off, id + (": a magazine out of nowhere" if broken_off else ": no magazine at the end"))
 		_check(load.away == 0.0 and load.shift.length() < 0.001, id + ": the gun is not back in the shoulder")
 	left.free()
 
