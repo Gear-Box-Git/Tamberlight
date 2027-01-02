@@ -78,6 +78,10 @@ var _music: AudioStreamPlayer
 var _breath: LoopLayer
 var _effort := 0.0
 var _alarm := 0.0
+## Seconds that have passed, and by caption when its sound was last heard and last said.
+var _clock := 0.0
+var _heard_at: Dictionary[String, float] = {}
+var _told_at: Dictionary[String, float] = {}
 ## Since when nothing at all has come out, though something should, in ms. -1 while all is well.
 var _dead := -1
 
@@ -160,6 +164,8 @@ func _leave() -> void:
 	_effort = 0.0
 	room_air = false
 	cues = MusicCues.new()
+	_heard_at.clear()
+	_told_at.clear()
 	_forget()
 	set_place("")
 
@@ -213,6 +219,41 @@ func play_at(id: String, at: Vector3, extra_db := 0.0, pitch_spread := 0.04, own
 	p.unit_size = unit
 	p.max_distance = unit * REACH
 	_start(p, id, extra_db, randf_range(1.0 - pitch_spread, 1.0 + pitch_spread), worth)
+
+
+## A sound just played or still goes on, `db` loud before distance. Puts it into words if it matters and can
+## be heard, see SoundCaptions. `at` is null for a sound with no place. `asked` is for a part that says it matters.
+func describe(id: String, at: Variant, db: float, asked := false) -> void:
+	var entry := SoundCaptions.entry(id)
+	if entry.is_empty() or (entry[1] & SoundCaptions.ASKED and not asked) or (at == null and not entry[1] & SoundCaptions.FLAT):
+		return
+	var item := SoundBank.shared().items[id]
+	var ear := get_viewport().get_camera_3d()
+	if at != null and ear:
+		# As Godot makes a placed sound fainter, up to where it is gone.
+		var unit := maxf(item["radius"], 1.0)
+		var away: float = ear.global_position.distance_to(at) / unit
+		db += linear_to_db(clampf(1.0 - away / REACH, 0.0001, 1.0) / maxf(away, 1.0))
+	# With thin air, and in a helmet, the world is turned down. The player's own volume settings do not count.
+	if item["bus"] == "World":
+		db += AudioMix.to_db(AudioMix.air_gain(air_here)) - (4.0 if helmet else 0.0)
+	if db < SoundCaptions.FAINT:
+		return
+	var words: String = entry[0]
+	var quiet_for: float = _clock - _heard_at.get(words, -INF)
+	_heard_at[words] = _clock
+	if (entry[1] & SoundCaptions.ONCE and quiet_for < 6.0) or _clock - _told_at.get(words, -INF) < 0.5:
+		return
+	_told_at[words] = _clock
+	var where := SoundCaptions.direction(ear.global_transform, at) if at != null and ear else ""
+	captioned.emit(words if where == "" else words + ", " + where)
+
+
+## Somebody, or some beast, treads at `at`. Only what is behind the player is news.
+func steps_behind(at: Vector3, db: float) -> void:
+	var ear := get_viewport().get_camera_3d()
+	if ear and ear.global_basis.z.dot(at - ear.global_position) > 0.0:
+		describe("step/concrete_walk", at, db, true)
 
 
 ## Call when a foot touches down. Surface: deck, grate, concrete, tile, dust, stone or wood.
@@ -291,6 +332,7 @@ func on_event(e: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
+	_clock += dt
 	SoundBank.shared().load_ahead()
 	var me: Dictionary = _game.call("local_state") if _game else {}
 	aboard = int(_game.call("ship_of", me["id"])) if me.has("id") else -1
@@ -532,6 +574,10 @@ func _start(p: Node, id: String, extra_db: float, pitch: float, worth: float) ->
 	played.emit(id, p.global_position if p is AudioStreamPlayer3D else null)
 	if item.has("caption"):
 		captioned.emit(CAPTIONS.get(item["caption"], ""))
+	elif not p is AudioStreamPlayer3D:
+		describe(id, null, float(item["gain"]) + extra_db)
+	elif worth < OWN * 0.5: # the player knows what they did themselves
+		describe(id, (p as AudioStreamPlayer3D).global_position, float(item["gain"]) + extra_db)
 
 
 ## A player for a sound worth this much: a free one, or once enough of them play, or enough of this kind, the one

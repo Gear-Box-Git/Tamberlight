@@ -14,13 +14,13 @@ const LEVEL_WORDS := {"low": "Low", "medium": "Medium", "high": "High", "ultra":
 const SPEC := {
 	"subtitles": ["Reading", "Subtitles", true, "switch", null, "Show what people say, with their name."],
 	"subtitle_plate": ["Reading", "Dark plate behind subtitles", false, "switch", null, "Easier to read over bright ground."],
-	"sound_captions": ["Reading", "Describe important sounds", false, "switch", null, "Alarms, docking clamps and warnings as text."],
+	"sound_captions": ["Reading", "Describe important sounds", false, "switch", null, "Alarms, gunshots, leaks, doors and other sounds that matter, as text, with where they come from."],
 	"text_scale": ["Reading", "Text size", 1.0, "range", [0.8, 2.0, 0.1, "%"], "Changes all text, on the HUD and in menus."],
 	"colours": ["Reading", "Status colours", "standard", "choice", {"standard": "Standard", "red_green": "Safe for red-green", "blue_yellow": "Safe for blue-yellow"}, "Every colour also has a word or a shape."],
 	"hud_opacity": ["Reading", "HUD strength", 1.0, "range", [0.3, 1.0, 0.1, "%"], "How solid the flight and foot HUD looks."],
 	"tips": ["Reading", "Tips for new players", true, "switch", null, "Each shows once, when it helps. Switch off and on to see them all again."],
 
-	"flashes": ["Comfort", "Soften bright flashes", false, "switch", null, "Dims explosions and lightning."],
+	"flashes": ["Comfort", "Soften bright flashes", false, "switch", null, "Flashes of guns, blasts and welding are dim and swell gently. Flickering lights hold steady."],
 	"grain": ["Comfort", "Film grain", 0.25, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"fov": ["Comfort", "Field of view", 75.0, "range", [60.0, 110.0, 1.0, "°"], "How much you see at once, from top to bottom. Wider can help with motion sickness."],
 	"bob": ["Comfort", "View moves with your steps", 0.35, "range", [0.0, 1.0, 0.05, "%"], "At zero the view stays still while you walk, run, land and are hit."],
