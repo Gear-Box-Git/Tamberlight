@@ -44,6 +44,9 @@ impl Play {
             g.start = Start::Hall;
             g.join(ANN, "Ann").unwrap();
             g.request(ANN, TxId(1), Action::Begin { start: start.clone() }).unwrap();
+            let ship = g.jobs().player(ANN).unwrap().first_ship;
+            g.request(ANN, TxId(3), Action::Ships(tl_core::calls::ShipAsk::Call { ship, at_most: 0 })).unwrap();
+            (0..8 * 30).for_each(|_| g.step(|_, _| Control::None));
         } else {
             g.join(ANN, "Ann").unwrap();
             g.join(BOB, "Bob").unwrap();
@@ -159,7 +162,7 @@ impl Play {
 }
 
 #[test]
-fn work_with_guns_needs_both_switches() {
+fn work_with_guns_needs_trade_to_be_on() {
     let offered = |previews: &[Preview]| {
         let mut g = game(&MemoryStorage::new(), previews);
         g.join(ANN, "Ann").unwrap();
@@ -167,8 +170,8 @@ fn work_with_guns_needs_both_switches() {
         assert!(fights.len() >= 8);
         g.jobs().offers(ANN).iter().filter(|o| fights.contains_key(&o.def)).count()
     };
-    assert_eq!((offered(&[]), offered(&[Preview::Trade]), offered(&[Preview::Combat])), (0, 0, 0));
-    assert_eq!((offered(&[Preview::Trade, Preview::Combat]), offered(&[Preview::Combat, Preview::Trade])), (8, 8));
+    assert_eq!((offered(&[]), offered(&[Preview::Combat])), (0, 0));
+    assert_eq!((offered(&[Preview::Trade]), offered(&[Preview::Trade, Preview::Combat]), offered(&[Preview::Combat, Preview::Trade])), (8, 8, 8));
 }
 
 /// Every ship and raider named in the data is one that combat can make, where the crew is told.

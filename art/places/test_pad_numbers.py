@@ -36,8 +36,8 @@ class PadNumbers(unittest.TestCase):
         for site in sorted(f[:-3] for f in os.listdir(SITES)):
             if not os.path.exists(SITES + site + ".py") or not os.path.exists(f"{SITES}/../../../client/assets/places/{site}.ron"):
                 continue
-            if 'kind: "pad"' not in read(site + ".ron"):
-                continue
+            if 'kind: "pad"' not in read(site + ".ron") or site in ("bay_small", "bay_large"):
+                continue  # one bay of many, held to its own number below
             p, words = painted(site)
             pads = [v for v in p.volumes if v[1] == "pad"]
             numbers = [int(v[0][4:]) for v in pads if re.fullmatch(r"pad_\d+", v[0])]
@@ -50,34 +50,33 @@ class PadNumbers(unittest.TestCase):
                 seen += 1
         self.assertGreater(seen, 30)
 
-    def test_each_corrin_hangar_has_its_own_number(self):
-        p, words = painted("corrin_hangar")
-        homes = {id(m): n for (n, _), m in p.numbers.items()}
-        for s, _, _, _, m in words:
-            for n in re.findall(r"(?:PAD|BAY|HANGAR|FLAT|FREIGHT) *(\d+)", s) + re.findall(r"^\d+$", s) * (id(m) in homes):
-                self.assertEqual(int(n), homes.get(id(m)), f"{s!r} is on a hangar that is not number {n}")
-        said = [sorted(re.sub(r"\d+", "#", w[0]) for w in words if homes.get(id(w[4])) == n) for n in range(1, 5)]
-        self.assertGreater(len(said[0]), 8)
-        self.assertEqual(said, said[:1] * 4)
-        for name, m in p.own.items():  # and the game can show one hangar's alone
-            if id(m) in homes:
-                self.assertEqual(p.parent[name], f"home_{homes[id(m)]}")
+    def test_each_corrin_bay_has_its_own_number(self):
+        for site, first, last, least in (("corrin_hangar", 1, 8, 8), ("bay_small", 9, 24, 3), ("bay_large", 25, 26, 3)):
+            p, words = painted(site)
+            homes = {id(m): n for (n, _), m in p.numbers.items()}
+            self.assertEqual(sorted(set(homes.values())), [*range(first, last + 1)], site)
+            for s, _, _, _, m in words:
+                for n in re.findall(r"(?:PAD|BAY|HANGAR|FLAT|FREIGHT) *(\d+)", s) + re.findall(r"^\d+$", s) * (id(m) in homes):
+                    self.assertEqual(int(n), homes.get(id(m)), f"{site}: {s!r} is on a bay that is not number {n}")
+            said = [sorted(re.sub(r"\d+", "#", w[0]) for w in words if homes.get(id(w[4])) == n) for n in range(first, last + 1)]
+            self.assertGreaterEqual(len(said[0]), least, site)
+            self.assertEqual(said, said[:1] * len(said), site)
+            for name, m in p.own.items():  # and the game can show one bay's alone
+                if id(m) in homes:
+                    self.assertEqual(p.parent[name], f"home_{homes[id(m)]}")
 
-    def test_lift_doors_in_the_hall_say_where_they_go(self):
-        walls, bay = {}, fill.bay
-
-        def note(p, name, m, i, *a, **k):
-            walls[id(m)] = i  # drawn round the middle of this bay
-            return bay(p, name, m, i, *a, **k)
-
-        with mock.patch.object(fill, "bay", note):
-            p, words = painted("corrin_hall")
-        cars = {int(v[0][4:]): v[2] for v in p.volumes if re.fullmatch(r"car_\d", v[0])}
-        self.assertEqual(sorted(cars), [1, 2, 3, 4])
-        signs = [(int(s[-1]), fill.stand(fill.mid(walls[id(m)]) + at[2], at[0])[0]) for s, _, at, _, m in words if re.fullmatch(r"(?i)hangar \d", s)]
-        self.assertEqual(len(signs), 4)
-        for n, at in signs:
-            self.assertEqual(min(cars, key=lambda c: np.linalg.norm(cars[c] - at)), n)
+    def test_lift_doors_in_the_hall_promise_no_number(self):
+        """Any lift takes each rider to their own bay, so a number over a door would be wrong for most of them."""
+        p, words = painted("corrin_hall")
+        cars = sorted(v[0] for v in p.volumes if re.fullmatch(r"car_\d", v[0]))
+        self.assertGreaterEqual(len(cars), 4)
+        said, text = [], Mesh.text
+        with mock.patch.object(Mesh, "text", lambda m, mat, s, *a, **k: (said.append(str(s)), text(m, mat, s, *a, **k))[1]):
+            fill.lift_wall()
+        walls = sum(len(v) for (_, piece, *_), v in p.inst.items() if piece == "ch_lift_wall")
+        self.assertEqual(sum(s == "Hangars" for s in said) * walls, len(cars))
+        said += [w[0] for w in words]
+        self.assertEqual([s for s in said if re.fullmatch(r"(?i)(?:to )?hangar \d+", s)], [])
 
 
 if __name__ == "__main__":

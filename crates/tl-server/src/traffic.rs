@@ -23,7 +23,7 @@ use tl_core::{
 use tl_flight::{ShipSpec, ShipState};
 use tl_ledger::derive_id;
 use tl_residents::{clock, residents::{Doing, Where}, Population, Setting};
-use tl_sim::{cabin::ship_spec, pad_fits, pads, scene, ship_in_way};
+use tl_sim::{cabin::ship_spec, pad_fits, pad_list, pads, scene, ship_in_way};
 use tl_world::{body, Environment, World};
 
 /// No more than this many at once in the whole world.
@@ -427,6 +427,15 @@ fn between(a: &Lane, b: &Lane) -> f64 {
     a.iter().flat_map(|p| b.iter().map(move |q| p.distance_squared(*q))).fold(f64::INFINITY, f64::min).sqrt() - 5.0
 }
 
+/// Whether two lanes that are straight by then come near each other far out, where ships go fast.
+fn meet_far_out(a: &Lane, b: &Lane) -> bool {
+    let (from, way) = b.at(4_000.0);
+    (20..=(FAR / 200.0) as u32).any(|i| {
+        let off = a.at(f64::from(i) * 200.0).0 - from;
+        (off - way * off.dot(way).max(0.0)).length() < 4.0 * REACH
+    })
+}
+
 impl Port {
     /// `keep` are places where players' ships may wait.
     fn new(world: &World, (id, key, every, stay): (u16, &'static str, u64, (u64, u64)), keep: &[DVec3]) -> Self {
@@ -439,9 +448,11 @@ impl Port {
         port
     }
 
-    /// On every pad that has a clear way in and out. They fan out the way the pads face.
+    /// On every open pad that has a clear way in and out. They fan out the way the pads face. The hangars are
+    /// for players: nobody would see who stands in them.
     fn pads(&self, solids: &Solids) -> (Vec<Berth>, Vec<String>) {
-        let all = pads(self.body);
+        let all: Vec<Pose> = pad_list(self.body).iter().filter(|p| p.bay.is_none()).map(|p| p.pose).collect();
+        let every = pads(self.body);
         let middle = all.iter().map(|p| p.pos).sum::<DVec3>() / all.len().max(1) as f64;
         let wide = all.iter().map(|p| p.pos.distance(middle)).fold(1.0, f64::max);
         let (mut out, mut unused): (Vec<Berth>, _) = (Vec::new(), Vec::new());
@@ -453,8 +464,11 @@ impl Port {
                 if let Some(b) = out.iter().find(|b| between(lane, &b.arrive).min(between(lane, &b.leave)) < 2.0 * REACH + APART / 2.0) {
                     return Some(format!("the way to pad {:?}", b.pad));
                 }
+                if let Some(b) = out.iter().find(|b| meet_far_out(lane, &b.arrive) || meet_far_out(lane, &b.leave)) {
+                    return Some(format!("the way to pad {:?}, far out", b.pad));
+                }
                 // Nor over another pad, where a player may rise at any time.
-                let over = all.iter().enumerate().filter(|(k, _)| *k != usize::from(i)).find(|(_, p)| {
+                let over = every.iter().enumerate().filter(|(k, _)| *k != usize::from(i)).find(|(_, p)| {
                     lane.places(20.0, 1_000.0).iter().any(|at| (*at - p.pos).reject_from_normalized(p.up()).length() < 2.0 * REACH)
                 });
                 over.map(|(k, _)| format!("the air over pad {k}")).or_else(|| solids.in_way(lane, pad.rot, &self.models()))
@@ -511,6 +525,7 @@ impl Port {
                 let places = lane.places(40.0, 3_000.0);
                 places.iter().all(|p| !in_way(*p) && p.length() > size + REACH && keep.iter().all(|k| k.distance(*p) > 3.0 * REACH))
                     && out.iter().all(|b| between(lane, &b.arrive).min(between(lane, &b.leave)) > 4.0 * REACH)
+                    && !out.iter().any(|b| meet_far_out(lane, &b.arrive) || meet_far_out(lane, &b.leave))
                     && solids.in_way(lane, stand.rot, &[]).is_none()
             };
             if good(&arrive) && good(&leave) {
@@ -892,7 +907,7 @@ impl Traffic {
             !taken && !near && b.pad.is_none_or(|p| tower.is_free(p))
         };
         let open: Vec<usize> = (0..port.berths.len()).filter(free).collect();
-        if open.is_empty() || port.air && (tower.waiting() > 0 || (0..tower.pads()).filter(|p| tower.is_free(*p)).count() < 2) {
+        if open.is_empty() || port.air && (tower.waiting() > 0 || pad_list(port.body).iter().zip(0..).filter(|(pad, n)| pad.bay.is_none() && tower.is_free(*n)).count() < 2) {
             return;
         }
         let berth = open[(roll >> 8) as usize % open.len()];

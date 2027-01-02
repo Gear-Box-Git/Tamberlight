@@ -30,7 +30,7 @@ impl<S: Storage> Game<S> {
         let done = match &ask {
             _ if again => Ok(()),
             DealAsk::BuyShip { model, at_most } => {
-                let row = ships().into_iter().find(|r| r.model == *model).ok_or(Refusal::Invalid)?;
+                let row = self.for_sale().find(|r| r.model == *model).ok_or(Refusal::Invalid)?;
                 if row.price > *at_most {
                     return Err(Refusal::PriceMoved);
                 }
@@ -48,10 +48,16 @@ impl<S: Storage> Game<S> {
         };
         done?;
         self.pass_on_notices();
-        let for_sale = ships().into_iter().map(|r| ShipRow { model: r.model, price: r.price }).collect();
+        let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
         let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
         self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
         Ok(())
+    }
+
+    /// What the seller has here: nothing that fits no pad of this port.
+    fn for_sale(&self) -> impl Iterator<Item = tl_market::ships::ForSale> + '_ {
+        let fits = |r: &tl_market::ships::ForSale| self.specs.get(&r.model).is_some_and(|s| self.stations[HERE].takes(s));
+        ships().into_iter().filter(move |r| fits(r))
     }
 
     fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
@@ -66,21 +72,25 @@ impl<S: Storage> Game<S> {
         // One in the world at a time. The one that is out has to be here, empty.
         let old = self.ships.iter().find(|(_, s)| s.owner == who && !s.lent).map(|(id, s)| (*id, s.item));
         let mut pad = None;
+        let here = self.stations[HERE].id;
         if let Some((id, _)) = old {
             let s = &self.ships[&id];
             pad = self.stations[HERE].pad_under(&self.world, &s.state.pose, self.tick).filter(|_| s.at == Some(HERE) && s.was.down);
-            if pad.is_none() {
+            if pad.is_none() && s.stowed != Some(here) {
                 return Err(Refusal::NotAllowed);
             }
             if self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
                 return Err(Refusal::Busy);
             }
         }
-        let spot = pad.map(|p| self.stations[HERE].pads[usize::from(p)]).or_else(|| self.stand_on(HERE, item, &spec)).ok_or(Refusal::NoSpace)?;
-        let under = |p: &Person| p.foot.frame == spot.frame && {
+        // Where the old one stands, if she fits there, or any other hangar. With none free she waits below,
+        // to be called at a ship desk.
+        let pad = pad.filter(|p| tl_sim::fits(here, *p, &spec));
+        let spot = pad.map(|p| self.stations[HERE].pads[usize::from(p)]).or_else(|| self.stand_on(HERE, item, &spec));
+        let under = |p: &Person| spot.is_some_and(|spot| p.foot.frame == spot.frame && {
             let at = spot.rot.inverse() * (p.foot.pos - spot.pos);
             at.x.abs() < spec.size.z / 2.0 && at.z.abs() < spec.size.x / 2.0 && (-1.0..spec.size.y + 1.0).contains(&at.y)
-        };
+        });
         if !self.stations[HERE].takes(&spec) || self.people.values().any(under) {
             return Err(Refusal::NoSpace);
         }
@@ -105,7 +115,9 @@ impl<S: Storage> Game<S> {
             log("bringing out a ship", e);
         }
         self.as_it_was(item, &spec);
-        self.with_crates(|w, _, near, _| w.make_way(near, spot.frame, spot.up(), &spec.gear.feet.iter().map(|f| spot.pos + spot.rot * *f).collect::<Vec<_>>()));
+        if let Some(spot) = spot {
+            self.with_crates(|w, _, near, _| w.make_way(near, spot.frame, spot.up(), &spec.gear.feet.iter().map(|f| spot.pos + spot.rot * *f).collect::<Vec<_>>()));
+        }
         Ok(())
     }
 

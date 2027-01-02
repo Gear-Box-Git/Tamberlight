@@ -57,7 +57,7 @@ fn a_new_player_wakes_at_the_controls_of_their_own_ship() {
     });
     let ship = ship.expect("told about the ship");
     let homes = told.iter().filter(|m| matches!(m, ToClient::Spawn { kind: EntityKind::Place { name }, .. } if name == "corrin_hangar"));
-    assert_eq!(homes.count(), 4);
+    assert_eq!(homes.count(), 8);
     launch(&mut game, ANN);
     assert!(told.contains(&ToClient::Event(GameEvent::Seated { who: me, ship, seat: PILOT.into() })));
     assert!(told.iter().any(|m| matches!(m, ToClient::Event(GameEvent::Jobs { offers, .. }) if !offers.is_empty())));
@@ -965,8 +965,11 @@ fn a_wreck_is_towed_home_with_everything_aboard() {
     // Adrift far from anything, out of fuel. An old save keeps such a ship just as it was.
     let far = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, 5e6), rot: DQuat::IDENTITY };
     let wreck = |game: &mut Game<MemoryStorage>, pose: Pose| {
+        // Through the ship's systems: they say what the hull is worth.
+        let id = game.ship(item).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
         let s = game.ship_mut(item).unwrap();
-        (s.pose, s.hull, s.fuel) = (pose, 0.0, 0.0);
+        (s.pose, s.fuel) = (pose, 0.0);
         fly(game, 30, PilotInput::default());
         assert!(game.ship(item).unwrap().1.faults.engines_dead);
     };
@@ -1039,7 +1042,11 @@ fn a_stuck_ship_is_towed_when_asked_in_chat_but_a_flying_one_is_not() {
         let _ = game.join(*who, "Someone");
     }
     others.retain(|who| game.has(*who));
-    game.ship_mut(bobs).unwrap().hull = 0.0;
+    // Through the ship's systems: they say what the hull is worth.
+    let id = game.ship(bobs).unwrap().0;
+    game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+    game.step(|_, _| Control::None);
+    assert_eq!(game.ship(bobs).unwrap().1.hull, 0.0);
     ask(&mut game, BOB, Action::HailTower { station: body::CORRIN }).unwrap();
     let at = game.ship(bobs).unwrap().1.pose.pos;
     let near = others.iter().chain([&ANN]).map(|w| game.ship(ship_of(&game, *w)).unwrap().1.pose.pos.distance(at)).fold(f64::MAX, f64::min);
@@ -1114,7 +1121,8 @@ fn someone_saved_where_a_wall_now_stands_wakes_beside_it() {
     assert_eq!(place(&game).pos, was.pos);
 }
 
-/// The lift from a home hangar to the arrivals hall on the wheel, and back. The hall turns, the hangar does not.
+/// The lift from a hangar to the arrivals hall on the wheel, and back down to the hangar each rider has a ship in.
+/// The hall turns, the hangars do not.
 #[test]
 fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
     let mut game = open(&MemoryStorage::new());
@@ -1123,8 +1131,9 @@ fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
     fly(&mut game, 10, PilotInput::default());
     let mut told = events(&mut game, ANN);
     let (hangar, home) = hangar_of(&told, 0);
-    let ends = &tl_sim::ride::rides()[0];
-    assert_eq!(tl_sim::ride::rides().len(), 4);
+    let car = |pad| tl_sim::ride::cars().iter().find(|c| (c.station, c.pad) == (body::CORRIN, pad)).unwrap();
+    let ends = [car(Some(0)), car(None)];
+    assert_eq!((game.bay_of(ANN), game.bay_of(BOB)), (Some((body::CORRIN, 0)), Some((body::CORRIN, 1))));
     let wait = |g: &mut Game<MemoryStorage>, ticks| (0..ticks).for_each(|_| g.step(|_, _| Control::None));
     let me = |g: &Game<MemoryStorage>| match g.own_view(ANN).unwrap().1 {
         Some(Own::Person { state, .. }) => state,
@@ -1137,18 +1146,18 @@ fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
     wait(&mut game, 60);
     assert!(press(&mut game, hangar, "ride_ring").is_err());
     // Bob stands in the doorway: the lift waits for him, and gives up in the end.
-    let inside = |end: &tl_sim::ride::End, x: f64, z: f64| Pose { pos: end.floor.pos + end.floor.rot * DVec3::new(x, 0.0, z), ..end.floor };
-    game.move_person(ANN, inside(&ends[0], 0.4, -0.5));
-    game.move_person(BOB, inside(&ends[0], 0.0, 1.25));
+    let inside = |end: &tl_sim::ride::Car, x: f64, z: f64| Pose { pos: end.floor.pos + end.floor.rot * DVec3::new(x, 0.0, z), ..end.floor };
+    game.move_person(ANN, inside(ends[0], 0.4, -0.5));
+    game.move_person(BOB, inside(ends[0], 0.0, 1.25));
     press(&mut game, hangar, "ride_ring").unwrap();
     assert_eq!(press(&mut game, hangar, "door_ride_ring_a"), Err(Refusal::Busy));
     wait(&mut game, 25 * 30);
     assert!(ends[0].holds(&me(&game).pose()), "it does not go with an open door");
     // Then he steps in, and both go down. They land where they stood, and the hall's turning holds them there.
-    game.move_person(BOB, inside(&ends[0], -0.4, 0.5));
+    game.move_person(BOB, inside(ends[0], -0.4, 0.5));
     press(&mut game, hangar, "ride_ring").unwrap();
     wait(&mut game, 14 * 30);
-    let there = inside(&ends[1], 0.4, -0.5);
+    let there = inside(ends[1], 0.4, -0.5);
     let state = me(&game);
     assert_eq!(state.frame, FrameId::Body(body::CORRIN_RIM));
     assert!(state.pos.distance(there.pos) < 0.05, "{:?} but {:?}", state.pos, there.pos);
@@ -1164,7 +1173,9 @@ fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
     assert!(me(&game).pos.distance(there.pos) < 0.05);
     press(&mut game, hall, "ride_1").unwrap();
     wait(&mut game, 14 * 30);
-    assert!(me(&game).pos.distance(inside(&ends[0], 0.4, -0.5).pos) < 0.05);
+    assert!(me(&game).pos.distance(inside(ends[0], 0.4, -0.5).pos) < 0.05);
+    let Some((_, Some(Own::Person { state: bob, .. }))) = game.own_view(BOB) else { panic!("on foot") };
+    assert!(bob.pos.distance(inside(car(Some(1)), -0.4, 0.5).pos) < 0.05, "Bob goes to his own, not to hers: {:?}", bob.pos);
 }
 
 #[test]

@@ -28,6 +28,16 @@ fn open(disk: &MemoryStorage, fights: bool) -> G {
 fn begin(g: &mut G, who: AccountId, start: &str) -> Result<(), Refusal> {
     g.request(who, TxId(rand::random()), Action::Begin { start: start.into() })
 }
+/// Calls their ship up from the store under Corrin, for nothing, and waits for her.
+fn call(g: &mut G, who: AccountId) {
+    let ship = g.jobs().player(who).unwrap().first_ship;
+    g.request(who, TxId(rand::random()), Action::Ships(tl_core::calls::ShipAsk::Call { ship, at_most: 0 })).unwrap();
+    (0..8 * 30).for_each(|_| g.step(|_, _| Control::None));
+}
+fn in_a_hangar(g: &G, who: AccountId) -> bool {
+    let (_, s) = g.ship(g.jobs().player(who).unwrap().first_ship).unwrap();
+    tl_sim::pads(body::CORRIN).iter().any(|p| p.pos.distance(s.pose.pos) < 6.0) && g.bay_of(who).is_some()
+}
 /// What they were last told they can choose from.
 fn starts(g: &mut G, who: AccountId) -> Option<Vec<String>> {
     g.take_out().into_iter().filter_map(|(w, m)| if let ToClient::Event(GameEvent::Begin { starts }) = m { (w == who).then_some(starts) } else { None }).next_back()
@@ -50,13 +60,12 @@ fn a_new_player_wakes_in_the_hall_and_owns_nothing_that_flies() {
     assert_eq!(woke.frame, FrameId::Body(body::CORRIN_RIM));
     assert!(g.jobs().ships_of(ANN).is_empty() && offers(&g, ANN).is_empty());
     let can = starts(&mut g, ANN).unwrap();
-    assert_eq!(can, ["courier", "miner", "repairer", "surveyor", "racer", "pilot"], "no hunters where nobody fights");
+    assert_eq!(can, ["courier", "miner", "repairer", "surveyor", "racer", "pilot", "hunter"]);
     // They stay on their feet as the wheel turns.
     for _ in 0..300 {
         g.step(|_, _| Control::None);
     }
     assert!(foot(&g, ANN).unwrap().pos.distance(woke.pos) < 0.3);
-    assert_eq!(begin(&mut g, ANN, "hunter"), Err(Refusal::Invalid));
     assert_eq!(begin(&mut g, ANN, "admiral"), Err(Refusal::Invalid));
     assert!(g.jobs().ships_of(ANN).is_empty());
 }
@@ -79,11 +88,15 @@ fn every_choice_brings_its_ship_and_its_job_once_whenever_the_server_dies() {
         begin(&mut g, ANN, &s.key).unwrap();
         let other = if s.key == "racer" { "miner" } else { "racer" };
         assert_eq!(begin(&mut g, ANN, other), Err(Refusal::NotAllowed));
-        for _ in 0..2 {
+        for again in 0..3 {
             let ship = g.jobs().player(ANN).unwrap().first_ship;
             assert_eq!(g.jobs().ships_of(ANN), [(ship, s.ship.clone())], "{}", s.key);
-            let (_, at) = g.ship(ship).expect("she stands in the world");
-            assert!(tl_sim::pads(body::CORRIN).iter().any(|p| p.pos.distance(at.pose.pos) < 6.0), "{}: {:?}", s.key, at.pose);
+            // In the store until she is called, also through a restart.
+            assert_eq!(in_a_hangar(&g, ANN), again == 2, "{}", s.key);
+            if again == 1 {
+                call(&mut g, ANN);
+                assert!(in_a_hangar(&g, ANN), "{}", s.key);
+            }
             assert_eq!(g.jobs().jobs_of(ANN).map(|j| j.def.as_str()).collect::<Vec<_>>(), [s.job.as_str()]);
             assert_eq!(g.jobs().ledger().credits(ANN), credits);
             g.save();
@@ -161,6 +174,7 @@ fn a_new_racer_gets_round_their_first_lap() {
     let mut g = open(&MemoryStorage::new(), false);
     g.join(ANN, "Ann").unwrap();
     begin(&mut g, ANN, "racer").unwrap();
+    call(&mut g, ANN);
     let ship = g.jobs().player(ANN).unwrap().first_ship;
     let id = g.ship(ship).unwrap().0;
     let seat = tl_sim::cabin::cabin("arc_44").unwrap().seat("seat_pilot").unwrap().pos;

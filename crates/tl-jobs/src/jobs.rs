@@ -183,6 +183,8 @@ pub struct Jobs<S> {
     offer_all: bool,
     offer_trials: bool,
     offer_fights: bool,
+    /// Ports that are not in this world.
+    shut: Vec<String>,
     /// Keys into [`Content::rush`] that are on offer now, each with the event it is for.
     rush: BTreeMap<String, u64>,
     /// The last day clients were topped up.
@@ -209,6 +211,7 @@ impl<S: Storage> Jobs<S> {
             offer_all: false,
             offer_trials: false,
             offer_fights: false,
+            shut: Vec::new(),
             rush: BTreeMap::new(),
             topped_up: 0,
             clock: 0,
@@ -305,6 +308,16 @@ impl<S: Storage> Jobs<S> {
         self.offer_fights = yes;
     }
 
+    /// Offers no work that begins or ends at a port that is not one of these, except when all work is asked for.
+    pub fn open_ports(&mut self, open: &[&str]) {
+        self.shut = self.content.sites.values().map(|s| s.station.clone()).filter(|s| !open.contains(&s.as_str())).collect();
+    }
+
+    /// Whether the ports this work begins and ends at are in this world.
+    fn stands(&self, d: &JobDef) -> bool {
+        [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)))
+    }
+
     /// The work of the events that are on now: its key, and a number for the event. Each player can take it
     /// once for each event.
     pub fn set_rush(&mut self, now: BTreeMap<String, u64>) {
@@ -379,13 +392,14 @@ impl<S: Storage> Jobs<S> {
                 let rests = !self.offer_all && p.rests.get(*key).is_some_and(|taken| self.clock.saturating_sub(*taken) < RESTS);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
                 let ready = self.offer_all || (self.is_open(key, d) && p.trust(&d.client) >= d.trust && self.content.begun_with(key).is_none_or(theirs));
-                ready && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
+                let there = self.offer_all || self.stands(d);
+                ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
             })
             .map(|(key, _)| key)
             .chain(self.rush.iter().filter(|(key, event)| {
                 let d = self.content.rush.get(*key);
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
-                d.is_some_and(|d| self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
+                d.is_some_and(|d| self.stands(d) && self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
             }).map(|(key, _)| key))
             .map(|key| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()

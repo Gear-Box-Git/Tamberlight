@@ -1018,7 +1018,9 @@ fn wreck() -> Sim {
     let mut s = Sim::new();
     loaded(&mut s);
     s.fly(1.5, lift(0.3));
-    s.ship_mut().hull = 0.0;
+    // Through the ship's systems: they say what the hull is worth.
+    let id = s.ship_id();
+    s.game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
     s.fly(8.0, PilotInput { rotate: DVec3::Z, gear_down: false, ..Default::default() });
     s
 }

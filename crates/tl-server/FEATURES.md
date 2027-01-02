@@ -18,9 +18,9 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
+`Preview::OPEN` lists those that are finished: `trade`, `outposts`, `bases` and `life` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -28,13 +28,13 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
 
-- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight` and `combat`.
+- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight`.
 - Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
 - Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance.
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 
-A save must survive being opened with your feature off again. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
+A save must survive being opened with your feature off again, and one from before your feature must survive being opened with it. `resettle.rs` does that once as a world opens: ships, people and crates that stand where a building or other ground is now are moved to where they can stand. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
 
 When your feature is finished, a pull request adds it to `Preview::OPEN`. The name stays, because tests run without it and the game asks for it. Groups move between copies of the system only if `Game::may_leave` knows that everything your feature saves about a player goes along: see `travel.rs`.
 
@@ -104,7 +104,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
-- Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- A ship can be in the store of a port (`store.rs`): `stowed` is set, `in_store()` is true, and it is nowhere in the world. Skip those in anything that goes through `self.ships` and looks at where they are. `make_way` puts ships there that nobody is using when others wait for a hangar, and `calls.rs` brings them up.
+- The pad of a station is not its place in `scene()`: ask `tl_sim::pad_list(station)[pad].bay`. Lifts (`rides.rs`) take each rider to the hangar their own ship is in (`bay_of`). docs/HANGARS.md
 - Ship doors and the air behind them: `airlock.rs`, with the rules in `tl_sim::air`. Never set a door of a ship yourself; use `ask_ship_door`.
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.

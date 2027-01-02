@@ -13,6 +13,7 @@ import numpy as np
 from ..kit.mesh import I3, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..vantry import goods as VG
+from ..vantry.bays import HULL, MEDIUM, SMALL
 from ..vantry.goods import CREAM, G, INK
 from .station import truss
 
@@ -379,6 +380,59 @@ def cy_cliff_stair(m):
 @piece(far=900)
 def cy_lamp(m):
     m.sphere("lamp_warm", 0.35, (0, 6.1, 0), seg=6, rings=4)
+
+
+def bay_ground(m, size, deep):
+    """The ground made level for a closed hangar whose floor is at y = 0: a slab, on a ribbed wall that goes down past the edge of the shelf."""
+    w, long, _ = size
+    m.box("concrete", (w + 2.4, 0.5, long + 2.4), (0, -0.3, 0), bevel=0.05, color=0.8)
+    m.collide((w + 2.4, 0.5, long + 2.4), (0, -0.3, 0))
+    m.box("concrete", (w + 1.2, deep, long + 1.2), (0, -0.5 - deep / 2, 0), bevel=0, color=0.65, skip="+y-y")
+    for k in range(-3, 4):
+        for s in (-1, 1):
+            m.box("concrete", (0.5, deep, 1.0), (s * (w / 2 + 0.7), -0.5 - deep / 2, k * long / 6.2), bevel=0, color=0.55, skip="+y-y")
+
+
+def bay_yard(m, size, hull):
+    """What stands on the ledge round a closed hangar, which is `hull` (wide, long) outside: rails, lamps, pipes and stores.
+    Local -X is the side towards the middle of the canyon. People get here only from the air, so the rails keep them from the edge."""
+    w, long, _ = size
+    x0, z0, hx, hz = w / 2 + 1.0, long / 2 + 1.0, hull[0] / 2, hull[1] / 2
+    for s in (-1, 1):
+        for y in (0.55, 1.1):
+            m.beam("yellow" if y > 1 else "steel", (s * x0, y, -z0), (s * x0, y, z0), 0.06)
+            m.beam("yellow" if y > 1 else "steel", (-x0, y, s * z0), (x0, y, s * z0), 0.06)
+        n = round(2 * z0 / 3)
+        for i in range(n + 1):
+            m.beam("steel", (s * x0, -0.05, -z0 + 2 * z0 * i / n), (s * x0, 1.1, -z0 + 2 * z0 * i / n), 0.07)
+        k = round(2 * x0 / 3)
+        for i in range(1, k):
+            m.beam("steel", (-x0 + 2 * x0 * i / k, -0.05, s * z0), (-x0 + 2 * x0 * i / k, 1.1, s * z0), 0.07)
+        m.collide((0.12, 1.15, 2 * z0), (s * x0, 0.55, 0)).collide((2 * x0, 1.15, 0.12), (0, 0.55, s * z0))
+        for i in range(5):  # lamps on posts, leaning out over the ledge
+            z = -z0 + 2 * z0 * (i + 0.5) / 5
+            m.beam("steel_dark", (s * (x0 - 0.12), -0.05, z), (s * (x0 - 0.12), 4.2, z), 0.12)
+            m.beam("steel_dark", (s * (x0 - 0.12), 4.15, z), (s * (x0 - 1.0), 4.3, z), 0.09)
+            m.box("steel_dark", (0.7, 0.12, 0.34), (s * (x0 - 1.0), 4.3, z), bevel=0)
+            m.box("lamp_warm", (0.56, 0.03, 0.24), (s * (x0 - 1.0), 4.23, z), bevel=0)
+    for i, (y, r, mat) in enumerate(((0.35, 0.16, "plaster_ochre"), (0.75, 0.11, "blue_grey"), (1.05, 0.08, "rust"))):  # fuel, water and air along the hangar's side
+        m.rod(mat, (hx + 0.35, y, -hz + 1), (hx + 0.35, y, hz - 1), r, seg=10)
+    for i in range(round(long / 6)):
+        z = -hz + 2 + i * (2 * hz - 4) / (round(long / 6) - 1)
+        m.box("steel_dark", (0.5, 1.25, 0.16), (hx + 0.3, 0.58, z), bevel=0)
+    m.collide((0.6, 1.2, 2 * hz - 2), (hx + 0.3, 0.6, 0))
+    for z, h in ((-hz + 5, 2.4), (-hz + 7.6, 1.8)):  # two tanks and some crates on the canyon's side
+        m.cyl("white" if h > 2 else "teal", 0.85, h, (-hx - 1.15, -0.05, z), seg=20, bevel=0.1, color=0.8)
+        m.collide((1.6, h, 1.6), (-hx - 1.15, h / 2, z))
+    for z, y, c in ((hz - 6, 0.0, "orange"), (hz - 7.4, 0.0, "green"), (hz - 6.6, 1.1, "white")):
+        m.box(c, (1.2, 1.1, 1.3), (-hx - 1.0, y + 0.55, z), bevel=0.03, color=0.75)
+    m.collide((1.2, 2.2, 2.8), (-hx - 1.0, 1.1, hz - 6.7))
+
+
+bay_ground(KIT.add("cy_bay_ground", Mesh()), MEDIUM, 8.0)
+bay_ground(KIT.add("cy_bay_ground_small", Mesh()), SMALL, 24.0)
+bay_yard(KIT.add("cy_bay_yard", Mesh(), 900), MEDIUM, HULL["pitmedium"])
+bay_yard(KIT.add("cy_bay_yard_small", Mesh(), 900), SMALL, HULL["pitsmall"])
 
 
 @piece()

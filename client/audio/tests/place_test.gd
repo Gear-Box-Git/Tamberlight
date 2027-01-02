@@ -43,6 +43,9 @@ class Main:
 const HOME := 100
 const NEXT := 101
 const TOWN := 102
+const HALL := 103
+const PIT := 104
+const BAY := 105
 const SHIP := 10
 const FAR := Vector3(0, 0, 5000)
 
@@ -91,7 +94,7 @@ func add_place(id: int, file: String, at: Vector3) -> Place:
 func stand(id: int, x: float, y: float, z: float) -> void:
 	game.at[1] = stage.places[id].to_global(Vector3(x, y, z))
 	stage.people[1].position = game.at[1]
-	game.me["air_density"] = 1.5 if id == TOWN else 0.0
+	game.me["air_density"] = 1.5 if id in [TOWN, HALL, PIT] else 0.0
 	run_for(0.5)
 
 
@@ -133,6 +136,9 @@ func _run() -> void:
 	add_place(HOME, "corrin_hangar", Vector3.ZERO)
 	add_place(NEXT, "corrin_hangar", Vector3(200, 0, 0))
 	add_place(TOWN, "vantry", FAR)
+	add_place(HALL, "vantry_hall", FAR)
+	add_place(PIT, "pit_medium", FAR + Vector3(-533, 0, 60))
+	add_place(BAY, "bay_small", Vector3(400, 0, 0))
 	main.add_child(d)
 	d.set_process(false)
 	d.listen_to(game)
@@ -146,6 +152,7 @@ func _run() -> void:
 	_great_door()
 	_small_doors()
 	_lift()
+	_bays()
 	_ship()
 	_spots()
 	game.disconnected.emit("")
@@ -182,6 +189,15 @@ func _rooms() -> void:
 		changes += int(d._bed != last)
 		last = d._bed
 	ok(changes <= 1, "standing in the doorway does not flicker: %d changes" % changes)
+
+
+## The new places: a lift car and the bay round it, and the hall and pits that stand inside Vantry's canyon.
+func _bays() -> void:
+	for want: Array in [
+			[BAY, 0, 0, 0, "hangar", true], [BAY, 0, 0, 18, "flat", true], [PIT, 0, 0, 0, "hangar", false], [PIT, 0, 0, 32.8, "flat", true],
+			[HALL, 40, 0, -55, "ring_hall", false], [HALL, 49.5, 0, -41.6, "flat", true], [TOWN, 60, 0.3, 0, "vantry_street", false]]:
+		stand(want[0], want[1], want[2], want[3])
+		ok(d._bed == want[4] and d.room_air == want[5], "%s at %s: '%s', air %s" % [stage.places[want[0]].place, want.slice(1, 4), d._bed, d.room_air])
 
 
 func _great_door() -> void:

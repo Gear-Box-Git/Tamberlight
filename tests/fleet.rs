@@ -378,7 +378,12 @@ impl Trip {
         }
         let mut slowing = 0.0;
         while self.flying()?.vel.linear.length() > 0.5 {
-            self.steer(0.5, PilotInput { translate: DVec3::Y * ((70.0 - self.height()) / 20.0).clamp(0.0, 1.0), ..hover })?;
+            // On her wings a ship coasts on when the stick is let go: back, for the air brakes. And
+            // the legs stay up until she is slow enough for them, as the autopilot has it.
+            let s = self.flying()?;
+            let back = if s.on_wings { DVec3::Z } else { DVec3::ZERO };
+            let gear_down = s.vel.linear.length() < ship_spec(&self.model).unwrap().gear.max_speed * 0.8;
+            self.steer(0.5, PilotInput { translate: back + DVec3::Y * ((70.0 - self.height()) / 20.0).clamp(0.0, 1.0), gear_down, ..hover })?;
             slowing += 0.5;
             if slowing > 120.0 {
                 return Err(format!("still at {:.1} m/s two minutes after letting go", self.flying()?.vel.linear.length()));
@@ -444,10 +449,12 @@ impl Trip {
         self.stand(PILOT)?;
         let out = tl_server::fleet::doorstep(self.cabin).unwrap().pos;
         let door = self.cabin.entries.iter().find_map(|e| self.cabin.way_in(e)).unwrap();
-        self.go("the way out", |p| p.with_y(0.0).distance(door.pos.with_y(0.0)) < 1.6 && (p.y - door.pos.y).abs() < 0.6)?;
-        self.open(door)?;
-        // The ground is seldom as flat here as the way is planned for, so only where it ends counts.
-        let tried = self.go("the ground", |p| p.distance(out) < 0.4);
+        // The ground is seldom as flat here as the way is planned for, and may come up over the
+        // foot of the ramp, so only where it ends counts.
+        let tried = self
+            .go("the way out", |p| p.with_y(0.0).distance(door.pos.with_y(0.0)) < 1.6 && (p.y - door.pos.y).abs() < 0.6)
+            .and_then(|()| self.open(door))
+            .and_then(|()| self.go("the ground", |p| p.distance(out) < 0.4));
         self.wait(1.0);
         let me = self.me()?;
         if !matches!(me.frame, FrameId::Body(_)) {

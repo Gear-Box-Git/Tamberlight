@@ -18,6 +18,8 @@ const CROSS: f64 = 800.0;
 /// How far a player's gun leans by itself from where they aim toward where the marked ship will be,
 /// radians. A steady hand needs none of it. Without it a beginner never hits anything.
 const HELP: f64 = 0.02;
+/// How much more of it a ship gets for each point its record is below even.
+const MORE: f64 = 0.75;
 /// The share of a ship's firepower that is most of it.
 const MOST: f64 = 0.7;
 /// Trigger bits.
@@ -159,6 +161,9 @@ impl Combat {
         // Guns on either side of the ship meet at the target, or some way out.
         let mark = h.target.and_then(|t| Some(apart(world, &h.track.now()?.pose, &self.ships.get(&t)?.track.now()?.pose, self.tick)));
         let cross = mark.filter(|far| (50.0..6_000.0).contains(far)).unwrap_or(CROSS);
+        // More of it against raiders for a ship that is new to this. Never against other players.
+        let raider = h.target.and_then(|t| self.ships.get(&t)).is_some_and(Hull::raider);
+        let help = if raider { HELP * (1.0 + MORE * self.need(id)) } else { HELP };
         let mut out = Vec::new();
         for (i, point) in h.spec.hardpoints.iter().enumerate() {
             let user = h.hands.iter().find(|(who, _)| may_use(&h.sys, &h.spec, **who, i).is_ok());
@@ -169,7 +174,7 @@ impl Combat {
             let eye = guns::eye(&h.sys, &h.spec, *who);
             let aim = eye + way * cross - point.at;
             let lead = self.lead(world, h, hands.seen, gun.speed).filter(|l| l.length() < gun.range).map(|l| l - point.at);
-            let aim = lead.filter(|l| l.angle_between(aim) < HELP * 2.0).map_or(aim, |l| guns::toward(aim, l, HELP));
+            let aim = lead.filter(|l| l.angle_between(aim) < help * 2.0).map_or(aim, |l| guns::toward(aim, l, help));
             out.push(Pull { hardpoint: i, who: Some(*who), aim, fire: hands.trigger & bit != 0, lag: hands.seen });
         }
         out
@@ -286,7 +291,9 @@ impl Combat {
                 first = Some((k, *id, a.lerp(b, k), b - a));
             }
         }
-        if !quick && self.spoil_missile(r, from, to) {
+        // A beam is one long step, so what it meets first stops it.
+        let upto = first.filter(|_| quick).map_or(1.0, |f| f.0);
+        if self.spoil_missile(r, from, to, upto) {
             return true;
         }
         let Some((k, id, at, way)) = first else { return false };
@@ -297,11 +304,15 @@ impl Combat {
         true
     }
 
-    fn spoil_missile(&mut self, r: &Round, from: DVec3, to: DVec3) -> bool {
-        for m in self.missiles.values_mut().filter(|m| m.frame == r.frame && m.side != r.side) {
-            let drift = m.fly.vel * TICK_DT;
+    /// Anybody's guns can spoil a missile, as they can hit a ship: only not the one who sent it, and
+    /// raiders not each other's. `upto` is how far along the step the round gets.
+    fn spoil_missile(&mut self, r: &Round, from: DVec3, to: DVec3, upto: f64) -> bool {
+        let fair = |m: &&mut Flying| m.frame == r.frame && m.fly.from != r.by && !(m.side == Side::Raider && r.side == Side::Raider);
+        for m in self.missiles.values_mut().filter(fair) {
+            // A beam is there at once, so the missile has no time to move.
+            let drift = if r.vel == DVec3::ZERO { DVec3::ZERO } else { m.fly.vel * TICK_DT };
             let (a, d) = (from - (m.fly.pos - drift), (to - from) - drift);
-            let k = (-a.dot(d) / d.length_squared().max(1.0e-9)).clamp(0.0, 1.0);
+            let k = (-a.dot(d) / d.length_squared().max(1.0e-9)).clamp(0.0, upto);
             if (a + d * k).length() < MISSILE {
                 m.fly.hp -= r.damage;
                 return true;

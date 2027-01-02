@@ -4,11 +4,18 @@ extends RefCounted
 
 ## Where crates are handed over: the middle of each `drop` in data/jobs/spots.ron, or a clear part of its area.
 const DROPS := {
-	"corrin.hangar": ["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)],
-	"corrin.freight": ["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)],
-	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
-	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
+	"corrin.hangar": [["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)], ["bay_small", "Hangar floor", Vector3(-9.0, 1.2, 13.8)],
+		["bay_large", "Hangar floor", Vector3(-20.0, 1.2, 108.5)]],
+	"corrin.freight": [["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)], ["bay_small", "Freight floor", Vector3(-9.0, 1.2, 13.8)],
+		["bay_large", "Freight floor", Vector3(-20.0, 1.2, 108.5)]],
+	"vantry.pad": [["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)], ["pit_small", "Hangar floor", Vector3(-8.0, 1.2, 14.0)],
+		["pit_medium", "Hangar floor", Vector3(-12.0, 1.2, 30.0)]],
+	"vantry.clinic": [["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)]],
+	"ostrell_picket.dock": [["ostrell_picket", "Customs hall", Vector3(0.0, 1.2, -4.0)]],
 }
+## Where riders stand in the lift of a hangar, and in the first of a hall. Nothing else joins the two.
+const CAR := "car_ring"
+const HALL_CAR := "car_1"
 ## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
 const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
 const PAD := 21.0
@@ -31,6 +38,10 @@ const HERE := 2.0
 const NEAR := 7.0
 ## Your own ship is marked from this far, metres.
 const LEFT := 8.0
+## A ship in the store of a port is further off than anything can fly, metres. See `SHELF` in the server's store.rs.
+const STORED := 5.0e10
+## Metres that each metre to another floor counts as.
+const STAIR := 8.0
 
 
 ## What the HUD marks on foot: where the next step is, marked `goal`, then `leads`, the way to the points of a
@@ -43,6 +54,8 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 	var to := _door(entities, feet, me) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying, leads, me)
 	if ship < 0 and not to.is_empty() and state.person.get("stance", "") != "Float":
 		to = _let_in(entities, feet, to, carrying)
+	if not to.is_empty() and state.person.get("stance", "") != "Float":
+		to = _by_lift(entities, feet, to)
 	if not to.is_empty():
 		to["distance"] = feet.distance_to(to["position"])
 		to["goal"] = true
@@ -50,9 +63,46 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 		out.append(to)
 	out.append_array(leads.filter(func(m: Dictionary) -> bool: return not m.get("landed", false)))
 	var mine: Dictionary = me.get("mine", {})
-	if not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
+	if _stored(mine):
+		var desk := _desk(entities, feet)
+		if not desk.is_empty() and not to.get("mine", false):
+			out.append(desk.merged({"distance": feet.distance_to(desk["position"]), "tone": "quiet"}))
+	elif not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
 		out.append({"name": "Your ship", "position": mine["position"], "distance": mine["distance"], "tone": "quiet"})
 	return out
+
+
+## What is in another hangar, or in the hall above, is reached by lift, so the lift comes first.
+static func _by_lift(entities: Node, feet: Vector3, to: Dictionary) -> Dictionary:
+	var here := _hangar(entities, feet)
+	var there := _hangar(entities, to["position"])
+	if here == there:
+		return to
+	var best := {}
+	for place: Place in entities.places.values():
+		if here != null and place != here:
+			continue
+		for p: Dictionary in place.data.get("spawns", []):
+			if p["name"] == CAR and place == here or here == null and p["name"].begins_with("car_") and p["name"] != CAR:
+				best = _nearer(best, "Lift", place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST), feet)
+	return to.merged(best, true).merged({"note": ""}, true) if not best.is_empty() else to
+
+
+## The closed hangar somebody or something is in, if it is one that only a lift goes to.
+static func _hangar(entities: Node, at: Vector3) -> Place:
+	for place: Place in entities.places.values():
+		if place.is_indoors(at) and place.data.get("spawns", []).any(func(p: Dictionary) -> bool: return p["name"] == CAR):
+			return place
+	return null
+
+
+static func _stored(mine: Dictionary) -> bool:
+	return float(mine.get("distance", 0.0)) > STORED
+
+
+## Where your ship is called up, while it is in the store below. Nothing where there is no desk.
+static func _desk(entities: Node, feet: Vector3) -> Dictionary:
+	return _terminal(entities, feet, "term_call", "Ship desk")
 
 
 static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads: Array, me: Dictionary) -> Dictionary:
@@ -82,7 +132,12 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 		"Load":
 			return _hold(entities, feet, ship, me) if carrying else _crate(entities, feet, job, false)
 		"Enter":
-			return _drop(entities, feet, {"to": job.get("site", "")})
+			# A hangar is yours while your ship stands in it.
+			if not me.get("mine", {}).is_empty():
+				return _aboard(entities, feet, ship, me)
+			# A moment before we are told where she is, the desk is still the way to her.
+			var desk := _desk(entities, feet)
+			return desk if not desk.is_empty() else _drop(entities, feet, {"to": job.get("site", "")})
 		"Sit", "Clearance", "Leave", "Burn", "Air", "Land":
 			return _aboard(entities, feet, ship, me)
 		"Deliver":
@@ -95,11 +150,22 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 
 
 static func _board(entities: Node, feet: Vector3) -> Dictionary:
+	return _terminal(entities, feet, "term_jobs", "Job board")
+
+
+## The nearest terminal of a kind. One on another floor counts as further off, for the way there is by a stair.
+static func _terminal(entities: Node, feet: Vector3, point: String, words: String) -> Dictionary:
 	var best := {}
+	var least := INF
 	for place: Place in entities.places.values():
 		for p: Dictionary in place.points():
-			if p["name"].begins_with("term_jobs"):
-				best = _nearer(best, "Job board", place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST), feet)
+			if p["name"].begins_with(point):
+				var at: Vector3 = place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST)
+				var off := at - feet
+				var far := off.length() + STAIR * maxf(0.0, absf((off - place.global_basis * CHEST).dot(place.global_basis.y.normalized())) - 2.0)
+				if far < least:
+					least = far
+					best = {"name": words, "position": at}
 	return best
 
 
@@ -120,13 +186,16 @@ static func _far(leads: Array) -> bool:
 static func _aboard(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> Dictionary:
 	if ship >= 0:
 		return _seat(entities, ship)
-	var own := _seat(entities, int(me.get("mine", {}).get("id", -1)))
+	var own := _seat(entities, int(me.get("mine", {}).get("id", -1))) if not _stored(me.get("mine", {})) else {}
 	return own.merged({"name": "Your ship", "mine": true}, true) if not own.is_empty() else _door(entities, feet, me)
 
 
 ## The way into the hold of your own ship, or of the nearest where that is not known.
 static func _door(entities: Node, feet: Vector3, me := {}) -> Dictionary:
 	var mine: Dictionary = me.get("mine", {})
+	if _stored(mine): # nowhere to walk to until it is called up
+		var desk := _desk(entities, feet)
+		return desk.merged({"mine": true}) if not desk.is_empty() else desk
 	var best := {}
 	for id: int in entities.ships:
 		var ship: ShipModel = entities.ships[id]
@@ -205,10 +274,13 @@ static func _seat(entities: Node, ship: int) -> Dictionary:
 
 static func _drop(entities: Node, feet: Vector3, job: Dictionary) -> Dictionary:
 	var best := {}
-	var to: Array = DROPS.get(job.get("to", ""), [])
-	for place: Place in entities.places.values():
-		if not to.is_empty() and place.place == to[0]:
-			best = _nearer(best, to[1], place.global_transform * to[2], feet)
+	var here := _hangar(entities, feet)
+	for to: Array in DROPS.get(job.get("to", ""), []):
+		for place: Place in entities.places.values():
+			if place.place == to[0]:
+				if place == here: # the one you are in, and not one through the wall
+					return {"name": to[1], "position": place.global_transform * to[2]}
+				best = _nearer(best, to[1], place.global_transform * to[2], feet)
 	return best
 
 
