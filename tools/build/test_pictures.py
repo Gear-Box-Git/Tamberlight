@@ -26,6 +26,14 @@ class Packing(unittest.TestCase):
                 # the Tern's are stored in the finest way, which has no squares
                 self.assertIn("compress/high_quality=true", settings("tern", kind))
 
+    def test_the_cache_keeps_every_picture_that_git_does_not(self):
+        """Without them it gave back a converted rover whose pictures were gone, and no group could land."""
+        cache = (build.ROOT / ".github/workflows/ci.yml").read_text("utf-8")
+        for ignore in (build.CLIENT / "assets").glob("*/.gitignore"):
+            for line in ignore.read_text("utf-8").split("\n"):
+                if line.startswith("*/*_"):
+                    self.assertIn(f"client/assets/{ignore.parent.name}/{line.strip()}\n", cache, "add it to what ci.yml caches, or keep the pictures in git")
+
 
 if __name__ == "__main__":
     unittest.main()

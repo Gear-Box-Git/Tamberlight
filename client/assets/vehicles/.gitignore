@@ -1,6 +1,0 @@
-# Pictures Godot unpacks from each .glb on import. The .glb holds the originals.
-*/*_t_*.jpg*
-*/*_paint_*.jpg*
-*/*_l1_*.jpg*
-*/*_l2_*.jpg*
-*/*_palette_*.png*
