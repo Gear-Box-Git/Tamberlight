@@ -230,16 +230,18 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_ship":
 				t["screen"] = "ships"
 				t["pump"] = _interact(id, p["name"])
+			elif p["kind"] == "terminal" and p.get("moves", false): # a switch or a lever, not a desk
+				t["action"] = _interact(id, p["name"])
+				if p["name"] == "term_start":
+					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not p.get("moves", false):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
-				elif p["name"] == "term_start":
-					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
 				elif p["name"].begins_with("door_old_"):
 					t["why"] = {"NotAllowed": "There is no power to this door. The old generator stands in the wing marked WORKS."}
 				elif _is_pump(p["name"]):
