@@ -45,7 +45,7 @@ func _ready() -> void:
 	Game.follow_body(VANTRY, vantry)
 
 
-func run_to(seconds: float, eye: Vector3) -> void:
+func run_to(seconds: float, tram_seconds: float, eye: Vector3) -> void:
 	ring.visible = ring.global_position.distance_to(eye) < SIGHT
 	vantry.visible = vantry.global_position.distance_to(eye) < PlaceGlow.SPACE
 	if _vantry_light:
@@ -58,7 +58,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 			h.run_to(seconds, eye)
 		ring.hall.run_to(seconds, eye)
 	if vantry.visible:
-		_tram.run_to(seconds)
+		_tram.run_to(tram_seconds)
 		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
 		port.look_from(eye)
