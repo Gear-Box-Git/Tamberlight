@@ -138,6 +138,11 @@ Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship comb
 
 Known limits: there is no warship at Lockdown, and patrols come only for the wanted. They do not fly rounds, scan holds or stop anybody over goods.
 
+## Desks at the outposts
+
+- **Shops:** `deals::ports()` lists every port with a shop: `PORTS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
+- **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, on in every shared world (`Preview::open_in`), and not in single player, where nobody else is. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
@@ -162,6 +167,9 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 ## Voice
 
 `tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
+
+## Old power in ruins
+`src/old_power.rs`, always on. A place whose art has the points `term_power_1`, `term_power_2` and so on, `term_start`, and doors named `door_old_...` gets it all: the switches first, then the generator, then the doors. None can be put back. Sand stops the generator after two hours, and what was opened stays open, also after a restart. Lamps in a group named `on_term_start` burn only while it runs.
 
 ## Events in the towns
 

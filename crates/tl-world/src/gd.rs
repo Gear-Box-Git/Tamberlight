@@ -4,7 +4,7 @@ use crate::data::Kind;
 use crate::boulder::{self, Boulder, SHAPES};
 use crate::coarser::{coarser, Coarser};
 use crate::terrain::{Pace, Piece, PieceId, Prop, Settling, BIG_FROM, FINEST};
-use crate::{body, Environment, World};
+use crate::{body, Environment, Strike, World};
 use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -267,6 +267,7 @@ impl TamberWorld {
                 let altitude = c.length() - b.radius;
                 let env = self.world.sample(&here, tick);
                 density = env.air_density;
+                out.set("sound_speed", (1.4 * env.pressure / density.max(1e-9)).sqrt());
                 out.set("planet", b.id as i64);
                 out.set("planet_center", vec(*c));
                 out.set("has_ground", b.ground.is_some());
@@ -286,6 +287,16 @@ impl TamberWorld {
                 out.set("storm_radius", storm.map_or(0.0, |s| s.radius));
                 out.set("storm_top", storm.map_or(1.0, |s| s.top));
                 out.set("storm_dust", storm.map_or(0.0, |s| s.dust));
+                // 0 dust, 1 ice, 2 metal.
+                out.set("storm_kind", storm.map_or(0, |s| s.kind as i64));
+                out.set("storm_ahead", vec(storm.map_or(DVec3::X, |s| into.inverse() * s.ahead)));
+                out.set("storm_rim", &storm.map_or_else(PackedFloat32Array::new, |s| PackedFloat32Array::from(&s.rim[..])));
+                let mut strikes = VarArray::new();
+                for s in self.world.strikes(b.id, seconds, Strike::LASTS) {
+                    let at = vec(into.inverse() * (s.at - camera));
+                    strikes.push(&vdict! { "id" => s.id as i64, "at" => at, "age" => s.age, "light" => s.light(), "power" => s.power, "bolt" => s.bolt }.to_variant());
+                }
+                out.set("strikes", &strikes);
                 out.set("wind", vec(env.wind));
                 if b.ground.is_some() {
                     self.stream(b.id, camera, into.inverse());
@@ -360,11 +371,27 @@ impl TamberWorld {
         [p.x, p.y, p.z].into_iter().collect()
     }
 
-    /// The way from Oru's middle to that of its dust storm, in its own axes. For taking pictures of it.
+    /// When lightning next strikes on a moon within so many metres of somebody who keeps so many degrees north and east of
+    /// the middle of its storm, and is at its brightest: a bolt in the open, or a glow in the cloud. For taking pictures of
+    /// it. Less than nothing if it does not in a day.
     #[func]
-    fn storm(&self, seconds: f64) -> Vector3 {
+    fn next_strike(&self, body: i64, seconds: f64, bolt: bool, north: f64, east: f64, within: f64) -> f64 {
+        const DAY: f64 = 9_000.0;
+        let all = self.world.strikes(body as u16, seconds + DAY, DAY);
+        let near = |s: &&Strike| {
+            let began = seconds + DAY - s.age;
+            let mid = self.world.storm_tracks(body as u16, Tick((began * TICK_HZ as f64) as u64))[0].0;
+            let (lat, lon) = (mid.y.asin().to_degrees() + north, (-mid.z).atan2(mid.x).to_degrees() + east);
+            s.bolt == bolt && s.power > 0.7 && s.at.distance(crate::ground::direction(lat, lon) * s.at.length()) < within
+        };
+        all.iter().find(near).map_or(-1.0, |s| seconds + DAY - s.age + 0.01)
+    }
+
+    /// The way from a moon's middle to that of its first storm, in its own axes. For taking pictures of it.
+    #[func]
+    fn storm(&self, body: i64, seconds: f64) -> Vector3 {
         let tick = Tick((seconds.max(0.0) * TICK_HZ as f64) as u64);
-        self.world.storm_tracks(body::ORU, tick).first().map_or(Vector3::UP, |s| vec(s.0))
+        self.world.storm_tracks(body as u16, tick).first().map_or(Vector3::UP, |s| vec(s.0))
     }
 
     /// Ground height above datum under a point in the body's own frame.

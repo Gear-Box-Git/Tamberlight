@@ -151,12 +151,13 @@ fn every_job_can_be_started_and_its_steps_skipped() {
 
 #[test]
 fn the_list_has_every_place_once() {
+    let _on = open(&MemoryStorage::new(), true); // A test world is what puts the outposts there.
     let all = all();
     let ids: std::collections::BTreeSet<_> = all.iter().map(|s| &s.id).collect();
     assert_eq!(ids.len(), all.len());
     assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
     let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
-    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 58, "each outpost can be walked round");
+    assert_eq!(outposts.filter(|s| s.foot.is_some() && !s.id.contains('/')).count(), 58, "each outpost can be walked round");
 }
 
 #[test]
@@ -517,4 +518,28 @@ fn trouble_to_fly_with_is_there_and_is_mended_again() {
     }
     let s = g.ship(it).unwrap().1;
     assert!(lit && s.telemetry.feet_down > 0 && s.hull > 0.5, "lit {lit}, hull {}, {:?}", s.hull, s.telemetry);
+}
+
+/// WLD-010: dust that nobody can breathe shuts the helmet and uses up a suit's air. Clear air and a ship's cabin do not.
+#[test]
+fn a_storm_drains_the_suit_of_whoever_stands_out_in_it() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let own = |g: &World_| g.snapshot(ANN).unwrap().0.own_person.unwrap();
+    // The same flat of Oru, far from the storm and then inside it.
+    go(&mut game, "at/2/10/20", false);
+    wait(&mut game, 60.0, None);
+    let clear = own(&game);
+    assert_eq!((clear.air, clear.outside), (1.0, tl_core::person::Outside::Safe), "clear air costs nothing");
+    go(&mut game, "storm", false);
+    wait(&mut game, 60.0, None);
+    let blown = own(&game);
+    assert_eq!(blown.outside, tl_core::person::Outside::Bad, "the suit says to shut the helmet");
+    assert!(me(&game).person.unwrap().helmet_on, "the helmet shuts by itself");
+    assert!((0.80..0.97).contains(&blown.air), "{}", blown.air);
+    wait(&mut game, 60.0, None);
+    assert!(own(&game).air < blown.air - 0.02, "and it goes on");
+    // Aboard, in the thick of it, the suit fills again.
+    go(&mut game, "flight/storm", true);
+    wait(&mut game, 30.0, None);
+    assert_eq!(own(&game).air, 1.0, "a cabin keeps the dust out");
 }
