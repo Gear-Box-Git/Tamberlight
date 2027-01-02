@@ -103,8 +103,10 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
+	if _spreads(me, ship):
+		return [{"action": "put_down", "text": "Spread the net"}] + _use_prompt(ship, feet, camera, false)
 	if _carried(me) >= 0:
-		var out := [{"action": "put_down", "text": "Spread the net" if _spreads(me, ship) else "Put down"}]
+		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0:
 			out.push_front({"action": "strap", "text": "Strap it down"})
 		return out + _use_prompt(ship, feet, camera, false)
