@@ -12,9 +12,13 @@ const COLOURS := [["As made", null], ["White", [224, 222, 214]], ["Pale grey", [
 	["Sand", [186, 160, 116]], ["Brown", [92, 62, 42]], ["Rust", [150, 70, 36]], ["Orange", [206, 98, 30]], ["Yellow", [214, 164, 38]], ["Olive", [86, 90, 58]],
 	["Green", [38, 88, 62]], ["Teal", [44, 112, 116]], ["Blue", [44, 74, 124]], ["Plum", [92, 46, 78]], ["Red", [150, 34, 28]]]
 
+## How worn the paint looks, 0 new to 100.
+const WEARS := [["Fresh", 0], ["Used", 30], ["Worn", 60], ["Battered", 100]]
+
 ## Which of the four people is wearing it.
 var person := "body_m"
 var paint := {"colours": [null, null, null], "number": null} ## main, second and trim, and the number, as the server sends them
+var crew: Variant = null ## the crew paint as the server tells it, or null with no crew to speak of
 var _worn: Array = [] ## {id, sides, name}
 var _stored: Array = [] ## {index, id, sides}
 var _for_sale: Array = [] ## {id, name, price}
@@ -87,8 +91,9 @@ func show_kit(worn: Array, stored: Array, for_sale: Array, carried_kg: float, pu
 func read_state() -> void:
 	var kit: Dictionary = state.fight["kit"]
 	person = state.fight.get("person", person)
-	if paint != kit["paint"]:
+	if paint != kit["paint"] or crew != kit.get("crew"):
 		paint = kit["paint"].duplicate(true)
+		crew = kit.get("crew")
 		_fill_paints()
 	var plates := 0.0
 	for p: Dictionary in kit["worn"]:
@@ -122,6 +127,18 @@ func _fill_paints() -> void:
 			row.add_child(s)
 			if key == s.get_meta("key"):
 				s.grab_focus.call_deferred()
+	_paints.add_child(UiKit.label("Wear"))
+	var wears := HFlowContainer.new()
+	wears.add_theme_constant_override("h_separation", 6)
+	_paints.add_child(wears)
+	for w: Array in WEARS:
+		var would := paint.duplicate(true)
+		would["wear"] = w[1]
+		var b := UiKit.button(w[0], func() -> void: asked.emit({"type": "Paint", "paint": would}))
+		b.toggle_mode = true
+		b.set_pressed_no_signal(int(paint.get("wear", 0)) == w[1])
+		_tries(b, "wear:%d" % w[1], would, key)
+		wears.add_child(b)
 	_paints.add_child(UiKit.label("Number"))
 	var edit := LineEdit.new()
 	edit.max_length = 3
@@ -129,7 +146,7 @@ func _fill_paints() -> void:
 	edit.placeholder_text = _number_words()
 	edit.text = "" if paint["number"] == null else str(paint["number"])
 	edit.set_meta("key", "number")
-	var with := func() -> Dictionary: return {"colours": paint["colours"], "number": int(edit.text) if edit.text != "" else null}
+	var with := func() -> Dictionary: return {"colours": paint["colours"], "wear": paint.get("wear", 0), "number": int(edit.text) if edit.text != "" else null}
 	edit.text_changed.connect(func(typed: String) -> void:
 		var figures := ""
 		for c in typed:
@@ -144,6 +161,46 @@ func _fill_paints() -> void:
 	_paints.add_child(edit)
 	if key == "number":
 		edit.grab_focus.call_deferred()
+	_fill_crew(key)
+
+
+## Looking at this shows it on the figure.
+func _tries(b: Button, key: String, would: Dictionary, focused: String) -> void:
+	b.set_meta("key", key)
+	b.focus_entered.connect(func() -> void:
+		trying = {"put_on": null, "take_off": "", "paint": would}
+		preview())
+	b.mouse_entered.connect(b.grab_focus)
+	if focused == key:
+		b.grab_focus.call_deferred()
+
+
+## Their party's or company's paint: whether to wear it, and saving it for whoever may.
+func _fill_crew(focused: String) -> void:
+	if crew == null:
+		return
+	_paints.add_child(UiKit.label("Crew paint", "Heading"))
+	var add := func(text: String, key: String, action: Dictionary, would: Dictionary) -> void:
+		var b := UiKit.button(text, func() -> void: asked.emit(action))
+		_tries(b, key, would, focused)
+		_paints.add_child(b)
+	var scheme: Variant = crew["scheme"]
+	if scheme != null:
+		var whose: String = "company" if crew["company"] else "party"
+		_paints.add_child(UiKit.wrapped("You wear your %s's colours. Your own paint is kept." % whose if crew["on"] else "You wear your own paint, not your %s's." % whose))
+		add.call("Wear my own paint" if crew["on"] else "Wear the %s's colours" % whose, "crew:wear", {"type": "WearScheme", "on": not crew["on"]},
+			paint if crew["on"] else _coat(scheme))
+	for s: Array in [["leads", false, "party", "party_has"], ["may", true, "company", "company_has"]]:
+		if not crew[s[0]]:
+			continue
+		add.call("Give my colours and wear to the %s" % s[2], "crew:save:%s" % s[2], {"type": "CrewScheme", "company": s[1], "paint": paint}, paint)
+		if crew[s[3]]:
+			add.call("Drop the %s's colours" % s[2], "crew:drop:%s" % s[2], {"type": "CrewScheme", "company": s[1], "paint": null}, paint)
+
+
+## A scheme's coat with their own number.
+func _coat(scheme: Dictionary) -> Dictionary:
+	return {"colours": scheme["colours"], "wear": scheme.get("wear", 0), "number": paint["number"]}
 
 
 func slot_name(which: String) -> String:
@@ -220,7 +277,8 @@ func _answer(would: Dictionary) -> Dictionary:
 func preview() -> void:
 	var a := _answer(trying)
 	lines.fill(a["lines"], {"Weight": a["limit_kg"]})
-	var p: Dictionary = trying.get("paint", paint)
+	var shown: Dictionary = _coat(crew["scheme"]) if crew != null and crew["scheme"] != null and crew["on"] else paint
+	var p: Dictionary = trying.get("paint", shown)
 	stage.show_person(person, a["worn"], GearLook.paint_from(p), GearLook.number_from(p))
 	var said: Array[String] = []
 	if a["why"] != "":
