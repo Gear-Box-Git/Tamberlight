@@ -48,7 +48,7 @@
   "wreck_warm_welcome": {"tone": 0.556, "salt": 0.000},
   "wreck_pennyweight": {"tone": 0.810, "salt": 0.000},
   "wreck_glass_slipper": {"tone": 0.809, "salt": 0.000},
-  "wreck_long_haul": {"tone": 0.316, "salt": 0.000},
+  "wreck_long_haul": {"tone": 0.130, "salt": 0.972},
   "wreck_even_money": {"tone": 0.477, "salt": 0.000},
   "wreck_borrowed_sugar": {"tone": 0.540, "salt": 0.000},
   "wreck_last_orders": {"tone": 0.551, "salt": 0.000},

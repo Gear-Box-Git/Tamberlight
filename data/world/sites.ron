@@ -186,7 +186,7 @@
             place: Ground(body: 3, lat: 10.764, lon: 69.573, heading: 160.0),
             level: [(x: (-18.0, 18.0), z: (-16.0, 16.0))]),
         (id: 73, name: "Wreck of the Long Haul", scene: "wreck_long_haul", kind: Site, radius: 58.0,
-            place: Ground(body: 3, lat: -24.121, lon: 16.159, heading: 80.0),
+            place: Ground(body: 3, lat: -5.6, lon: 29.0, heading: 80.0),
             level: [(x: (-20.9, 20.9), z: (-28.5, 28.5))]),
         (id: 74, name: "Wreck of the Even Money", scene: "wreck_even_money", kind: Site, radius: 56.0,
             place: Ground(body: 4, lat: 42.049, lon: -15.092, heading: 200.0),

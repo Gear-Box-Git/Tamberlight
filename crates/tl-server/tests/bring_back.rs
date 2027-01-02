@@ -88,7 +88,7 @@ fn every_way_in_can_be_stood_on_and_walked_from() {
         let was = world.change_frame(&w, &Default::default(), at.frame, game.tick()).unwrap().0;
         let stands = matches!(me(&game).person.unwrap().stance, Stance::Stand | Stance::Crouch);
         let b = scene().iter().filter(|b| b.pose.frame == w.frame).min_by(|a, b| a.pose.pos.distance(w.pos).total_cmp(&b.pose.pos.distance(w.pos))).unwrap();
-        let floats = adrift(&b.name, me(&game).person.unwrap().stance);
+        let floats = adrift(b.name, me(&game).person.unwrap().stance);
         if !(stands || floats) || at.pos.distance(was.pos) > 1.0 || !(floats || can_walk(&mut game)) {
             bad.push(format!("{} at {:?}: moved {:.1}, {:?}", b.name, b.pose.rot.inverse() * (w.pos - b.pose.pos), at.pos.distance(was.pos), me(&game).person.unwrap().stance));
         }

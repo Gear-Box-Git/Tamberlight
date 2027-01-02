@@ -77,6 +77,7 @@ static func burn(at: Vector3, size: float) -> Decal:
 	if _burnt == null:
 		_paint()
 	var d := Decal.new()
+	d.cull_mask = VfxKit.SOLID
 	d.texture_albedo = _burnt
 	d.size = Vector3(size, size, size)
 	d.normal_fade = 0.1

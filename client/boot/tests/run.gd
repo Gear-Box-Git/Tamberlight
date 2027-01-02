@@ -145,6 +145,23 @@ func _run() -> void:
 	all.places.erase(7)
 	wreck.queue_free()
 
+	# In the smallest wrecks a case stands beside the log: the case first, for whoever has a hand free, and then the log.
+	wreck = Place.new()
+	wreck.place = "wreck_half_measure"
+	wreck.position = Vector3(0, 0, 12000)
+	all.add_child(wreck)
+	all.places[7] = wreck
+	for i in 600:
+		if wreck.is_built: break
+		await process_frame
+	var feet := wreck.to_global(Vector3(-1.0, 0.1, 0.6))
+	var lid := wreck.to_global(Vector3(-0.6, 0.1, 0.95))
+	expect(offer(hands, me, -1, feet, lid + Vector3.UP), ["Take what is in the case"])
+	wreck.set_point("term_find_2", 1.0, 0.0)
+	expect(offer(hands, me, -1, feet, lid + Vector3.UP), ["Read the ship's log"])
+	all.places.erase(7)
+	wreck.queue_free()
+
 	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
 	var number := 20
 	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:
@@ -861,7 +878,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the weather", "Repair your ship", "See to your ships"])
+	expect(all, ["Buy and sell", "Fill the ship's tank, up to 200 credits", "Hear the news", "Look at the job board", "Look at the map", "Read the ship's log", "Read the weather", "Repair your ship", "See to your ships", "Take what is in the case"])
 	# A repair desk names the price once the server has said it, and not while the work is going on.
 	var shop := Place.new()
 	for told: Array in [[1234.0, null, "Repair your ship for 1,234 credits"], [0.0, null, "Repair your ship"], [1234.0, 20.0, "Repair your ship"], [null, null, "Repair your ship"]]:
@@ -879,7 +896,7 @@ func _outpost_words() -> void:
 func _scenes(list: String) -> Array:
 	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(list.trim_prefix("res://../")))
 	var found := RegEx.create_from_string("scene: \"([^\"]+)\"").search_all(text)
-	expect(found.size(), 58)
+	expect(found.size(), 58 + 20) # outposts, and small wrecks
 	return found.map(func(m: RegExMatch) -> PackedStringArray: return PackedStringArray([m.get_string(1)]))
 
 

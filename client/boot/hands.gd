@@ -37,6 +37,8 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## In the smallest wrecks a case stands within a step of the log. What is no use yet counts as this much further off, metres.
+const CASE_FIRST := 1.0
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs,
 ## and the logs of crates/tl-server/src/wrecks.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news", "term_log": "Read the ship's log"}
@@ -229,6 +231,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var at: Array = p["at"]
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words, "later": LATER if words.begins_with("Shut") else 0.0}
+			if p["name"] == "term_log" and hands_free or p["name"].begins_with("term_find_") and not hands_free:
+				t["later"] = CASE_FIRST # the case is soon empty, and then she can be read. With full hands it gives way
 			if words in ["Open the door", "Open the gate"] and p.get("moves", false):
 				var leaf: Array = p["origin"]
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
