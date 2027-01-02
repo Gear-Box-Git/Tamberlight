@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{deal::*, msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_core::{deal::*, msg::*, ship::PilotInput, test::TestAsk, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{ship_id, Content, MOST_SHIPS};
 use tl_ledger::{derive_id, Entry, Fault, Holder, MemoryStorage, Place, MINT};
@@ -488,4 +488,34 @@ fn nobody_buys_a_rover_without_money_or_too_many_or_where_there_are_none() {
     join(&mut off, ANN, true);
     aside(&mut off, ANN);
     assert_eq!(ask(&mut off, ANN, "off", buy()), Err(Refusal::Invalid));
+}
+
+/// It could not be put away while a crate was on it, and nobody could take the crate off.
+#[test]
+fn a_loaded_rover_that_went_with_a_ship_comes_back_and_so_does_its_crate() {
+    let mut g = with_rovers(&MemoryStorage::new());
+    g.allow_tests();
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    let load = Action::Test(TestAsk::Rover { model: "cob".into(), load: Some("tea_and_coffee".into()) });
+    g.request(ANN, tx("loaded"), load).unwrap();
+    wait(&mut g, 60);
+    let rover = my_rovers(&mut g, ANN)[0].clone();
+    assert!(rover.loaded && !rover.in_store);
+    let away = |to| DealAsk::StoreRover { rover: rover.rover, at_most: to };
+    assert_eq!(ask(&mut g, ANN, "full", away(600)), Err(Refusal::Busy), "it stands there with a crate on");
+    let item = first(&g, ANN);
+    let ship = g.ship(item).unwrap().0;
+    *g.rover_mut(ANN).unwrap() = tl_sim::rover::RoverState::new(Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, -2.0, -6.0), rot: DQuat::IDENTITY });
+    assert!(g.store_ship(item, tl_world::body::CORRIN));
+    wait(&mut g, 60);
+    assert!(g.rover(ANN).is_none());
+    assert!(!my_rovers(&mut g, ANN)[0].loaded, "nothing that she could take off");
+    ask(&mut g, ANN, "fetch", away(600)).unwrap();
+    wait(&mut g, 2);
+    assert!(my_rovers(&mut g, ANN)[0].in_store);
+    let (_, c) = g.crates().crates().next().expect("the crate is in the world again");
+    assert!(c.on.is_none() && c.held.is_none());
+    let at = g.jobs().ledger().holder(c.item).unwrap().clone();
+    assert_eq!((at.owner, at.place), (ANN, tl_ledger::Place::Site("corrin.freight".into())));
 }

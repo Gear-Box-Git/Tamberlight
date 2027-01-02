@@ -423,7 +423,7 @@ impl<S: Storage> Game<S> {
             let price = on_sale().iter().find(|r| r.model == model).map_or(0, |r| r.price);
             let in_store = at.place != Place::Loose;
             let fetch = if in_store || self.is_at_the_yard(rover) { 0 } else { price * FETCH / 100 };
-            OwnRover { rover, model, in_store, back: price * BACK / 100, fetch, loaded: self.jobs.has_aboard(rover) }
+            OwnRover { rover, model, in_store, back: price * BACK / 100, fetch, loaded: self.rovers.as_ref().is_some_and(|r| r.all.values().any(|r| r.item == rover)) && self.jobs.has_aboard(rover) }
         }).collect()
     }
 
@@ -466,7 +466,7 @@ impl<S: Storage> Game<S> {
                     return Err(Refusal::Invalid);
                 }
                 let pose = self.beside_ship(who, &r.model)?;
-                self.set_down_rover(ctx, *rover, who, &r.model, pose, |jobs, ctx| jobs.move_rover(ctx, who, *rover, true, 0))
+                self.set_down_rover(ctx, *rover, who, &r.model, pose, |jobs, ctx| jobs.move_rover(ctx, who, *rover, true, 0, None))
             }
             DealAsk::StoreRover { rover, at_most } => {
                 let r = mine(self, *rover)?;
@@ -477,9 +477,11 @@ impl<S: Storage> Game<S> {
                 if self.people.values().any(|p| p.seat.as_ref().is_some_and(|s| Some(s.ship) == id)) {
                     return Err(Refusal::Busy);
                 }
+                // One that left the world with a ship can't be emptied by hand, and she may never be back.
+                let ashore = id.is_none().then(|| crate::deals::freight_site(Some(self.stations[yard::HERE].key)));
                 let mut ctx = ctx;
                 ctx.records.push(RecordChange::delete(KIND_ROVER, key(*rover)));
-                self.jobs.move_rover(ctx, who, *rover, false, r.fetch).map_err(|e| refusal("putting a rover away", e))?;
+                self.jobs.move_rover(ctx, who, *rover, false, r.fetch, ashore).map_err(|e| refusal("putting a rover away", e))?;
                 if let Some(rovers) = &mut self.rovers {
                     rovers.moved_away(&[*rover]);
                 }

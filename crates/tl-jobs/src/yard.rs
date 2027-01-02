@@ -1,7 +1,7 @@
 //! Ships and rovers that are bought, kept in store and brought out. The free first ship can be put away but
 //! never sold.
 
-use crate::{jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs};
+use crate::{jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs, Notice};
 use tl_core::{msg::Refusal, AccountId, ItemId};
 use tl_ledger::{derive_id, Asset, Entry, Holder, Outcome, Place, Storage, MINT, SCRAP};
 
@@ -146,7 +146,7 @@ impl<S: Storage> Jobs<S> {
 
     /// Takes a rover out of store into the world, or puts it away for a fee. Where it stands in the world is
     /// the server's own record.
-    pub fn move_rover(&mut self, ctx: Ctx, who: AccountId, rover: ItemId, out: bool, fee: i64) -> Result<Outcome, JobError> {
+    pub fn move_rover(&mut self, ctx: Ctx, who: AccountId, rover: ItemId, out: bool, fee: i64, ashore: Option<&str>) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -157,10 +157,18 @@ impl<S: Storage> Jobs<S> {
         if at.place != from || fee < 0 {
             return Err(Refusal::Invalid.into());
         }
-        if self.has_aboard(rover) {
+        if ashore.is_none() && self.has_aboard(rover) {
             return Err(Refusal::Busy.into());
         }
         let mut c = Change::with(ctx.records);
+        if let Some(site) = ashore {
+            for item in self.ledger().items_at(&Place::Ship(rover)) {
+                let at = self.ledger().holder(item).cloned().ok_or(Refusal::Gone)?;
+                let to = Holder::new(at.owner, self.at(Some(site))?);
+                c.entries.extend(Entry::item(at, to, item));
+                c.notices.push(Notice::CrateMoved { item });
+            }
+        }
         if fee > 0 {
             c.pay(who, MINT, fee);
         }
