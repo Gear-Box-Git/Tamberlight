@@ -1,5 +1,5 @@
 ## Development only: a picture of the suit locker or the workbench with made-up belongings.
-## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/locker_shot.gd -- out.png suit|crew|chest|bench|build|gun|sight [text_scale]
+## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/locker_shot.gd -- out.png suit|chest|bench|build|gun|sight [text_scale]
 extends SceneTree
 
 const WORN := ["dray_light_skin", "ostrell_light_pressure", "ostrell_medium_chest", "ostrell_medium_arms", "harrow_heavy_legs", "ostrell_medium_boots", "ostrell_medium_helmet", "ostrell_medium_pack"]
@@ -31,9 +31,6 @@ func _run() -> void:
 		(s as WorkbenchScreen).money = 9000
 		(s as WorkbenchScreen)._choose({"type": "New", "value": "ostrell_p9"})
 		(s as WorkbenchScreen)._put(["sight_ring", "muzzle_hush34", "stock_wire"])
-	elif a[1] == "crew": # in the colours of a party that the player leads
-		(s as SuitLockerScreen).crew = {"scheme": {"colours": [[150, 34, 28], null, null], "wear": 2, "number": null}, "company": false, "on": true, "party_has": true, "company_has": false, "leads": true, "may": false}
-		(s as SuitLockerScreen)._fill_paints()
 	elif not a[1] in ["suit", "bench"]:
 		s.open_slot(a[1])
 	s.refresh()
@@ -44,15 +41,6 @@ func _run() -> void:
 			b.grab_focus()
 	for i in 10:
 		await process_frame
-	if a[1] == "crew": # it is below the colours
-		for b: Button in s.find_children("*", "Button", true, false):
-			if b.get_meta("key", "") == "crew:wear":
-				b.grab_focus()
-		await process_frame
-		for box: ScrollContainer in s.find_children("*", "ScrollContainer", true, false):
-			box.scroll_vertical = 9999
-		for i in 10:
-			await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(a[0])
 	quit()

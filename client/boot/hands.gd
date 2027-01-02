@@ -71,12 +71,12 @@ var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 ## `why` says in words why the server would refuse it, by refusal.
 var use := {}
-## Crates in somebody's beam, and whether one is in the player's own.
-var beamed: Array = []
-var beaming := false
 var _me := -1
 var _marks: Array = []
 var _trade := false # shops and trade are switched on here
+## Crates in somebody's beam, and whether one is in the player's own.
+var beamed: Array = []
+var beaming := false
 ## What the repair desk beside you asks, as `Workshop` in crates/tl-client/src/combat.rs. Empty until it has said.
 var workshop := {}
 ## The ship's combat state, empty while there is none.
@@ -115,6 +115,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return out
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return _station(me["combat"])
+	if beaming and ship >= 0:
+		return [{"action": "strap", "text": "Strap it down"}] + _use_prompt(ship, feet, camera, false)
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		if not me.get("rover", {}).is_empty():
@@ -128,8 +130,6 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 			out.push_front({"action": "strap", "text": "Strap it down" if ship >= 0 else "Strap it on the rover"})
 		return out + _use_prompt(ship, feet, camera, false)
 	fight = me.get("combat", {})
-	if beaming and ship >= 0:
-		return [{"action": "strap", "text": "Strap it down"}] + _use_prompt(ship, feet, camera, false)
 	var here := _use_prompt(ship, feet, camera, true)
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
 		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
