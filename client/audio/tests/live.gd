@@ -55,6 +55,7 @@ func _run() -> void:
 	boot.queue_free()
 	await _wait(0.5)
 	print("LIVE SOUND OK, %.0f s" % _now() if ok else "LIVE SOUND FAILED")
+	await Ears.let_go(self)
 	quit(0 if ok else 1)
 
 

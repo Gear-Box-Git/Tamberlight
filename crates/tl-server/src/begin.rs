@@ -20,7 +20,7 @@ impl Floor {
         let numbered = (1..).map_while(|i| hall.place.spawn(&format!("arrive_{i}")));
         let marks: Vec<_> = numbered.chain(MARKS.iter().filter_map(|m| hall.place.spawn(m))).map(|p| standing(&hall.out(p.at, p.rot()))).collect();
         // Beside the marks, in rings that grow. A ring round a mark near the wall reaches out through it.
-        let rooms: Vec<_> = hall.place.volumes("interior").collect();
+        let rooms: Vec<_> = hall.place.halls().collect();
         let indoors = |f: &FootState| {
             let at = hall.pose.rot.inverse() * (f.pos - hall.pose.pos);
             rooms.iter().any(|r| (at - r.at).abs().cmplt(r.half).all())

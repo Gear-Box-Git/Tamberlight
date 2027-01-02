@@ -362,8 +362,8 @@ func _on_foot(here: Callable) -> void:
 	if _flat(spot).length() > reach:
 		# A long way goes from corner to corner, as the marker leads.
 		var led: Vector3 = _lead().get("position", spot)
-		if _flat(spot).length() > 30.0 and _flat(led).length() > 0.6:
-			_walk(led, 0.6)
+		if _flat(spot).length() > 30.0 and _flat(led).length() > 0.3:
+			_walk(led, 0.3)
 		else:
 			_walk(spot, reach)
 		await _wait(0.05)

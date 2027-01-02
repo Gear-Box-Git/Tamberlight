@@ -1,0 +1,22 @@
+# The installer's tests on a real Windows, before it lands: other checks run Windows only afterwards, and there
+# other programs hold files in a way that Linux does not know.
+name: installer
+on:
+  pull_request:
+    paths: ["crates/tl-update/**", ".github/workflows/installer.yml"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            crates
+            data
+            .cargo
+            client/assets/fonts
+      - run: cargo test -p tl-update

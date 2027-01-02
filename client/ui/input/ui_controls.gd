@@ -18,9 +18,10 @@ const ZOOM_STEP := 1.15
 const TWICE_MS := 350 ## pressing "look around" again within this puts the view straight again
 const NEARLY := 0.05 ## a view let go this close to straight ahead, radians, goes back to it
 const KEEP_S := 1.0 ## a view is saved once it has been still this long
+const NECK := Vector2(1.9, 1.2) ## how far a driver can turn their head, radians
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
+## "foot", "pilot", "drive", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
 ## Used by menus to choose and to go back, and by the game for other things.
 const MENU_KEYS: Array[String] = ["key:Enter", "key:Space", "key:Escape", "pad:a", "pad:b", "stick:b0", "stick:b1"]
 
@@ -60,6 +61,11 @@ var gear_down := true
 var panels_open := false
 var lift_engines := false
 var autoland := false
+## Of the rover being driven: 0 off, 1 near, 2 far too.
+var lamps := 0
+## Where its driver looks, from straight ahead: x to the left, y up.
+var wheel_look := Vector2.ZERO
+var _looked_s := 0.0 # seconds since they turned it
 ## Inertial dampeners: let go and the ship, or you in your suit, comes to rest. One switch for both.
 ## On every time the game starts.
 var dampeners := true
@@ -330,6 +336,24 @@ func pilot_input(dt: float) -> Dictionary:
 	}
 
 
+## Fields of tl_core::rover::DriveInput, and `look`. `behind`: seen from outside, where the view goes all the way round.
+## Left alone while driving, the view comes back to the road.
+func drive_input(dt: float, behind: bool, speed: float) -> Dictionary:
+	var by := _look(dt)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	_looked_s = 0.0 if by.length() > 0.001 else _looked_s + dt
+	wheel_look -= Vector2(by.x, by.y * flip)
+	wheel_look.x = wrapf(wheel_look.x, -PI, PI) if behind else clampf(wheel_look.x, -NECK.x, NECK.x)
+	wheel_look.y = clampf(wheel_look.y, -NECK.y, NECK.y)
+	if _looked_s > 1.5 and absf(speed) > 2.0:
+		wheel_look *= exp(-2.5 * dt)
+	return {
+		"throttle": clampf(strength("drive_forward") - strength("drive_back"), -1, 1),
+		"steer": clampf(strength("drive_left") - strength("drive_right"), -1, 1),
+		"brake": strength("drive_brake") > 0.5, "lamps": lamps, "look": wheel_look,
+	}
+
+
 ## The gun fields of PilotInput, for somebody at a turret. Everything about flying stays as it is.
 func gunner_input(dt: float) -> Dictionary:
 	var look := _look(dt) * (0.35 if strength("gun_slow") > 0.5 else 1.0)
@@ -393,6 +417,7 @@ func _pressed(id: String) -> void:
 		"panels": panels_open = not panels_open
 		"lift_engines": lift_engines = not lift_engines
 		"autoland": autoland = not autoland
+		"drive_lamps": lamps = (lamps + 1) % 3
 		"dampeners":
 			if not blocked and (context == "pilot" or floating):
 				dampeners = not dampeners
