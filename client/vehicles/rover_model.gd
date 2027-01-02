@@ -154,11 +154,12 @@ func _build_screen(on: MeshInstance3D) -> void:
 	back.color = Color("0d1416")
 	back.size = SCREEN
 	_view.add_child(back)
-	_speed = _words(Vector2(0, 6), 74)
-	_charge = _words(Vector2(0, 122), 24)
+	# The rim of the steering wheel hides the lowest third from the driver.
+	_speed = _words(Vector2(0, 44), 60)
+	_charge = _words(Vector2(0, 20), 24)
 	var frame := ColorRect.new()
 	frame.color = Color("2b3a3e")
-	frame.position = Vector2(28, 104)
+	frame.position = Vector2(28, 8)
 	frame.size = Vector2(200, 14)
 	_view.add_child(frame)
 	_level = ColorRect.new()

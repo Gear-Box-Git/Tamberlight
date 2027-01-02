@@ -175,3 +175,13 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 `src/game.rs` is shared by five threads. Keep each change to it small, put your hooks in one pull request of their own, and merge main just before you open it. Do not run `cargo fmt`: it rewrites the whole repository.
 
 Questions go to the multiplayer server thread.
+
+## Rovers
+
+`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. For now they come only from test worlds (`TestAsk::Rover`); buying one through the ledger is still to do.
+
+- Its owner drives, and so may whoever may fly their ships. Anyone may sit beside the driver. Nobody gets out above 2.5 m/s.
+- Somebody in a seat is measured from the same thing as the rover, never from the rover itself. Each tick puts them where their seat is, and the client draws them where it draws the rover.
+- It changes frame on a ramp as people do. In a hold it adds its weight to the ship, charges, and keeps the door from shutting on it.
+- It is saved with its ship. While she is out of the world, in a store, so is the rover.
+- It fits up the ramps of the Tern, Relay, Shoal, Gannet and Commons. The Drudge's hold is 35 cm too short and the Mastiff's door too narrow.

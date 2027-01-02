@@ -189,6 +189,29 @@ fn a_ship_carries_it_and_it_is_still_there_after_a_restart() {
     assert!((back.charge - flown.charge).abs() < 0.02);
 }
 
+/// One that has rolled out of a hold in open space floats beside the ship, and a restart does not lose it.
+#[test]
+fn one_afloat_beside_a_ship_is_still_there_after_a_restart() {
+    let disk = MemoryStorage::new();
+    let mut g = out(&disk, &[ANN]);
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    let ship = g.ship(item).unwrap().0;
+    g.ship_mut(item).unwrap().pose.pos *= 3.0;
+    g.ship_mut(item).unwrap().vel = Velocity::default();
+    let pose = tl_core::Pose { frame: FrameId::Beside(ship), pos: DVec3::new(25.0, 2.0, 0.0), rot: glam::DQuat::IDENTITY };
+    *g.rover_mut(ANN).unwrap() = tl_sim::rover::RoverState::new(pose);
+    still(&mut g, 0.5);
+    let afloat = at(&g, ANN).1;
+    assert_eq!(afloat.pose.frame, FrameId::Beside(ship));
+    g.save();
+    drop(g);
+    let mut g = open(&disk, &[ANN]);
+    still(&mut g, 0.5);
+    let back = at(&g, ANN).1;
+    assert_eq!(back.pose.frame, FrameId::Beside(g.ship(item).unwrap().0));
+    assert!(back.pose.pos.distance(afloat.pose.pos) < 2.0, "{back:?}");
+}
+
 #[test]
 fn whoever_was_in_one_when_the_server_stopped_stands_beside_it() {
     let disk = MemoryStorage::new();

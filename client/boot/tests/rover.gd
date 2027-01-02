@@ -23,6 +23,10 @@ func _run() -> void:
 		if a.begins_with("--pictures="):
 			pictures = a.trim_prefix("--pictures=")
 	RenderingServer.render_loop_enabled = false
+	if pictures != "": # without a graphics card, the far ground takes half a minute a frame with these
+		load("res://ui/settings/ui_settings.gd").shared().set_value("graphics", "medium")
+		root.use_taa = false
+		root.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
 	var asks: Object = load("res://test/try_list.gd")
 	game = root.get_node("Game")
 	boot = load("res://boot/boot.tscn").instantiate()
@@ -63,7 +67,7 @@ func _drive(title: String) -> void:
 	await _wait(1.0)
 	await _tap(KEY_L)
 	await _wait(0.5)
-	var rover: RoverModel = boot.entities.rovers.values()[0]
+	var rover: Node3D = boot.entities.rovers.values()[0]
 	say(rover.own and rover.look.get("lamps") == 1, title + ": the lamps are on")
 	await _shot(title + "_2_seat")
 	var from: Vector3 = game.transform_of(rover.id).origin
@@ -115,7 +119,7 @@ func _shot(called: String) -> void:
 	if pictures == "":
 		return
 	RenderingServer.render_loop_enabled = true
-	for i in 5:
+	for i in 3:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [pictures, called])
 	RenderingServer.render_loop_enabled = false

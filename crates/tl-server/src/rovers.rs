@@ -33,7 +33,7 @@ struct Saved {
     model: String,
     pose: Pose,
     charge: f64,
-    /// The ship whose hold it is in, as their numbers change from run to run.
+    /// The ship whose hold it is in, or that it floats beside, as their numbers change from run to run.
     #[serde(default)]
     aboard: Option<ItemId>,
 }
@@ -192,7 +192,7 @@ impl<S: Storage> Game<S> {
         }
         for (item, s) in std::mem::take(&mut rovers.away) {
             let frame = match (s.aboard, s.pose.frame) {
-                (Some(ship), _) => self.ships.iter().find(|(_, o)| o.item == ship && !o.in_store()).map(|(id, _)| FrameId::Interior(*id)),
+                (Some(ship), _) => self.ships.iter().find(|(_, o)| o.item == ship && !o.in_store()).map(|(id, _)| if matches!(s.pose.frame, FrameId::Beside(_)) { FrameId::Beside(*id) } else { FrameId::Interior(*id) }),
                 (None, FrameId::Interior(_) | FrameId::Beside(_)) => None,
                 (None, frame) => self.is_there(frame).then_some(frame),
             };
@@ -209,7 +209,7 @@ impl<S: Storage> Game<S> {
 
     fn saved_rover(&self, r: &Rover) -> Saved {
         let aboard = match r.state.pose.frame {
-            FrameId::Interior(ship) => self.ships.get(&ship).map(|s| s.item),
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.ships.get(&ship).map(|s| s.item),
             _ => None,
         };
         Saved { owner: r.owner, model: r.model.clone(), pose: r.state.pose, charge: r.state.charge, aboard }
