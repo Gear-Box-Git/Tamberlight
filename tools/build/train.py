@@ -267,7 +267,7 @@ def join(only):
         return say(branch="", numbers="", base="")
     sweep()
     pulls = api("pulls?state=open&per_page=100")
-    first = reserved(pulls)
+    first = None if only else reserved(pulls)  # whoever names a group means all of it
     waiting = [p for p in pulls if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
     waiting = sorted(waiting, key=lambda p: (p is not first, since(p["number"], LABEL)[:1], p["number"]))
     waiting = [p for p in waiting if p["number"] in only] if only else choose(waiting, int(os.environ.get("GITHUB_RUN_NUMBER", 0)))
