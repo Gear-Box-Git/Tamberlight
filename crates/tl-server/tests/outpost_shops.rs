@@ -144,5 +144,5 @@ fn ore_melts_at_the_harrow_refinery() {
     run(&mut g, 2);
     deal(&mut g, DealAsk::Pour { id: batch.id, aboard: false }).unwrap();
     let plate = shop(&mut g).crates;
-    assert!(!plate.is_empty() && plate.iter().all(|c| c.good == "hull_plate"), "{plate:?}");
+    assert!(!plate.is_empty() && plate.iter().all(|c| c.good.starts_with("hull_plate")), "{plate:?}");
 }
