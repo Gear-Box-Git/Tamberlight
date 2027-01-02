@@ -222,7 +222,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
-		"trouble": value = {"Trouble": ask[1]}
+		"trouble": value = {"type": "Trouble", "value": a[1]}
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}
