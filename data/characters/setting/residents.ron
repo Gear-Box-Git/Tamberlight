@@ -281,6 +281,46 @@
             (id: "res_skimmer_02", who: "resident", text: "My Tern comes back smelling like a struck match. So do I."),
             (id: "res_skimmer_03", who: "resident", text: "Osei says the clouds are gentle today. His gentle and mine have never met."),
         ]),
+        (when: Job("pit_hand"), lines: [
+            (id: "res_pit_hand_01", who: "resident", text: "I open roofs for a living. You'd be amazed how many people never look up."),
+            (id: "res_pit_hand_02", who: "resident", text: "Yusuf says a pit is just a hangar that's shy. He's said it to every new hand for years."),
+            (id: "res_pit_hand_03", who: "resident", text: "Sand gets in when the roof's open and the roof's always open. I sweep. It's a hobby now."),
+        ]),
+        (when: Job("burrow_hall_hand"), lines: [
+            (id: "res_burrow_hall_hand_01", who: "resident", text: "Used to dig these rooms. Now I stand in one and point at lifts. My knees sent flowers."),
+            (id: "res_burrow_hall_hand_02", who: "resident", text: "Philippa wants the floor clean enough to eat off. I've seen what people eat off. It's a low bar."),
+            (id: "res_burrow_hall_hand_03", who: "resident", text: "Somebody brought a dog down in the lift. The dog found their bay before they did."),
+        ]),
+        (when: Job("refinery_hall_hand"), lines: [
+            (id: "res_refinery_hall_hand_01", who: "resident", text: "I asked Gunnar for somewhere quieter than the furnace. This is somewhere quieter than the furnace."),
+            (id: "res_refinery_hall_hand_02", who: "resident", text: "You want the desk, then the lift. If you want the furnace, follow the shouting."),
+            (id: "res_refinery_hall_hand_03", who: "resident", text: "Boots on the mat, please. There's a mat. It's the grey one under the grey one."),
+        ]),
+        (when: Job("gardens_hall_hand"), lines: [
+            (id: "res_gardens_hall_hand_01", who: "resident", text: "Check your soles for greenfly on the way in. I'm serious. I've got a brush."),
+            (id: "res_gardens_hall_hand_02", who: "resident", text: "Hana let me have three pots for the hall. I've got nine in now. Nobody's said a word."),
+            (id: "res_gardens_hall_hand_03", who: "resident", text: "A pilot asked me if the plants were real. I let him have a leaf. He kept it."),
+        ]),
+        (when: Job("bastion_hall_hand"), lines: [
+            (id: "res_bastion_hall_hand_01", who: "resident", text: "Ship desks there, lifts there, questions to me. Short ones."),
+            (id: "res_bastion_hall_hand_02", who: "resident", text: "Nash issued me a whistle. I've signed for it. I've never found a reason to blow it."),
+            (id: "res_bastion_hall_hand_03", who: "resident", text: "I did six years on the gate. Here people are pleased when I let them through."),
+        ]),
+        (when: Job("wheel_hall_hand"), lines: [
+            (id: "res_wheel_hall_hand_01", who: "resident", text: "None of these lifts came from the same ship. They don't get on, either."),
+            (id: "res_wheel_hall_hand_02", who: "resident", text: "Bek found the ship desks in a liner. They still try to sell you a cruise if you press too long."),
+            (id: "res_wheel_hall_hand_03", who: "resident", text: "If a lift makes a noise like a goose, that's the good one."),
+        ]),
+        (when: Job("shell_hall_hand"), lines: [
+            (id: "res_shell_hall_hand_01", who: "resident", text: "This hall was still soft in the spring. We asked people not to lean on it."),
+            (id: "res_shell_hall_hand_02", who: "resident", text: "Isolde says the bays finish growing in their own time. Pilots do not like that answer."),
+            (id: "res_shell_hall_hand_03", who: "resident", text: "Visitors always look for the corners. I let them look. It's a long shift."),
+        ]),
+        (when: Job("stack_hall_hand"), lines: [
+            (id: "res_stack_hall_hand_01", who: "resident", text: "Fen's apologised to three people this morning and it's only been two."),
+            (id: "res_stack_hall_hand_02", who: "resident", text: "Five lifts, and today all five go up and down. I've written the date on the wall."),
+            (id: "res_stack_hall_hand_03", who: "resident", text: "Every bay's a box with a ship in it. It's a good system. We know boxes."),
+        ]),
         (when: At("corrin_ring"), lines: [
             (id: "res_at_corrin_ring_01", who: "resident", text: "Everything on the Ring curves. Drop an orange and you can watch it go."),
             (id: "res_at_corrin_ring_02", who: "resident", text: "We collect a toll on every cargo in the system and the corridor lights still flicker."),
@@ -368,6 +408,38 @@
         (when: At("ondra_clouds"), lines: [
             (id: "res_at_clouds_01", who: "resident", text: "The deck's moving. You stop noticing, then you go ashore and fall over."),
             (id: "res_at_clouds_02", who: "resident", text: "Twenty of us and one good chair."),
+        ]),
+        (when: At("vantry/ship_hall"), lines: [
+            (id: "res_at_vantry_hall_01", who: "resident", text: "I'm waiting on a pit. The desk says I'm next. The desk said that at lunch."),
+            (id: "res_at_vantry_hall_02", who: "resident", text: "Listen. That rumble's a roof going back. Somebody's off into the blue."),
+        ]),
+        (when: At("burrow/ship_hall"), lines: [
+            (id: "res_at_burrow_hall_01", who: "resident", text: "My ship's down the other end of a lift. Feels wrong, going down to fly."),
+            (id: "res_at_burrow_hall_02", who: "resident", text: "It's the biggest room we've ever dug. My gran keeps coming just to stand in it."),
+        ]),
+        (when: At("harrow_refinery/ship_hall"), lines: [
+            (id: "res_at_refinery_hall_01", who: "resident", text: "She's being brought up now. I've heard that before, but she's being brought up now."),
+            (id: "res_at_refinery_hall_02", who: "resident", text: "You can tell the ore pilots. They tap their boots before they get in the lift."),
+        ]),
+        (when: At("lantern_gardens/ship_hall"), lines: [
+            (id: "res_at_gardens_hall_01", who: "resident", text: "Any lift'll do. They all know where your ship is. I find that a bit forward."),
+            (id: "res_at_gardens_hall_02", who: "resident", text: "I get here early. It's the only ship hall I know with a smell you'd pay for."),
+        ]),
+        (when: At("ostrell_bastion/ship_hall"), lines: [
+            (id: "res_at_bastion_hall_01", who: "resident", text: "Nobody runs in this hall. There's no sign. You just find that you don't."),
+            (id: "res_at_bastion_hall_02", who: "resident", text: "They gave me a bay number before I'd finished giving my name."),
+        ]),
+        (when: At("patchwork_wheel/ship_hall"), lines: [
+            (id: "res_at_wheel_hall_01", who: "resident", text: "My bay's number four. It says seven on the door and nine on the floor, but it's four."),
+            (id: "res_at_wheel_hall_02", who: "resident", text: "I called my ship and a ship came. I've decided not to look too closely."),
+        ]),
+        (when: At("reefwright_shell/ship_hall"), lines: [
+            (id: "res_at_shell_hall_01", who: "resident", text: "I press the lift button very gently in here. I couldn't tell you why."),
+            (id: "res_at_shell_hall_02", who: "resident", text: "First time I came, I thought the hall was breathing. It's the air plant. Probably."),
+        ]),
+        (when: At("stackhouse/ship_hall"), lines: [
+            (id: "res_at_stackhouse_hall_01", who: "resident", text: "I've slept in smaller rooms than my ship's got. She's the one in the good box."),
+            (id: "res_at_stackhouse_hall_02", who: "resident", text: "You call her at the desk, you take a lift, there she is. Ten years I parked on a tether."),
         ]),
         (when: Hours(5, 10), lines: [
             (id: "res_morning_01", who: "resident", text: "Don't talk to me yet. I'm upright and that's as far as I've got."),

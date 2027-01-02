@@ -193,3 +193,27 @@ fn somebody_is_about_at_every_outpost_at_any_hour() {
     let wrong: Vec<_> = all.iter().filter(|a| a.3 < 2 || a.4 > 6 * 60).map(|a| format!("{}: up to {} seen, nobody for {} minutes", a.0, a.3, a.4)).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The seven new ship halls and Vantry's stood empty when they opened.
+#[test]
+fn somebody_waits_in_every_ship_hall_at_any_hour() {
+    let library = library();
+    let setting = &library.setting;
+    let people = Population::new(setting, 7);
+    let halls: std::collections::BTreeSet<_> = setting.stands.iter().map(|s| s.address.as_str()).filter(|a| a.ends_with("/ship_hall")).collect();
+    // Every port with ship desks but Corrin, whose hall has other names for its corners.
+    let with_desks = tl_sim::scene().iter().filter(|b| b.name != "corrin_hall" && b.place.point("term_call_1").is_some()).count();
+    assert_eq!(halls.len(), with_desks, "{halls:?}");
+    for hall in halls {
+        let spots: Vec<u16> = (0u16..).zip(&setting.stands).filter(|(_, s)| s.address == hall).map(|(i, _)| i).collect();
+        let mut crowd = Crowd::default();
+        let (mut sum, mut least, mut looks) = (0, usize::MAX, 0);
+        for minute in (0..tl_residents::residents::DAY).step_by(20) {
+            crowd.refresh(setting, &Awake::at(&people, setting, minute), &spots, 0, 1, minute);
+            let here = crowd.iter().count();
+            (sum, least, looks) = (sum + here, least.min(here), looks + 1);
+        }
+        println!("{hall}: {least} at least, {:.1} on average, room for {}", sum as f64 / f64::from(looks), spots.len());
+        assert!(least >= 1 && sum >= 2 * looks as usize, "{hall}: {least} at least, {sum} in {looks} looks");
+    }
+}

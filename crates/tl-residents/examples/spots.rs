@@ -45,6 +45,14 @@ const ZONES: &[Zone] = &[
     ("patchwork_wheel/salvage_yard", "odd_lot", (3.4, 0.3, 12.0), 9.0, 5),
     ("reefwright_shell/new_chamber", "reefwright_shell", (10.0, 0.0, -29.0), 9.0, 3),
     ("stackhouse/front_desk", "stackhouse", (-3.0, 0.3, -8.0), 9.0, 6),
+    ("vantry/ship_hall", "vantry_hall", (57.0, 0.3, -54.0), 16.0, 12),
+    ("burrow/ship_hall", "burrow", (0.0, 0.3, 76.0), 8.0, 7),
+    ("harrow_refinery/ship_hall", "harrow_refinery", (27.0, 1.5, 12.0), 11.0, 7),
+    ("lantern_gardens/ship_hall", "lantern_drum_two", (5.0, 0.3, -38.0), 8.0, 7),
+    ("ostrell_bastion/ship_hall", "ostrell_bastion", (-16.0, 0.3, -42.0), 13.0, 8),
+    ("patchwork_wheel/ship_hall", "odd_lot", (0.0, 0.3, 42.0), 7.0, 7),
+    ("reefwright_shell/ship_hall", "reefwright_shell", (8.0, 0.3, -35.0), 10.0, 7),
+    ("stackhouse/ship_hall", "stackhouse", (22.0, 0.3, 0.0), 7.0, 7),
 ];
 
 /// The same for outposts: the building is the first half of the address, and people stand around what there is to

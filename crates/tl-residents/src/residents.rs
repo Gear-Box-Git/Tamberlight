@@ -5,6 +5,7 @@
 //! what each place ran short of, changes moods and lets people move away.
 
 use crate::{
+    crowd::SHIP_HALL,
     mix,
     setting::{Home, Job, Place, When},
     Line, Setting,
@@ -376,7 +377,9 @@ impl Resident {
             return match done {
                 d if d < 0.4 => Where::Flying { from: &place.id, to: &there.id, along: d / 0.4, ship },
                 d if d < 0.6 => {
-                    let spot = there.home.as_ref().map_or("", |h| h.jobs[0].at.as_str());
+                    // In the ship hall, where there is one.
+                    let hall = there.spots.iter().find(|s| *s == &SHIP_HALL[1..]);
+                    let spot = hall.or_else(|| there.home.as_ref().map(|h| &h.jobs[0].at)).map_or("", String::as_str);
                     Where::At { place: &there.id, spot, doing: Doing::Working }
                 }
                 d => Where::Flying { from: &there.id, to: &place.id, along: (d - 0.6) / 0.4, ship },
