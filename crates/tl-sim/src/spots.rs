@@ -121,6 +121,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     let air = |body, lat, lon, up, speed| Berth::High { body, lat, lon, up, speed, mode: FlightMode::Air };
     for (id, name, berth) in [
         ("near", "Outside Corrin Ring", Berth::NearRing(3_000.0)),
+        ("out", "Where guns work, off Corrin Ring", Berth::NearRing(12_000.0)),
         ("far", "Open space off Corrin Ring", Berth::NearRing(60_000.0)),
         ("raiders", "Where raiders wait", Berth::Raiders),
         ("between", "Half way to Oru", Berth::Between(0.5)),
