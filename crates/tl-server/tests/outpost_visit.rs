@@ -115,11 +115,11 @@ fn a_ship_stuck_at_any_outpost_is_towed_with_what_is_in_it() {
     let mut g = open(&MemoryStorage::new());
     let item = g.jobs().player(ANN).unwrap().first_ship;
     run(&mut g, 2);
-    for b in scene().iter().filter(|b| b.is_outpost()) {
+    for (i, b) in scene().iter().filter(|b| b.is_outpost()).enumerate() {
         if !land(&mut g, b) {
             continue;
         }
-        run(&mut g, 61); // so many tows a minute
+        run(&mut g, if i % 10 == 9 { 61 } else { 1 }); // no more than twelve tows a minute
         g.ship_mut(item).unwrap().fuel = 100.0;
         let had = g.jobs().ledger().credits(ANN);
         ask(&mut g, say("/tow")).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));
