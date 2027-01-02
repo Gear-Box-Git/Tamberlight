@@ -18,6 +18,7 @@ func _initialize() -> void:
 	var view: SubViewport = studio.call("_studio_in", CELL, root)
 	var camera := view.get_node("Camera") as Camera3D
 	camera.fov = 30
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for row in rows:
 		var body := args[1 + row * 3]
 		var pose := args[2 + row * 3]
@@ -36,8 +37,8 @@ func _initialize() -> void:
 			# The person faces -Z, so the front is seen from there.
 			var from := Vector3(0, 0.18 if i >= 4 else 0.05, -1.0).normalized().rotated(Vector3.UP, deg_to_rad(yaw))
 			camera.look_at_from_position(at + from * far, at)
-			for f in 3:
-				await process_frame
+			# One drawn frame for each shot: without a graphics card every frame costs seconds.
+			view.render_target_update_mode = SubViewport.UPDATE_ONCE
 			await RenderingServer.frame_post_draw
 			var image := view.get_texture().get_image()
 			image.convert(Image.FORMAT_RGB8)

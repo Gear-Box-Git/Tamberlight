@@ -18,6 +18,7 @@ func _initialize() -> void:
 	for body: String in BodyFit.PEOPLE:
 		for pair: Array in PAIRS:
 			await _aim(body, pair[0], pair[1])
+		await _beside_chest(body)
 	_whole()
 	print("mixed armour: %d pairs on 4 people, %d wrong" % [PAIRS.size(), _wrong])
 	quit(1 if _wrong else 0)
@@ -113,3 +114,39 @@ func _whole() -> void:
 			for m: MeshInstance3D in ([cap] if cap is MeshInstance3D else []) + (cap.find_children("*", "MeshInstance3D", true, false) if cap else []):
 				_check(m.get_aabb().position.y > -0.16, "%s: %s reaches %.2f m down the arm" % [file, part, -m.get_aabb().position.y])
 		piece.free()
+
+
+## Another maker's chest plate stands where the shoulder plate would lie, so the plate makes way for it too.
+func _beside_chest(body: String) -> void:
+	var without := 0.0
+	var with := 0.0
+	var person := (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for arms_set: String in ["harrow_heavy", "calloway_medium", "ostrell_heavy", "reefwright_heavy"]:
+		for chest_set: String in ["harrow_heavy", "reefwright_heavy", "dray_heavy", "ostrell_medium"]:
+			skeleton.reset_bone_poses()
+			skeleton.remove_meta(HeadRoom.NAME)
+			var arms := _wear(skeleton, body, arms_set, "arms")
+			var chest := _wear(skeleton, body, chest_set, "chest")
+			var rooms := HeadRoom.of(skeleton)
+			_check(rooms.size() == 1, "%s: a %s chest plate is not something to keep out of" % [body, chest_set])
+			for pose: String in ["stand", "sit", "aim", "run"]:
+				GearPoses.strike(skeleton, pose)
+				skeleton.force_update_all_bone_transforms()
+				for h in arms:
+					if h.get_child(0) is ShoulderCap:
+						var cap := h.get_child(0) as ShoulderCap
+						var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(cap._bone))
+						cap._new = true
+						cap._rooms = [null]
+						cap.step(STEP)
+						with = maxf(with, _deepest(skeleton, cap, rooms, parent * cap.transform))
+						without = maxf(without, _deepest(skeleton, cap, rooms, parent * ShoulderCap.where(skeleton, cap._bone, cap._hang)))
+			for h in arms + chest:
+				h.free()
+	person.free()
+	await process_frame
+	if OS.has_environment("SAY"):
+		print("%s beside a chest: %.3f, without making way %.3f" % [body, with, without])
+	_check(without > 0.01 and with < without * 0.6, "%s: the plates lie %.3f m inside a chest plate, %.3f without making way" % [body, with, without])
