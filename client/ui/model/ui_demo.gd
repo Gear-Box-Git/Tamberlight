@@ -95,9 +95,9 @@ static func deals() -> Dictionary:
 		var buy := range(1, 25).map(func(n: int) -> int: return roundi(here * n * (1.0 + n * 0.002)))
 		return {"good": good, "kind": good + "_tonne", "name": name, "crate_kg": 1000, "stock": stock, "room": stock * 2, "price": here,
 			"buy": buy, "sell": roundi(here * 0.97), "bring": [], "places": [
-				{"name": "Corrin Ring", "price": here, "stock": stock, "age": 0, "here": true},
-				{"name": "Vantry", "price": there, "stock": 150000, "age": 12, "here": false},
-				{"name": "Sill camp", "price": null, "stock": null, "age": null, "here": false}]}
+				{"name": "Corrin Ring", "price": here, "stock": stock, "age": 0, "here": true, "open": true},
+				{"name": "Vantry", "price": there, "stock": 150000, "age": 12, "here": false, "open": true},
+				{"name": "Sill camp", "price": null, "stock": null, "age": null, "here": false, "open": false}]}
 	var own := func(item: String, good: String, name: String, condition: float, aboard: bool) -> Dictionary:
 		return {"item": item, "good": good, "kind": good + "_tonne", "name": name, "condition": condition, "aboard": aboard, "worth": 59, "by_hand": false}
 	var tea := [own.call("101", "tea_and_coffee", "Tea and coffee, one tonne", 1.0, false), own.call("102", "tea_and_coffee", "Tea and coffee, one tonne", 0.8, false),

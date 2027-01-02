@@ -452,6 +452,11 @@ func close_all() -> void:
 		_offer_begin()
 
 
+## Whether the player looks at their wrist, on the arm itself or flat, so that the others can be shown it.
+func is_reading() -> bool:
+	return screen is UiWristFlat or (slate != null and slate.raised())
+
+
 ## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
 ## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:

@@ -30,6 +30,8 @@ pub struct PersonVisible {
     pub tool: Option<ToolHead>,
     /// The tool is working now.
     pub tool_on: bool,
+    /// Looking at the slate on their forearm. What is on it stays theirs.
+    pub reading: bool,
 }
 
 /// Heads of the hand tool. `data/gear` says what each does.

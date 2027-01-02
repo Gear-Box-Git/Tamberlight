@@ -156,6 +156,8 @@ pub struct Shop {
     pub crates: Vec<OwnCrate>,
     /// Freight of the jobs you are on, here or aboard your ship, for the dock hands to shift.
     pub cargo: Vec<OwnCrate>,
+    /// Every port with a shop that somebody can walk into, this one too. The rest only trade by freighter.
+    pub ports: Vec<String>,
     /// What you have seen elsewhere, newest first.
     pub seen: Vec<SeenPrice>,
 }

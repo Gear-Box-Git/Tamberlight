@@ -205,6 +205,7 @@ class Levers:
 				# The trigger is the gun's while one is out.
 				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
 				guns.watch.low = input["crouch"]
+				input["reading"] = ui.is_reading()
 				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))

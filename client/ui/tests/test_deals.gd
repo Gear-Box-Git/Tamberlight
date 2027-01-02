@@ -477,3 +477,30 @@ func test_the_shelf_says_what_it_can() -> void:
 	check("Wearing" in words and "20% left" in words, "what the figure is: %s" % words)
 	check("slower" in words, "what the orange weight means")
 	_shut(s)
+
+
+## Each place with its price and how old that is, best first. Four at most, this one among them.
+func test_four_places_are_compared_with_the_age_of_each_price() -> void:
+	var s := UiTradeScreen.new()
+	var d := UiDemo.deals()
+	d["shop"]["shelves"][0]["places"] = [{"name": "Corrin Ring", "price": 61, "stock": 1, "age": 0, "here": true, "open": true},
+		{"name": "Vantry", "price": 88, "stock": 1, "age": 12, "here": false, "open": true}, {"name": "Corrin Yards", "price": 126, "stock": 1, "age": 180, "here": false, "open": true},
+		{"name": "Sill camp", "price": 131, "stock": 1, "age": 4320, "here": false, "open": true}, {"name": "Harrow refinery", "price": 50, "stock": 1, "age": 5, "here": false, "open": true}]
+	await _deal(s, d)
+	var rows := s._detail.get_children().filter(func(c: Node) -> bool: return c is HBoxContainer).map(func(h: Node) -> Array:
+		return h.get_children().map(func(l: Label) -> String: return l.text))
+	same(rows, [["Sill camp", "3 days ago", "131 a tonne"], ["Corrin Yards", "3 hours ago", "126 a tonne"], ["Vantry", "12 min ago", "88 a tonne"], ["Corrin Ring", "Now", "61 a tonne"]], "four places")
+	_shut(s)
+
+
+## It told people to go to places that have no shop to go to.
+func test_a_place_without_a_shop_is_no_place_to_go() -> void:
+	var s := UiTradeScreen.new()
+	await _deal(s)
+	check("Freighters also trade it with Sill camp" in _words(s._detail) and not "Go there once" in _words(s._detail), _words(s._detail))
+	var d := UiDemo.deals()
+	d["shop"]["shelves"][0]["places"][1]["price"] = null
+	s.state.take({"deals": d})
+	await frames(1)
+	check("Also traded at Vantry. Go there once" in _words(s._detail), _words(s._detail))
+	_shut(s)

@@ -50,7 +50,7 @@ use tl_core::{
     deal::{DealAsk, DealNews, GearCard},
     look::Look,
     make::MakeAsk,
-    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
+    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, PlaceNow, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
@@ -70,7 +70,7 @@ use tl_sim::{
     place::{Block, Nearest},
     balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
-use tl_world::{body, Environment, World};
+use tl_world::{body, data::Kind as BodyKind, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
 #[path = "boarding.rs"]
@@ -205,6 +205,8 @@ pub struct Game<S> {
     now: u64,
     next_id: u64,
     people: BTreeMap<AccountId, Person>,
+    /// What each was last told of the places on the map.
+    map_told: HashMap<AccountId, Vec<PlaceNow>>,
     ships: BTreeMap<EntityId, Ship>,
     /// One for each building in `scene()`, and its doors.
     buildings: Vec<EntityId>,
@@ -315,6 +317,8 @@ struct Person {
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
+    /// Their slate is up for all to see.
+    reading: bool,
     /// The air here without a helmet, looked at a few times a second.
     outside: Outside,
 }
@@ -324,6 +328,16 @@ impl Person {
         self.foot.pose()
     }
 }
+
+/// Whether the left arm can hold a slate up.
+fn has_arm_free(foot: &FootState) -> bool {
+    foot.carrying.is_none() && !foot.holding && !matches!(foot.stance, Stance::Swim | Stance::Climb | Stance::Seated)
+}
+
+/// Players at a place are counted in so many at a time, for the map.
+const CROWD: u16 = 5;
+/// This near to the middle of the city is in it, metres.
+const IN_TOWN: f64 = 1_500.0;
 
 /// From the feet to the eyes, metres. Near enough for pointing a tool.
 const EYES: f64 = 1.6;
@@ -722,6 +736,7 @@ impl<S: Storage> Game<S> {
             work,
             fight: None,
             strapped: Vec::new(),
+            map_told: HashMap::new(),
             crates_lost: false,
             knocks: BTreeMap::new(),
             holds,
@@ -1413,7 +1428,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), clothes, astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), clothes, astray: None, homing: None, at_door: None, tool: None, reading: false, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1427,6 +1442,7 @@ impl<S: Storage> Game<S> {
             self.people.remove(&who);
             return Err(Refusal::Busy);
         }
+        self.map_told.remove(&who); // they begin with nothing
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
@@ -2019,6 +2035,47 @@ impl<S: Storage> Game<S> {
         }
         for (who, event) in news {
             self.send(who, ToClient::Event(event));
+        }
+    }
+
+    /// Tells everybody how things are at the places on the map. Of strangers it says only about how many there
+    /// are, in fives, and only where there is law.
+    fn tell_map(&mut self) {
+        let mut heads: HashMap<u16, u16> = HashMap::new();
+        for p in self.people.values().filter(|p| p.gone.is_none()) {
+            let at = crate::work::Around::outside(&self.near(), &p.pose());
+            let FrameId::Body(mut b) = at.frame else { continue };
+            // A ship on the city's pads is measured from the moon.
+            let city = self.world.change_frame(&at, &Velocity::default(), FrameId::Body(body::VANTRY), self.tick);
+            if b == body::ORU && city.is_some_and(|(p, _)| p.pos.length() < IN_TOWN) {
+                b = body::VANTRY;
+            }
+            if !Fight::is_lawful(b) {
+                continue;
+            }
+            let b = if b == body::CORRIN_RIM { body::CORRIN } else { b };
+            *heads.entry(b).or_default() += 1;
+            // Those in a town are also on its moon.
+            if let Some(FrameId::Body(moon)) = self.world.anchor(b).map(|a| a.frame) {
+                *heads.entry(moon).or_default() += 1;
+            }
+        }
+        let now = self.now as i64;
+        let mut all = Vec::new();
+        for b in self.world.bodies().iter().filter(|b| matches!(b.kind, BodyKind::Moon | BodyKind::Station) && b.id != body::CORRIN_RIM || b.id == body::VANTRY) {
+            let law = self.fight.as_mut().map(|f| f.watched(b.id, now));
+            let people = heads.get(&b.id).map_or(0, |n| n / CROWD * CROWD);
+            if people > 0 || law.is_some() {
+                all.push(PlaceNow { body: b.id, people, law });
+            }
+        }
+        self.map_told.retain(|who, _| self.people.get(who).is_some_and(|p| p.gone.is_none()));
+        let online: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect();
+        for who in online {
+            if self.map_told.get(&who).map_or(&[][..], Vec::as_slice) != all {
+                self.map_told.insert(who, all.clone());
+                self.send(who, ToClient::Event(GameEvent::Map(all.clone())));
+            }
         }
     }
 
@@ -2756,6 +2813,7 @@ impl<S: Storage> Game<S> {
         self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
+        self.raise_slates(&walks);
         self.show_beasts();
         if self.fight.is_some() {
             let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot)).collect();
@@ -2791,6 +2849,9 @@ impl<S: Storage> Game<S> {
         }
         if tick.0.is_multiple_of(SECOND * 2) {
             self.tell_own_ships();
+        }
+        if tick.0.is_multiple_of(SECOND * 10) {
+            self.tell_map();
         }
         if tick.0.is_multiple_of(SECOND) {
             self.spare_beginners();
@@ -3132,6 +3193,15 @@ impl<S: Storage> Game<S> {
         self.tales.as_ref()
     }
 
+    /// Who has their slate up, for the others. It takes a free left arm and someone on their feet.
+    fn raise_slates(&mut self, walks: &HashMap<AccountId, FootInput>) {
+        for (who, p) in &mut self.people {
+            let able = p.seat.is_none() && has_arm_free(&p.foot) && !p.tool.is_some_and(|t| t.1)
+                && self.fight.as_ref().is_none_or(|f| f.may_act(*who, self.tick) && !f.gun_out(*who));
+            p.reading = able && p.gone.is_none() && walks.get(who).is_some_and(|f| f.reading);
+        }
+    }
+
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
         let around = self.around();
         let people: Vec<_> = self.people.iter().collect();
@@ -3377,7 +3447,7 @@ impl<S: Storage> Game<S> {
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
             let helmet = p.suit.helmet || self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
-            let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), ..p.foot.visible(helmet) };
+            let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
             all.add(Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }
@@ -3617,5 +3687,22 @@ fn refusal(what: &str, e: JobError) -> Refusal {
             log(what, e);
             Refusal::Busy
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slate_takes_an_arm_that_does_nothing_else() {
+        let free = standing(&Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::ZERO, rot: DQuat::IDENTITY });
+        assert!(has_arm_free(&free));
+        assert!(has_arm_free(&FootState { stance: Stance::Float, ..free }));
+        for stance in [Stance::Swim, Stance::Climb, Stance::Seated] {
+            assert!(!has_arm_free(&FootState { stance, ..free }), "{stance:?}");
+        }
+        assert!(!has_arm_free(&FootState { carrying: Some(EntityId(3)), ..free }));
+        assert!(!has_arm_free(&FootState { stance: Stance::Float, holding: true, ..free }));
     }
 }
