@@ -62,6 +62,7 @@ def flat(pt, a, z0, z1, w, d):
 class Decks:
     def __init__(self, ship):
         self.ship, self.ins, self.doors, self.bays, self.kept, self.fires = ship, ship.inside, [], [], [], set()
+        self.behind = ship.part("walls_behind", where="inside") if ship.name == "patience_wreck" else None   # a wall is one face, and sunlight through the torn hull does not see it from behind
 
     def door(self, name, x, y, z, normal, w, h, joins, airtight=False, leaf=True, slide=1, thick=0.0):
         """thick: how much further off the walls stand on both sides."""
@@ -128,6 +129,9 @@ class Decks:
             quad = lambda q, m: ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], m)
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+wins+opens):
                 quad([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)], wall)
+                if self.behind:
+                    q = [pt(u0, v0, -.08), pt(u0, v1, -.08), pt(u1, v1, -.08), pt(u1, v0, -.08)]
+                    self.behind.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], "darkmetal")
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+opens):
                 c = pt((u0+u1)/2, (v0+v1)/2, -WALL/2)
                 ship.solid(c, (WALL, u1-u0, v1-v0) if axis == "x" else (u1-u0, WALL, v1-v0))
@@ -170,6 +174,8 @@ class Decks:
                 ship.solid(((u0+u1)/2, (v0+v1)/2, z0-.1), (u1-u0+.04, v1-v0+.04, .2), kind="floor")
         for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), ceil_holes):
             ins.add([(u0, v1, z1), (u1, v1, z1), (u1, v0, z1), (u0, v0, z1)], [(0, 1, 2, 3)], ceil)
+            if self.behind:
+                self.behind.add([(u0, v0, z1+.03), (u1, v0, z1+.03), (u1, v1, z1+.03), (u0, v1, z1+.03)], [(0, 1, 2, 3)], "darkmetal")
         for u0, u1, v0, v1 in walk:                              # slatted strip in a frame
             ins.join(P.box(u1-u0, v1-v0, .02, "grate", 0, ((u0+u1)/2, (v0+v1)/2, z0+.01)))
             for sx, sy, cx, cy in ((.04, v1-v0, u0, (v0+v1)/2), (.04, v1-v0, u1, (v0+v1)/2), (u1-u0+.04, .04, (u0+u1)/2, v0), (u1-u0+.04, .04, (u0+u1)/2, v1)):
