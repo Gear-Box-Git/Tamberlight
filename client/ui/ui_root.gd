@@ -54,6 +54,7 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
+var keyboard: UiKeyboard ## keys on the screen, for a controller or stick
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
 var _next_by := 0 ## When to stop waiting for the second burn of a course that goes round a moon.
@@ -123,9 +124,14 @@ func _ready() -> void:
 	fight.avoid = hud.blocks
 	add_child(fight)
 	add_child(hud)
+	keyboard = UiKeyboard.make(controls, sound)
 	hud.chat_open.connect(func(on: bool) -> void:
 		_chatting = on
-		_settle())
+		_settle()
+		if not on:
+			keyboard.close()
+		elif controls.device != "keys":
+			keyboard.open(hud.chat.edit))
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -136,6 +142,7 @@ func _ready() -> void:
 	add_child(_backdrop)
 	state.changed.connect(_on_state)
 	link.told.connect(_on_told)
+	add_child(keyboard) # last, so that it hears presses first
 	link.ended.connect(func(reason: String) -> void:
 		if _joining and reason != "" and not state.connected:
 			join_failed(reason))
@@ -172,6 +179,9 @@ func _process(dt: float) -> void:
 	_ask_first_look()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
+		return
+	if keyboard.took_the_press():
+		controls.typing = controls.typing or keyboard.is_open()
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
 		return
@@ -537,6 +547,7 @@ func _show(name: String, page: String) -> void:
 	elif screen.has_method("first_ask") and state.connected:
 		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
+	move_child(keyboard, -1)
 	if name == "settings" and page != "":
 		screen.open_page(page)
 	if not _untold.is_empty():
@@ -545,6 +556,7 @@ func _show(name: String, page: String) -> void:
 
 
 func _drop() -> void:
+	keyboard.close()
 	if screen is UiWristFlat:
 		_wrist_page = screen.apps.app
 	if screen != null:

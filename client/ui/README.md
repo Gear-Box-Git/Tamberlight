@@ -45,6 +45,10 @@ While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job
 
 `UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. `gunner_input(dt)` does the same for somebody at a turret, whose context is `gunner`. Set `floating` while the player has no weight, so that they can turn all the way over.
 
+## Typing with a controller or stick
+
+`UiKeyboard` (`widgets/ui_keyboard.gd`) is keys on the screen. `UiRoot` adds one, so every `LineEdit` under it has it with nothing to do: accept on a field with a controller or flight stick brings it up, and the chat button opens chat with it up. It types into the field as a keyboard would (`max_length`, `text_changed`), Done emits `text_submitted`, cancel closes only the keys, and a real keyboard puts it away. Four directions and accept reach every key; a controller also has X delete, Y space, LB Shift and Menu done. Give a field that is built anew the same `key` meta, so the keys carry on into the new one.
+
 ## Models
 
 - Your ships: `UiShipsScreen` asks `{"type": "Ships", "value": "List"}` and shows the answer from `UiState.fleet`, whose shape is `ShipNews::Yours` in `crates/tl-core/src/calls.rs`. A ship desk also hands it `pump`, the request that fills the tank.
@@ -79,7 +83,6 @@ A third argument to the capture sets text size, such as `2.0`.
 
 ## Known gaps
 
-- No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
 - News on the wrist device lists the events that are on (`UiState.news`, from `crates/tl-client/src/events.rs`). Their announcements are only written, not spoken.
 - Friends, Law and Gear are left out of the wrist device's tabs while the server has them switched off.
