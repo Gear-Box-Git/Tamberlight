@@ -81,6 +81,9 @@ func _run() -> void:
 	expect(offer(hands, full, -1, door + Vector3(0, 0, 1), door), ["Put down", "Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Petra Kaplan"])
+	# Of two in a story, whoever it waits for, even when the other stands a step nearer.
+	passing.all = [{"at": door + Vector3(0.2, 0, 0.1), "name": "Ines Marrow", "who": "ines"}, {"at": door + Vector3(-0.3, 0, -0.7), "name": "Sefa Marrow", "who": "sefa", "awaited": true}]
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Sefa Marrow"])
 	hands.scene = null
 	passing.free()
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])

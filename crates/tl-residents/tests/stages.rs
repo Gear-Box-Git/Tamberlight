@@ -32,6 +32,13 @@ fn every_place_is_in_the_world() {
     assert_eq!(stages.missing(world), Vec::<String>::new());
 }
 
+/// A hangar opens only to whoever has a ship of its size in it, so nobody in a story waits in one.
+#[test]
+fn nobody_in_a_story_waits_in_a_hangar() {
+    let wrong: Vec<String> = ALL.2.spots().filter(|(_, s)| matches!(&s.near, Near::Place(p) if p.contains("hangar"))).map(|(what, _)| what).collect();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
 /// One step of the search, metres. Longer steps miss a cabin door, which leaves 0.39 m for somebody's middle.
 const STEP: f64 = 0.3;
 /// Room a person needs round their middle, metres.

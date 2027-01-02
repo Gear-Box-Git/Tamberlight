@@ -7,12 +7,24 @@ use tl_core::person::Stance;
 use tl_core::{Pose, Tick};
 use tl_foot::{FootInput, FootState};
 use tl_net::{Correction, Predictor, Smoother};
+use tl_sim::tram::ride;
 use tl_sim::{people_agree, step_person, AllDoors, Around};
 use tl_world::World;
 
+/// A tick and what was held in it. After a stall the ticks between `after` and it were left out.
+type Step = (Tick, Tick, FootInput);
+
+fn step(s: &mut FootState, i: &Step, world: &World, near: &Nearby) {
+    if i.0 .0 > i.1 .0 + 1 {
+        ride(s, i.1, Tick(i.0 .0 - 1));
+    }
+    step_person(s, &i.2, &near.at(world, i.0));
+}
+
 pub struct Walker {
     world: World,
-    predictor: Predictor<FootState, (Tick, FootInput)>,
+    predictor: Predictor<FootState, Step>,
+    last: Option<Tick>,
     smoother: Smoother,
 }
 
@@ -32,7 +44,7 @@ impl Nearby<'_> {
 
 impl Walker {
     pub fn new(state: FootState) -> Self {
-        Self { world: World::current(), predictor: Predictor::new(state), smoother: Smoother::default() }
+        Self { world: World::current(), predictor: Predictor::new(state), last: None, smoother: Smoother::default() }
     }
 
     pub fn state(&self) -> &FootState {
@@ -41,14 +53,15 @@ impl Walker {
 
     pub fn predict(&mut self, tick: Tick, input: FootInput, near: &Nearby) {
         let world = &self.world;
-        self.predictor.predict(tick, (tick, input), |s, i| step_person(s, &i.1, &near.at(world, i.0)));
+        let after = self.last.replace(tick).unwrap_or(Tick(tick.0.saturating_sub(1)));
+        self.predictor.predict(tick, (tick, after, input), |s, i| step(s, i, world, near));
     }
 
     /// Returns how far off the guess was now, in metres, if it was wrong.
     pub fn correct(&mut self, tick: Tick, truth: FootState, near: &Nearby) -> Option<f64> {
         let old = self.state().pose();
         let world = &self.world;
-        let done = self.predictor.correct(tick, truth, people_agree, |s, i| step_person(s, &i.1, &near.at(world, i.0)));
+        let done = self.predictor.correct(tick, truth, people_agree, |s, i| step(s, i, world, near));
         if done == Correction::None {
             return None;
         }
@@ -99,6 +112,8 @@ mod tests {
     use glam::DQuat;
     use tl_core::msg::{EntityKind, EntityState, ToClient};
     use tl_core::{EntityId, FrameId, Velocity, TICK_DT};
+    use tl_sim::tram::line;
+    use tl_world::body::VANTRY;
 
     /// Someone walks forward in the Tern's hold while the ship flies, and is pushed once.
     #[test]
@@ -139,5 +154,21 @@ mod tests {
         }
         assert!(truth.pos.distance(start) > 2.0, "did not walk: {}", truth.pos);
         assert!(me.state().pos.distance(truth.pos) < 0.02);
+    }
+
+    /// The game stalls for a second while the player rides in a tram, and leaves ticks out.
+    #[test]
+    fn a_stall_leaves_nobody_behind_the_tram() {
+        let (doors, view) = (AllDoors::default(), View::default());
+        let near = Nearby { doors: &doors, ships: &Ships::default(), crates: &Crates::default(), view: &view };
+        let begin = Tick(1500); // under way from the port
+        let car = line().car(0, begin);
+        let start = FootState::new(FrameId::Body(VANTRY), car.floor(0.5, 0.2), DVec3::Y, 0.0);
+        let mut me = Walker::new(start);
+        for t in (1501..1530).chain(1560..1590) {
+            me.predict(Tick(t), FootInput::default(), &near);
+            let at = line().car(0, Tick(t)).local(me.state().pos);
+            assert!((at.x - 0.5).abs() < 0.05 && (at.z - 0.2).abs() < 0.05, "at {at:.2} in the car at {t}");
+        }
     }
 }
