@@ -41,6 +41,10 @@ def furnish(p, m, o, t):
         for x in (-3.65, 1.62):
             pb.stool_table(m, r.o + [x + 0.02, 0, 3.55], 0, 0.24, 0.52)
             pb.jug(m, r.o + [x + 0.06, 0.52, 3.6], 30, "#C9C2B4")
+        r.herbs("w", -3.0, 2, 1, 20 if quiet else 24)        # what the clinic grows its medicines from
+        r.herbs("n", -3.1, 3, 1, 27 if quiet else 30)
+        r.fix(pb.reading_shelf, "e", 0.75, 1.52, 3 if quiet else 4)
+        r.fix(pb.sampler, "e", 2.3, 1.72, 2 if quiet else 4)
         p.put("bw_rug", r.o + [0, 0, -1.3], 0)
         plant(3.4, -3.4, 3 if quiet else 1)
     elif t == "COME IN":
@@ -50,6 +54,10 @@ def furnish(p, m, o, t):
         r.quilt("e", 2.75, 1.98, 1.5, 1.3, 1)
         r.fix(pb.clock, "n", -3.1, 2.3, hour=9, minute=40)
         p.put("bw_rug", r.o + [0, 0, -1.6], 0)
+        r.herbs("e", -2.35, 4, 1, 33, 1.86)
+        r.fix(pb.reading_shelf, "w", 1.9, 1.52, 5)
+        r.fix(pb.sampler, "n", 3.1, 1.72, 5)
+        r.fix(pb.sampler, "w", -2.45, 1.72, 1)
         plant(-3.4, -3.4, 2)
         plant(3.45, 3.4, 4)
     elif t == "SURGERY":
@@ -59,21 +67,35 @@ def furnish(p, m, o, t):
         r.sheet("w", -0.4, "vantry", "v_clinic")
         r.fix(pb.wall_strip, "w", 1.7, 2.3, 1.4)
         r.put("bw_shelves_low", "e", -2.0)
+        for a in (0.4, 1.64):
+            r.put("pr_locker", "e", a, 0.25)
+        r.herbs("e", 3.05, 2, 1, 55)
+        r.board("s", 2.6, ("b_listen", "b_birth", "b_lamp"))
+        r.put("bw_hooks_2", "s", -2.7, 0.04)
+        r.herbs("w", -2.6, 3, 1, 37)
+        r.sheet("n", -3.1, "burrow", "b_year")
         r.fix(pb.folded, "e", -2.0, 1.4, 0.4, 0.3, 4, ("#DCE4DE", "#8FB0A4", "#DCE4DE", "#8FB0A4"), off=0.25)
     elif t == "MEDICINES":
         r.boards("wens", SAGE)
         r.put("bw_bench_2", "e", -1.3, 0.24)
         r.board("e", -1.3, ("b_listen", "b_lamp", "b_find"))
         r.put("bw_dresser", "e", 1.6)
+        r.put("bw_shelves_low_b", "w", 0.0)
         r.fix(pb.clock, "n", 3.1, 2.3, hour=11)
         r.quilt("w", -2.6, 1.98, 1.5, 1.3, 3)
         p.put("bw_rug", r.o + [0, 0, -1.8], 0)
+        r.herbs("w", 2.45, 4, 2, 40, 1.98)
+        r.herbs("e", 3.1, 2, 1, 48)
+        r.fix(pb.reading_shelf, "e", -3.1, 1.52, 6)
+        r.fix(pb.sampler, "n", -3.1, 1.72, 3)
         plant(-3.4, -3.4, 5)
     elif small:
         r.boards("wen", OCHRE if t == "GUESTS" else ROSE, 1.9, 0.98)
         r.quilt("w", 0.95, 1.9, 1.4, 1.2, 1 if t == "GUESTS" else 3)
         r.put("bw_hooks_2", "e", 0.6, 0.04)
         r.fix(pb.clock, "n", 2.45, 2.1, hour=6)
+        r.fix(pb.sampler, "w", -2.05, 1.72, 4 if t == "GUESTS" else 1)
+        r.fix(pb.reading_shelf, "e", -1.5, 1.52, 7 if t == "GUESTS" else 8)
         r.sheet("n", -2.5, "burrow", "b_map" if t == "GUESTS" else "b_cards")
     else:
         r.boards("wen", OCHRE)
@@ -82,6 +104,9 @@ def furnish(p, m, o, t):
         r.put("bw_shelves_home", "e", -2.3)
         r.board("w", -2.5, ("b_soup", "b_wed", "b_year", "b_cards", "b_miner", "b_ore"), 1.8)
         r.fix(pb.clock, "n", 3.1, 2.3, hour=4)
+        r.fix(pb.reading_shelf, "w", 1.85, 1.52, 9)
+        r.herbs("e", 2.5, 3, 1, 52)
+        r.fix(pb.sampler, "n", -3.1, 1.72, 0)
         plant(-3.4, 2.3, 6)
 
 
@@ -236,14 +261,11 @@ def build():
             elif t == "SURGERY":
                 put("bw_theatre", 0, 0.6, 0)
                 put("bw_shelves_clinic", 0, 3.95, 180)
-                put("pr_locker", 3.75, 0.4, -90)
-                put("pr_locker", 3.75, 1.64, -90)
                 put("bw_curtain", -2.2, -1.2, 40)
                 p.light(o + [0, 2.1, 0.7], "#F4F6FF", 5, 4, spot=50, aim=(0, -1, 0), far=40)
             elif t == "MEDICINES":
                 for dx in (-2.55, 0, 2.55):
                     put("bw_shelves_clinic", dx, 3.95, 180)
-                put("bw_shelves_low_b", -3.95, 0, 90)
                 put("bw_counter_2", 0, 0.6, 180)
             else:
                 put("bw_range_3", 0, 3.97, 180)
