@@ -34,7 +34,7 @@ const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"),
 const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.070, 0.088, 0.120), 4: Vector3(0.173, 0.216, 0.300)}
 ## By day, sunny slopes light the shade beside them. Oru's thick air does that by itself. A low Sun still shines
 ## straight on a cliff, so this does not fade with it until it sets.
-const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.28, 0.26, 0.24)}
+const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.50, 0.465, 0.43)}
 const STARLIGHT_TOP := 30000.0
 const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
 const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
