@@ -3,7 +3,7 @@ import contextlib, io, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-import touches, train
+import art_tests, touches, train
 
 CODE = "pub const PROTOCOL: u32 = {};\nfn a() {{}}\n"
 
@@ -288,6 +288,15 @@ class Areas(unittest.TestCase):
         text = Path(__file__).parents[2].joinpath(".github/workflows/long-tests.yml").read_text(encoding="utf-8")
         for job in train.LONG:
             self.assertIn(f"\n  {job}:\n", text)
+
+    def test_the_parts_of_the_art_tests_leave_nothing_out(self):
+        found = {("art/places", ".", str(n)): ["t"] * n for n in range(1, 8)}
+        parts = [art_tests.part_of(found, f"{k}/2") for k in (1, 2)]
+        self.assertEqual(sorted(s for p in parts for s in p), sorted(found))
+        ci = self.ROOT.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
+        listed = re.search(r"^  art:.*?part: \[(.*?)\]", ci, re.M | re.S)[1].split(", ")
+        self.assertEqual(listed, [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)])
+        self.assertEqual(train.area("check / art (1/2)"), touches.AREAS["art"])
 
     def test_every_long_job_has_an_area(self):
         jobs = re.findall(r"^  (\w+):\n    needs: changes", (self.ROOT / ".github/workflows/ci.yml").read_text("utf-8"), re.M)
