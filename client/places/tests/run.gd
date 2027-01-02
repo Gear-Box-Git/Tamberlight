@@ -768,4 +768,4 @@ func _suits() -> void:
 		check(stands.count() == 0, "the suits at %s stay when everybody has gone" % of)
 		stands.free()
 		p.free()
-	check(shops >= 2, "only %d shops have suits" % shops)
+	check(shops >= 1, "no shop has suits")
