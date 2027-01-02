@@ -31,7 +31,8 @@ env:
   STOP_EARLY: ${{ inputs.base }}
 # A pull request by itself gets only the quick `budget` job: train.yml runs all the rest on everything that is about
 # to land, once, before main moves. Label it `check` to have the long jobs run on it alone, those that the change can
-# affect. They then run three at a time, as GitHub gives 20 machines at once and a group takes 12 of them. Changes to the workflows always get them, as they are merged by hand.
+# affect. They then run two of a kind at a time, as GitHub gives 20 machines at once and a group takes 13 of them.
+# Changes to the workflows always get them, as they are merged by hand.
 # A group runs only what its changes can affect, which tools/build/touches.py knows.
 # On main everything always runs, except that what the train ran a moment ago is not repeated. Caches are written only on main, so pull requests don't push them out.
 jobs:
@@ -75,7 +76,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: ${{ inputs.base != '' }}
-      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '1' || '20') }}
+      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '2' || '20') }}
       matrix:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: ${{ fromJSON(inputs.ref && '["bots --part 1/2", "bots --part 2/2", "server --part 1/2", "server --part 2/2", "rest"]' || '["bots", "server", "rest"]') }}
@@ -126,12 +127,12 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: ${{ inputs.base != '' }}
-      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '1' || '20') }}
+      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '2' || '20') }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
-        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still"]' || '["live", "still"]') }}
+        part: ${{ fromJSON(inputs.ref && '["live1", "live2", "still1", "still2"]' || '["live", "still"]') }}
         # A group leaves what needs no server to main on Windows: it is the same there, and would take longest of all.
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || inputs.ref && '[{"os":"windows-latest","part":"still"}]' || '[]') }}
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || inputs.ref && '[{"os":"windows-latest","part":"still1"},{"os":"windows-latest","part":"still2"}]' || '[]') }}
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
@@ -222,7 +223,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: ${{ inputs.base != '' }}
-      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '1' || '20') }}
+      max-parallel: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.ref && '2' || '20') }}
       matrix:
         part: [1/2, 2/2]
     outputs: { failed: "${{ steps.tests.outputs.failed }}" }
