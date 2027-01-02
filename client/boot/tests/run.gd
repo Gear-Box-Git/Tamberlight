@@ -719,6 +719,12 @@ func _run() -> void:
 			told.append(away)
 			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
 	expect(told, [0.3, 0.9, 1.5])
+	# One put down short of the square lies there and is not handed over. Nothing led back to it.
+	st.jobs[0]["cargo"] = "Medicine"
+	all.crates[3] = freight
+	all.nodes[3].global_position = vantry.global_transform * Vector3(67, 0, 1.7)
+	expect(guide.markers(st, all, vantry.global_transform * Vector3(60, 0, 2), -1, false)[0]["name"], "Medicine")
+	all.crates.erase(3)
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
