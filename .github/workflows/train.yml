@@ -10,12 +10,30 @@ on:
         description: Numbers of the pull requests to take, with spaces between. Leave empty for all with the label.
 permissions:
   contents: read
-# One at a time. Whoever comes meanwhile waits for the next. Other labels stay out of the queue: they would push it aside.
+# One at a time, and one more can wait. A label stays out of this queue, because GitHub lets whoever comes last push aside
+# the one that waits. It only starts a group if none waits already.
 concurrency:
-  group: train${{ github.event_name == 'pull_request' && github.event.label.name != 'land' && github.run_id || '' }}
+  group: train${{ github.event_name == 'pull_request' && github.run_id || '' }}
 jobs:
+  wake:
+    if: github.event_name == 'pull_request' && github.event.label.name == 'land'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # Always main's own script, never that of a pull request.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          filter: blob:none
+          sparse-checkout: tools/build
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/build/train.py wake
   join:
-    if: github.event_name != 'pull_request' || github.event.label.name == 'land'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
