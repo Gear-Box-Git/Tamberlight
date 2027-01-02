@@ -12,6 +12,9 @@ const SHORT_POSES := ["stand", "run_a", "crouch", "aim"]
 const SETS := ["harrow_light", "harrow_medium", "harrow_heavy", "ostrell_light", "ostrell_medium", "ostrell_heavy", "ostrell_powered",
 	"reefwright_light", "reefwright_medium", "reefwright_heavy", "calloway_light", "calloway_medium", "calloway_heavy",
 	"dray_light", "dray_medium", "dray_heavy"]
+## The sets that reach furthest sideways at the shoulders, by HeadRoom.
+const WIDEST_HELMET := "calloway_heavy"
+const WIDEST_CHEST := "harrow_heavy"
 
 var _short := false
 
@@ -158,13 +161,33 @@ func _origin(skeleton: Skeleton3D, bone: String) -> Vector3:
 	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
 
 
+## What else may be on, as far as it moves the shoulder plates: nothing, each helmet (h:), each chest (c:), and
+## each of those beside the widest of the other (b:chest:helmet), which pushes the plates furthest.
+func _outfits() -> Array:
+	var out: Array = [""]
+	for set_name: String in SETS.filter(func(n: String) -> bool: return n != "ostrell_powered"):
+		out.append_array(["h:" + set_name, "c:" + set_name, "b:%s:%s" % [set_name, WIDEST_HELMET], "b:%s:%s" % [WIDEST_CHEST, set_name]])
+	out.append_array(["h:ostrell_powered", "c:ostrell_powered", "b:ostrell_powered:ostrell_powered"])
+	return out
+
+
 ## Every bone, the knee plates, the hoses' swing, and the shoulder plates of every set beside every helmet.
 func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 	var bones := {}
 	for i in skeleton.get_bone_count():
 		bones[skeleton.get_bone_name(i)] = _flat(skeleton.get_bone_global_pose(i))
 	var out := {"bones": bones}
-	var hats := {}
+	# Every helmet and chest is put on once, and then the plates are shown one outfit at a time.
+	var worn: Array[Node3D] = []
+	var rooms := {"": []}
+	for slot: String in ["helmet", "chest"]:
+		for set_name: String in SETS:
+			var before := HeadRoom.of(skeleton).size()
+			worn.append_array(_wear(skeleton, body, set_name, slot))
+			rooms["%s:%s" % [slot[0], set_name]] = HeadRoom.of(skeleton).slice(before)
+	for key: String in _outfits():
+		if key.begins_with("b:"):
+			rooms[key] = rooms["h:" + key.get_slice(":", 2)] + rooms["c:" + key.get_slice(":", 1)]
 	var caps := {}
 	var plain := {}
 	for arms: String in SETS:
@@ -174,26 +197,27 @@ func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 			if h.get_child(0) is ShoulderCap:
 				own.append(h.get_child(0))
 		var by := {}
-		for helmet: String in [""] + SETS:
-			var hat := _wear(skeleton, body, helmet, "helmet") if helmet else ([] as Array[Node3D])
+		for key: String in _outfits():
+			skeleton.set_meta(HeadRoom.NAME, rooms[key])
 			for cap: ShoulderCap in own:
-				var side := "shoulder_r" if cap._skeleton.get_bone_name(cap._bone).ends_with("_r") else "shoulder_l"
+				var side := "shoulder_r" if skeleton.get_bone_name(cap._bone).ends_with("_r") else "shoulder_l"
 				cap._new = true
 				cap._rooms = []
 				cap.step(1.0)
 				var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(cap._bone))
 				var now := _flat(parent * cap.transform)
-				if helmet == "":
+				if key == "":
 					plain[side] = now
-				elif not _same(now, plain[side]):
-					if not by.has(helmet):
-						by[helmet] = {}
-					by[helmet][side] = now
-			for h in hat:
-				h.free()
+				else:
+					if not by.has(key):
+						by[key] = {}
+					by[key][side] = now
 		caps[arms] = by
 		for h in held:
 			h.free()
+	for h in worn:
+		h.free()
+	skeleton.remove_meta(HeadRoom.NAME)
 	out["plain"] = plain
 	out["caps"] = caps
 	var legs := _wear(skeleton, body, "dray_medium", "legs")

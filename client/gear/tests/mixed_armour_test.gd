@@ -4,7 +4,7 @@
 extends SceneTree
 
 const STEP := 1.0 / 60
-## Metres a point of the plate may be deeper in a helmet than when the arms hang.
+## Metres a point of the plate may be inside a helmet or a collar.
 const DEEP := 0.085
 ## Metres per frame that the speed of a plate's edge may change by, beyond what the shoulder under it does.
 const JUMP := 0.012
@@ -98,7 +98,7 @@ func _deepest(skeleton: Skeleton3D, cap: ShoulderCap, rooms: Array, at: Transfor
 	for room: HeadRoom in rooms:
 		var into := room.frame(skeleton, false)
 		for i in cap._corners.size():
-			worst = maxf(worst, room.depth(into * (at * cap._corners[i])).length() - cap._allowed[room][i])
+			worst = maxf(worst, room.depth(into * (at * cap._corners[i])).length())
 	return worst
 
 

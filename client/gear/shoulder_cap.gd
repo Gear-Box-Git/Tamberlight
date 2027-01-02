@@ -1,11 +1,12 @@
 ## Carries a shoulder plate. It follows the arm out to the side but only part of the way forward and up, so it
-## stays on top of the shoulder when aiming instead of standing on end. Beside a helmet or a collar it rocks aside.
+## stays on top of the shoulder when aiming instead of standing on end. Beside a helmet, a collar or a chest plate it
+## rocks aside.
 class_name ShoulderCap
 extends Node3D
 
-const FORWARD := 0.5
-const OUT := 0.9
-const MOST_OUT := 1.05 # radians
+const FORWARD := 0.35
+const OUT := 0.7
+const MOST_OUT := 0.7 # radians
 ## The most it makes way for a helmet: radians, and metres.
 const MOST_ROCK := 0.9
 const MOST_SLIDE := 0.09
@@ -14,7 +15,7 @@ const TRIES := 7
 const EASE := 0.035
 ## Metres from the camera within which anyone could see it.
 const NEAR := 25.0
-const CORNERS := 14
+const CORNERS := 24
 
 static var _shapes := {}
 
@@ -29,7 +30,6 @@ var _turn_goal := Vector3.ZERO
 var _slide_goal := Vector3.ZERO
 var _new := true
 var _frame := -1
-var _allowed := {} ## by room, how deep each corner is with the arms hanging, which is how they were made to fit
 
 
 ## `hang` turns an arm that hangs down into the skeleton's rest pose.
@@ -83,16 +83,7 @@ func _look_round() -> void:
 	if now == _rooms:
 		return
 	_rooms = now
-	_allowed.clear()
 	_new = true
-	var parent := _skeleton.get_bone_global_rest(_skeleton.get_bone_parent(_bone))
-	var rest := parent * Transform3D(parent.basis.orthonormalized().inverse() * _hang, _skeleton.get_bone_rest(_bone).origin)
-	for room: HeadRoom in _rooms:
-		var into := room.frame(_skeleton, true)
-		var each: PackedFloat32Array = []
-		for c in _corners:
-			each.append(room.depth(into * (rest * c)).length())
-		_allowed[room] = each
 
 
 func _make_way(at: Transform3D) -> Transform3D:
@@ -110,7 +101,7 @@ func _make_way(at: Transform3D) -> Transform3D:
 			for i in _corners.size():
 				var p := now * _corners[i]
 				var out := room.depth(into * p)
-				var deep: float = out.length() - _allowed[room][i]
+				var deep := out.length()
 				if deep > 0.0:
 					push += back * out.normalized() * deep
 					lever += (p - now.origin) * deep
