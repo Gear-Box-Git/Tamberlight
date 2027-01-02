@@ -512,7 +512,7 @@ def hangar_doors(ship, wreck):
             ship.moves(p, f"door_hangar_{tag}", slide=slide, axis="y")
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
-        ship.solid((s*43.6, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")   # over the whole depth of the wall, so that no shape made from the hull is left in the opening
+        ship.solid((s*44.0, mid, (zb+zt)/2), (1.8, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")   # over the whole depth of the wall, so that no shape made from the hull is left in the opening
         for z, kind in ((zb-.1, "floor"), (zt+.1, "wall")):      # the way through the side, round the leaves
             ship.solid((s*43, mid, z), (2.2, y1-y0+2, .2), kind=kind)
         for y in (y0-.1, y1+.1):
