@@ -381,6 +381,9 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Start the old generator"
 		"terminal" when p.get("moves", false) and p["name"].begins_with("term_power_"):
 			return "Throw the old switch"
+		"terminal" when p["name"].begins_with(TAXI_POST):
+			var due: int = Game.taxi_due(int(p["name"]))
+			return "" if due == 0 else "Call a taxi" if due < 0 else "A taxi lands in %d s" % due
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when p["name"] == "term_ship":
@@ -391,9 +394,6 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
-		"terminal" when p["name"].begins_with(TAXI_POST):
-			var due: int = Game.taxi_due(int(p["name"]))
-			return "" if due == 0 else "Call a taxi" if due < 0 else "A taxi lands in %d s" % due
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
