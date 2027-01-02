@@ -88,7 +88,7 @@ pub fn wind(view: &View, ship: Pose) -> Option<(f64, f64)> {
 pub fn cargo(ship: &ShipState, spec: &ShipSpec, crates: usize, room: usize) -> Value {
     // The nose is towards -Z.
     let off = -ship.cargo.at.z * ship.cargo.mass / ship.mass(spec) / (spec.size.x * OFF).max(1.0);
-    json!({ "crates": crates, "room": room.max(crates), "kg": ship.cargo.mass, "balance": off.clamp(-1.0, 1.0) })
+    json!({ "crates": crates, "room": room.max(crates), "kg": ship.cargo.mass.max(0.0), "balance": off.clamp(-1.0, 1.0) })
 }
 
 /// What the ship is made of and how it does, for as long as nothing knows better: where ship combat is on, its own

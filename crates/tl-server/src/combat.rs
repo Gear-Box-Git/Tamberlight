@@ -67,7 +67,7 @@ impl<S: Storage> Game<S> {
         if me.foot.frame != FrameId::Interior(ship) {
             return Err(Refusal::TooFar);
         }
-        if me.seat.is_some() || self.work.carried_by(who).is_some() {
+        if me.seat.is_some() || self.hands_full(who) {
             return Err(Refusal::Busy);
         }
         let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
@@ -83,12 +83,12 @@ impl<S: Storage> Game<S> {
         let FrameId::Interior(ship) = me.foot.frame else { return Err(Refusal::TooFar) };
         match ask {
             Ask::Target(Some(t)) if !me.known.contains(&t) => return Err(Refusal::Gone),
-            Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
+            Ask::Order(tl_systems::Order::Start(_) | tl_systems::Order::Take(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
             _ => {}
         }
         let (lent, owner) = self.ships.get(&ship).map(|s| (s.lent, s.owner)).ok_or(Refusal::Gone)?;
         // A student does not pay the bills of their mentor's ship.
-        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(owner, who) {
+        if matches!(ask, Ask::Repair | Ask::Tow | Ask::Refit(_)) && !self.may_take(owner, who) {
             return Err(Refusal::NotAllowed);
         }
         if matches!(ask, Ask::Tow) {
@@ -117,6 +117,7 @@ impl<S: Storage> Game<S> {
             }
             None => Ok(()),
             Some(bill @ Bill::Repair { price, .. }) => self.repair(who, tx, ship, bill, price),
+            Some(bill @ Bill::Refit { price, .. }) => self.refit(who, tx, ship, bill, price),
             Some(Bill::Tow { price, .. }) => {
                 // Moved first: a server that dies in between has towed for nothing, not charged for it.
                 self.bring_home(ship);

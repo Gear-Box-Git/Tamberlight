@@ -93,7 +93,7 @@ impl<S: Storage> Game<S> {
         for a in who {
             let p = self.people.get(a).ok_or(Refusal::Gone)?;
             let elsewhere = matches!(p.foot.frame, FrameId::Interior(ship) if !theirs(ship) || self.ships[&ship].lent);
-            if elsewhere || matches!(p.foot.frame, FrameId::Beside(_)) || self.work.carried_by(*a).is_some() {
+            if elsewhere || matches!(p.foot.frame, FrameId::Beside(_)) || self.hands_full(*a) {
                 return Err(Refusal::Busy);
             }
             // What lies, stands or is being made here cannot come along.
