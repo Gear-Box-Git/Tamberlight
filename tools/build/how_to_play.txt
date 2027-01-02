@@ -33,6 +33,12 @@ run to one of them, Picket 9. People live and work at every outpost, in shifts, 
 is up at any hour. At weather posts a screen tells when the next storm comes, and at relays
 one tells what is running short and what pays.
 
+You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
+a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:
+small ones cost a fine, and for the worst you are wanted. Then guards come on foot and patrol ships
+in space. Hold still and you are taken to the mine on Hale to work off your sentence, or pay the
+fines on the Law page. Nobody can fire a ship's guns close to Corrin or Vantry.
+
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,
 repair, get money, change the time of day, or start any way to play under "Try this".
@@ -77,7 +83,12 @@ On foot:
   F                 use doors, seats and crates
   R, G              strap a crate down in the ship, put it down
   Q, E              roll while floating; Z turns the suit's dampeners on or off
-  Left mouse, T     use the tool, change its head
+  Left mouse, T     use the tool or fire, next gun or tool head
+  Right mouse       aim
+  R, N              reload, single shots or automatic
+  1 2 3, I          draw or put away a gun, open your gear and backpack
+  J                 dress a wound or patch the suit
+  1 2 3 4           while the law has stopped you: pay, talk, say nothing, run
   Tab               raise the slate on your arm
   V, X              outside view, and over the other shoulder
   Middle mouse, wheel  look around, and closer or further off
