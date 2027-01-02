@@ -47,6 +47,10 @@ static func law(apps: UiWristApps) -> void:
 	else:
 		left.add_child(UiKit.fact("Marshals", str(r["rank"])))
 		left.add_child(apps._small("End your shift" if r["on_shift"] else "Start a shift", func() -> void: act.call("shift", not r["on_shift"]), "shift"))
+		for model: String in r.get("ships", []) if r["on_shift"] else []:
+			left.add_child(apps._small("Borrow a %s" % FightWords.PATROL_SHIPS.get(model, model), func() -> void: act.call("borrow", model), "borrow:" + model))
+		if r["on_shift"]:
+			left.add_child(UiKit.wrapped("At a port. It goes back when your shift ends.", "Quiet"))
 	var right := _wanted(apps, f.get("wanted", []), f.get("wanted_at", 0.0))
 	var both := UiKit.hbox(28)
 	apps._page.add_child(both)
