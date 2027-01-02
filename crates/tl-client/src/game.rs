@@ -622,7 +622,7 @@ impl Game {
         if let (Some(at), Some(v)) = (self.view.pose(id), self.view.motion(id)) {
             let three = |v: DVec3| varray![v.x, v.y, v.z];
             out.set("rot", &varray![at.rot.x, at.rot.y, at.rot.z, at.rot.w]);
-            out.set("vel", &vdict! { "linear": &three(v.linear), "angular": &three(v.angular) });
+            out.set("vel", &vdict! { "linear" => &three(v.linear), "angular" => &three(v.angular) });
         }
         out
     }

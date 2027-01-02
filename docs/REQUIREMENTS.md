@@ -317,10 +317,10 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [x] **ANI-002** **[STEP 1]** Swim and zero-g: strokes push back, head leads. _Accept:_ Tested at all speeds and directions. (step 1; #backwards; brief quality) _Evidence:_ `crates/tl-foot/src/anim/tests.rs`: `swimmers_go_head_first_and_push_water_back`, `floating_people_lean_towards_where_they_go`.
 - [ ] **ANI-003** **[STEP 1]** Model facing checked before any animation. _Accept:_ Every body, animal, vehicle, ship passes a forward-axis test. (step 1; #backwards; brief quality)
 - [ ] **ANI-004** **[STEP 1]** Start and end poses in order. _Accept:_ Sit starts standing; door starts shut. (step 1; #backwards)
-- [ ] **ANI-005** **[STEP 1]** Event order lists per action. _Accept:_ Old magazine leaves before new enters. (step 1; #backwards)
+- [x] **ANI-005** **[STEP 1]** Event order lists per action. _Accept:_ Old magazine leaves before new enters. (step 1; #backwards) _Test:_ `old_magazine_leaves_before_the_new_one_enters` in `crates/tl-gear/tests/shooting.rs`, and what is drawn in `client/gear/tests/gun_handling_test.gd`.
 - [ ] **ANI-006** **[STEP 1]** Independent second look at clips. _Accept:_ Reviewer describes clip without label; mismatch opens an issue. (step 1; #backwards)
 - [ ] **ANI-007** **[STEP 1]** No jumps, foot sliding, missed hands or clipping. _Accept:_ Each allowed transition tested at start, middle and end. (step 1; #testing; brief quality)
-- [ ] **ANI-008** **[STEP 1]** Deliberate reverse play only when marked. _Accept:_ Unmarked negative speed fails CI. (step 1; #backwards)
+- [x] **ANI-008** **[STEP 1]** Deliberate reverse play only when marked. _Accept:_ Unmarked negative speed fails CI. (step 1; #backwards) _Test:_ `test_the_client_passes` in `tools/check/anim/test_reverse.py`, over every client script.
 
 ## QAT: Testing and quality
 

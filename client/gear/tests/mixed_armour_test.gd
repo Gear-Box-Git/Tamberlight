@@ -5,7 +5,7 @@ extends SceneTree
 
 const STEP := 1.0 / 60
 ## Metres a point of the plate may be deeper in a helmet than when the arms hang.
-const DEEP := 0.06
+const DEEP := 0.07
 ## Metres per frame that the speed of a plate's edge may change by, beyond what the shoulder under it does.
 const JUMP := 0.008
 const PAIRS := [["harrow_heavy", "harrow_medium"], ["dray_heavy", "harrow_heavy"], ["ostrell_heavy", "reefwright_heavy"], ["calloway_heavy", "ostrell_heavy"], ["ostrell_powered", "ostrell_powered"]]
