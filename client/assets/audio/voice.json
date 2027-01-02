@@ -27,7 +27,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 7.732
+  "seconds": 7.84
  },
  "voice/fd_hangar": {
   "bus": "Speech",
@@ -67,7 +67,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 8.514
+  "seconds": 11.295
  },
  "voice/fd_sit": {
   "bus": "Speech",

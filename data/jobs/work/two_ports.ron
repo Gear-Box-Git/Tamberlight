@@ -45,13 +45,13 @@
         good: "core_ice", crates: 8, from: "corrin.freight", to: "vantry.pad",
         pay: 6000, deposit: 300, due_minutes: 40, late_loses: 60, damage_loses: 80, after: "first_delivery",
         steps: [
-            (goal: Load, title: "Carry 8 blocks aboard", hint: "They wait by the freight lift. Put the first ones at the front of the hold."),
-            (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "Choose Strap it down when you set a block on the deck."),
+            (goal: Load, title: "Load 8 blocks of ice", hint: "They wait by the freight lift. The dock crew carries them aboard while your ship stands here."),
+            (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "The dock crew straps down what it loads. If you carry one, choose Strap it down."),
             (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
             (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
             (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and follow the guide line."),
             (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
-            (goal: Deliver, title: "Set the ice down by the pad", hint: "Set all 8 down on the landing pad. The bar sends a cart."),
+            (goal: Deliver, title: "Hand over the ice", hint: "The dock crew puts all 8 down by the pads. The bar sends a cart."),
         ],
     ),
 
@@ -97,12 +97,12 @@
         good: "sample_cores", crates: 2, from: "vantry.clinic", to: "corrin.freight",
         pay: 2500, due_minutes: 60, late_loses: 20, damage_loses: 100, after: "first_delivery",
         steps: [
-            (goal: Load, title: "Carry both cases to your ship", hint: "They stand in the clinic, at the end of the street."),
+            (goal: Load, title: "Load both cases", hint: "They stand in the clinic. The dock crew brings them to your ship while she is on a pad."),
             (goal: Do(Stow, "sample_cores", 2), title: "Strap both cases down", hint: "Choose Strap it down when you set a case on the deck."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
             (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
             (goal: Land("corrin"), title: "Land at Corrin", hint: "Set her down softly. The cases feel every knock."),
-            (goal: Deliver, title: "Bring them to the freight lift", hint: "Set both cases down by the lift."),
+            (goal: Deliver, title: "Hand over both cases", hint: "The dock crew takes them to the freight lift."),
         ],
     ),
 
@@ -468,11 +468,11 @@
         steps: [
             (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the sealer on each cart until the last charge is gone."),
             (goal: Do(Cut, "panel", 4), title: "Cut out 4 panels", hint: "Change to the cutter. There are two panels in each cart."),
-            (goal: Load, title: "Load 2 crates", hint: "The pieces are packed and waiting by pad one. Carry them aboard and strap them down."),
+            (goal: Load, title: "Load 2 crates", hint: "The pieces are packed and waiting by pad one. The dock crew carries them aboard."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
             (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
             (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down softly. Circuits crack."),
-            (goal: Deliver, title: "Hand over the circuits", hint: "Carry both crates to the freight lift and put them down."),
+            (goal: Deliver, title: "Hand over the circuits", hint: "The dock crew takes both crates to the freight lift."),
         ],
     ),
     "salvage_two_fuel_wagons": (

@@ -16,6 +16,7 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 ## Rules the loader and tests enforce
 
 - A job with crates has a `good`, a number of `crates`, different `from` and `to`, and exactly one `Load` step followed later by one `Deliver` step. A job without crates has none of these.
+- In a place with a shop the dock crew loads and unloads a job's crates while the ship stands there, except for work that is `illegal`. Hints there do not tell people to carry.
 - `crates_at_step: n` makes the crates appear at `from` when step n (counting from 0) begins, for things found or made on the way. It may be at most the index of `Load`.
 - The last step is `Deliver`, or a `Do` that is not optional.
 - `Do(Verb, "target", count)`: the target is a tag from `setup`, a site, a good or a person (a file name in `data/characters`). Mishap targets follow the same rule.

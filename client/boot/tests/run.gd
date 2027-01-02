@@ -19,6 +19,7 @@ class Things:
 	var players := {}
 	var locks := {}
 	var unseen := {}
+	var loaders := {}
 	var prizes := {}
 
 
@@ -671,6 +672,12 @@ func _run() -> void:
 		return m[0]["name"] if m.size() == 1 and m[0]["distance"] > 0.0 else ""
 	expect(lead.call("Load", -1, false), "Medicine")
 	expect(lead.call("Load", -1, true), "Your ship")
+	# The dock crew carries it, so nobody is sent to the crate. One in your own hands still goes aboard.
+	all.loaders[9] = true
+	expect(lead.call("Load", -1, false), "Your ship")
+	expect(lead.call("Load", -1, true), "Your ship")
+	expect(lead.call("Deliver", -1, false), "Clinic")
+	all.loaders.erase(9)
 	expect(lead.call("Sit", -1, false), "Your ship")
 	expect(lead.call("Sit", 2, false), "Pilot's seat")
 	expect(lead.call("Deliver", -1, true), "Clinic")

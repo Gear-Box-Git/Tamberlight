@@ -12,7 +12,7 @@ const PAPERS: i64 = 400;
 
 /// Why goods are not somebody's to have.
 #[derive(Clone, Copy, PartialEq)]
-enum Hot {
+pub(super) enum Hot {
     /// The load of a job outside the law.
     Smuggled,
     /// A crate of someone who is neither a friend nor in their crew.
@@ -29,7 +29,7 @@ impl<S: Storage> Game<S> {
         [Place::Hands(who)].into_iter().chain(ships).collect()
     }
 
-    fn hot(&self, who: AccountId, item: ItemId) -> Option<Hot> {
+    pub(super) fn hot(&self, who: AccountId, item: ItemId) -> Option<Hot> {
         let friends = |owner| self.circles.as_ref().is_some_and(|c| c.ties(who, owner, self.now).linked);
         let ItemKind::Crate { job, .. } = &self.jobs.item(item)?.kind else { return None };
         match job {

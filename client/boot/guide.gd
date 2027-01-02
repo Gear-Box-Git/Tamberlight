@@ -139,6 +139,9 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 			return _board(entities, feet)
 		"Seam":
 			return _seam(entities, feet)
+		"Load" when not carrying and not entities.loaders.is_empty():
+			# It is being carried for you.
+			return _aboard(entities, feet, ship, me)
 		"Load":
 			return _hold(entities, feet, ship, me) if carrying else _crate(entities, feet, job, false)
 		"Enter":
@@ -154,6 +157,8 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 			if carrying:
 				var to := _drop(entities, feet, job)
 				return to.merged({"note": "put the crate down here"}) if to["position"].distance_to(feet) < HERE else to
+			if not entities.loaders.is_empty():
+				return _drop(entities, feet, job)
 			# Those handed over are gone, so one on the floor was put down in the wrong place.
 			var crate := _crate(entities, feet, job, true)
 			if crate.is_empty():

@@ -38,6 +38,9 @@ run to one of them, Picket 9. People live and work at every outpost, in shifts, 
 is up at any hour. At weather posts a screen tells when the next storm comes, and at relays
 one tells what is running short and what pays. Many have a desk that buys and sells, and
 many can repair your ship. Crates you buy wait beside the pad.
+Wherever there is such a desk, and at both ports, the dock crew carries the crates of your
+jobs between the dock and your ship, for nothing. You can still carry them yourself. They
+touch nothing that is smuggled, and nobody does it for you at False Bottom.
 The Harrow depot on Hale and the freight
 desk in Corrin's hall send your crates to each other. False Bottom, in the Grindstone, has
 a vault with three keys, and no law. Lie down in a bunk to wake there if you die near it.

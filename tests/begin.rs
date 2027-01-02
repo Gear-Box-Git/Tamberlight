@@ -7,7 +7,7 @@ use std::path::Path;
 use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, SimLink, Wire}};
 use tl_core::{calls::ShipAsk, msg::*, AccountId, FrameId, Pose, TxId};
 use tl_jobs::{Content, Goal};
-use tl_ledger::MemoryStorage;
+use tl_ledger::{MemoryStorage, Place};
 use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_sim::cabin::{cabin, ship_spec};
 
@@ -40,25 +40,15 @@ fn fly(start: &str) {
     }
     let inside = cabin(&s.ship).unwrap();
     let at = |pos| Pose { frame: FrameId::Interior(id), pos, rot: DQuat::IDENTITY };
-    // The courier's crate goes in the first place that takes it.
+    // The dock crew has begun to carry the courier's crate aboard while the time passed.
     if def.crates > 0 {
-        let out = g.take_out();
-        let box_id = out.iter().find_map(|(_, m)| if let ToClient::Spawn { id, kind: EntityKind::Crate { .. }, .. } = m { Some(*id) } else { None });
-        let box_id = box_id.or_else(|| (0..5_000).map(tl_core::EntityId).find(|id| g.crates().get(*id).is_some())).expect("a crate beside her");
-        let lies = g.crates().get(box_id).unwrap().pose;
-        g.move_person(ANN, Pose { pos: lies.pos + lies.rot * glam::DVec3::X * 1.2, ..lies });
-        for _ in 0..10 {
+        for _ in 0..120 * 30 {
+            if g.loaders().waiting() == 0 {
+                break;
+            }
             g.step(|_, _| Control::None);
         }
-        g.request(ANN, TxId(2), Action::PickUp { item: box_id }).unwrap();
-        g.move_person(ANN, at(inside.entries[0].pos.with_x(0.0).with_y(inside.crates[0].pos.y)));
-        for _ in 0..10 {
-            g.step(|_, _| Control::None);
-        }
-        g.request(ANN, TxId(3), Action::Place { pose: at(inside.crates[0].pos), strap: true }).unwrap();
-        for _ in 0..30 {
-            g.step(|_, _| Control::None);
-        }
+        assert!(g.jobs().jobs_of(ANN).next().unwrap().crates.iter().all(|c| g.jobs().ledger().holder(*c).unwrap().place == Place::Ship(item)), "{start}: the crate is not aboard");
     }
     g.move_person(ANN, at(inside.seat("seat_pilot").unwrap().pos));
     g.request(ANN, TxId(4), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap();

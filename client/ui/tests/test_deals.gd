@@ -115,6 +115,20 @@ func test_load_job_cargo() -> void:
 	_shut(s)
 
 
+## What a person could carry is taken by the dock crew as well, and the screen says that it costs nothing.
+func test_the_dock_crew_takes_light_crates() -> void:
+	var s := UiTradeScreen.new()
+	var deals := UiDemo.deals()
+	deals["shop"]["cargo"] = [{"item": "7", "name": "Medicine", "condition": 1.0, "aboard": true, "by_hand": true}]
+	var g: FakeGame = await _deal(s, deals)
+	s._pick_group(UiTradeScreen.CARGO)
+	_button(s, "Unload it").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["7"], "aboard": false}, "the crew is sent for")
+	var words := s.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	same(words.any(func(t: String) -> bool: return "free of charge" in t), true, "it is free")
+	_shut(s)
+
+
 func test_stall_and_order() -> void:
 	var s := UiTradeScreen.new()
 	var g: FakeGame = await _deal(s)
