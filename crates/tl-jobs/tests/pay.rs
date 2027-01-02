@@ -132,7 +132,16 @@ impl Sum {
 
 fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     let market = Market::new(MarketSpec::standard());
-    let port = |site: &str| if c.sites[site].station == "corrin" { "corrin_ring" } else { "vantry" };
+    let port = |site: &str| {
+        let station = c.sites[site].station.as_str();
+        // The shop at an outpost has what its town has.
+        let row = include_str!("../../../data/market/outposts.ron").lines().find(|l| l.contains(&format!("(outpost: \"{station}\"")));
+        match row.and_then(|l| l.split('"').nth(3)) {
+            Some(town) => town,
+            None if station == "corrin" => "corrin_ring",
+            None => "vantry",
+        }
+    };
     // A job that starts and ends at different ports is one flight. The next job can fly back.
     let across = c.sites[&d.from].station != c.sites[&d.to].station;
     // A typical run is good but not the best.

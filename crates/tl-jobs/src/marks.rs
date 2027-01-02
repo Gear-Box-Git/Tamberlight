@@ -96,6 +96,16 @@ pub enum Look {
     Person,
     /// Somebody lying there hurt.
     Hurt,
+    /// A case of goods or gear left standing, whose floor is at the point.
+    Crate,
+    /// A lamp on a post with a dish: what is set down, looked for or read.
+    Beacon,
+    /// A box on the wall or a stand with a dial and a lever, at chest height like the point itself.
+    Panel,
+    /// A piece of torn hull, about 2 m across.
+    Scrap,
+    /// A rock worth a look, knee high.
+    Rock,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
