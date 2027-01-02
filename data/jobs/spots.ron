@@ -334,4 +334,24 @@
         area: [Volume("pad_1"), Box((-10.0, -15.00, 59.0), (2.2, 1.6, 2.2))],
         crates: (-10.0, -16.50, 59.0),
     ),
+    // Hauling: loads that have to go indoors.
+    "ostrell_high_watch.top": (
+        place: "ostrell_high_watch",
+        area: [Box((3.3, 37.5, -4.5), (1.8, 1.6, 2.0))],
+        crates: (3.3, 36.0, -4.5),
+    ),
+    "reefwright_cowrie.beds": (
+        place: "reefwright_cowrie",
+        area: [Box((-0.6, 1.5, 1.6), (2.0, 1.6, 1.5))],
+        crates: (-0.6, 0.0, 1.6),
+    ),
+    "lantern_sunken_acre.garden": (
+        place: "lantern_sunken_acre",
+        area: [Box((0.0, 1.5, 10.0), (4.0, 1.6, 3.0))],
+        crates: (0.0, 0.0, 10.0),
+    ),
+    // Courier
+    "vantry.port": (place: "vantry", area: [Box((25.0, 1.5, -8.0), (1.8, 1.6, 1.8))], crates: (25.0, 0.0, -8.0)),
+    // Smuggling
+    "harrow_refinery.bunkhouse": (place: "harrow_refinery", area: [Volume("drop_bunkhouse"), Box((-32.0, 2.2, -4.8), (1.2, 1.2, 1.2))], drop: Some(Box((-32.0, 2.2, -4.8), (1.2, 1.2, 1.2))), crates: (-32.0, 1.2, -4.8)),
 }

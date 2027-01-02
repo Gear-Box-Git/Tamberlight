@@ -1,0 +1,208 @@
+// Investigation: clues spread over outposts, ships to tail, hidden things and whom to tell.
+{
+    "case_missing_tea": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("lantern_drum_two"), at: (0.0, 0.0, -30.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 0, by: Tool(Scan), near: At("lantern_drum_two"), at: (0.0, 0.0, 12.0), radius: 3.0, seconds: 3.0, look: Crate),
+        ],
+    ),
+    "case_overdue_wren": (
+        marks: [
+            (step: 0, by: Foot, near: At("slow_puncture"), at: (-15.0, 0.0, 18.0), radius: 3.0, seconds: 1.0, look: Scrap, hides: 12.0, tells: "A Wren's tail, torn off. There is nobody inside."),
+            (step: 1, by: Tool(Scan), near: At("slow_puncture"), at: (-12.0, 0.0, 12.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 1, by: Tool(Scan), near: At("slow_puncture"), at: (-9.0, 0.0, 18.0), radius: 3.0, seconds: 3.0, look: Scrap),
+        ],
+        choices: [
+            (step: 2, near: At("slow_puncture"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The tear was started with", "On the cut edge there is"], wrong: (Accuse, "innocent"), options: [
+                (name: "The owner", at: (9.0, 0.0, -15.0), look: Person, signs: ["a cutting torch", "green paint"]),
+                (name: "The fitter", at: (0.0, 0.0, -15.0), look: Person, signs: ["a cutting torch", "white grease"]),
+                (name: "The broker", at: (-9.0, 0.0, -15.0), look: Person, signs: ["a hand saw", "green paint"]),
+            ]),
+        ],
+    ),
+    "case_bitter_water": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("stack_greens"), at: (-9.0, 1.2, 3.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 0, by: Tool(Scan), near: At("stack_greens"), at: (9.0, 1.2, 3.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 2, by: Tool(Med), near: At("stack_greens"), at: (-6.0, 0.0, -6.0), radius: 3.0, seconds: 4.0, look: Hurt),
+            (step: 2, by: Tool(Med), near: At("stack_greens"), at: (6.0, 0.0, -6.0), radius: 3.0, seconds: 4.0, look: Hurt),
+            (step: 3, by: Tool(Scan), near: At("stack_greens"), at: (-21.0, 0.0, 3.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 3, by: Tool(Scan), near: At("stack_greens"), at: (21.0, 0.0, 3.0), radius: 3.0, seconds: 3.0, look: Crate),
+        ],
+        choices: [
+            (step: 1, near: At("stack_greens"), by: Tool(Patch), radius: 2.5, seconds: 5.0, clue_step: 0, clues: ["The bitter water", "It is strongest on the pipe from the"], wrong: (Hurt, "resident"), options: [
+                (name: "Fish tank", at: (15.0, 1.2, -3.0), look: Panel, signs: ["smells of fish", "fish end"]),
+                (name: "Farm tank", at: (0.0, 1.2, -3.0), look: Panel, signs: ["smells of soil", "middle"]),
+                (name: "Rain tank", at: (-15.0, 1.2, -3.0), look: Panel, signs: ["smells of soil", "rain end"]),
+            ]),
+            (step: 4, near: At("stack_greens"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 3, clues: ["The stuff on the glove is used by", "The prints on the tank are from gloves of"], wrong: (Accuse, "innocent"), options: [
+                (name: "The fish keeper", at: (-12.0, 0.0, -9.0), look: Person, signs: ["a fish keeper", "rubber"]),
+                (name: "The grower", at: (0.0, 0.0, -9.0), look: Person, signs: ["a grower", "leather"]),
+                (name: "The pump hand", at: (12.0, 0.0, -9.0), look: Person, signs: ["a grower", "rubber"]),
+            ]),
+        ],
+    ),
+    "case_saleroom_fake": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("reefwright_shell"), at: (-20.0, 0.0, -30.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 0, by: Tool(Scan), near: At("reefwright_shell"), at: (8.0, 0.0, -32.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 2, by: Tool(Scan), near: At("reefwright_shell"), at: (-12.0, 0.0, -30.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 2, by: Tool(Scan), near: At("reefwright_shell"), at: (2.0, 0.0, -30.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (step: 1, near: At("reefwright_shell"), by: Tool(Scan), radius: 3.0, seconds: 4.0, clue_step: 0, clues: ["The case notes call one shell", "Its colour in the notes is"], wrong: (Break, "shell"), options: [
+                (name: "Pale spiral shell", at: (-18.0, 0.0, -10.0), look: Rock, signs: ["too smooth", "pale"]),
+                (name: "Brown ribbed shell", at: (-8.0, 0.0, -8.0), look: Rock, signs: ["too smooth", "brown"]),
+                (name: "Pink fan shell", at: (6.0, 0.0, -8.0), look: Rock, signs: ["too heavy", "pale"]),
+            ]),
+            (step: 3, near: At("reefwright_shell"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 2, clues: ["The false entry was written with", "The false name ends in"], wrong: (Accuse, "innocent"), options: [
+                (name: "The carver", at: (-26.0, 0.0, -20.0), look: Person, signs: ["their left hand", "a blot"]),
+                (name: "The porter", at: (-32.0, 0.0, -14.0), look: Person, signs: ["their left hand", "a long tail"]),
+                (name: "The collector", at: (8.0, 0.0, -8.0), look: Person, signs: ["their right hand", "a blot"]),
+            ]),
+        ],
+        watch: (first: 0, last: 1, what: "steward", eyes: [(name: "Steward", near: At("reefwright_shell"), path: [(-12.0, 0.0, -20.0), (4.0, 0.0, -20.0)], speed: 1.0, sees: People, reach: 6.0, quiet: 2.0)]),
+    ),
+    "case_forged_chart": (
+        marks: [
+            (step: 0, by: Ship, near: At("ostrell_high_watch"), at: (0.0, 200.0, -600.0), radius: 80.0, seconds: 0.0, most: 70.0),
+            (step: 0, by: Ship, near: At("ostrell_high_watch"), at: (600.0, 260.0, 0.0), radius: 80.0, seconds: 0.0, most: 70.0, under: 400.0),
+            (step: 0, by: Ship, near: At("ostrell_high_watch"), at: (0.0, 260.0, 600.0), radius: 80.0, seconds: 0.0, most: 70.0, under: 400.0),
+            (step: 1, by: Foot, near: At("ostrell_high_watch"), at: (-18.0, 0.0, -33.0), radius: 2.5, seconds: 1.0, look: Beacon, hides: 10.0),
+            (step: 1, by: Foot, near: At("ostrell_high_watch"), at: (21.0, 0.0, -30.0), radius: 2.5, seconds: 1.0, look: Beacon, hides: 10.0),
+            (step: 1, by: Foot, near: At("ostrell_high_watch"), at: (-18.0, 0.0, -12.0), radius: 2.5, seconds: 1.0, look: Beacon, hides: 10.0),
+        ],
+        choices: [
+            (step: 2, near: At("ostrell_high_watch"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The peg holes were made with a bar that is", "The scrape in them left", "The chalk marks are"], wrong: (Accuse, "innocent"), options: [
+                (name: "The old surveyor", at: (-6.0, 0.0, -24.0), look: Person, signs: ["square", "iron", "red"]),
+                (name: "The young surveyor", at: (6.0, 0.0, -24.0), look: Person, signs: ["square", "brass", "blue"]),
+                (name: "The chart seller", at: (18.0, 0.0, -18.0), look: Person, signs: ["round", "brass", "red"]),
+            ]),
+        ],
+    ),
+    "case_loose_bolts": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("reefwright_fan"), at: (-21.0, 0.0, 12.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 0, by: Tool(Scan), near: At("reefwright_fan"), at: (0.0, 0.0, 18.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 0, by: Tool(Scan), near: At("reefwright_fan"), at: (15.0, 0.0, -6.0), radius: 3.0, seconds: 3.0, look: Scrap),
+        ],
+        watch: (first: 0, last: 1, what: "watchman", eyes: [(name: "Night watchman", near: At("reefwright_fan"), path: [(-12.0, 0.0, 6.0), (9.0, 0.0, 6.0)], speed: 1.0, sees: People, reach: 6.0, quiet: 2.5)]),
+    ),
+    "case_dark_beacon": (
+        marks: [
+            (step: 0, by: Ship, near: At("burrow_listener"), at: (-700.0, 150.0, -600.0), radius: 80.0, seconds: 0.0),
+            (step: 0, by: Ship, near: At("burrow_listener"), at: (0.0, 150.0, -600.0), radius: 80.0, seconds: 0.0),
+            (step: 0, by: Ship, near: At("burrow_listener"), at: (600.0, 150.0, -600.0), radius: 80.0, seconds: 0.0, tells: "Your log of the tender's route leads to the beacon above the Listener."),
+            (step: 1, by: Ship, near: At("burrow_listener"), at: (0.0, 250.0, 0.0), radius: 90.0, seconds: 8.0, quiet: true, most: 10.0),
+            (step: 2, by: Tool(Scan), near: At("burrow_listener"), at: (-12.0, 0.0, 7.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 2, by: Tool(Scan), near: At("burrow_listener"), at: (0.0, 0.0, 16.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 2, by: Tool(Scan), near: At("burrow_listener"), at: (9.0, 0.0, 7.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (step: 3, near: At("ostrell_bastion"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 2, clues: ["The order was sent", "It was sent", "It was signed with"], wrong: (Accuse, "innocent"), options: [
+                (name: "The duty officer", at: (-9.0, 0.0, -12.0), look: Person, signs: ["at night", "by hand", "a Bastion key"]),
+                (name: "The signal clerk", at: (0.0, 0.0, -18.0), look: Person, signs: ["at night", "from a ship", "a Bastion key"]),
+                (name: "The quartermaster", at: (9.0, 0.0, -12.0), look: Person, signs: ["at noon", "by hand", "a spare key"]),
+            ]),
+        ],
+        watch: (first: 0, last: 1, what: "grey_tender", eyes: [(name: "Grey tender", near: At("burrow_listener"), path: [(-900.0, 150.0, -900.0), (900.0, 150.0, -900.0)], speed: 25.0, sees: Ships, reach: 220.0, quiet: 80.0)]),
+    ),
+    "case_short_pay": (
+        marks: [
+            (step: 0, by: Foot, near: At("harrow_refinery"), at: (-34.0, 1.2, -6.0), radius: 2.0, seconds: 1.0, look: Crate, hides: 5.0),
+            (step: 0, by: Foot, near: At("harrow_refinery"), at: (-34.0, 1.2, 6.0), radius: 2.0, seconds: 1.0, look: Crate, hides: 5.0),
+            (step: 0, by: Foot, near: At("harrow_refinery"), at: (-26.0, 1.2, -8.0), radius: 2.0, seconds: 1.0, look: Crate, hides: 5.0),
+            (step: 1, by: Tool(Scan), near: At("harrow_refinery"), at: (-12.0, 1.2, -8.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 1, by: Tool(Scan), near: At("harrow_refinery"), at: (-24.0, 1.2, -8.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (step: 2, near: At("harrow_refinery"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The books differ on", "The changed figures are in"], wrong: (Accuse, "innocent"), options: [
+                (name: "The day clerk", at: (-30.0, 1.2, 4.0), look: Person, signs: ["the day shift", "green ink"]),
+                (name: "The night clerk", at: (-26.0, 1.2, 4.0), look: Person, signs: ["the night shift", "green ink"]),
+                (name: "The store clerk", at: (-22.0, 1.2, 6.0), look: Person, signs: ["the day shift", "black ink"]),
+            ]),
+            (step: 3, near: At("harrow_refinery"), by: Foot, radius: 2.0, seconds: 2.0, options: [
+                (name: "Tell the Yard Committee", at: (-30.0, 1.2, 0.0), look: Person, tells: "The Committee will read every line out to the shift.", thanks: [("yard_committee", 4), ("harrow", -3)]),
+                (name: "Tell the refinery office", at: (-18.0, 1.2, -4.0), look: Person, tells: "The office repays it quietly and asks you to say no more.", thanks: [("harrow", 4), ("yard_committee", -2)]),
+                (name: "Tell the marshals", at: (-32.0, 1.2, 8.0), look: Person, tells: "The marshals take a copy. It will be slow, and it will be fair.", thanks: [("marshals", 3)]),
+            ]),
+        ],
+        watch: (first: 1, last: 1, what: "night_guard", eyes: [(name: "Night guard", near: At("harrow_refinery"), path: [(-22.0, 1.2, 0.0), (-10.0, 1.2, 0.0)], speed: 1.0, sees: People, reach: 5.0, quiet: 2.0)]),
+    ),
+    "case_hale_breakout": (
+        marks: [
+            (step: 0, by: Foot, near: At("stack_pithead"), at: (-9.0, 0.0, -18.0), radius: 2.5, seconds: 1.0, look: Rock, hides: 8.0),
+            (step: 0, by: Foot, near: At("stack_pithead"), at: (3.0, 0.0, -9.0), radius: 2.5, seconds: 1.0, look: Rock, hides: 8.0),
+            (step: 0, by: Foot, near: At("stack_pithead"), at: (15.0, 0.0, 0.0), radius: 2.5, seconds: 1.0, look: Rock, hides: 8.0),
+            (step: 2, by: Tool(Med), near: At("stack_pithead"), at: (9.0, 0.0, -6.0), radius: 3.0, seconds: 6.0, look: Hurt),
+            (step: 3, by: Tool(Scan), near: At("stack_pithead"), at: (3.0, 0.0, -3.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 3, by: Tool(Scan), near: At("stack_pithead"), at: (12.0, 0.0, -9.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (step: 1, near: At("stack_pithead"), by: Foot, radius: 2.5, seconds: 2.0, clue_step: 0, clues: ["The tracks lead", "The boot that made them is", "Their stride is"], wrong: (Alarm, "runaway"), options: [
+                (name: "Lamp store", at: (15.0, 0.0, -15.0), look: Crate, signs: ["toward the lamps", "a small", "short"]),
+                (name: "Belt store", at: (21.0, 0.0, 9.0), look: Crate, signs: ["toward the belts", "a large", "long"]),
+                (name: "Fuel store", at: (-12.0, 0.0, 9.0), look: Crate, signs: ["toward the fuel tanks", "a small", "long"]),
+            ]),
+            (step: 4, near: At("stack_pithead"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 3, clues: ["The door was opened", "It was opened with"], wrong: (Accuse, "innocent"), options: [
+                (name: "The turnkey", at: (-6.0, 0.0, -3.0), look: Person, signs: ["before dawn", "a guard key"]),
+                (name: "The cook", at: (-6.0, 0.0, 6.0), look: Person, signs: ["before dawn", "a kitchen key"]),
+                (name: "The lamp keeper", at: (9.0, 0.0, 6.0), look: Person, signs: ["at midday", "a guard key"]),
+            ]),
+            (step: 5, near: At("stack_pithead"), by: Foot, radius: 2.0, seconds: 2.0, options: [
+                (name: "Hand them to the marshals", at: (-9.0, 0.0, 0.0), look: Person, tells: "Ilse has them under guard before your engines cool.", thanks: [("marshals", 3)]),
+                (name: "Take them to the clinic first", at: (-9.0, 0.0, -9.0), look: Person, tells: "The medics take them in. Ilse will wait, and she will remember it.", thanks: [("hale_prison", 3), ("marshals", -1)]),
+            ]),
+        ],
+        care: (what: "Their air", first: 0, last: 3, most_g: 4.0, jolt: 0.5, per_minute: 4.0, then: [(2, 0.5)], zero: (Lose, "runaway"), riders: 0),
+    ),
+    "case_patience_recorder": (
+        marks: [
+            (step: 0, by: Ship, near: At("the_patience"), at: (-500.0, 60.0, -320.0), radius: 80.0, seconds: 0.0, most: 60.0),
+            (step: 0, by: Ship, near: At("the_patience"), at: (-250.0, 40.0, -150.0), radius: 80.0, seconds: 0.0, most: 60.0),
+            (step: 1, by: Tool(Scan), near: At("the_patience"), at: (-9.0, -16.5, 36.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 1, by: Tool(Scan), near: At("the_patience"), at: (12.0, -16.5, 48.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 1, by: Tool(Scan), near: At("the_patience"), at: (-6.0, -16.5, 63.0), radius: 3.0, seconds: 3.0, look: Crate),
+            (step: 2, by: Foot, near: At("the_patience"), at: (12.0, -16.5, 69.0), radius: 2.0, seconds: 2.0, look: Crate, hides: 6.0, tells: "The backup still has the missing minutes."),
+            (step: 3, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+        ],
+        choices: [
+            (step: 4, near: At("ostrell_bastion"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The seals were opened by", "The tape was cut with", "The seals were signed"], wrong: (Accuse, "innocent"), options: [
+                (name: "The storeman", at: (-9.0, 0.0, -12.0), look: Person, signs: ["a left hand", "a thin blade", "before noon"]),
+                (name: "The courier", at: (0.0, 0.0, -18.0), look: Person, signs: ["a left hand", "shears", "after dark"]),
+                (name: "The archivist", at: (9.0, 0.0, -12.0), look: Person, signs: ["a right hand", "a thin blade", "after dark"]),
+            ]),
+        ],
+        care: (what: "The tape", first: 3, last: 4, most_g: 2.0, jolt: 1.5, knock: 4.0, zero: (Lose, "backup_tape"), riders: 0),
+        watch: (first: 0, last: 0, what: "salvage_picket", eyes: [(name: "Salvage picket", near: At("the_patience"), path: [(-800.0, 0.0, -600.0), (800.0, 0.0, -600.0)], speed: 30.0, sees: Ships, reach: 220.0, quiet: 80.0)]),
+    ),
+    "case_buried_warning": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: At("harrow_refinery"), at: (-6.0, 1.2, 0.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 0, by: Tool(Scan), near: At("harrow_refinery"), at: (-4.0, 1.2, 6.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 1, by: Tool(Cutter), near: At("harrow_refinery"), at: (-6.0, 1.2, 0.0), radius: 3.0, seconds: 8.0, look: Scrap),
+            (step: 2, by: Boarding, near: At("stackhouse"), at: (6.0, 0.0, 3.0), radius: 3.0, seconds: 1.5, look: Person, hides: 5.0, tells: "The engineer agrees to come if you fly softly."),
+            (step: 3, by: Foot, near: Aboard(Seat(0)), at: (0.0, 0.0, 0.0), radius: 1.5, seconds: 1.0),
+            (step: 4, by: Ship, near: At("lantern_high_table"), at: (-700.0, 120.0, -600.0), radius: 80.0, seconds: 0.0),
+            (step: 4, by: Ship, near: At("lantern_high_table"), at: (0.0, 120.0, -600.0), radius: 80.0, seconds: 0.0),
+            (step: 4, by: Ship, near: At("lantern_high_table"), at: (600.0, 120.0, -600.0), radius: 80.0, seconds: 0.0),
+            (step: 5, by: Tool(Scan), near: At("lantern_high_table"), at: (-12.0, 0.0, -9.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 5, by: Tool(Scan), near: At("lantern_high_table"), at: (0.0, 0.0, -12.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 5, by: Tool(Scan), near: At("lantern_high_table"), at: (12.0, 0.0, -9.0), radius: 3.0, seconds: 3.0, look: Panel),
+        ],
+        choices: [
+            (step: 6, near: At("lantern_high_table"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 5, clues: ["The warning was filed away", "The memo that buried it carries", "It was sent from"], wrong: (Accuse, "innocent"), options: [
+                (name: "The works manager", at: (-9.0, 0.0, 12.0), look: Person, signs: ["in spring", "a stamp", "the second floor"]),
+                (name: "The sales manager", at: (0.0, 0.0, 9.0), look: Person, signs: ["in spring", "a signature", "the top floor"]),
+                (name: "The fleet manager", at: (9.0, 0.0, 12.0), look: Person, signs: ["in autumn", "a stamp", "the top floor"]),
+            ]),
+            (step: 7, near: At("lantern_high_table"), by: Foot, radius: 2.0, seconds: 2.0, options: [
+                (name: "Tell the Harbour Board", at: (-9.0, 0.0, 3.0), look: Person, tells: "The Board grounds the ships tonight. Harrow will not forget.", thanks: [("harbour_board", 4), ("harrow", -4)]),
+                (name: "Tell the Union", at: (0.0, 0.0, 3.0), look: Person, tells: "By morning every pilot knows not to fly an old cooler.", thanks: [("union", 4), ("harrow", -3)]),
+                (name: "Give Harrow a week first", at: (9.0, 0.0, 3.0), look: Person, tells: "Harrow mends the coolers quietly and pays its debt to you.", thanks: [("harrow", 4), ("union", -2)]),
+            ]),
+        ],
+        care: (what: "The engineer's nerve", first: 3, last: 6, most_g: 2.0, jolt: 1.0, knock: 3.0, per_minute: 2.0, zero: (Lose, "engineer"), riders: 1),
+        watch: (first: 4, last: 4, what: "courier", eyes: [(name: "Manager's courier", near: At("lantern_high_table"), path: [(-900.0, 120.0, -900.0), (900.0, 120.0, -900.0)], speed: 30.0, sees: Ships, reach: 220.0, quiet: 80.0)]),
+    ),
+}

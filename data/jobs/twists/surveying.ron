@@ -1,0 +1,199 @@
+// Points, choices and eyes of the surveying jobs. See ../README.md.
+{
+    "surveying_canyon_seeps": (
+        marks: [
+            (step: 0, by: Tool(Scan), near: Vantry, at: (52.8, 2.0, 43.2), radius: 4.0, seconds: 3.0),
+            (step: 0, by: Tool(Scan), near: Vantry, at: (58.2, 2.0, 43.2), radius: 4.0, seconds: 3.0),
+            (step: 0, by: Tool(Scan), near: Vantry, at: (67.8, 2.0, 49.5), radius: 4.0, seconds: 3.0),
+            (step: 0, by: Tool(Scan), near: Vantry, at: (67.8, 2.0, 58.5), radius: 4.0, seconds: 3.0),
+            (step: 1, by: Foot, near: Vantry, at: (60.0, 0.3, 63.0), radius: 3.0, hides: 6.0, tells: "Water beads on the rock here."),
+            (step: 1, by: Foot, near: Vantry, at: (65.0, 0.3, 46.0), radius: 3.0, hides: 6.0, tells: "A thin wet line runs down the wall."),
+            (step: 2, by: Tool(Drill), near: Vantry, at: (60.0, 1.2, 63.0), radius: 3.0, seconds: 4.0),
+            (step: 2, by: Tool(Drill), near: Vantry, at: (65.0, 1.2, 46.0), radius: 3.0, seconds: 4.0),
+            (step: 3, by: Foot, near: Vantry, at: (59.0, 0.3, 0.0), radius: 3.0, look: Person),
+        ],
+    ),
+    "surveying_moving_dunes": (
+        marks: [
+            (step: 1, by: Ship, near: At("stack_halfway"), at: (0.0, 250.0, 0.0), radius: 600.0, tall: 60.0, seconds: 40.0, counts: 40, least: 20.0, most: 80.0, flows: true),
+            (step: 2, by: Landed, near: At("stack_halfway"), at: (0.0, 0.0, 0.0), radius: 200.0),
+            (step: 3, by: Foot, near: At("stack_halfway"), at: (-45.0, 0.0, -40.0), radius: 3.0, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_halfway"), at: (-20.0, 0.0, -52.0), radius: 3.0, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_halfway"), at: (10.0, 0.0, -55.0), radius: 3.0, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_halfway"), at: (35.0, 0.0, -46.0), radius: 3.0, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_halfway"), at: (48.0, 0.0, -28.0), radius: 3.0, look: Beacon, seconds: 2.0),
+            (step: 4, by: Tool(Scan), near: At("stack_halfway"), at: (8.0, 1.2, -36.0), radius: 3.0, seconds: 4.0, look: Panel, tells: "The crest has walked north since last year."),
+            (step: 5, by: Foot, near: Vantry, at: (59.0, 0.3, 0.0), radius: 3.0, look: Person),
+        ],
+    ),
+    "surveying_bigger_rock": (
+        marks: [
+            (step: 1, by: Ship, near: At("tall_story"), at: (0.0, 300.0, -150.0), radius: 80.0, seconds: 6.0, quiet: true),
+            (step: 1, by: Ship, near: At("tall_story"), at: (250.0, 300.0, 50.0), radius: 80.0, seconds: 6.0, quiet: true),
+            (step: 1, by: Ship, near: At("tall_story"), at: (-200.0, 300.0, 150.0), radius: 80.0, seconds: 6.0, quiet: true),
+            (step: 3, by: Tool(Scan), near: At("tall_story"), at: (4.0, 1.2, 6.0), radius: 3.0, seconds: 4.0, look: Panel),
+            (step: 4, by: Foot, near: At("burrow"), at: (8.0, 0.0, -3.0), radius: 3.0, look: Person),
+        ],
+        choices: [
+            (step: 2, near: At("tall_story"), by: Tool(Drill), radius: 3.0, seconds: 4.0, clue_step: 1, clues: ["The first reading says the rich rock is", "The second says that its shape is", "The third says that it stands"], wrong: (Spill, "floor_rock"), options: [
+                (name: "Near dark flat rock", at: (28.0, 0.4, -8.0), look: Rock, signs: ["dark", "flat", "near the mast"], tells: "The core is heavy and bright with metal."),
+                (name: "Near pale tall rock", at: (28.0, 0.4, 8.0), look: Rock, signs: ["pale", "tall", "near the mast"]),
+                (name: "Far dark tall rock", at: (42.0, 0.4, -8.0), look: Rock, signs: ["dark", "tall", "far from the mast"]),
+                (name: "Far pale flat rock", at: (42.0, 0.4, 8.0), look: Rock, signs: ["pale", "flat", "far from the mast"]),
+            ]),
+        ],
+    ),
+    "surveying_ring_gaps": (
+        marks: [
+            (step: 1, by: Ship, near: At("false_bottom"), at: (-700.0, 0.0, 0.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 1, by: Ship, near: At("false_bottom"), at: (0.0, 120.0, -700.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 1, by: Ship, near: At("false_bottom"), at: (700.0, -80.0, 0.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 2, by: Ship, near: At("false_bottom"), at: (-350.0, 60.0, -350.0), radius: 70.0, seconds: 8.0, quiet: true, most: 20.0),
+            (step: 2, by: Ship, near: At("false_bottom"), at: (350.0, -40.0, -350.0), radius: 70.0, seconds: 8.0, quiet: true, most: 20.0),
+            (step: 4, by: Ship, near: At("false_bottom"), at: (-700.0, 0.0, 0.0), radius: 60.0, seconds: 3.0, most: 20.0),
+            (step: 4, by: Ship, near: At("false_bottom"), at: (0.0, 120.0, -700.0), radius: 60.0, seconds: 3.0, most: 20.0),
+            (step: 4, by: Ship, near: At("false_bottom"), at: (700.0, -80.0, 0.0), radius: 60.0, seconds: 3.0, most: 20.0),
+            (step: 5, by: Foot, near: Vantry, at: (-14.0, 0.0, 14.0), radius: 3.0, look: Person),
+        ],
+        choices: [
+            (step: 3, near: At("false_bottom"), by: Ship, radius: 40.0, seconds: 0.0, clue_step: 2, clues: ["The first reading says the narrowest gap is one that is", "The second says that it is also"], wrong: (Break, "ring_probe"), options: [
+                (name: "High inner gap", at: (-300.0, 180.0, -1100.0), signs: ["inner", "high"]),
+                (name: "Low inner gap", at: (-300.0, -180.0, -1100.0), signs: ["inner", "low"]),
+                (name: "High outer gap", at: (300.0, 180.0, -1100.0), signs: ["outer", "high"]),
+                (name: "Low outer gap", at: (300.0, -180.0, -1100.0), signs: ["outer", "low"]),
+            ]),
+        ],
+    ),
+    "surveying_geyser_clock": (
+        marks: [
+            (step: 1, by: Tool(Scan), near: At("lantern_warm_pools"), at: (-18.0, 0.6, 25.0), radius: 4.0, seconds: 6.0, look: Steam),
+            (step: 1, by: Tool(Scan), near: At("lantern_warm_pools"), at: (20.0, 0.6, 22.0), radius: 4.0, seconds: 6.0, look: Steam),
+            (step: 1, by: Tool(Scan), near: At("lantern_warm_pools"), at: (28.0, 0.6, -14.0), radius: 4.0, seconds: 6.0, look: Steam),
+            (step: 1, by: Tool(Scan), near: At("lantern_warm_pools"), at: (-26.0, 0.6, -12.0), radius: 4.0, seconds: 6.0, look: Steam),
+            (step: 2, by: Foot, near: At("lantern_warm_pools"), at: (-14.0, 0.0, 30.0), radius: 3.0, seconds: 2.0, look: Beacon),
+            (step: 2, by: Foot, near: At("lantern_warm_pools"), at: (24.0, 0.0, 28.0), radius: 3.0, seconds: 2.0, look: Beacon),
+            (step: 2, by: Foot, near: At("lantern_warm_pools"), at: (33.0, 0.0, -18.0), radius: 3.0, seconds: 2.0, look: Beacon),
+            (step: 3, by: Tool(Drill), near: At("lantern_warm_pools"), at: (-30.0, 0.4, 16.0), radius: 3.0, seconds: 4.0, hides: 8.0),
+            (step: 3, by: Tool(Drill), near: At("lantern_warm_pools"), at: (14.0, 0.4, 36.0), radius: 3.0, seconds: 4.0, hides: 8.0),
+            (step: 4, by: Tool(Scan), near: At("lantern_warm_pools"), at: (6.0, 1.2, 30.0), radius: 3.0, seconds: 3.0, look: Panel),
+            (step: 5, by: Foot, near: At("reefwright_shell"), at: (8.0, 0.0, -30.0), radius: 3.0, look: Person),
+        ],
+        care: (what: "Flask warmth", first: 4, last: 5, most_g: 2.5, jolt: 4.0, per_minute: 3.0, zero: (Spill, "warm_pool")),
+    ),
+    "surveying_glowing_cave": (
+        marks: [
+            (step: 1, by: Foot, near: At("stack_pithead"), at: (8.0, -24.0, 8.0), radius: 3.0),
+            (step: 2, by: Foot, near: At("stack_pithead"), at: (10.0, -24.0, 8.0), radius: 3.0, seconds: 4.0),
+            (step: 3, by: Foot, near: At("stack_pithead"), at: (12.0, -24.0, 8.0), radius: 2.5, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_pithead"), at: (15.0, -24.0, 9.5), radius: 2.5, look: Beacon, seconds: 2.0),
+            (step: 3, by: Foot, near: At("stack_pithead"), at: (20.0, -24.0, 8.0), radius: 2.5, look: Beacon, seconds: 2.0),
+            (step: 4, by: Tool(Drill), near: At("stack_pithead"), at: (13.0, -23.6, 9.0), radius: 3.0, seconds: 5.0, look: Rock),
+            (step: 4, by: Tool(Drill), near: At("stack_pithead"), at: (17.0, -23.6, 9.0), radius: 3.0, seconds: 5.0, look: Rock),
+            (step: 4, by: Tool(Drill), near: At("stack_pithead"), at: (21.0, -23.6, 9.0), radius: 3.0, seconds: 5.0, look: Rock),
+            (step: 5, by: Foot, near: At("stack_pithead"), at: (22.0, -24.0, 5.0), radius: 2.5, hides: 3.0, tells: "A whole seam of lampstone, lighting the rock from inside."),
+            (step: 7, by: Tool(Scan), near: Aboard(Scanner), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 4.0),
+        ],
+        choices: [
+            (step: 6, near: At("stack_pithead"), by: Foot, radius: 1.0, seconds: 3.0, options: [
+                (name: "Mark it for Sefa", at: (11.0, -24.0, 5.0), look: Panel, tells: "It goes on Sefa's map. Calloway will not be pleased.", thanks: [("survey_office", 3), ("calloway", -1)]),
+                (name: "Keep it for Calloway", at: (17.0, -24.0, 5.0), look: Panel, tells: "Nothing is marked. Calloway will remember that.", thanks: [("calloway", 2)]),
+            ]),
+        ],
+    ),
+    "surveying_race_to_file": (
+        marks: [
+            (step: 1, by: Ship, near: At("windfall"), at: (0.0, 250.0, -300.0), radius: 100.0, seconds: 8.0, quiet: true),
+            (step: 2, by: Ship, near: At("windfall"), at: (700.0, 250.0, 300.0), radius: 80.0, seconds: 5.0, most: 10.0),
+            (step: 3, by: Foot, near: At("windfall"), at: (-70.0, 1.3, -70.0), radius: 3.0, seconds: 4.0, look: Beacon),
+            (step: 3, by: Foot, near: At("windfall"), at: (-10.0, 2.1, -90.0), radius: 3.0, seconds: 4.0, look: Beacon),
+            (step: 3, by: Foot, near: At("windfall"), at: (50.0, 0.9, -70.0), radius: 3.0, seconds: 4.0, look: Beacon),
+            (step: 3, by: Foot, near: At("windfall"), at: (10.0, 0.0, -40.0), radius: 3.0, seconds: 4.0, look: Beacon),
+            (step: 4, by: Tool(Drill), near: At("windfall"), at: (-8.0, 1.4, -66.0), radius: 3.0, seconds: 5.0),
+            (step: 5, by: Foot, near: Vantry, at: (-14.0, 0.0, 14.0), radius: 3.0, look: Person),
+        ],
+        watch: (first: 1, last: 4, what: "rival_crew", eyes: [(name: "Their ship", near: At("windfall"), path: [(-700.0, 350.0, -400.0), (700.0, 350.0, -600.0)], speed: 20.0, sees: Ships, reach: 280.0, quiet: 100.0), (name: "Their surveyor", near: At("windfall"), path: [(-75.0, 0.0, -20.0), (60.0, 0.0, -15.0)], speed: 1.2, sees: People, reach: 20.0, quiet: 7.0)]),
+    ),
+    "surveying_under_the_ice_sea": (
+        marks: [
+            (step: 1, by: Tool(Scan), near: At("ostrell_ice_shelter"), at: (-18.0, 0.6, -40.0), radius: 4.0, seconds: 4.0, look: Beacon),
+            (step: 1, by: Tool(Scan), near: At("ostrell_ice_shelter"), at: (0.0, 0.6, 18.0), radius: 4.0, seconds: 4.0, look: Beacon),
+            (step: 3, by: Foot, near: At("ostrell_ice_shelter"), at: (-14.0, 0.0, -8.0), radius: 3.0, seconds: 60.0, counts: 60, look: Panel),
+            (step: 4, by: Foot, near: At("ostrell_ice_shelter"), at: (5.0, 0.0, 38.0), radius: 3.0, hides: 8.0, tells: "Something long and slow passes under your boots, and turns back towards the light."),
+            (step: 6, by: Foot, near: At("ostrell_ice_shelter"), at: (6.0, 0.0, -10.0), radius: 3.0, look: Person),
+        ],
+        choices: [
+            (step: 2, near: At("ostrell_ice_shelter"), by: Tool(Cutter), radius: 2.5, seconds: 8.0, clue_step: 1, clues: ["The first sounding puts the thinnest ice to the", "The second says that, seen from the shelter, it is"], wrong: (Break, "camera_probe"), options: [
+                (name: "North near mark", at: (14.0, 0.4, -24.0), look: Beacon, signs: ["north", "near"], tells: "Black water opens under the cutter."),
+                (name: "North far mark", at: (22.0, 0.4, -18.0), look: Beacon, signs: ["north", "far"]),
+                (name: "South far mark", at: (22.0, 0.4, 0.0), look: Beacon, signs: ["south", "far"]),
+                (name: "South near mark", at: (16.0, 0.4, 8.0), look: Beacon, signs: ["south", "near"]),
+            ]),
+            (step: 5, near: At("ostrell_ice_shelter"), by: Foot, radius: 1.2, seconds: 2.0, options: [
+                (name: "Send it to the survey office", at: (-14.0, 0.0, -14.0), look: Panel, tells: "It will be the find of the year, and boats will come.", thanks: [("survey_office", 3), ("sill_rescue", -1)]),
+                (name: "Give it to Kit alone", at: (-14.0, 0.0, -3.0), look: Panel, tells: "Only Kit will know. Nobody will come to disturb it.", thanks: [("sill_rescue", 3)]),
+            ]),
+        ],
+    ),
+    "surveying_road_in_the_dark": (
+        marks: [
+            (step: 1, by: Ship, near: At("burrow_old_four"), at: (-700.0, 50.0, -900.0), radius: 70.0, quiet: true, most: 60.0),
+            (step: 1, by: Ship, near: At("burrow_old_four"), at: (-1200.0, 0.0, -1400.0), radius: 70.0, quiet: true, most: 60.0),
+            (step: 2, by: Ship, near: At("burrow_old_four"), at: (-1700.0, 120.0, -1200.0), radius: 100.0, quiet: true, most: 20.0, seconds: 6.0),
+            (step: 2, by: Ship, near: At("burrow_old_four"), at: (-1900.0, -150.0, -600.0), radius: 100.0, quiet: true, most: 20.0, seconds: 6.0),
+            (step: 2, by: Ship, near: At("burrow_old_four"), at: (-1800.0, 80.0, 100.0), radius: 100.0, quiet: true, most: 20.0, seconds: 6.0),
+            (step: 2, by: Ship, near: At("burrow_old_four"), at: (-1500.0, -60.0, 700.0), radius: 100.0, quiet: true, most: 20.0, seconds: 6.0),
+            (step: 3, by: Ship, near: At("burrow_old_four"), at: (-900.0, 200.0, 1200.0), radius: 90.0, hides: 400.0, tells: "A cable net hangs here, high across the north side."),
+            (step: 3, by: Ship, near: At("burrow_old_four"), at: (-300.0, -200.0, 1500.0), radius: 90.0, hides: 400.0, tells: "A second net, low and to the south."),
+            (step: 4, by: Ship, near: At("burrow_old_four"), at: (0.0, 0.0, 1700.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 4, by: Ship, near: At("burrow_old_four"), at: (600.0, 50.0, 1300.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 4, by: Ship, near: At("burrow_old_four"), at: (900.0, 0.0, 600.0), radius: 60.0, seconds: 5.0, most: 5.0),
+            (step: 5, by: Tool(Scan), near: Aboard(Scanner), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 4.0),
+        ],
+        watch: (first: 1, last: 4, what: "raider_watch", eyes: [(name: "Raider one", near: At("burrow_old_four"), path: [(-400.0, 0.0, -1700.0), (-1300.0, 0.0, -400.0)], speed: 25.0, sees: Ships, reach: 320.0, quiet: 90.0), (name: "Raider two", near: At("burrow_old_four"), path: [(-900.0, 0.0, 600.0), (300.0, 0.0, 900.0)], speed: 20.0, sees: Ships, reach: 300.0, quiet: 90.0)]),
+    ),
+    "surveying_first_well": (
+        marks: [
+            (step: 1, by: Foot, near: At("second_crop"), at: (-42.0, 0.0, -30.0), radius: 4.0, hides: 12.0, tells: "A stretch of dressed stone runs south here."),
+            (step: 1, by: Foot, near: At("second_crop"), at: (14.0, 0.0, -46.0), radius: 4.0, hides: 12.0, tells: "A long wall turns at a corner."),
+            (step: 1, by: Foot, near: At("second_crop"), at: (44.0, 0.0, 12.0), radius: 4.0, hides: 12.0, tells: "The last wall ends short."),
+            (step: 3, by: Tool(Patch), near: At("second_crop"), at: (-14.0, 1.2, -30.0), radius: 3.0, seconds: 10.0, look: Panel),
+            (step: 4, by: Foot, near: At("second_crop"), at: (16.0, 0.0, -30.0), radius: 3.0, seconds: 8.0, look: Crate),
+            (step: 4, by: Foot, near: At("second_crop"), at: (24.0, 0.0, -22.0), radius: 3.0, seconds: 8.0, look: Crate),
+            (step: 4, by: Foot, near: At("second_crop"), at: (-26.0, 0.0, -20.0), radius: 3.0, seconds: 8.0, look: Crate),
+            (step: 5, by: Tool(Drill), near: At("second_crop"), at: (-8.0, 0.8, -36.0), radius: 3.0, seconds: 8.0, look: Panel),
+            (step: 6, by: Tool(Scan), near: At("second_crop"), at: (-5.0, 0.6, -34.0), radius: 3.0, seconds: 4.0, look: Rock),
+            (step: 8, by: Foot, near: Vantry, at: (59.0, 0.3, 0.0), radius: 3.0, look: Person),
+        ],
+        choices: [
+            (step: 2, near: At("second_crop"), by: Tool(Drill), radius: 2.5, seconds: 6.0, clue_step: 1, clues: ["The first wall points to a patch that is", "The second says that the ground there is", "The third says that its sand is"], wrong: (Break, "well_cap"), options: [
+                (name: "Round sunken dark patch", at: (6.0, 0.4, -40.0), look: Rock, signs: ["round", "sunken", "dark"], tells: "The drill rings on a stone cap."),
+                (name: "Square sunken pale patch", at: (22.0, 0.4, -38.0), look: Rock, signs: ["square", "sunken", "pale"]),
+                (name: "Round raised pale patch", at: (-22.0, 0.4, -30.0), look: Rock, signs: ["round", "raised", "pale"]),
+                (name: "Square raised dark patch", at: (34.0, 0.4, -16.0), look: Rock, signs: ["square", "raised", "dark"]),
+            ]),
+            (step: 7, near: At("second_crop"), by: Foot, radius: 1.2, seconds: 2.0, options: [
+                (name: "Share it with Ines", at: (4.0, 0.0, -28.0), look: Panel, tells: "Ines pins the map up for everybody.", thanks: [("survey_office", 3), ("vantry.council", -1)]),
+                (name: "Give Maeve a week", at: (12.0, 0.0, -28.0), look: Panel, tells: "The map stays shut for a week.", thanks: [("vantry.council", 3)]),
+            ]),
+        ],
+    ),
+    "surveying_unknown_moonlet": (
+        marks: [
+            (step: 1, by: Ship, near: At("harrow_relay_nineteen"), at: (0.0, 4000.0, 0.0), radius: 200.0, seconds: 12.0, quiet: true, most: 20.0),
+            (step: 2, by: Ship, near: At("burrow_listener"), at: (-1200.0, 100.0, -1400.0), radius: 80.0, seconds: 12.0, quiet: true, most: 15.0),
+            (step: 2, by: Ship, near: At("burrow_listener"), at: (1300.0, -150.0, -1200.0), radius: 80.0, seconds: 12.0, quiet: true, most: 15.0),
+            (step: 4, by: Tool(Scan), near: Aboard(Scanner), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 8.0),
+            (step: 5, by: Foot, near: At("reefwright_shell"), at: (8.0, 0.0, -30.0), radius: 3.0, look: Person),
+        ],
+        choices: [
+            (step: 3, near: At("burrow_listener"), by: Ship, radius: 60.0, seconds: 0.0, clue_step: 2, clues: ["The first recording puts the pull, against The Listener,", "The second says that of the rocks there it is the one"], wrong: (Lose, "bearing"), options: [
+                (name: "High near rock", at: (-500.0, 900.0, -1800.0), look: Rock, signs: ["above", "near"], tells: "A dark body turns under you. Nobody has charted it."),
+                (name: "High far rock", at: (700.0, 900.0, -2600.0), look: Rock, signs: ["above", "far"]),
+                (name: "Low near rock", at: (500.0, -900.0, -1800.0), look: Rock, signs: ["below", "near"]),
+                (name: "Low far rock", at: (-700.0, -900.0, -2600.0), look: Rock, signs: ["below", "far"]),
+            ]),
+        ],
+        care: (what: "Recordings", first: 3, last: 5, most_g: 2.5, jolt: 2.0, knock: 2.0),
+        watch: (first: 2, last: 3, what: "follower", eyes: [(name: "The follower", near: At("burrow_listener"), path: [(-900.0, 200.0, -2000.0), (900.0, 200.0, -600.0)], speed: 25.0, sees: Ships, reach: 320.0, quiet: 100.0)]),
+    ),
+}

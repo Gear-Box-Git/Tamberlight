@@ -217,4 +217,15 @@
         safe_knock: 4.0,
         ruin_knock: 14.0,
     ),
+    // Hauling: one of six pieces of the tram's great wheel. Only dock hands can shift it. The key ends in
+    // `_tonne` because that is how the client knows the big crates.
+    "wheel_piece_tonne": (
+        name: "Piece of a cable wheel",
+        by_hand: false,
+        crate_mass_kg: 3000.0,
+        crate_edge_m: 1.2,
+        value: 900,
+        safe_knock: 6.0,
+        ruin_knock: 24.0,
+    ),
 }
