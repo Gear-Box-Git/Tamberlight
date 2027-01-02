@@ -123,9 +123,17 @@ def place(name, folder=PLACES):
             out.add(f"{n}/{stuff}", tris @ turn.T + at)
     if "ship" in d:                      # a wreck, drawn by the ship's own model
         model = d["ship"]["model"]
+        skin = Model(SHIPS / model / f"{model}_out_lod0.glb")
+        at = skin.local(skin.rest)[0].copy()
+        for i in skin.order:
+            if skin.parent[i] >= 0:
+                at[i] = at[skin.parent[i]] @ at[i]
+        home = dict(zip(skin.names, at[:, :3, 3]))
         for stem in ("in", "out_lod0"):
             for n, stuff, tris in ship_model(ship_file(model), SHIPS / model / f"{model}_{stem}.glb", lambda g: float(g in d["ship"]["open"] or is_open.get(g, 0.0))):
-                out.add(f"{n}/{stuff}", tris)
+                tris = wrecked(d["ship"], n, tris, home)
+                if len(tris):
+                    out.add(f"{n}/{stuff}", tris)
     rows = []
     for i, c in enumerate(d["colliders"]):
         at, rot = np.array(c["at"], float), quat(c["rot"])
@@ -141,6 +149,30 @@ def place(name, folder=PLACES):
     solid = {c["point"] for c in d["colliders"]}
     hollow = [n for n in moves if n not in solid and d["own"] and n in kit(name)]
     return out.done(), Boxes(rows), np.array(spots, float).reshape(-1, 3), hollow
+
+
+def wrecked(ship, name, tris, home):
+    """Triangles of a ship's part as they lie in a wreck: torn open, lost or lying by itself, and the ship on her side."""
+    def turned(x):
+        return quat(x.get("turn", (0, 0, 0, 1))), np.array(x.get("at", (0, 0, 0)), float)
+    lost = next((x for x in ship.get("lost", ()) if x["part"] == name), None)
+    if lost:
+        if "turn" not in lost:
+            return tris[:0]
+        turn, at = turned(lost)
+        return (tris - home[name]) @ turn.T + at
+    for x, y, z, r in ship.get("bites", ()):
+        # Big triangles in small ones first: a hole is often less than one wall.
+        for _ in range(5):
+            big = (np.linalg.norm(tris - np.roll(tris, 1, 1), axis=2).max(1) > 0.3) & (np.linalg.norm(tris.mean(1) - (x, y, z), axis=1) < r + np.linalg.norm(tris - tris.mean(1, keepdims=True), axis=2).max(1))
+            if not big.any():
+                break
+            a, b, c = tris[big].transpose(1, 0, 2)
+            ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+            tris = np.concatenate([tris[~big]] + [np.stack(t, 1) for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+        tris = tris[np.linalg.norm(tris.mean(1) - (x, y, z), axis=1) > r]
+    turn, at = turned(ship)
+    return tris @ turn.T + at
 
 
 def ship_model(d, path, values):

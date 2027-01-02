@@ -160,7 +160,7 @@ Known limits: whoever comes aboard at the end of a stop or a chase is not seen d
 
 ## Desks at the outposts
 
-- **Shops:** `deals::ports()` lists every port with a shop: `PORTS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
+- **Shops:** `deals::ports()` lists every port with a shop: the towns in `PORTS` (Sill Camp is one), then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
 - **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
 
 ## Friends, parties and companies
@@ -188,6 +188,9 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 
 ## Old power in ruins
 `src/old_power.rs`, always on. A place whose art has the points `term_power_1`, `term_power_2` and so on, `term_start`, and doors named `door_old_...` gets it all: the switches first, then the generator, then the doors. None can be put back. Sand stops the generator after two hours, and what was opened stays open, also after a restart. Lamps in a group named `on_term_start` burn only while it runs.
+
+## The small wrecks
+`src/wrecks.rs`, always on. Twenty ships of the game that came down on the moons or drift between them, placed by `data/world/sites.ron` and built by `art/places/kits/wrecks.py`. `data/world/wrecks.ron` has what the last log of each says, what its first reading pays each player, and what is in her cases. A case (`term_find_1` and so on) puts one crate into empty hands, and is then empty for everybody for a day. It fills again only when nobody is within 400 metres. The client shows the group `off_term_find_1` while it is full and `on_term_find_1` once it is open. To add a wreck, write `art/places/sites/wreck_....py`, its row in both files and its name in `crates/tl-sim/src/outposts.rs`; `crates/tl-sim/tests/outposts.rs` then checks that somebody can get to everything in it.
 
 ## Events in the towns
 

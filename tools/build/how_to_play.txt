@@ -30,7 +30,7 @@ sells you another ship. At Vantry you can melt ore in the furnace, also from the
 menu tells you how to claim ground on a moon and build there. Older saved games have all
 of this too.
 
-There are 58 outposts beyond the two ports, on three moons and in space. Pick one as your
+There are 59 outposts beyond the two ports, on three moons and in space. Pick one as your
 course and land on its pad. Most have a job board and a fuel pump. If your
 ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and she is brought
 back to a port for a price. After the first delivery the job board at Corrin has a letter
@@ -42,6 +42,7 @@ The Harrow depot on Hale and the freight
 desk in Corrin's hall send your crates to each other. False Bottom, in the Grindstone, has
 a vault with three keys, and no law. Lie down in a bunk to wake there if you die near it.
 The hospital at the Quiet Lawn wakes you from anywhere.
+Sill Camp, on the ice of Sill, has a bar, a clinic, bunks and a shop.
 
 There are six stories, in any order. Open the slate (Tab) and choose Stories: it says who
 begins each and where they are, and can lead you there. Every story has three endings.

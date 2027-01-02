@@ -157,7 +157,8 @@ fn the_list_has_every_place_once() {
     assert_eq!(ids.len(), all.len());
     assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
     let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
-    assert_eq!(outposts.filter(|s| s.foot.is_some() && !s.id.contains('/')).count(), 58, "each outpost can be walked round");
+    assert_eq!(outposts.filter(|s| s.foot.is_some() && !s.id.contains('/')).count(), 59, "each outpost can be walked round");
+    assert_eq!(all.iter().filter(|s| s.group.starts_with("Wrecks") && s.foot.is_some() && s.ship.is_some()).count(), 20);
 }
 
 #[test]
@@ -174,7 +175,7 @@ fn on_foot_every_place_has_a_floor() {
         let to = world.change_frame(&to, &Velocity::default(), at.pose.frame, game.tick()).map_or(to, |t| t.0);
         let off = at.pose.pos.distance(to.pos);
         let stance = at.person.unwrap().stance;
-        if at.pose.frame != to.frame || off > 1.5 || !matches!(stance, Stance::Stand | Stance::Crouch) {
+        if at.pose.frame != to.frame || off > 1.5 || !(matches!(stance, Stance::Stand | Stance::Crouch) || s.group == "Wrecks in space" && stance == Stance::Float) {
             bad.push(format!("{} ({}): {stance:?}, {off:.1} m away in {:?}", s.id, s.name, at.pose.frame));
         }
     }

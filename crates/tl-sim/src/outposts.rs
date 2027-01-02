@@ -20,4 +20,8 @@ pub(crate) const FILES: &[(&str, &str)] = files![
     "lantern_high_table", "lantern_lost_drum", "reefwright_shell", "stackhouse", "odd_lot", "false_bottom",
     "burrow", "burrow_prospect", "burrow_listener", "burrow_old_four", "burrow_hollow",
     "first_landing", "the_patience",
+    "wreck_marigold", "wreck_second_helping", "wreck_quick_word", "wreck_low_tide", "wreck_warm_welcome", "wreck_pennyweight",
+    "wreck_glass_slipper", "wreck_long_haul", "wreck_even_money", "wreck_borrowed_sugar", "wreck_last_orders", "wreck_half_measure",
+    "wreck_second_honeymoon", "wreck_tin_soldier", "wreck_tin_drum", "wreck_too_soon", "wreck_plain_sailing", "wreck_small_change", "wreck_heavy_heart", "wreck_fair_shares",
+    "sill_camp",
 ];

@@ -670,6 +670,11 @@
             (id: "res_harrow_garage_04", who: "resident", text: "Don't walk under a rover that's up on stands unless somebody's told you to."),
             (id: "res_harrow_garage_05", who: "resident", text: "If the sky goes brown to the south, north, anywhere, get your ship tied down and come in."),
         ]),
+        (when: At("harrow_ice_rig"), lines: [
+            (id: "res_harrow_ice_rig_01", who: "resident", text: "We drill, they saw. Sill Camp sells its ice by the block, and we sell ours by the metre."),
+            (id: "res_harrow_ice_rig_02", who: "resident", text: "Keep your sleeves away from the drill. It has never once stopped to apologise."),
+            (id: "res_harrow_ice_rig_03", who: "resident", text: "The pump's down on the ground, and the job board's inside where it's warm."),
+        ]),
         (when: At("harrow_storm_shelter"), lines: [
             (id: "res_harrow_storm_shelter_01", who: "resident", text: "Door at each end, so one's usually out of the wind. Use that one."),
             (id: "res_harrow_storm_shelter_02", who: "resident", text: "Water, air and a shelf of tins. Check the level glass before you fill a bottle."),

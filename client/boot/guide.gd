@@ -11,6 +11,11 @@ const DROPS := {
 	"vantry.pad": [["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)], ["pit_small", "Hangar floor", Vector3(-8.0, 1.2, 14.0)],
 		["pit_medium", "Hangar floor", Vector3(-12.0, 1.2, 30.0)]],
 	"vantry.clinic": [["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)]],
+	"sill_camp.strip": [["sill_camp", "Freight square", Vector3(30.5, 1.2, -4.9)]],
+	"sill_camp.clinic": [["sill_camp", "Clinic", Vector3(-29.4, 1.2, -16.0)]],
+	"sill_camp.the_thaw": [["sill_camp", "The Thaw", Vector3(9.4, 1.2, -25.2)]],
+	"sill_camp.bunks": [["sill_camp", "Bunks", Vector3(-31.6, 1.2, -30.0)]],
+	"sill_camp.weather_post": [["sill_camp", "Weather post", Vector3(34.4, 1.2, -18.2)]],
 	"ostrell_picket.dock": [["ostrell_picket", "Customs hall", Vector3(0.0, 1.2, -4.0)]],
 }
 ## Where riders stand in the lift of a hangar, and in the first of a hall. Nothing else joins the two.

@@ -464,7 +464,8 @@ func request(action: Dictionary, why := {}) -> int:
 		_note_cost(action)
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
-			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "port")]}
+			var tower: Variant = UiWords.TOWER_OF.get(action["station"], "port")
+			why = {"NoSpace": UiWords.TOO_BIG.get(int(action["station"]), UiWords.TOO_BIG[tower])}
 		elif why.is_empty() and action.get("type") in ["AcceptJob", "AbandonJob"]:
 			why = UiWords.JOB_ASKS
 		if not why.is_empty():

@@ -1,7 +1,8 @@
 // Where `dace_orrin` happens. data/stories/README.md explains the fields.
 // What stands in for what:
 // - the marshals' office: Ilse Maddock's desk beside customs in Corrin's arrivals hall
-// - the Thaw: the mess on the Harrow ice rig
+// - the Thaw is itself, at Sill Camp (`sill_camp`), with the job board in the entrance hall and the
+//   radio on a bench in the workshop
 // - the geyser field: the Warm Pools, with its springs and cones
 // - the crevasse mouth and Dace's cabin: Last Light, a one-room Ostrell shelter on the ice
 // - the upper air of Sill: the 8 km between Last Light and the Reefwright clinic
@@ -23,23 +24,23 @@
         ],
     ),
     "ask": (
-        way: "The Thaw is the mess on the Harrow ice rig, on Sill. Land there, climb the stairs and go in by the door facing the derrick.",
-        spot: (near: Place("harrow_ice_rig"), at: (-14.0, 8.0, -17.2), yaw: -30.0),
+        way: "The Thaw is the bar at Sill Camp. Come down on a mat, go in through the lock marked IN and through the door at the back of the hall.",
+        spot: (near: Place("sill_camp"), at: (4.6, 0.0, -30.4), yaw: -90.0),
         heard: 7.0,
         people: [
-            (who: "halvard", spot: (near: Place("harrow_ice_rig"), at: (-10.5, 8.0, -20.6), yaw: 151.0)),
-            (who: "kit", spot: (near: Place("harrow_ice_rig"), at: (-9.3, 8.0, -19.1), yaw: 95.0)),
+            (who: "halvard", spot: (near: Place("sill_camp"), at: (8.6, 0.0, -31.0), yaw: 90.0)),
+            (who: "kit", spot: (near: Place("sill_camp"), at: (4.8, 0.0, -32.9), yaw: -55.0)),
         ],
         props: [
-            (model: "panel", spot: (near: Place("harrow_ice_rig"), at: (-10.4, 8.95, -10.7), yaw: 180.0), size: 0.35),
-            (model: "papers", spot: (near: Place("harrow_ice_rig"), at: (-12.5, 8.8, -20.2), yaw: 20.0)),
+            (model: "panel", spot: (near: Place("sill_camp"), at: (12.1, 0.95, -21.3), yaw: 180.0), size: 0.35),
+            (model: "papers", spot: (near: Place("sill_camp"), at: (2.6, 0.76, -25.4), yaw: 20.0)),
         ],
         tasks: [
-            (text: "Read the orders on the job board", act: Look, spot: (near: Place("harrow_ice_rig"), at: (-15.5, 9.4, -20.0)), radius: 2.0,
+            (text: "Read the orders on the job board", act: Look, spot: (near: Place("sill_camp"), at: (7.9, 1.5, -10.3), yaw: 180.0), radius: 2.0,
                 found: "The same order every tenth day, in Kit's writing: beans, batteries, lamp oil. Where the name should be, somebody has drawn a small radio mast."),
-            (text: "Look at the old coin in the tin on the table", act: Look, spot: (near: Place("harrow_ice_rig"), at: (-12.5, 8.9, -20.0)), radius: 2.0,
+            (text: "Look at the old coin in the tin on the table", act: Look, spot: (near: Place("sill_camp"), at: (2.6, 0.9, -25.4)), radius: 2.0,
                 found: "Compact coin, the old kind. It has been out of use for years, but every piece is clean and dry, as if it had been kept in a box."),
-            (text: "Scan the camp radio on the workbench next door", act: Tool(Scan), spot: (near: Place("harrow_ice_rig"), at: (-10.4, 9.1, -10.7)), radius: 3.0, seconds: 3.0,
+            (text: "Scan the camp radio on the workshop bench", act: Tool(Scan), spot: (near: Place("sill_camp"), at: (12.1, 1.1, -21.3)), radius: 3.0, seconds: 3.0,
                 found: "The new joints are very neat, and every wire has a tag with a time and a frequency on it. Whoever mended this was trained on a large ship."),
         ],
     ),

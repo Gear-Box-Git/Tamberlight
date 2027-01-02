@@ -359,6 +359,12 @@
   "pokes_m": 39.4,
   "unseen": 108.6
  },
+ "sill_camp": {
+  "air": 9.8,
+  "ghost": 116.0,
+  "hole": 6.3,
+  "unseen": 78.0
+ },
  "slow_lorry": {
   "bare_share": 1.0,
   "ghost": 334.8,
@@ -464,6 +470,77 @@
   "ghost": 3.0,
   "hole": 12.3,
   "unseen": 1.1
+ },
+ "wreck_borrowed_sugar": {
+  "hole": 0.1
+ },
+ "wreck_even_money": {
+  "hole": 2.2,
+  "unseen": 2.3
+ },
+ "wreck_fair_shares": {},
+ "wreck_glass_slipper": {
+  "hole": 1.9
+ },
+ "wreck_half_measure": {
+  "ghost": 0.9,
+  "hole": 0.1
+ },
+ "wreck_heavy_heart": {
+  "ghost": 0.9,
+  "hole": 0.1,
+  "unseen": 0.3
+ },
+ "wreck_last_orders": {
+  "ghost": 0.8,
+  "hole": 0.3,
+  "unseen": 2.3
+ },
+ "wreck_long_haul": {
+  "hole": 3.8,
+  "unseen": 5.7
+ },
+ "wreck_low_tide": {
+  "ghost": 0.1,
+  "hole": 0.1,
+  "unseen": 3.4
+ },
+ "wreck_marigold": {
+  "air": 1.6,
+  "hole": 5.1,
+  "unseen": 1.8
+ },
+ "wreck_pennyweight": {},
+ "wreck_plain_sailing": {
+  "ghost": 0.2
+ },
+ "wreck_quick_word": {
+  "ghost": 2.0,
+  "hole": 0.2
+ },
+ "wreck_second_helping": {
+  "air": 3.5,
+  "ghost": 0.6,
+  "hole": 4.0,
+  "unseen": 0.5
+ },
+ "wreck_second_honeymoon": {
+  "ghost": 4.7,
+  "unseen": 0.4
+ },
+ "wreck_small_change": {},
+ "wreck_tin_drum": {},
+ "wreck_tin_soldier": {},
+ "wreck_too_soon": {
+  "ghost": 0.2,
+  "hole": 0.4,
+  "unseen": 1.5
+ },
+ "wreck_warm_welcome": {
+  "air": 1.2,
+  "ghost": 1.4,
+  "hole": 1.2,
+  "unseen": 113.7
  },
  "wren": {
   "bare_share": 0.45,

@@ -18,7 +18,7 @@
         ],
     )),
     (id: "vantry", name: "Vantry", spots: ["port", "tower", "port_clinic", "oda_noodles", "guard_post", "council_hall", "tram", "race_office", "canyon_course", "dray_works", "kettle_pike", "tea_house", "ice_bar", "survey_office", "old_town"], home: (
-        residents: 1864, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
+        residents: 1858, room: 2500, beds: "old_town", evenings: ["oda_noodles", "tea_house", "ice_bar", "tram"],
         jobs: [
             (id: "port_hand", name: "port hand", at: "port", share: 26, start: 6, hours: 9, rounds: true, boss: "yusuf"),
             (id: "nurse", name: "nurse", at: "port_clinic", share: 6, start: 7, hours: 10, rounds: true, boss: "samir"),
@@ -240,6 +240,13 @@
         jobs: [
             (id: "harrow_garage_garage_hand", name: "garage hand", at: "bays", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
             (id: "harrow_garage_cafe_cook", name: "cafe cook", at: "cafe", share: 35, start: 5, hours: 10, boss: "gunnar"),
+        ],
+    )),
+    (id: "harrow_ice_rig", name: "Harrow ice rig", spots: ["rig", "bunks"], home: (
+        residents: 6, room: 8, beds: "bunks", evenings: ["bunks"],
+        jobs: [
+            (id: "harrow_ice_rig_driller", name: "driller", at: "rig", share: 65, start: 6, hours: 9, rounds: true, boss: "gunnar"),
+            (id: "harrow_ice_rig_night_hand", name: "night hand", at: "rig", share: 35, start: 18, hours: 9, boss: "gunnar"),
         ],
     )),
     (id: "harrow_storm_shelter", name: "Harrow storm shelter", spots: ["radio", "beds"], home: (

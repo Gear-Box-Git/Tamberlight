@@ -74,6 +74,24 @@ static func soot() -> Decal:
 	return d
 
 
+## The soot round an old hole in a wreck's side. It faces away from the line down the middle of the ship.
+static func burn(at: Vector3, size: float) -> Decal:
+	if _burnt == null:
+		_paint()
+	var d := Decal.new()
+	d.cull_mask = VfxKit.SOLID
+	d.texture_albedo = _burnt
+	d.size = Vector3(size, size, size)
+	d.normal_fade = 0.1
+	var out := Vector3(at.x, at.y, 0.0).normalized() if Vector2(at.x, at.y).length() > 0.3 else Vector3(0, 0, signf(at.z))
+	var side := out.cross(Vector3.BACK if absf(out.z) < 0.9 else Vector3.UP).normalized().rotated(out, at.x * 3.1 + at.z * 1.7)
+	d.transform = Transform3D(Basis(side, out, side.cross(out)), at)
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = REACH
+	d.distance_fade_length = REACH / 3.0
+	return d
+
+
 func _decal(m: Dictionary) -> Decal:
 	if _burnt == null:
 		_paint()

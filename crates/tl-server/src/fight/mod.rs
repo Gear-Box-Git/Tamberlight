@@ -313,7 +313,7 @@ fn lies_on(around: &Around, foot: &FootState) -> bool {
 
 impl Fight {
     pub fn open(h: &mut Here) -> Result<Self, String> {
-        let (cat, data) = (Catalogue::builtin(), FightData::standard());
+        let (cat, data) = (Catalogue::builtin(), FightData::here());
         data.check(&cat)?;
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;

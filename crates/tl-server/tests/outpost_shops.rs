@@ -74,8 +74,9 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
         run(&mut g, 15); // so many requests a minute
         let s = shop(&mut g);
-        let own = b.name == "harrow_refinery";
-        assert_eq!((s.outpost.as_deref(), s.furnace), ((!own).then_some(b.name), own), "{}", b.name);
+        // Sill Camp is a town with a stock of its own, and only the refinery has a furnace.
+        let (melts, town) = (b.name == "harrow_refinery", b.name == "sill_camp");
+        assert_eq!((s.outpost.as_deref(), s.furnace), ((!melts && !town).then_some(b.name), melts), "{}", b.name);
         // The cheapest freight that the shop has.
         let freight = |good: &str| !g.jobs().content().goods[good].by_hand;
         let row = s.shelves.iter().filter(|r| !r.buy.is_empty() && r.sell.is_some() && freight(&r.sold_as)).min_by_key(|r| r.buy[0]).unwrap_or_else(|| panic!("{}: bare shelves", b.name));
@@ -100,7 +101,7 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         }
         if there {
             // Aboard and off again with the desk, then sold.
-            for (aboard, place) in [(true, Place::Ship(ship)), (false, Place::Site(format!("{}.pad", b.name)))] {
+            for (aboard, place) in [(true, Place::Ship(ship)), (false, Place::Site(format!("{}.{}", b.name, if town { "strip" } else { "pad" })))] {
                 if let Err(e) = deal(&mut g, DealAsk::Shift { items: vec![it.item], aboard }) {
                     bad.push(format!("{}: shifting, aboard {aboard}: {e:?}", b.name));
                 }
@@ -118,7 +119,7 @@ fn every_shop_at_an_outpost_buys_and_sells() {
         assert!(got > 0 && got < price, "{}: {good} bought for {price}, sold for {got}", b.name);
         tried += 1;
     }
-    assert!(tried == 27 && bad.is_empty(), "{tried} tried\n{}", bad.join("\n"));
+    assert!(tried == 28 && bad.is_empty(), "{tried} tried\n{}", bad.join("\n"));
 }
 
 /// Somebody who has been round the moons compares the price of one good at four places, each with its age.

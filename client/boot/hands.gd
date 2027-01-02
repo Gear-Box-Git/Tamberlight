@@ -47,16 +47,19 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## In the smallest wrecks a case stands within a step of the log. What is no use yet counts as this much further off, metres.
+const CASE_FIRST := 1.0
 ## How near the bed of a rover is for a crate to go on it. The server allows 2.5 m from the feet.
 const BED_REACH := 2.3
-## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
-const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs,
+## and the logs of crates/tl-server/src/wrecks.rs.
+const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news", "term_log": "Read the ship's log"}
 ## The vault of False Bottom and the hooks of its keys. The same as `KEYS` in crates/tl-server/src/vault.rs.
 const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the red key, one notch", "term_bar": "Take the blue key, two notches", "term_stall_1": "Take the yellow key, three notches"}
 ## Desks that send crates from one depot to the other. The same as `DEPOTS` in crates/tl-server/src/depots.rs.
 const FREIGHT := {"term_manifest": "Send your crates to Corrin", "term_port_freight": "Send your crates to the Harrow depot"}
 ## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
-const TRADES: Array[String] = ["corrin_hall", "vantry",
+const TRADES: Array[String] = ["corrin_hall", "vantry", "sill_camp",
 	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
 	"harrow_garage", "stack_halfway", "stack_pound", "stack_pithead", "stack_breakers", "stack_clinic",
 	"stack_greens", "stack_needle", "burrow_cellars", "picked_clean", "slow_puncture", "harrow_refinery",
@@ -339,6 +342,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var at: Array = p["at"]
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words, "later": LATER if words.begins_with("Shut") else 0.0}
+			if p["name"] == "term_log" and hands_free or p["name"].begins_with("term_find_") and not hands_free:
+				t["later"] = CASE_FIRST # the case is soon empty, and then she can be read. With full hands it gives way
 			if words in ["Open the door", "Open the gate"] and p.get("moves", false):
 				var leaf: Array = p["origin"]
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
@@ -362,6 +367,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "term_start":
 					t["why"] = {"NotAllowed": "It will not turn over. Three switches on the cable along the wall feed it, and one is still off."}
+				elif p["name"].begins_with("term_find_"):
+					t["why"] = {"Busy": "Your hands are full. Put down what you carry first."}
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
 			elif p["name"] == "term_repair":
@@ -480,6 +487,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			if p["name"] == "ride_ring":
 				return "Go up to the hall"
 			return "Go to your hangar" if p["name"].begins_with("ride_") else "Use the lift"
+		"terminal" when p["name"].begins_with("term_find_"):
+			return "" if place.point_open(p["name"]) > 0.5 else "Take what is in the case"
 		"terminal" when p.get("moves", false) and p["name"] == "term_start":
 			return "Start the old generator"
 		"terminal" when p.get("moves", false) and p["name"].begins_with("term_power_"):

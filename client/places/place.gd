@@ -228,7 +228,68 @@ func _ship(made_of: Dictionary) -> void:
 	for group: String in made_of.open:
 		hull.set_group(StringName(group), 1.0)
 	hull.light_everyone()
+	if made_of.has("turn"):
+		hull.transform = Transform3D(Basis(_q(made_of.turn)), _v(made_of.at))
+	if made_of.get("dark", false):
+		for group: StringName in hull.light_groups():
+			hull.set_lights(group, false)
+	_tear(made_of)
+	if made_of.get("dark", false):
+		_put_out()
 	add_child(hull)
+
+
+## Strips and signs that glow without being lamps go out with the power too.
+func _put_out() -> void:
+	var out: Dictionary[Material, Material] = {}
+	for m: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override: # the wick, which is cold already
+			continue
+		for s in m.mesh.get_surface_count() if m.mesh else 0:
+			var lit := m.get_active_material(s) as BaseMaterial3D
+			if lit == null or not lit.emission_enabled:
+				continue
+			if not out.has(lit):
+				out[lit] = lit.duplicate()
+				out[lit].emission_enabled = false
+			m.set_surface_override_material(s, out[lit])
+
+
+## A wreck has holes, lost parts and burns. The holes are balls in the ship's own axes, cut raggedly.
+func _tear(made_of: Dictionary) -> void:
+	for lost: Dictionary in made_of.get("lost", []):
+		for n: Node3D in hull.find_children(lost.part, "Node3D", true, false):
+			if lost.has("at"):  # it lies somewhere near by
+				var there: Node3D = n.duplicate(0)
+				there.transform = Transform3D(Basis(_q(lost.turn)), _v(lost.at))
+				there.visible = true
+				add_child(there)
+			n.visible = false
+	var bites := PackedVector4Array()
+	for b: Array in made_of.get("bites", []):
+		bites.append(Vector4(b[0], b[1], b[2], b[3]))
+	if bites.is_empty():
+		return
+	for m: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+		if not m.mesh is ArrayMesh:
+			continue
+		var at := m.transform
+		var up := m.get_parent()
+		while up != hull:
+			if up is Node3D:
+				at = up.transform * at
+			up = up.get_parent()
+		var left: ArrayMesh = HullTear.torn(m.mesh, at, bites)
+		if left:
+			for s in left.get_surface_count():
+				var back := left.surface_get_material(s) as BaseMaterial3D
+				if back and back.cull_mode != BaseMaterial3D.CULL_DISABLED:  # through a hole the backs of walls show
+					back = back.duplicate()
+					back.cull_mode = BaseMaterial3D.CULL_DISABLED
+					left.surface_set_material(s, back)
+			m.mesh = left
+	for b in bites:
+		hull.add_child(CombatScars.burn(Vector3(b.x, b.y, b.z), b.w * 3.2))
 
 
 ## Godot draws a probe's six sides again each time it has moved. A place that drifts past, seen from a ship that is measured
@@ -328,6 +389,8 @@ func set_point(point: String, open: float, seconds := -1.0) -> void:
 		_early[point] = open
 	if _groups.has("on_" + point):  # what burns only while a switch is on
 		_groups["on_" + point].visible = open > 0.5
+	if _groups.has("off_" + point):
+		_groups["off_" + point].visible = open <= 0.5
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return
@@ -727,6 +790,10 @@ func _solids() -> void:
 ## Lets go of a place's own models once nobody shows it. Kits are shared, so they stay.
 static func forget(of: String) -> void:
 	_kits.erase(of)
+
+
+static func _q(a: Array) -> Quaternion:
+	return Quaternion(a[0], a[1], a[2], a[3])
 
 
 static func _v(a: Array) -> Vector3:

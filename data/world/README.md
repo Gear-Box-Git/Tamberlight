@@ -70,14 +70,14 @@ A mouth has to open in a slope, make one clean hole, and fit inside one finest g
 
 ## Sites
 
-`sites.ron` places 42 outposts on the moons and 16 stations in space, one per scene in `client/assets/places`. They are on in every world the server program opens, because `outposts` is in `Preview::OPEN`. A test has them only if it asks: `World::tamber()` never reads the file.
+`sites.ron` places 42 outposts on the moons, 16 stations in space and 20 small wrecks (ids 66 to 85, with their logs and cargo in `wrecks.ron`), one per scene in `client/assets/places`. They are on in every world the server program opens, because `outposts` is in `Preview::OPEN`. A test has them only if it asks: `World::tamber()` never reads the file.
 
 - `World::with_sites()` (server, bots) and `$World/Ground.open_sites()` (client) switch them on. Each site is then a frame like Vantry: `world.site("ostrell_high_watch")` gives its id for `FrameId::Body`, `body_pose`, `change_frame` and `place_of`.
 - The frame's origin is the scene's origin, +Y up. At heading 0, -Z faces north; 90 turns it to face east.
 - Ground inside `level` is flat, 0.2 m below the origin, and eases out into the land over 60 m. Loose stones and scrub are cleared. The origin's height follows from the land, so a site has no elevation of its own.
 - `cuts` are pits with upright walls. Leave 4 m of solid floor round each, because the wall stands up to that far outside the rectangle.
 - Stations inside the belt keep rocks 3 km away.
-- Corrin Yards is meant for Hale 36.7, 16.7 and Sill Camp for Sill 23.5, 13.9. Neither is built.
+- Corrin Yards is meant for Hale 36.7, 16.7 and is not built. Sill Camp stands at Sill 23.5, 13.9.
 - Leave out groups named `standin_*` when loading a scene here.
 
 When a scene's floor plan grows, widen its `level` to match. `tests/sites.rs` checks that ground stays under every floor and out of every pit.

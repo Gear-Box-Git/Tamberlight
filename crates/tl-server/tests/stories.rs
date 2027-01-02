@@ -829,7 +829,7 @@ fn a_board_at_eye_height_is_read_from_in_front_of_it() {
     p.g.play_story(ANN, "dace_orrin", "ask").unwrap();
     p.run(1);
     let t = p.g.tales().unwrap().stages.of("dace_orrin", "ask").unwrap().tasks[0].clone();
-    assert!(t.act == Act::Look && t.spot.at.1 > 9.0, "{t:?}");
+    assert!(t.act == Act::Look && t.spot.at.1 > 1.3, "{t:?}");
     let at = p.at(&t.spot);
     let floor = |off: f64| Pose { pos: at.pos + at.rot * DVec3::new(0.0, -1.3, off), ..at };
     p.g.move_person(ANN, floor(1.6));

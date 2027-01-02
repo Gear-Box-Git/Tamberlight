@@ -146,6 +146,19 @@ impl FightData {
         own.or_else(|| self.counters.get(point)).map(Vec::as_slice)
     }
 
+    /// The same without what stands at outposts, if they are not in the world this program plays in.
+    pub fn here() -> Self {
+        let mut all = Self::standard();
+        if !tl_world::outposts_open() {
+            let world = tl_world::World::with_sites();
+            let here = |place: &str| world.site(place).is_none();
+            all.groups.retain(|g| here(&g.place));
+            all.beds.retain(|b| here(&b.place));
+            all.shelves.retain(|s| here(&s.place));
+        }
+        all
+    }
+
     /// Every name in the file must exist.
     pub fn check(&self, cat: &Catalogue) -> Result<(), String> {
         let point = |place: &str, name: &str| scene().iter().any(|b| b.name == place && b.place.point(name).is_some());
