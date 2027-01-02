@@ -27,8 +27,17 @@ func _run() -> void:
 	_ground_tiles()
 	await _lamps()
 	await _in_the_world()
+	_softened()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
+
+
+## "Soften bright flashes" has a file of its own beside this one.
+func _softened() -> void:
+	var said := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://look/tests/soften_test.gd"], said, true)
+	print("\n".join(said))
+	ok(code == 0, "softened flashes")
 
 
 func _grade() -> void:
