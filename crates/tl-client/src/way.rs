@@ -173,7 +173,8 @@ const OVER: f64 = 15.0;
 fn built_round(at: &Pose) -> Option<(usize, &'static Built)> {
     let away = |b: &Built| b.pose.pos.distance(at.pos);
     let over = |b: &Built| b.above_floor(at.pos).filter(|h| *h < OVER).unwrap_or(OVER);
-    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame && away(b) < 400.0);
+    // Vantry's far tram stops are up to a kilometre from its middle.
+    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame && (away(b) < 400.0 || over(b) < OVER));
     near.map(|(n, b)| (over(b), away(b), n, b)).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))).map(|(_, _, n, b)| (n, b))
 }
 
