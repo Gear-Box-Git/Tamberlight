@@ -51,6 +51,9 @@ var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 ## `why` says in words why the server would refuse it, by refusal.
 var use := {}
+## Crates in somebody's beam, and whether one is in the player's own.
+var beamed: Array = []
+var beaming := false
 var _me := -1
 var _marks: Array = []
 var _trade := false # shops and trade are switched on here
@@ -92,6 +95,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 			out.push_front({"action": "strap", "text": "Strap it down"})
 		return out + _use_prompt(ship, feet, camera, false)
 	fight = me.get("combat", {})
+	if beaming and ship >= 0:
+		return [{"action": "strap", "text": "Strap it down"}] + _use_prompt(ship, feet, camera, false)
 	var here := _use_prompt(ship, feet, camera, true)
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
 		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
@@ -115,6 +120,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
+	if beaming and ship >= 0 and pressed.call("strap"):
+		return {"type": "Place", "pose": _in_front(me["pose"], 0.0), "strap": true}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
@@ -290,6 +297,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
 		for id: int in entities.crates:
+			if id in beamed:
+				continue
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those
 			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})

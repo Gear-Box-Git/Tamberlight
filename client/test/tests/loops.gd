@@ -872,6 +872,92 @@ func play_crafting() -> void:
 	ui.close_all()
 
 
+## Seals a suit and a hull, then carries a crate about in the beam and scans it.
+func play_hand_tool() -> void:
+	await start("Hand tool")
+	await until(func() -> bool: return ui.state.person.get("suit_leak", false) and boot.fight.state.get("rooms", []).any(func(r: Dictionary) -> bool: return r["breach"]), 8)
+	var model := ship()
+	say(words().has("Take out the sealer"), "a torn suit asks for the sealer: %s" % [words()])
+	await tool("Patch")
+	for i in 20: # away from the walls and up, where there is nothing else to seal
+		look_at(boot.camera.global_position + model.global_basis * Vector3(0, 0.1, -4))
+		await wait(0.03)
+	await picture("sealing_suit_before")
+	await hold_on(func() -> Vector3: return boot.camera.global_position + model.global_basis * Vector3(0, 0.1, -4), func() -> bool: return not ui.state.person.get("suit_leak", true), 16, "sealing_suit")
+	say(not ui.state.person.get("suit_leak", true), "the suit is sealed")
+	var rooms: Array = boot.fight.state["rooms"]
+	var n: int = range(rooms.size()).filter(func(i: int) -> bool: return rooms[i]["breach"])[0]
+	var spot: Vector3 = boot.fight.wounds.hole_of(n, rooms[n])["at"]
+	await walk_ship([[spot.x - signf(spot.x) * 1.2, spot.z]])
+	await hold_on(func() -> Vector3: return model.global_transform * spot, func() -> bool: return not boot.fight.state["rooms"][n]["breach"], 20, "sealing_hull")
+	say(not boot.fight.state["rooms"][n]["breach"], "the hole is shut")
+	await tool("")
+	var box := crate("cold_medicine")
+	await walk_to(box, 1.0)
+	if not await use("Pick up the crate"):
+		return
+	await walk_ship([[0.0, -3.0]])
+	for i in 8:
+		face(Vector3(0, 0, -1), model)
+		await wait(0.1)
+	await press("put_down")
+	await wait(1.5)
+	box = crate("cold_medicine")
+	var middle := func() -> Vector3: return box.global_position + box.global_basis.y * box.edge * 0.5
+	for i in 20:
+		look_at(middle.call())
+		await wait(0.03)
+	say(words().any(func(w: String) -> bool: return w == "Take out the beam"), "a loose crate asks for the beam: %s" % [words()])
+	await tool("Beam")
+	await until(func() -> bool: return boot.tool_news.aim.get("on") != null, 3)
+	await picture("beam_ready")
+	var low: float = at(model, box).y
+	key("tool_use", true)
+	await wait(0.6)
+	for i in 50: # to the left and up
+		look_at(boot.camera.global_position + model.global_basis * Vector3(-0.3, -0.25, -2.0))
+		await wait(0.05)
+	say(at(model, box).y > low + 0.4, "the crate came up %.2f m, told %s, offered %s" % [at(model, box).y - low, boot.tool_news.beams, words()])
+	await picture("beam_holding")
+	key("tool_use", false)
+	await wait(1.0)
+	say(absf(at(model, box).y - low) < 0.05 and boot.tool_news.beams.is_empty(), "and went down again")
+	# The second button goes on to the scanner.
+	await press("gun_mode")
+	await press("gun_mode")
+	say(boot.tools.head == "Scan", "turned to %s" % boot.tools.head)
+	var read := func() -> bool: return boot.tool_news.panel._card.visible
+	await hold_on(middle, read, 6, "")
+	say(read.call() and boot.tool_news.panel._name.text == "Cold medicine", "read: %s" % boot.tool_news.panel._name.text)
+	await picture("scanned_crate")
+	await wait(0.5)
+	var wall := func() -> Vector3: return model.global_transform * Vector3(4.0, -0.6, -3.0)
+	await hold_on(wall, func() -> bool: return boot.tool_news.panel._name.text != "Cold medicine", 6, "")
+	say(boot.tool_news.panel._name.text != "Cold medicine", "read: %s" % boot.tool_news.panel._name.text)
+	await picture("scanned_ship")
+
+
+## Holds the trigger with the eyes on something until it is done. Takes a picture half way.
+func hold_on(where: Callable, done: Callable, seconds: float, shot: String) -> void:
+	for i in 12:
+		look_at(where.call())
+		await wait(0.03)
+	key("tool_use", true)
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	var taken := shot == ""
+	while not done.call() and Time.get_ticks_msec() < end:
+		look_at(where.call())
+		await wait(0.05)
+		if not taken and boot.tool_news.job > 0.5:
+			taken = true
+			var began := Time.get_ticks_msec()
+			await picture(shot)
+			end += (Time.get_ticks_msec() - began) * 2.0 + seconds * 500.0 # drawing is slow here, and the trigger may have slipped
+	note("%s %s %s" % [boot.tools.head, boot.tool_news.aim, words()])
+	key("tool_use", false)
+	await wait(0.3)
+
+
 func play_gear() -> void:
 	await start("Guns and armour")
 	if not await use("Look at the guns"):

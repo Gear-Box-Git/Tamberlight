@@ -437,6 +437,11 @@ func slate_of(id: int) -> UiWristSlate:
 	return _tools[id].slate if _tools.has(id) else null
 
 
+## The hand tool that somebody has out, or null.
+func tool_of(id: int) -> HandTool:
+	return _tools[id].tool if _tools.has(id) and _tools[id].tool != null and _tools[id].tool.visible else null
+
+
 ## Holds the tool of this player up while they aim.
 func aim_tool(id: int, on: bool) -> void:
 	if _tools.has(id):

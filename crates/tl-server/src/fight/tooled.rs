@@ -65,9 +65,10 @@ impl Fight {
         Some(Reading::Person { name: f.name.clone(), you: on == by, worst, bleeding, torn: f.torn, life })
     }
 
-    /// For tests.
-    #[doc(hidden)]
-    pub fn tear_for_test(&mut self, who: AccountId) {
-        self.fighters.get_mut(&who).expect("joined").torn = true;
+    /// For tests and the test world.
+    pub fn tear(&mut self, who: AccountId) {
+        if let Some(f) = self.fighters.get_mut(&who) {
+            f.torn = true;
+        }
     }
 }

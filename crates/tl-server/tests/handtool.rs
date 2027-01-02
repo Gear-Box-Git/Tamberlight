@@ -288,7 +288,7 @@ fn a_killed_server_and_someone_who_leaves_lose_no_crate() {
 fn a_friends_suit_is_whole_after_ten_seconds_and_not_after_nine() {
     let mut g = two(&MemoryStorage::new(), false);
     let bob = id(&g, BOB);
-    g.with_fight(|f, _| f.tear_for_test(BOB));
+    g.with_fight(|f, _| f.tear(BOB));
     let to = chest(&g, BOB);
     point(&mut g, ToolHead::Patch, to, false, 0.6);
     let full = g.hand_tool(ANN).unwrap().filler;
@@ -300,13 +300,13 @@ fn a_friends_suit_is_whole_after_ten_seconds_and_not_after_nine() {
     assert!(news.contains(&ToolNews::Sealed { on: ToolAt::Person(bob) }), "{news:?}");
     assert_eq!(g.hand_tool(ANN).unwrap().filler, full - 1);
     // Her own, with nobody in front of her.
-    g.with_fight(|f, _| f.tear_for_test(ANN));
+    g.with_fight(|f, _| f.tear(ANN));
     let (me, away) = (id(&g, ANN), DVec3::new(0.0, -0.5, 9.0));
     point(&mut g, ToolHead::Patch, away, false, 0.3);
     point(&mut g, ToolHead::Patch, away, true, 10.2);
     assert!(!g.fighting().unwrap().is_torn(me));
     // Without filler there is no patch.
-    g.with_fight(|f, _| f.tear_for_test(BOB));
+    g.with_fight(|f, _| f.tear(BOB));
     g.hand_tool(ANN).unwrap().filler = 0;
     point(&mut g, ToolHead::Patch, to, false, 0.3);
     assert_eq!(refused(&point(&mut g, ToolHead::Patch, to, true, 0.2)), Some(ToolNo::NoFiller));
@@ -347,7 +347,7 @@ fn a_hole_in_the_hull_is_shut_after_fourteen_seconds() {
 fn the_scanner_reads_people_crates_parts_and_ships() {
     let mut g = two(&MemoryStorage::new(), false);
     g.with_fight(|f, h| f.harm_for_test(h, BOB, None, Limb::LeftLeg, 50.0));
-    g.with_fight(|f, _| f.tear_for_test(BOB));
+    g.with_fight(|f, _| f.tear(BOB));
     let to = chest(&g, BOB);
     point(&mut g, ToolHead::Scan, to, false, 0.5);
     let r = reading(point(&mut g, ToolHead::Scan, to, true, 1.8));
@@ -542,4 +542,16 @@ fn someone_taken_out_of_the_ship_leaves_the_crate_aboard() {
     let c = g.crates().get(id).unwrap();
     assert!(c.held.is_none() && c.pose.frame == FrameId::Interior(ship), "{c:?}");
     assert_eq!(count(&g), n);
+}
+
+/// What the "Hand tool" row of the test menu asks for.
+#[test]
+fn the_test_menu_tears_a_suit_and_a_hull() {
+    let mut g = two(&MemoryStorage::new(), false);
+    ask(&mut g, ANN, Action::Test(TestAsk::Tear)).unwrap();
+    rest(&mut g, 30);
+    let me = id(&g, ANN);
+    assert!(g.fighting().unwrap().is_torn(me) && hole(&mut g, 0.0) > 0.0);
+    let at = foot(&g, ANN);
+    assert!(at.grounded && at.frame == FrameId::Interior(ship(&g)) && (at.pos.y - DECK).abs() < 0.05, "{at:?}");
 }
