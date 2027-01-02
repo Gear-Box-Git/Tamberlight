@@ -535,7 +535,7 @@ func prompts(rest: Array) -> Array:
 		if hurt["left"] == null:
 			return []
 		return [{"action": "mend", "text": "Press the wound", "hold": true}, {"action": "put_down", "text": "Light a flare"},
-			{"action": "use", "text": "Let go", "hold": true}]
+			{"action": "talk", "text": "Talk", "hold": true}, {"action": "use", "text": "Let go", "hold": true}]
 	var out := rest.duplicate()
 	if hurt["bleeding"].has(true):
 		out.append({"action": "mend", "text": "Dress the wound", "off": "" if kit["dressings"] > 0 else "no dressings"})
