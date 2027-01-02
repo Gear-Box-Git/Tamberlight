@@ -471,10 +471,10 @@ fn a_trading_job_counts_goods_bought_where_it_starts_and_sold_where_it_ends() {
     join(&mut g, ANN, "Ann", hangar(0));
     let gift = Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 10_000);
     g.give(tx("gift"), &gift);
-    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "trading_first_water").unwrap().id;
+    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "trading_tea_for_the_tea_house").unwrap().id;
     g.request(ANN, tx("accept"), Action::AcceptJob { offer }).unwrap();
     let done = |g: &G| g.jobs().job(offer).unwrap().progress.clone();
-    ask(&mut g, ANN, "water", buy("drinking_water", 2, false)).unwrap();
+    ask(&mut g, ANN, "water", buy("tea_and_coffee", 2, false)).unwrap();
     assert_eq!(done(&g).values().copied().collect::<Vec<_>>(), [2_000]);
     let items: Vec<ItemId> = (0..2).map(|n| tl_jobs::bought_id(tx("water"), n)).collect();
     ask(&mut g, ANN, "back", DealAsk::Sell { items, at_least: 0 }).unwrap();
@@ -525,7 +525,8 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         let place = if station == "corrin" { "corrin_ring" } else { station };
         market.places.iter().any(|p| p.key == place && p.shelves.iter().any(|s| s.good == good))
     };
-    for (key, d) in &trials {
+    // Those with twists are played to the end in peaceful.rs.
+    for (key, d) in trials.iter().filter(|(k, _)| !content.twists.contains_key(*k)) {
         assert!(!d.open, "{key}: open work is offered everywhere");
         for site in [&d.from, &d.to] {
             assert!(content.spots.contains_key(site), "{key}: {site} is not built");

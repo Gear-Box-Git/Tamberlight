@@ -8,10 +8,9 @@ const LATER := Color(0.5, 0.62, 0.7)
 ## Size of the ring over something to scan or look over, metres.
 const SMALL := 0.22
 const HOVER := 6.0
-const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
 var _rings: Array[MeshInstance3D] = []
-var _looks: Dictionary[String, Dictionary] = {"Steam": {}, "Sparks": {}, "Person": {}, "Hurt": {}}
+var _looks: Dictionary[String, Dictionary] = {"Steam": {}, "Sparks": {}, "Person": {}, "Hurt": {}, "Crate": {}, "Beacon": {}, "Panel": {}, "Scrap": {}, "Rock": {}}
 
 
 ## `marks` as `Game.local_state()` gives them.
@@ -58,18 +57,10 @@ func _make(look: String, number: int) -> Node3D:
 			return PlaceVfx.steam_vent()
 		"Sparks":
 			return PlaceVfx.welding_sparks()
-	# The rig walks in its parent's space, so a floor of its own keeps it still and upright.
-	var floor_node := Node3D.new()
-	var rig := PersonRig.new()
-	add_child(floor_node)
-	floor_node.add_child(rig)
-	var body: String = BODIES[number % BODIES.size()]
-	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/work_%s.glb" % body, false)
-	PersonFace.wear(rig, body, number)
-	rig.set_ground_probe(func(from: Vector3, delta: Vector3) -> Dictionary:
-		if delta.y >= 0.0 or from.y < 0.0 or from.y + delta.y > 0.0:
-			return {}
-		return {"position": from + delta * (-from.y / delta.y), "normal": Vector3.UP})
+		"Crate", "Beacon", "Panel", "Scrap", "Rock":
+			return JobThings.make(look, number)
+	var floor_node := JobEyes.person(self, number)
+	var rig: PersonRig = floor_node.get_child(0)
 	rig.set_motion(Vector3.ZERO, Basis(Vector3.UP, number * 1.9), Vector3.ZERO, 0, 0.0, -0.05)
 	rig.set_manner(number, Manners.Doing.WAIT)
 	rig.set_down(2 if look == "Hurt" else 0)

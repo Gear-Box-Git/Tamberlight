@@ -18,7 +18,7 @@
             (goal: Do(Sample, "core_ice", 1), title: "Test a seam of ice", hint: "The ridges are west of the rig. Hold the drill on a seam and read what the ice asks for."),
             (goal: Do(Crack, "core_ice", 2), title: "Crack 2 seams of ice", hint: "One or two seconds of the cutter are enough. Change to the drill, which warms the ice as well."),
             (goal: Do(Reach, "needle_pad", 1), title: "Land at Needle", hint: "Carry both crates into your hold first. Needle is the tall mast, also on Sill."),
-            (goal: Do(Sell, "core_ice", 440), title: "Sell 2 crates of ice", hint: "Open the shop from the job board, choose What you have and sell the ice."),
+            (goal: Do(Sell, "core_ice", 440), title: "Sell 2 crates of ice", hint: "Go to the shop's counter, choose What you have and sell the ice."),
         ],
     ),
     "mining_oldest_ice": (
@@ -63,7 +63,7 @@
             (goal: Do(Crack, "metal_ore", 3), title: "Crack 3 seams of iron", hint: "Warm each for ten seconds, past 80 percent, then drill for four. Iron holds its heat, so do not rush."),
             (goal: Do(Reach, "refinery_pad", 1), title: "Land at the Harrow refinery", hint: "Load your three crates first. They are heavy, so begin to brake early."),
             (goal: Do(Test, "public_scale", 1), title: "Weigh a crate on the public scale", hint: "It stands on the pier. Hold the scanner on the dial, so that nobody can argue later.", optional: true, worth: 15),
-            (goal: Do(Sell, "metal_ore", 1350), title: "Sell 3 crates of iron", hint: "Open the shop from the job board, choose What you have and sell all three."),
+            (goal: Do(Sell, "metal_ore", 1350), title: "Sell 3 crates of iron", hint: "Go to the shop's counter, choose What you have and sell all three."),
         ],
     ),
     "mining_new_kitchen": (
@@ -228,7 +228,7 @@
             (goal: Do(Place, "claim_beacon", 1), title: "Plant the claim beacon", hint: "Walk to the beacon at the outer corner of the deck and stand there until the lamp burns."),
             (goal: Do(Crack, "lampstone", 3), title: "Crack 3 seams in the drift", hint: "Go in by the airlock. Warm to just over 50 percent, then drill at once. Cold, this rock splinters."),
             (goal: Do(Reach, "burrow_deck", 1), title: "Land at Burrow", hint: "Load your three crates first. Burrow is the next rock along, with its deck inside the shaft."),
-            (goal: Do(Sell, "lampstone", 450), title: "Sell 3 crates of lampstone", hint: "A sale on the books proves the claim. Open the shop from the job board and choose What you have."),
+            (goal: Do(Sell, "lampstone", 450), title: "Sell 3 crates of lampstone", hint: "A sale on the books proves the claim. Go to the shop's counter and choose What you have."),
         ],
     ),
     "mining_falling_rock": (

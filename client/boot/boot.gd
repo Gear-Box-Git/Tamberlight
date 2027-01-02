@@ -33,6 +33,7 @@ var fight: CombatRoot
 var animals: AnimalsRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var eyes := JobEyes.new()
 var trail := WayTrail.new()
 var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
@@ -108,6 +109,7 @@ func _ready() -> void:
 	add_child(fight)
 	hands.more.append(fight.outside_work)
 	add_child(marks)
+	add_child(eyes)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
 	add_child(animals)
@@ -321,6 +323,7 @@ func _use_hands(me: Dictionary) -> void:
 		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
+	eyes.show_eyes(me.get("eyes", []), me.get("riders", []), get_process_delta_time())
 	ui.hud.helpless = guns.on and guns.is_down()
 	if ui.hud.helpless:
 		_lead_nowhere(feet) # a marker from before would lie over what is said about being down

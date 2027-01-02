@@ -3,11 +3,14 @@ extends RefCounted
 ## Plays jobs in a new test world with real key presses, for `--play-jobs` and `--play-jobs=WORDS`, which
 ## keeps to jobs whose key or kind has one of the words. It walks to every point, works every tool, carries
 ## crates, presses the shop's buttons, flies through gates and fires guns. Long flights are left out with
-## the test menu's own "Skip this step", and the report says how many steps were.
+## the test menu's own "Skip this step", and the report says how many steps were. Points far off, as at the outposts,
+## are gone to with its "Go to the next point".
 
 ## Steps that are only a flight or a call to the tower.
 const TRAVEL := ["Clearance", "Leave", "Burn", "Air", "Land", "Enter", "Sit"]
 const CELL := 0.8
+## A walk longer than this is left out, metres.
+const FAR := 120.0
 ## Longest that one step may take, seconds.
 const PATIENCE := 240.0 # the walk from the far pad to the clinic is 170 m
 
@@ -20,6 +23,7 @@ var _still := 0.0
 var _path := []
 var _round := [] # ships to keep clear of, as [their axes, half width, half length]
 var _firing := false
+var _jumped := false # this job has been to a place that is no port
 var _laden := false # a crate in both hands needs more room
 var _cell := CELL
 var _door := {} # a shut door to open first: {"place", "name", "at", "near", "until"}
@@ -243,6 +247,7 @@ func _play(j: Dictionary) -> String:
 	_door = {}
 	_tried_doors = 0
 	_fights = j["fights"]
+	_jumped = false
 	refused.clear()
 	boot.ui.close_all()
 	for a: Array in TryList.job(j) + [["safe", not OS.has_environment("PLAY_JOBS_HURT")]]:
@@ -309,15 +314,37 @@ func _step(goal: String, step: String) -> void:
 		elif goal in ["Load", "Deliver", "Shop"]:
 			await _shop(here)
 		elif goal == "Seam":
+			if _elsewhere() or boot.ui.state.context != "foot":
+				await _jump()
 			await _dig(here)
 		else:
 			await _on_foot(here)
+
+
+## Is the next thing to do at some other place? The card says so.
+func _elsewhere() -> bool:
+	return str(_job().get("now", "")).begins_with("Fly to ")
+
+
+func _jump() -> void:
+	var before := refused.size()
+	_jumped = true
+	_let_go()
+	_path = []
+	await _ask(["foot", "job"])
+	await _wait(2.5) # until this end has the place and its people
+	if refused.size() > before:
+		fault = "could not go to the next point of \"%s\": %s" % [_job().get("now", ""), refused.slice(before)]
 
 
 # On foot
 
 ## To the next point, and does there what it wants.
 func _on_foot(here: Callable) -> void:
+	var points: Array = Game.local_state().get("marks", []).filter(func(m: Dictionary) -> bool: return m["next"])
+	if _elsewhere() or points.is_empty() and not _fights and _lead().get("name", "") in ["", "Your ship", "Pilot's seat"] or not points.is_empty() and _flat(points[0]["aim"]).length() > FAR:
+		await _jump()
+		return
 	if _lead().get("distance", 0.0) > 1.0e5: # at the other port, and no step for the flight there
 		await _ask(["ship", "pad/5/0" if Game.local_state().get("here", "") == "oru" else "pad/7/0"])
 		await _wait(6.0)
@@ -371,6 +398,9 @@ func _on_foot(here: Callable) -> void:
 
 ## Crates one by one: to the crate, up, to where the marker leads, and down.
 func _carry(goal: String, here: Callable) -> void:
+	if _elsewhere():
+		await _jump()
+		return
 	if not await _stand():
 		return
 	var carrying: bool = Game.local_state()["person"]["carrying"] != null
@@ -528,6 +558,9 @@ func _straight(ship: Node3D, at: Vector3) -> bool:
 func _stand() -> bool:
 	if boot.ui.state.context == "foot":
 		return true
+	if _jumped: # no walk from a port leads there
+		await _jump()
+		return fault == ""
 	var town: bool = Game.local_state().get("here", "") == "oru"
 	await _ask(["foot", "vantry/arrive_1" if town else "corrin_hangar/term_jobs"])
 	if not await _until(func() -> bool: return boot.ui.state.context == "foot", 4.0):
@@ -540,12 +573,12 @@ func _stand() -> bool:
 func _shop(here: Callable) -> void:
 	if not await _stand():
 		return
-	if _lead().get("name", "Job board") != "Job board": # to be brought there first
+	if _lead().get("name", "Job board") not in ["Job board", "Shop"]: # to be brought there first
 		await _carry("Shop", here)
 		return
 	var name: String = boot.ui.screen_name
 	if name == "":
-		if boot.hands.use.get("text", "") == "Look at the job board":
+		if boot.hands.use.get("text", "") == ("Buy and sell" if _lead().get("name", "") == "Shop" else "Look at the job board"):
 			await _tap(KEY_F, 0.5)
 		elif _lead().is_empty():
 			if not await _until(func() -> bool: return not _lead().is_empty(), 3.0):
@@ -649,11 +682,16 @@ func _dig(here: Callable) -> void:
 		return
 	var test: bool = _job()["wants"][0] == "Sample"
 	var best: SeamRock = null
+	if not await _until(func() -> bool: return not boot.entities.seams.is_empty() or not here.call(), 10.0):
+		fault = "no seams here at all: %s" % _where()
+		return
 	for s: SeamRock in boot.entities.seams.values():
 		if not s.state["gone"] and (not test or s.state["tested"] == null) and (best == null or _flat(s.global_position).length() < _flat(best.global_position).length()):
 			best = s
+	if not here.call():
+		return
 	if best == null:
-		fault = "no seam is left: %s" % _where()
+		fault = "no seam is left of %s: %s" % [boot.entities.seams.values().map(func(s: SeamRock) -> Dictionary: return s.state), _where()]
 		return
 	if _flat(best.global_position).length() > 1.7:
 		_walk(best.global_position, 1.6)
@@ -871,7 +909,10 @@ func _ships_between(to: Vector3) -> Array:
 # Flying
 
 func _fly(here: Callable) -> void:
-	if boot.ui.state.context != "pilot":
+	if not Game.local_state().get("marks", []).is_empty() and not _fights:
+		if boot.ui.state.context != "pilot" or _elsewhere():
+			await _jump()
+	elif boot.ui.state.context != "pilot":
 		await _ask(["ship", "flight/vantry" if Game.local_state().get("here", "") == "oru" else "flight/near"])
 		await _until(func() -> bool: return boot.ui.state.context == "pilot", 4.0)
 	while boot.ui.controls.flight_mode != "Work":

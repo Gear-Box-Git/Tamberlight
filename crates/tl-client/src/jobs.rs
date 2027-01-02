@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
 use tl_sim::cabin::{cabin, ship_spec};
-use tl_jobs::{marks::{next, Mark}, twists::Twist, Content, Goal, JobDef, Verb, Work};
+use tl_jobs::{marks::{next, Mark}, twists::Twist, Area, Content, Goal, JobDef, Spot, Verb, Work};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -137,6 +137,21 @@ impl Jobs {
         let Some((t, stage)) = self.twist() else { return Vec::new() };
         let of = t.choices.iter().filter(|c| c.step == stage);
         of.flat_map(|c| c.options.iter().enumerate().filter_map(|(i, o)| Some((o.name.as_str(), c.mark(i)?)))).collect()
+    }
+
+    /// Where to go on to past a step that can be left out: the title of each step, and its first point.
+    pub fn onward(&self) -> Vec<(&str, Mark)> {
+        let of = |c: &JobCard| {
+            let steps = &self.content.jobs.get(&c.key)?.steps;
+            let from = usize::from(c.stage);
+            let skips = steps.get(from..)?.iter().take_while(|s| s.optional).count();
+            let marks = self.content.marks.get(&c.key).map_or(&[][..], Vec::as_slice);
+            let choice = |step| self.content.twists.get(&c.key)?.choices.iter().find(|o| o.step == step)?.mark(0);
+            let first = |i: usize| Some((steps.get(i)?.title.as_str(), next(marks, i as u8, 0).map(|n| n.0.clone()).or_else(|| choice(i as u8))?));
+            let all: Vec<_> = (from + 1..=from + skips).filter_map(first).collect();
+            (!all.is_empty()).then_some(all)
+        };
+        self.active.iter().find_map(of).unwrap_or_default()
     }
 
     /// The people of a case under way, always there to see, and whether it is time to name one.
@@ -286,6 +301,8 @@ impl Jobs {
             "good": d.good,
             "from": d.from,
             "to": d.to,
+            "drops": if d.crates > 0 { self.drops(&d.to) } else { json!([]) },
+            "waits": if d.crates > 0 { self.waits(&d.from) } else { json!([]) },
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
             "site": d.steps.get(stage).map_or("", |s| if let Goal::Enter(site) = &s.goal { site.as_str() } else { "" }),
@@ -296,6 +313,23 @@ impl Jobs {
             // The person to stay near. Nobody has the id 0.
             "guard": c.guard.map_or(0, |id| id.0),
         })
+    }
+
+    /// Where its crates are put down: for each place the site is in, the place, what to call it and a point in the
+    /// place's axes at chest height.
+    fn drops(&self, site: &str) -> Value {
+        let at = |s: &Spot| match s.drop.as_ref().or(s.area.first()) {
+            Some(Area::Box(mid, _)) => json!([mid.0, s.crates.1 + 1.2, mid.2]),
+            _ => json!([s.crates.0, s.crates.1 + 1.2, s.crates.2]),
+        };
+        let all = self.content.spots.get(site).into_iter().flat_map(Spot::all);
+        all.map(|s| json!([s.place, self.site(site), at(s)])).collect()
+    }
+
+    /// The same for where they stand before they are loaded.
+    fn waits(&self, site: &str) -> Value {
+        let all = self.content.spots.get(site).into_iter().flat_map(Spot::all);
+        all.map(|s| json!([s.place, self.site(site), [s.crates.0, s.crates.1 + 1.2, s.crates.2]])).collect()
     }
 
     /// The clock of a job in words, or nothing if it has none.
@@ -475,6 +509,19 @@ mod tests {
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
         assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    /// The way to hand a crate over was known for five sites, and led to the pilot's seat at every other.
+    #[test]
+    fn every_job_with_crates_says_where_to_put_them_down() {
+        let jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        for (key, d) in jobs.content.jobs.iter().filter(|(k, d)| d.crates > 0 && jobs.content.twists.contains_key(*k)) {
+            let v = jobs.job(&card(1, key, 0), d);
+            assert!(!v["drops"].as_array().unwrap().is_empty(), "{key} goes to {}", d.to);
+            assert!(!v["waits"].as_array().unwrap().is_empty(), "{key} begins at {}", d.from);
+        }
+        let d = &jobs.content.jobs["courier_yusufs_glasses"];
+        assert_eq!(jobs.job(&card(1, "courier_yusufs_glasses", 6), d)["drops"][0][2], json!([25.0, 1.2, -8.0]));
     }
 
     /// Boards offer the work of both ports, so a job can be taken 100 million metres from its first step.

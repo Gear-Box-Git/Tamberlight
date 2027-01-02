@@ -1105,6 +1105,12 @@ impl Game {
                 shown.push(self.mark(me, m, i, rot * DVec3::Z, true, true));
             }
         }
+        for (title, m) in self.jobs.onward() {
+            let pose = self.part_aboard(me, &m).unwrap_or_else(|| m.aim());
+            if let Some((at, _)) = self.view.draw_pose(pose).filter(|_| m.hides.is_none()) {
+                markers.push(marker(format!("Or go on: {title}"), at));
+            }
+        }
         into["eyes"] = self.eyes(eye);
         into["riders"] = self.riders(me);
         // On foot, client/boot/boot.gd puts these after its own.

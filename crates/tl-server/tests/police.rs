@@ -130,9 +130,8 @@ impl Play {
     }
     /// The crate of a smuggler's job in Bob's hands, on the hangar floor.
     fn smuggles(&mut self) {
-        self.g.offer_all_work(true);
-        let offer = self.g.jobs().offers(BOB).into_iter().find(|o| o.def == "smuggling_ice_bar_spirits").unwrap().id;
-        self.g.request(BOB, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
+        self.g.allow_tests();
+        self.g.request(BOB, TxId(rand::random()), Action::Test(tl_core::test::TestAsk::Job { key: "smuggling_spirits_up_the_canyon".into() })).unwrap();
         self.rest(0.5);
         let (id, at) = self.g.crates().crates().map(|(id, c)| (id, c.pose)).next().unwrap();
         self.g.move_person(BOB, at);

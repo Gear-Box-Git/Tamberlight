@@ -8,9 +8,9 @@
     ),
     "case_overdue_wren": (
         marks: [
-            (step: 0, by: Foot, near: At("slow_puncture"), at: (-15.0, 0.0, 18.0), radius: 3.0, seconds: 1.0, look: Scrap, hides: 12.0, tells: "A Wren's tail, torn off. There is nobody inside."),
+            (step: 0, by: Foot, near: At("slow_puncture"), at: (-15.0, 0.0, 15.5), radius: 3.0, seconds: 1.0, look: Scrap, hides: 12.0, tells: "A Wren's tail, torn off. There is nobody inside."),
             (step: 1, by: Tool(Scan), near: At("slow_puncture"), at: (-12.0, 0.0, 12.0), radius: 3.0, seconds: 3.0, look: Scrap),
-            (step: 1, by: Tool(Scan), near: At("slow_puncture"), at: (-9.0, 0.0, 18.0), radius: 3.0, seconds: 3.0, look: Scrap),
+            (step: 1, by: Tool(Scan), near: At("slow_puncture"), at: (-9.0, 0.0, 15.5), radius: 3.0, seconds: 3.0, look: Scrap),
         ],
         choices: [
             (step: 2, near: At("slow_puncture"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The tear was started with", "On the cut edge there is"], wrong: (Accuse, "innocent"), options: [
@@ -37,7 +37,7 @@
             ]),
             (step: 4, near: At("stack_greens"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 3, clues: ["The stuff on the glove is used by", "The prints on the tank are from gloves of"], wrong: (Accuse, "innocent"), options: [
                 (name: "The fish keeper", at: (-12.0, 0.0, -9.0), look: Person, signs: ["a fish keeper", "rubber"]),
-                (name: "The grower", at: (0.0, 0.0, -9.0), look: Person, signs: ["a grower", "leather"]),
+                (name: "The grower", at: (0.0, 0.0, -7.0), look: Person, signs: ["a grower", "leather"]),
                 (name: "The pump hand", at: (12.0, 0.0, -9.0), look: Person, signs: ["a grower", "rubber"]),
             ]),
         ],
@@ -74,8 +74,8 @@
         ],
         choices: [
             (step: 2, near: At("ostrell_high_watch"), by: Tool(Scan), radius: 3.0, seconds: 5.0, clue_step: 1, clues: ["The peg holes were made with a bar that is", "The scrape in them left", "The chalk marks are"], wrong: (Accuse, "innocent"), options: [
-                (name: "The old surveyor", at: (-6.0, 0.0, -24.0), look: Person, signs: ["square", "iron", "red"]),
-                (name: "The young surveyor", at: (6.0, 0.0, -24.0), look: Person, signs: ["square", "brass", "blue"]),
+                (name: "The old surveyor", at: (-9.5, 0.0, -24.0), look: Person, signs: ["square", "iron", "red"]),
+                (name: "The young surveyor", at: (9.5, 0.0, -24.0), look: Person, signs: ["square", "brass", "blue"]),
                 (name: "The chart seller", at: (18.0, 0.0, -18.0), look: Person, signs: ["round", "brass", "red"]),
             ]),
         ],

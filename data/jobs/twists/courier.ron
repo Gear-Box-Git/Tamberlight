@@ -53,17 +53,17 @@
     "courier_three_names": (
         marks: [
             (step: 0, by: Foot, near: At("ostrell_high_watch"), at: (6.0, 0.0, -10.0), radius: 2.5, seconds: 1.0, look: Person, tells: "Signed. Your notes now say one thing about the true copy."),
-            (step: 0, by: Foot, near: At("stack_halfway"), at: (4.0, 0.0, -10.0), radius: 2.5, seconds: 1.0, look: Person, tells: "Two names on the page."),
-            (step: 0, by: Foot, near: At("stack_pound"), at: (6.0, 0.0, -8.0), radius: 2.5, seconds: 1.0, look: Person),
+            (step: 0, by: Foot, near: At("stack_halfway"), at: (4.0, 0.0, -5.0), radius: 2.5, seconds: 1.0, look: Person, tells: "Two names on the page."),
+            (step: 0, by: Foot, near: At("stack_pound"), at: (9.5, 0.0, -8.0), radius: 2.5, seconds: 1.0, look: Person),
         ],
         choices: [(
             step: 1, near: At("stack_pound"), by: Tool(Scan), radius: 2.2, seconds: 1.0, clue_step: 0,
             clues: ["High Watch says the true copy is", "Halfway says it is", "The Pound says it is"],
             wrong: (Break, "true_page"),
             options: [
-                (name: "Copy by the fuel post", at: (-9.0, 1.2, -10.0), look: Panel, signs: ["at one end of the row", "close to the fuel post", "not between two others"]),
-                (name: "Copy in the middle", at: (-4.0, 1.2, -10.0), look: Panel, signs: ["in the middle of the row", "not next to the fuel post", "between two others"]),
-                (name: "Copy at the far end", at: (1.0, 1.2, -10.0), look: Panel, signs: ["at one end of the row", "far from the fuel post", "not between two others"]),
+                (name: "Copy by the fuel post", at: (-11.0, 1.2, -10.0), look: Panel, signs: ["at one end of the row", "close to the fuel post", "not between two others"]),
+                (name: "Copy in the middle", at: (-11.0, 1.2, -5.0), look: Panel, signs: ["in the middle of the row", "not next to the fuel post", "between two others"]),
+                (name: "Copy at the far end", at: (-11.0, 1.2, 0.0), look: Panel, signs: ["at one end of the row", "far from the fuel post", "not between two others"]),
             ],
         )],
         watch: (first: 0, last: 0, what: "foreman", eyes: [(name: "Foreman", near: At("stack_halfway"), path: [(-8.0, 0.0, -18.0), (10.0, 0.0, -18.0)], speed: 1.2, sees: People, reach: 7.0, quiet: 3.0)]),

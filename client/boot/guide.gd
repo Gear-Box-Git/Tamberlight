@@ -2,7 +2,8 @@ class_name Guide
 extends RefCounted
 ## Where to walk next for the job in hand, as a marker for the HUD. Flying, the map and tower lead the way.
 
-## Where crates are handed over: the middle of each `drop` in data/jobs/spots.ron, or a clear part of its area.
+## Where crates are handed over, in words of its own: the middle of each `drop` in data/jobs/spots.ron, or a clear part
+## of its area. Any other site is in the `drops` of the job.
 const DROPS := {
 	"corrin.hangar": [["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)], ["bay_small", "Hangar floor", Vector3(-9.0, 1.2, 13.8)],
 		["bay_large", "Hangar floor", Vector3(-20.0, 1.2, 108.5)]],
@@ -130,7 +131,11 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 		"Seam":
 			return _seam(entities, feet)
 		"Load":
-			return _hold(entities, feet, ship, me) if carrying else _crate(entities, feet, job, false)
+			if carrying:
+				return _hold(entities, feet, ship, me)
+			var crate := _crate(entities, feet, job, false)
+			# Out of sight yet, as in another hall of an outpost: to where they wait.
+			return crate if not crate.is_empty() else _site(entities, feet, job.get("waits", []))
 		"Enter":
 			# A hangar is yours while your ship stands in it.
 			if not me.get("mine", {}).is_empty():
@@ -273,14 +278,20 @@ static func _seat(entities: Node, ship: int) -> Dictionary:
 
 
 static func _drop(entities: Node, feet: Vector3, job: Dictionary) -> Dictionary:
+	return _site(entities, feet, DROPS.get(job.get("to", ""), job.get("drops", [])))
+
+
+## The nearest of a site's places, each [place, words, where in it].
+static func _site(entities: Node, feet: Vector3, places: Array) -> Dictionary:
 	var best := {}
 	var here := _hangar(entities, feet)
-	for to: Array in DROPS.get(job.get("to", ""), []):
+	for to: Array in places:
 		for place: Place in entities.places.values():
 			if place.place == to[0]:
+				var at: Vector3 = place.global_transform * (to[2] if to[2] is Vector3 else Vector3(to[2][0], to[2][1], to[2][2]))
 				if place == here: # the one you are in, and not one through the wall
-					return {"name": to[1], "position": place.global_transform * to[2]}
-				best = _nearer(best, to[1], place.global_transform * to[2], feet)
+					return {"name": to[1], "position": at}
+				best = _nearer(best, to[1], at, feet)
 	return best
 
 
@@ -288,8 +299,12 @@ static func _drop(entities: Node, feet: Vector3, job: Dictionary) -> Dictionary:
 ## ship, but not those lying where they were dug.
 static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: bool) -> Dictionary:
 	var wants: Variant = job.get("wants")
+	# An outpost sells over its own counter. At the ports every job board opens the shop.
+	var shop := _terminal(entities, feet, "term_shop", "Shop")
+	if shop.is_empty() or shop["position"].distance_to(feet) > FLY:
+		shop = _board(entities, feet)
 	if wants == null or wants[0] == "Buy":
-		return _board(entities, feet)
+		return shop
 	if carrying:
 		return _drop(entities, feet, {"to": "vantry.pad"})
 	var best := {}
@@ -305,7 +320,7 @@ static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: boo
 			entities.unseen.erase(id)
 		elif not _on_a_pad(entities, at):
 			best = _nearer(best, "Crate to bring to the pad", at + Vector3(0, 0.6, 0), feet)
-	return best if not best.is_empty() else _board(entities, feet)
+	return best if not best.is_empty() else shop
 
 
 static func _on_a_pad(entities: Node, at: Vector3) -> bool:

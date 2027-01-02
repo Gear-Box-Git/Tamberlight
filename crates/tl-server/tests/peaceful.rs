@@ -593,6 +593,28 @@ fn every_point_is_in_the_clear() {
     assert!(bad.is_empty(), "{} points:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// A loose tile to find lay where the ship stands that brings people to it.
+#[test]
+fn nothing_to_do_on_foot_is_under_the_ship() {
+    tl_world::set_outposts(true);
+    let content = Content::load(&data()).unwrap();
+    let half = ShipSpec::tern().size / 2.0;
+    let mut bad = Vec::new();
+    for key in jobs(&content) {
+        let (marks, twist) = (content.marks.get(&key).cloned().unwrap_or_default(), content.twists.get(&key));
+        let picks = twist.iter().flat_map(|t| &t.choices).flat_map(|c| (0..c.options.len()).filter_map(|i| c.mark(i)));
+        for m in marks.iter().cloned().chain(picks).filter(|m| !matches!(m.by, By::Ship | By::Landed) && matches!(m.near, Near::At(_))) {
+            let Some(pad) = pads(m.near.body()).first().copied() else { continue };
+            let at = pad.rot.inverse() * (m.pose().pos - pad.pos);
+            // The tips of the wings are high enough to walk under.
+            if at.x.abs() < half.z * 0.7 && at.z.abs() < half.x && at.y.abs() < half.y {
+                bad.push(format!("{key}, step {}, {} {:?}: {:.0} m right and {:.0} m back of the middle of the pad", m.step, m.near.station(), m.at, at.x, at.z));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} points:\n{}", bad.len(), bad.join("\n"));
+}
+
 /// The game with one more job, which has one of everything.
 fn example() -> Content {
     tl_world::set_outposts(true);

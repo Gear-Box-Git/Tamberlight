@@ -5,7 +5,7 @@
 
 use super::*;
 use tl_core::test::{Hour, TestAsk};
-use tl_jobs::Goal;
+use tl_jobs::{marks::{next, By}, Goal, Verb};
 use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
@@ -14,6 +14,8 @@ pub const NAME: &str = "test";
 const GRANT: i64 = 10_000_000;
 /// The place that stands for wherever the player's story goes on.
 const NEXT: &str = "story";
+/// The place that stands for wherever the step in hand of the player's job is done.
+const POINT: &str = "job";
 /// Beside a raider of this kind, a name in `data/combat/raiders.ron`, who is beaten already.
 const BEATEN: &str = "beaten/";
 /// How far ahead a raider who runs is put, metres.
@@ -203,6 +205,9 @@ impl<S: Storage> Game<S> {
         if to == NEXT {
             return self.go_on(who);
         }
+        if to == POINT {
+            return self.go_to_work(who);
+        }
         if let Some(kind) = to.strip_prefix(BEATEN) {
             return self.go_to_beaten(who, kind);
         }
@@ -267,12 +272,87 @@ impl<S: Storage> Game<S> {
             }
         };
         let foot = self.room_beside(&at, within, person).ok_or(Refusal::NoSpace)?;
+        self.stand_at(who, foot)
+    }
+
+    fn stand_at(&mut self, who: AccountId, foot: FootState) -> Result<(), Refusal> {
         self.stand_up(who);
         let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
         let carrying = (me.foot.carrying, me.foot.speed_scale);
         (me.foot, me.fell_from) = (foot, None);
         (me.foot.carrying, me.foot.speed_scale) = carrying;
         Ok(())
+    }
+
+    /// To where the step in hand of their job is done, with their ship: just short of a gate, down on the pad of the
+    /// place, or on foot beside the next thing to do. The work itself is left to them.
+    fn go_to_work(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let job = self.jobs.jobs_of(who).next().ok_or(Refusal::Gone)?;
+        let content = self.jobs.content();
+        let def = content.def(&job.def).ok_or(Refusal::Gone)?;
+        let goal = &def.steps.get(usize::from(job.stage)).ok_or(Refusal::Gone)?.goal;
+        let marks = content.marks.get(&job.def).map_or(&[][..], Vec::as_slice);
+        let choice = || content.twists.get(&job.def)?.choices.iter().find(|c| c.step == job.stage)?.mark(0);
+        let mark = next(marks, job.stage, job.count_at(job.stage)).map(|n| n.0.clone()).or_else(choice);
+        let port = match goal {
+            Goal::Load | Goal::Do(Verb::Buy | Verb::Sample | Verb::Crack, ..) => Some(&def.from),
+            Goal::Deliver | Goal::Do(..) => Some(&def.to),
+            _ => None,
+        };
+        let port = port.and_then(|site| content.sites.get(site)).map(|s| s.station.clone());
+        let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+        let Some(mark) = mark else {
+            let station = match port.as_deref().ok_or(Refusal::Invalid)? {
+                "corrin" => body::CORRIN,
+                "vantry" => body::VANTRY,
+                other => tl_jobs::outposts::named(other).ok_or(Refusal::Invalid)?.id,
+            };
+            return self.stand_by_the_ship(who, id, station);
+        };
+        if let Some(spot) = mark.near.aboard() {
+            let inside = cabin(&self.ships[&id].model).ok_or(Refusal::Invalid)?;
+            let (words, seat) = spot.find();
+            let at = Pose { frame: FrameId::Interior(id), pos: inside.spot(words, seat) + DVec3::from(mark.at) - DVec3::Y * 1.2, rot: DQuat::IDENTITY };
+            let foot = self.room_beside(&at, mark.radius, false).ok_or(Refusal::NoSpace)?;
+            return self.stand_at(who, foot);
+        }
+        let at = mark.pose();
+        if mark.by == By::Ship {
+            let back = at.rot * DVec3::Z * (mark.radius * 4.0).clamp(150.0, 1_500.0);
+            // Hills may stand in the way in, so higher up if need be.
+            let clear = |up: f64| {
+                let p = Pose { pos: at.pos + back + at.up() * up, ..at };
+                (tl_sim::ground_under(&self.world, &p, self.tick).is_none_or(|g| g.height > 60.0)).then_some(p)
+            };
+            let p = [0.0, 150.0, 400.0, 1_000.0].into_iter().find_map(clear).ok_or(Refusal::NoSpace)?;
+            self.put_ship(id, Berth::There(p))?;
+            return self.at_the_controls(who, id);
+        }
+        let station = if mark.near.body() == body::CORRIN_RIM { body::CORRIN } else { mark.near.body() };
+        if mark.by == By::Landed {
+            self.put_ship(id, Berth::Pad { station, pad: 0 })?;
+            return self.at_the_controls(who, id);
+        }
+        let near = |w: &World, tick, pose: &Pose| w.change_frame(pose, &Velocity::default(), at.frame, tick).is_some_and(|(p, _)| p.pos.distance(at.pos) < 1_000.0);
+        if !near(&self.world, self.tick, &self.ships[&id].state.pose) {
+            self.put_ship(id, Berth::Pad { station, pad: 0 })?;
+        }
+        match self.room_beside(&at, mark.radius, mark.by == By::Foot) {
+            Some(foot) => self.stand_at(who, foot),
+            None => self.stand_by_the_ship(who, id, station),
+        }
+    }
+
+    /// On foot beside their ship, which is brought to a pad of this place unless it stands there.
+    fn stand_by_the_ship(&mut self, who: AccountId, id: EntityId, station: u16) -> Result<(), Refusal> {
+        let pads = tl_sim::pads(station);
+        let on = |g: &Self, p: &Pose| g.world.change_frame(&g.ships[&id].state.pose, &Velocity::default(), p.frame, g.tick).is_some_and(|(at, _)| at.pos.distance(p.pos) < 25.0);
+        if !pads.iter().any(|p| on(self, p)) {
+            self.put_ship(id, Berth::Pad { station, pad: 0 })?;
+        }
+        let pad = *pads.iter().find(|p| on(self, p)).ok_or(Refusal::Gone)?;
+        let beside = [14.0, -14.0, 17.0, -17.0, 20.0, -20.0].into_iter().find_map(|x| self.room_beside(&Pose { pos: pad.pos + pad.rot * DVec3::X * x, ..pad }, 3.0, false));
+        self.stand_at(who, beside.ok_or(Refusal::NoSpace)?)
     }
 
     /// Somewhere to stand on a floor near `at`, looking at it, with nothing between.

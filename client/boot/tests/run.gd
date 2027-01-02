@@ -264,12 +264,12 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
-	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	# An outpost's counter trades as well. Maps hang in some places and aboard some ships.
 	var outpost := Desks.new()
 	outpost.position = Vector3(0, 0, -3000)
 	all.add_child(outpost)
 	all.places[6] = outpost
-	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Buy and sell"])
 	outpost.desk = "term_map"
 	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
 	expect(hands.press(me, -1, use), {"screen": "map"})
@@ -600,6 +600,34 @@ func _run() -> void:
 	expect([person.visible, marks._looks["Person"][1].visible], [false, true])
 	marks.show_marks([])
 	expect(marks._looks["Person"][1].visible, false)
+	# Everything a job can lay out has a shape, and none of it sinks into the floor.
+	for thing_look: String in ["Crate", "Beacon", "Panel", "Scrap", "Rock"]:
+		for nth in 3:
+			var thing := JobThings.make(thing_look, nth)
+			all.add_child(thing)
+			expect(thing.find_children("*", "MeshInstance3D", true, false).is_empty(), false)
+			thing.free()
+	# A guard walks where the server says, the ring goes with them, and they stand upright on any floor.
+	var eyes := JobEyes.new()
+	all.add_child(eyes)
+	var guard := {"name": "Night guard", "people": true, "moves": 1.3, "reach": 4.0, "position": Vector3(5, 0, 0), "way": Vector3.FORWARD, "up": Vector3.RIGHT}
+	var patrol := {"name": "Patrol cutter", "people": false, "moves": 20.0, "reach": 60.0, "position": Vector3(0, 90, 0), "way": Vector3.RIGHT, "up": Vector3.UP}
+	var rider := {"who": 0, "position": Vector3(3, 1, 0), "way": Vector3.BACK, "up": Vector3.UP}
+	eyes.show_eyes([guard, patrol], [rider], 0.1)
+	for i in 5:
+		guard["position"] += Vector3.FORWARD * 0.13
+		eyes.show_eyes([guard, patrol], [rider], 0.1)
+	expect(eyes._eyes[0]["node"].global_basis.y.is_equal_approx(Vector3.RIGHT), true)
+	expect(eyes._eyes[0]["ring"].global_position.distance_to(guard["position"]) < 0.1, true)
+	expect(is_equal_approx(eyes._eyes[0]["walked"].length(), 0.65), true)
+	expect(eyes._eyes[1]["node"].global_position, Vector3(0, 90, 0))
+	expect(eyes._riders[0].global_position, Vector3(3, 1, 0))
+	# The first one gone leaves the other, and the end of the job leaves nobody.
+	eyes.show_eyes([patrol], [], 0.1)
+	expect([eyes._eyes.size(), eyes._eyes[0]["name"], eyes._riders.size()], [1, "Patrol cutter", 0])
+	eyes.show_eyes([], [], 0.1)
+	await process_frame
+	expect(eyes.get_child_count(), 0)
 
 	# The outside view: straight behind and above, looking past the ship the way it flies.
 	var out := ShipView.new()
@@ -708,6 +736,13 @@ func _run() -> void:
 			told.append(away)
 			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
 	expect(told, [0.3, 0.9, 1.5])
+	# A site that only the job's own card knows. It led to the pilot's seat.
+	st.jobs = [{"goal": "Deliver", "good": "parcel", "to": "vantry.port", "drops": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	var desk_way: Dictionary = guide.markers(st, all, vantry.global_position, -1, true)[0]
+	expect([desk_way["name"], desk_way["position"].is_equal_approx(vantry.global_transform * Vector3(25.0, 1.2, -8.0))], ["Port desk", true])
+	# Crates that are still out of sight lead to where they wait, and did not lead anywhere.
+	st.jobs = [{"goal": "Load", "good": "no_such_good", "waits": [["vantry", "Port desk", [25.0, 1.2, -8.0]]]}]
+	expect(guide.markers(st, all, vantry.global_position, -1, false)[0]["name"], "Port desk")
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
