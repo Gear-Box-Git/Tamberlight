@@ -28,6 +28,24 @@ static func combat_systems(root: Node) -> void:
 	_engineer(root, UiSystemsScreen.new())
 
 
+## The same aboard the ship named in the environment variable SHIP, with her real rooms and bays.
+static func combat_systems_real(root: Node) -> void:
+	var ship := OS.get_environment("SHIP") if OS.has_environment("SHIP") else "tern"
+	var screen := _engineer(root, UiSystemsScreen.new())
+	var s := screen.state.combat
+	var rooms := []
+	for r: Dictionary in ShipData.load_ship(ship).rooms:
+		var i := rooms.size()
+		rooms.append({"name": String(r.name).replace("_", " "), "at": (r.min + r.max) / 2.0, "half": (r.max - r.min) / 2.0, "fire": 0.6 if i == 1 else 0.0,
+			"air": 0.3 if i == 2 else 1.0, "smoke": 0.0, "breach": i == 2, "vent": false, "people": 1 if i < 2 else 0})
+	var parts := []
+	for b: Dictionary in RealBays.state(ship).bays:
+		parts.append({"name": b.name, "state": 0.3 if b.name == "Cooler" else 1.0, "note": "", "at": b.at, "room": 0})
+	s.merge({"ship": 7, "rooms": rooms, "parts": parts}, true)
+	screen.link.ships[7] = {"model": ship, "state": {}}
+	screen._refresh()
+
+
 ## A gunner looks over the engineer's shoulder: everything is grey and says why.
 static func combat_systems_looking_on(root: Node) -> void:
 	_engineer(root, UiSystemsScreen.new()).state.combat.merge({"role": "Gunner", "fine": false, "docked": null, "incoming": []}, true)

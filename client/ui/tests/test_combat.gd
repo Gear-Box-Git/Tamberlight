@@ -326,3 +326,27 @@ func test_marks_keep_off_the_words() -> void:
 		for m: Vector2 in cut.marks:
 			check(not word.grow(6).has_point(m), "the mark at %s is on the word at %s" % [m, word])
 	screen.free()
+
+
+## Aboard a real ship the engineer sees her cut open: her picture, with every room inside it, drawn a few times and then left alone.
+func test_the_ship_is_cut_open() -> void:
+	var s := UiState.new()
+	var f := fight()
+	f["ship"] = 7
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var link := UiGameLink.new(s)
+	link.ships[7] = {"model": "tern", "state": {}}
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, link, null)
+	tree.root.add_child(screen)
+	await frames(8)
+	var side: ShipSide = screen._cut.side
+	check(side.box.has_volume(), "there is no picture of the Tern")
+	for r: Dictionary in ShipData.load_ship("tern").rooms:
+		check(side.box.grow(0.3).encloses(AABB(r.min, r.max - r.min)), "the %s sticks out of the picture" % r.name)
+	check(side._due == 0, "the picture is still being drawn")
+	screen._refresh()
+	await frames(2)
+	check(side._due == 0, "the same ship is drawn again at each update")
+	screen.free()
+	link.free()

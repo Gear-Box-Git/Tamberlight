@@ -660,6 +660,14 @@ func see_rooms_from(point: Vector3) -> void:
 	_see(_plan.seen_from(point, _ajar))
 
 
+## Light them all: for a picture of the whole ship cut open.
+func see_every_room() -> void:
+	var all := PackedByteArray()
+	all.resize(data.rooms.size())
+	all.fill(1)
+	_see(all)
+
+
 func _ajar(door: StringName) -> bool:
 	return door_open(door) > 0.0
 

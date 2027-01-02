@@ -212,7 +212,7 @@ func _keep_in_view() -> void:
 
 func _refresh() -> void:
 	var s := state.combat
-	_cut.show_ship(s)
+	_cut.show_ship(s, str(link.ships.get(int(s.get("ship", -1)), {}).get("model", "")))
 	var docked: Variant = s.get("docked")
 	_dock.visible = docked != null
 	_fit.visible = docked != null
@@ -591,17 +591,23 @@ class SideRow extends VBoxContainer:
 
 ## The ship from its left side, nose to the left, with each part's name and heat on a line to where it is.
 class Cutaway extends Control:
+	const ROOM := Color(0.72, 0.72, 0.72) ## so that words and marks stand out on white walls
+	const HULL := Color(0.55, 0.55, 0.55) ## her skin is darker than her rooms, which are what this is about
 	var s := {}
 	var said: Array[Rect2] = [] ## where the rooms' words were drawn
 	var marks: Array[Vector2] = [] ## and the parts' marks
 	var names: Array = [] ## the callouts, as `UiCallouts` laid them
+	var side := ShipSide.new()
 
 	func _init() -> void:
+		add_child(side)
+		side.drawn.connect(queue_redraw)
 		custom_minimum_size = Vector2(500, 170)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func show_ship(now: Dictionary) -> void:
+	func show_ship(now: Dictionary, model: String) -> void:
 		s = now
+		side.show_ship(model)
 		queue_redraw()
 
 	## [words, tone] of one part: its heat always, and its health once it is not whole.
@@ -616,6 +622,15 @@ class Cutaway extends Control:
 		var tone := "danger" if v < 0.35 or bay.get("tone") == "danger" else ("attention" if v < 0.8 or bay.get("tone") == "attention" else "")
 		return ["%s: %s" % [p["name"], ", ".join(said)] if not said.is_empty() else str(p["name"]), tone]
 
+	## What a room is or is called, near its top. Over a picture it gets a dark plate, or it would be lost in the furniture.
+	func _word(box: Rect2, words: String, colour: Color, strong: bool, plate: bool) -> void:
+		var at := Vector2(box.get_center().x, box.position.y + UiStyle.px(13))
+		if plate:
+			var wide := UiStyle.font(strong).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_SMALL)).x + 10.0
+			var tall := UiCallouts.row_height()
+			draw_rect(Rect2(at - Vector2(wide, tall) / 2.0, Vector2(wide, tall)), Color(UiStyle.DARK, 0.75))
+		said.append(UiHudDraw.text(self, at, words, UiStyle.SIZE_SMALL, colour, 0, strong))
+
 	func _draw() -> void:
 		said = []
 		marks = []
@@ -624,35 +639,58 @@ class Cutaway extends Control:
 			return
 		var row := UiCallouts.row_height() + 14.0
 		var half: Vector3 = s["half"]
+		var mid := Vector3.ZERO
+		var real := side.box.has_volume()
+		if real:
+			half = side.box.size / 2.0
+			mid = side.box.get_center()
 		var k := minf(size.x / (half.z * 2.0), (size.y - row * 2.0) / (half.y * 2.0))
-		var put := func(p: Vector3) -> Vector2: return size / 2.0 + Vector2(p.z, -p.y) * k
+		var put := func(p: Vector3) -> Vector2: return size / 2.0 + Vector2(p.z - mid.z, mid.y - p.y) * k
+		var fine := get_viewport().get_screen_transform().get_scale().y if is_inside_tree() else 1.0
+		if real:
+			side.frame(Vector2i((size * fine).ceil()), size.y / k)
+			draw_texture_rect(side.whole, Rect2(Vector2.ZERO, size), false, HULL)
+		# Rooms lie one behind another, so all the pictures come first, then the colours, then the words.
+		var all := []
 		for r: Dictionary in s["rooms"]:
 			var h: Vector3 = r["half"]
 			var box := Rect2(put.call(r["at"] + Vector3(0, h.y, -h.z)), Vector2(h.z, h.y) * 2.0 * k).grow(-1.5)
-			var fill := Color(UiStyle.SLATE, 0.85)
-			var words := ""
+			all.append([r, box, ""])
+			if real:
+				draw_rect(box, UiStyle.SLATE)
+				draw_texture_rect_region(side.cut, box, Rect2(box.position * fine, box.size * fine), ROOM)
+		for a: Array in all:
+			var r: Dictionary = a[0]
+			var fill := Color(UiStyle.SLATE, 0.0 if real else 0.85)
+			var edge := UiStyle.LINE
 			if r["fire"] > 0.01:
 				fill = Color(UiStyle.danger(), 0.35 + 0.4 * r["fire"])
-				words = "Fire"
+				edge = UiStyle.danger()
+				a[2] = "Fire"
 			elif r["breach"]:
 				fill = Color(UiStyle.attention(), 0.35)
-				words = "Hole"
+				edge = UiStyle.attention()
+				a[2] = "Hole"
 			elif r["air"] < 0.5:
 				fill = Color(UiStyle.attention(), 0.2)
-				words = "No air"
+				edge = UiStyle.attention()
+				a[2] = "No air"
 			elif r["smoke"] > 0.2:
 				fill = Color(1, 1, 1, 0.12)
-				words = "Smoke"
-			draw_rect(box, fill)
-			draw_rect(box, UiStyle.danger() if words == "Fire" else UiStyle.LINE, false, 1.5)
-			if words != "":
-				said.append(UiHudDraw.text(self, Vector2(box.get_center().x, box.position.y + UiStyle.px(13)), words, UiStyle.SIZE_SMALL, UiStyle.TEXT, 0, true))
-			elif not s["parts"].any(func(p: Dictionary) -> bool: return box.has_point(put.call(p["at"]))) \
-					and UiStyle.font().get_string_size(r["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_SMALL)).x < box.size.x - 8 and box.size.y > UiStyle.px(24):
-				said.append(UiHudDraw.text(self, Vector2(box.get_center().x, box.position.y + UiStyle.px(13)), r["name"], UiStyle.SIZE_SMALL, UiStyle.SECONDARY, 0))
-			for i: int in r["people"]:
-				var at := Vector2(box.position.x + 10 + i * 12, box.end.y - 10)
-				draw_circle(at, 4, UiStyle.best(), true, -1, true)
+				a[2] = "Smoke"
+			draw_rect(a[1], fill)
+			draw_rect(a[1], edge, false, 1.5)
+		for a: Array in all:
+			if a[2] != "":
+				_word(a[1], a[2], UiStyle.TEXT, true, real)
+		for a: Array in all:
+			var box: Rect2 = a[1]
+			if a[2] == "" and not s["parts"].any(func(p: Dictionary) -> bool: return box.has_point(put.call(p["at"]))) \
+					and UiStyle.font().get_string_size(a[0]["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_SMALL)).x < box.size.x - 8 and box.size.y > UiStyle.px(24) \
+					and not said.any(func(w: Rect2) -> bool: return w.intersects(Rect2(box.position, Vector2(box.size.x, UiStyle.px(24))))): # a room behind another
+				_word(box, a[0]["name"], UiStyle.TEXT if real else UiStyle.SECONDARY, false, real)
+			for i: int in a[0]["people"]:
+				draw_circle(Vector2(box.position.x + 10 + i * 12, box.end.y - 10), 4, UiStyle.best(), true, -1, true)
 		var bays := {}
 		for b: Dictionary in s.get("bays", []):
 			bays[b["name"]] = b
