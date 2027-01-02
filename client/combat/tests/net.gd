@@ -41,11 +41,11 @@ func _run() -> void:
 		await _wait(1.5)
 	var tern: Node3D = boot.entities.ships[legs.ship]
 	var at: Vector3 = tern.global_transform.affine_inverse() * boot.entities.nodes[crate].global_position
-	var beside := Vector2(at.x, at.z) + (Vector2(0.0, -9.6) - Vector2(at.x, at.z)).normalized() * 1.0
-	say(await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [beside.x, beside.y]), "walks to the crate at %s" % at)
+	var beside := Vector2(at.x, at.z) + (Vector2(0.6, -9.0) - Vector2(at.x, at.z)).normalized() * 1.0
+	say(await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3], [0.6, -11.5]) and await legs._open("door_hold") and await legs._go([0.6, -9.0], [beside.x, beside.y]), "walks to the crate at %s" % at)
 	say(await legs._use("Pick up the crate", 1.0) and game.local_state()["person"]["carrying"] == crate, "and has it in her arms")
 	say(boot.hands.look(game.local_state(), legs.ship, _me(), boot.camera.global_transform).any(func(p: Dictionary) -> bool: return p["text"] == "Put down"), "in here it can only be put down")
-	say(await legs._go([0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6]) and await legs._use("Open the door", 1.0), "takes it into the airlock")
+	say(await legs._go([0.6, -9.0]) and await legs._open("door_hold") and await legs._go([0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6]) and await legs._use("Open the door", 1.0), "takes it into the airlock")
 	await _until(func() -> bool: return tern.group_value("door_side") > 0.9, 20)
 	await _float(func() -> Vector3: return tern.global_transform * Vector3(3.4, -2.05, -15.2), 0.5)
 	await _float(func() -> Vector3: return tern.global_transform * Vector3(16.0, -1.0, -15.2), 1.0)
