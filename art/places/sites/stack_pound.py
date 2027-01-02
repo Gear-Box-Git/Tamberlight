@@ -13,6 +13,7 @@ from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..stackhouse.ground import ORU, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
 
 WHERE = {"body": ORU, "lat": -2.930, "lon": 26.172, "heading": 180, "elevation": 635.7, "radius": 54}
@@ -150,7 +151,7 @@ def rooms(p):
                 m.rod("steel", (q, 2.3, 39.9), (q, 3.17, 39.9), 0.016, seg=12)
             elif q < 7.78:
                 m.rod("steel", (q, 0, 39.9), (q, 3.17, 39.9), 0.016, seg=12)
-        for y in (1.1, 2.3, 3.16):
+        for y in (1.1, 2.3, 3.145):
             for a, b in (((x + 0.02, x + 2.56),) if y > 2 else ((x + 0.02, x + 0.72), (x + 1.88, x + 2.48))):
                 m.box("steel_dark", (b - a, 0.07, 0.05), ((a + b) / 2, y, 39.9), bevel=0.004)
         for q in (x + 0.70, x + 1.88):
@@ -160,9 +161,30 @@ def rooms(p):
         m.text("paint_white", str(i + 1), 0.17, (x + 1.29, 2.545, 39.868), ry(180), depth=0.001)
     m.collide((2.62, 3.1, 0.1), (1.31, 1.55, 39.9)).collide((0.75, 3.1, 0.1), (3.0, 1.55, 39.9)).collide((3.3, 3.1, 0.12), (6.17, 1.55, 39.88))
     p.own_mesh("cell_bars", m)
+    k = Mesh()
+
+    def guard(w):  # the long wall the cells look at; x runs along it from the middle of the room
+        D.extinguisher(w, -2.3)
+        D.pinboard(w, -1.2, 1.6, 1.15, 0.72, ["night", "moving", "med", "key", "per"])
+        w.text("black", "STAY BEHIND THE LINE", 0.17, (1.35, 1.95, 0), depth=0.003)
+        D.clock(w, 1.35, 2.45, hour=2.6)
+        D.first_aid(w, 3.3, 1.5)
+        u = D.hooks(w, 4.9, 1.2, n=3)
+        D.coat(w, u[0], "#33496A", long=0.9, seed=71)
+        D.cap(w, u[1])
+        D.satchel(w, u[2])
+    D.wall(k, 2, 38.205, 0, guard)
+    D.wall(k, -1.2, 41.795, 180, lambda w: (D.picture(w, 0.25, 1.75, 0.6, 0.42, 1, "steel_dark"), D.pinboard(w, -0.55, 1.75, 0.6, 0.5, ["cook", "poker"])))
+    k.box("yellow", (8.7, 0.006, 0.07), (3.4, 0.003, 39.55), bevel=0)
+    for x, n in ((2.578, 23), (5.228, 41)):  # somebody in the next cell has counted the days on the steel
+        for i in range(n):
+            a, b = divmod(i, 5)
+            at = (x, 1.85 - 0.14 * (a // 5), 41.45 - 0.16 * (a % 5) - 0.024 * (b if b < 4 else 1.5))
+            k.box("steel_clean", (0.002, 0.09 if b < 4 else 0.13, 0.005), at, rx(0 if b < 4 else 50), bevel=0)
+    p.own_mesh("cell_things", k, far=45, indoors=True)
     for x in (-0.7, 1.95, 4.6):
         s.put("sk_bunk", x, 1.8, 180)
-    s.put("pr_locker", -5.2, 1.55, 180).put("sk_table", -3.2, 1.2).put("sk_stool", -3.2, 0.5)
+    s.put("pr_locker", -5.2, 1.535, 180).put("sk_table", -3.2, 1.2).put("sk_stool", -3.2, 0.5)
     s.use("bed_1", "bed", 1.95, 0.4, 1.3, label="Cell bunk")
     # searchlight cabin
     s = room(p, "cabin", 17, 4, 6, 4, "cream", [("-x", *entry(-1.0)), ("-z", -2.6, 2.6, 0.9, 2.7, "glass"), ("+z", -2.6, 2.6, 0.9, 2.7, "glass"),
