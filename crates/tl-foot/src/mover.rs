@@ -694,7 +694,7 @@ impl Mover<'_> {
             }
             if grounded || self.s.air_time < LATE_JUMP {
                 let mut own = flat(self.s.vel - self.s.floor_vel, up);
-                let mut lift = JUMP * strength(self.s).min(1.0) * self.s.spring.clamp(0.0, 1.0).sqrt() * wade;
+                let mut lift = JUMP * strength(self.s).min(1.0) * wade;
                 if let Some(f) = &floor {
                     own = along_slope(own, f.normal, up);
                     let rise = own.dot(up);

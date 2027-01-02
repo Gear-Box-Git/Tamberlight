@@ -164,6 +164,13 @@ func test_warnings_in_words() -> void:
 	same(UiWarnings.of(s).size(), 2, "helmet and air")
 	s.person = {"outside": "safe", "helmet": false, "air": 0.05}
 	same(UiWarnings.of(s), [], "neither matters in good air")
+	var right := {"on": true, "felt": 21, "coldest": -40, "hottest": 65, "core": 0, "dose": 0, "dosing": false, "food": 100, "water": 100, "fed": 0, "breath": 100, "grey": 0, "cell": null}
+	for row: Array in [[{}, ""], [{"felt": null}, ""], [{"felt": -52}, "Too cold for this suit, -52°C"], [{"felt": 77}, "Too hot for this suit, 77°C"], [{"felt": -52, "core": -60}, "Freezing. Get indoors"],
+			[{"dose": 60, "dosing": true}, "Radiation dose 60%"], [{"dose": 60}, ""], [{"food": 8}, "Hungry. Find a galley or a food counter"], [{"water": 8, "food": 8}, "Thirsty. Find a galley or a food counter"],
+			[{"cell": 8}, "Suit charge low, 8%"], [{"cell": 0, "on": false, "felt": -52}, "Suit out of charge. It charges where the air is good"]]:
+		s.needs = right.merged(row[0], true)
+		got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+		same(got, [row[1]] if row[1] != "" else [], "needs %s" % [row[0]])
 
 
 func test_trip_panel() -> void:

@@ -70,12 +70,11 @@ fn runs(mut n: Needs, load: f64) -> f64 {
 }
 
 #[test]
-fn a_heavy_load_tires_sooner_and_jumps_lower_and_a_hot_meal_helps() {
+fn a_heavy_load_tires_sooner_and_a_hot_meal_helps() {
     let spec = NeedsSpec::standard();
     let n = Needs::default();
     let (light, full, over) = (runs(n, 0.3), runs(n, 1.0), runs(n, 1.5));
     assert!(light > 1.8 * full && full > 1.5 * over, "{light} {full} {over}");
-    assert!(spec.spring(0.3) > 0.97 && spec.spring(1.0) < 0.85 && spec.spring(1.5) < spec.spring(1.0) && spec.spring(9.0) == 0.5);
     let fed = runs(Needs { fed: 999.0, ..n }, 0.3);
     assert!((1.1..1.25).contains(&(fed / light)), "{}", fed / light);
     assert!(runs(Needs { food: 0.0, ..n }, 0.3) < 0.7 * light);

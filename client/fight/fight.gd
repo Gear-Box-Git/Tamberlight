@@ -123,6 +123,7 @@ func _forget() -> void:
 	on = false
 	hands = NO_HANDS.duplicate()
 	hurt = {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
+	ui.state.take({"needs": {}})
 	record = {}
 	area = {}
 	prison = {}
@@ -510,7 +511,25 @@ func things(feet: Vector3) -> Array:
 			if t["name"].begins_with("term_med"):
 				var text := "Stock the sick bay and lie down" if kit["supplies"] > 0 else "Lie down and mend"
 				say.call(Game.transform_of(ship) * (t["pos"] + t["faces"] * 1.1 - Vector3.UP), t["reach"] + 0.3, text, {"type": "Rest", "target": ship, "point": t["name"]})
+		if ui.state.needs.get("on", false):
+			_offer_meal(ship, say)
 	return out
+
+
+func _offer_meal(ship: int, say: Callable) -> void:
+	var raw: Dictionary = _entities.ships[ship].data.raw
+	var at: Transform3D = Game.transform_of(ship)
+	var stoves: Array = raw.get("terms", []).filter(func(t: Dictionary) -> bool: return t["name"] in FightWords.STOVES)
+	for t: Dictionary in stoves:
+		say.call(at * (t["pos"] + t["faces"] * 0.6 - Vector3.UP), t["reach"] + 0.3, "Cook and eat", {"type": "Eat", "target": ship, "point": t["name"]})
+	if not stoves.is_empty():
+		return
+	for name: String in FightWords.TABLES:
+		for r: Dictionary in raw.get("rooms", []):
+			if r["name"] == name:
+				var middle: Vector3 = (r["min"] + r["max"]) / 2.0
+				say.call(at * Vector3(middle.x, r["min"].y, middle.z), 1.8, "Eat a hot meal", {"type": "Eat", "target": ship, "point": name})
+				return
 
 
 func _point(place: Place, id: int, p: Dictionary) -> Array:
@@ -522,6 +541,8 @@ func _point(place: Place, id: int, p: Dictionary) -> Array:
 		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]
 	if name == "way_shop":
 		return [FightWords.RANGE[name], {"type": "LeaveRange"}]
+	if name in FightWords.STOVES and ui.state.needs.get("on", false):
+		return ["Eat a hot meal, %d credits" % FightWords.MEAL_PRICE, {"type": "Eat"}.merged(there)]
 	if name.begins_with("bed_"):
 		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
 	if place.place == "hale_prison" and not prison.is_empty():
@@ -591,6 +612,8 @@ func _on_event(event: Dictionary) -> void:
 			hands = e
 		"Hurt":
 			hurt = e
+		"Needs":
+			ui.state.take({"needs": e})
 		"Doing":
 			doing = {} if e["work"] == null else {"work": e["work"], "seconds": e["seconds"], "gone": 0.0}
 		"Died":

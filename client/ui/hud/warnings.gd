@@ -72,9 +72,7 @@ static func of(s: UiState) -> Array:
 			if p["air"] < 0.1: bad.append("Air nearly gone, %s" % UiWords.percent(p["air"]))
 			elif p["air"] < 0.25: mild.append("Air low, %s" % UiWords.percent(p["air"]))
 		if p.get("health") != null and p["health"] < 0.25: bad.append("Badly hurt. Find a medical bed")
-		if p.get("temperature") != null:
-			if p["temperature"] < 268.0: mild.append("Too cold, %d°C" % roundi(p["temperature"] - 273.15))
-			elif p["temperature"] > 318.0: mild.append("Too hot, %d°C" % roundi(p["temperature"] - 273.15))
+		_needs(s.needs, bad, mild)
 	_combat(s.combat, bad, mild)
 	if not s.dampeners and not UiFlightHints.dampeners(s).is_empty(): mild.append("Inertial dampeners off")
 	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
@@ -82,6 +80,25 @@ static func of(s: UiState) -> Array:
 	for t in bad: out.append({"text": t, "tone": "danger"})
 	for t in mild: out.append({"text": t, "tone": "attention"})
 	return out
+
+
+static func _needs(n: Dictionary, bad: Array, mild: Array) -> void:
+	if n.is_empty():
+		return
+	if n["cell"] != null:
+		if n["cell"] <= 0: bad.append("Suit out of charge. It charges where the air is good")
+		elif n["cell"] < 15: mild.append("Suit charge low, %d%%" % n["cell"])
+	if not n["on"]:
+		return
+	if n["core"] <= -50: bad.append("Freezing. Get indoors")
+	elif n["core"] >= 50: bad.append("Overheating. Get indoors or into shade")
+	elif n["felt"] != null and n["felt"] < n["coldest"]: mild.append("Too cold for this suit, %d°C" % n["felt"])
+	elif n["felt"] != null and n["felt"] > n["hottest"]: mild.append("Too hot for this suit, %d°C" % n["felt"])
+	if n["dose"] >= 90: bad.append("Radiation dose %d%%. Get inside and find a medical bed" % n["dose"])
+	elif n["dose"] >= 50 and n["dosing"]: mild.append("Radiation dose %d%%" % n["dose"])
+	if n["breath"] < 25: mild.append("Out of breath")
+	if n["water"] <= 10: mild.append("Thirsty. Find a galley or a food counter")
+	elif n["food"] <= 10: mild.append("Hungry. Find a galley or a food counter")
 
 
 static func _combat(c: Dictionary, bad: Array, mild: Array) -> void:

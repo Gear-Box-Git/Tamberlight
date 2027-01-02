@@ -3074,7 +3074,6 @@ impl<S: Storage> Game<S> {
         let Some(fight) = &mut self.fight else { return };
         for (who, p) in &mut self.people {
             p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), walks.get_mut(who), self.tick);
-            p.foot.spring = fight.spring(*who);
             if let Some(s) = p.seat.as_ref().and_then(|s| self.ships.get(&s.ship)) {
                 fight.strain(*who, s.state.telemetry.felt_g.length());
             }

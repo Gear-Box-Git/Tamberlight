@@ -65,6 +65,15 @@ const ALL: Array[Dictionary] = [
 	{"title": "Hand tool", "about": "In the hold of a ship at Vantry with a crate, a torn suit and a small hole in the wall.", "needs": "fight", "file": "res://gear/tool_root.gd",
 		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "cold_medicine", 1], ["tear"]],
 		"then": "Take out the sealer and hold it on nothing to seal your suit, then on the wall to shut the hole. Pick the crate up and put it down loose, then lift it with the beam. Scan the walls, the crate and yourself with others about. The key for firing modes turns the tool to its next head."},
+	{"title": "Heat on Oru", "about": "On the canyon rim above Vantry at midday, in the suit you start with.", "needs": "survival",
+		"asks": [["mend"], ["ship", "wild/canyon_rim_above_vantry"], ["foot", "wild/canyon_rim_above_vantry"], ["hour", "Noon"]],
+		"then": "Your wrist says how warm it is, and what your suit stands. Put on lighter or warmer plates at the gun locker, come back, and see how long you last. Shade and ships cool you down."},
+	{"title": "Cold on Sill", "about": "Out on the frozen sea, beside your ship.", "needs": "survival",
+		"asks": [["mend"], ["ship", "wild/frozen_sea"], ["foot", "wild/frozen_sea"]],
+		"then": "The suit you start with keeps the cold out for about half an hour here, and plates from Harrow for less. Hands shake first. Your ship warms you up in a minute and a half."},
+	{"title": "A hot meal", "about": "Hungry, thirsty and tired at the controls of a Tern.", "needs": "survival",
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["wear"]],
+		"then": "Get up, walk back through the bunks to the galley and cook at the stove. For a while after it, running tires you less. Counters that sell food do the same for 15 credits."},
 	{"title": "Outposts", "about": "The gate of Rimwatch, a fort in Oru's canyon.", "needs": "outposts",
 		"asks": [["ship", "ostrell_canyon_fort"], ["foot", "ostrell_canyon_fort"]],
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
@@ -229,6 +238,7 @@ static func ask(a: Array) -> Dictionary:
 		"mend": value = "Mend"
 		"scar": value = "Scar"
 		"tear": value = "Tear"
+		"wear": value = "Wear"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
 		"law": value = {"type": "Law", "value": a[1]}

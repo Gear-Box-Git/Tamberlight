@@ -53,6 +53,8 @@ pub enum TestAsk {
     Scar,
     /// Stands you in the hold of your ship with your suit torn and a small hole in the wall.
     Tear,
+    /// Hungry, thirsty, out of breath and with half a dose.
+    Wear,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

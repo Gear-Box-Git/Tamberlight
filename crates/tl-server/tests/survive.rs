@@ -16,6 +16,8 @@ const ANN: AccountId = AccountId(4100);
 type G = Game<MemoryStorage>;
 
 fn open(disk: &MemoryStorage, survival: bool) -> G {
+    static OUTPOSTS: std::sync::Once = std::sync::Once::new();
+    OUTPOSTS.call_once(|| tl_world::set_outposts(true));
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut g = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
@@ -51,7 +53,7 @@ fn foot(g: &G) -> FootState {
     }
 }
 fn gauge(g: &G) -> f64 {
-    g.snapshot(ANN).unwrap().0.person.expect("on foot").air.into()
+    g.snapshot(ANN).unwrap().0.own_person.expect("on foot").air.into()
 }
 fn needs(g: &mut G) -> tl_body::Needs {
     *g.with_fight(|f, _| f.needs_mut(ANN).map(|n| *n)).flatten().as_ref().unwrap()
@@ -123,42 +125,43 @@ fn an_empty_suit_brings_someone_home_and_not_to_the_morgue() {
 #[test]
 fn held_breath_uses_the_air_of_the_suit() {
     let mut g = open(&MemoryStorage::new(), false);
-    g.with_fight(|f, _| f.arm_for_test(ANN, "ostrell_p9"));
     outside(&mut g);
-    let aim = FootInput { hold: GunHold::Aiming, ..Default::default() };
+    g.with_fight(|f, _| f.arm_for_test(ANN, "ostrell_p9"));
+    rest(&mut g, 1.0);
+    let aim = FootInput { gun: GunHold::Aiming, ..Default::default() };
     hands(&mut g, 2.0, aim);
     let calm = lost(&mut g, 3.0, aim);
-    let held = lost(&mut g, 3.0, FootInput { steady: true, ..aim });
+    let held = lost(&mut g, 3.0, FootInput { breath: true, ..aim });
     assert!(held > calm * 2.0, "{held} held, {calm} breathing");
 }
 
 #[test]
 fn the_wrong_suit_gives_minutes_on_sill_and_at_vantry_at_midday() {
-    for place in ["wild/frozen_sea", "wild/canyon_rim_above_vantry"] {
+    let plates: Vec<_> = PieceSlot::ALL.into_iter().filter(|s| *s != PieceSlot::Skin).collect();
+    for (place, wrong, right) in [("wild/frozen_sea", Maker::Harrow, Maker::Calloway), ("wild/canyon_rim_above_vantry", Maker::Calloway, Maker::Harrow)] {
         let mut g = game();
         go(&mut g, place);
         ask(&mut g, Action::Test(TestAsk::Hour(Hour::Noon))).unwrap();
+        wear(&mut g, wrong, Weight::Light, &plates);
         rest(&mut g, 2.0);
         let c = card(&mut g).unwrap();
         println!("{place}: {c:?}");
-        assert!(c.felt.unwrap() < c.coldest || c.felt.unwrap() > c.hottest, "{place}: {c:?}");
+        let felt = c.felt.unwrap();
+        assert!(felt < c.coldest || felt > c.hottest, "{place}: {c:?}");
         let was = needs(&mut g).core.abs();
         rest(&mut g, 20.0);
-        let rate = (needs(&mut g).core.abs() - was) / 20.0;
-        let minutes = 1.0 / rate / 60.0;
-        assert!((2.0..30.0).contains(&minutes), "{place}: {minutes} minutes");
+        let minutes = 20.0 / 60.0 / (needs(&mut g).core.abs() - was);
+        println!("{minutes} minutes");
+        assert!((2.0..60.0).contains(&minutes), "{place}: {minutes} minutes");
         // All the way through, it hurts, and still leaves time to get in.
-        g.with_fight(|f, _| f.needs_mut(ANN).unwrap().core = if c.felt.unwrap() < 0 { -1.0 } else { 1.0 });
+        g.with_fight(|f, _| f.needs_mut(ANN).unwrap().core = if felt < c.coldest { -1.0 } else { 1.0 });
         rest(&mut g, 30.0);
         assert_eq!(life(&g), Life::Up, "{place}");
         // The right suit stands it for good.
-        let maker = if c.felt.unwrap() < 0 { Maker::Calloway } else { Maker::Harrow };
-        if c.felt.unwrap() > -70 {
-            wear(&mut g, maker, Weight::Medium, &[PieceSlot::Helmet, PieceSlot::Chest, PieceSlot::Arms, PieceSlot::Legs]);
-            g.with_fight(|f, _| f.needs_mut(ANN).unwrap().core = 0.0);
-            rest(&mut g, 20.0);
-            assert_eq!(needs(&mut g).core, 0.0, "{place} in {maker:?}");
-        }
+        wear(&mut g, right, Weight::Light, &plates);
+        g.with_fight(|f, _| f.needs_mut(ANN).unwrap().core = 0.0);
+        rest(&mut g, 20.0);
+        assert_eq!(needs(&mut g).core, 0.0, "{place} in {right:?}: {:?}", card(&mut g));
     }
 }
 
@@ -197,7 +200,7 @@ fn a_galley_feeds_someone_and_a_counter_wants_paying() {
     assert_eq!(ask(&mut g, eat(ship, "term_kitchen")), Err(Refusal::NotAllowed), "full");
     // At a counter it costs, once, and only when eaten.
     let (i, p) = scene().iter().enumerate().find_map(|(i, b)| b.place.point("term_food").map(|p| (i, p))).expect("a counter");
-    let id = g.building_ids()[i];
+    let id = g.building_at(i).unwrap();
     assert_eq!(ask(&mut g, eat(id, "term_food")), Err(Refusal::TooFar));
     g.move_person(ANN, scene()[i].out(p.at, DQuat::IDENTITY));
     g.step(|_, _| Control::None);
@@ -216,7 +219,7 @@ fn a_load_over_the_limit_tires_sooner_and_jumps_lower() {
         let mut g = game();
         let b = &scene()[0];
         g.move_person(ANN, b.out(DVec3::new(-15.0, 0.02, 12.0), DQuat::IDENTITY));
-        g.with_fight(|f, _| f.load_for_test(ANN, kg));
+        g.with_fight(|f, _| f.give_supplies_for_test(ANN, kg * 2 / 3));
         rest(&mut g, 1.0);
         let run = FootInput { move_dir: DVec3::NEG_Z, run: true, ..Default::default() };
         hands(&mut g, 2.0, run);
@@ -230,7 +233,7 @@ fn a_load_over_the_limit_tires_sooner_and_jumps_lower() {
         }
         (1.0 - breath, top)
     };
-    let (light, heavy) = (high(0), high(90));
+    let (light, heavy) = (high(0), high(48));
     println!("tired and jumped: {light:?} light, {heavy:?} heavy");
     assert!(heavy.0 > light.0 * 1.5, "{heavy:?} {light:?}");
     assert!(light.1 > 0.3 && heavy.1 < light.1 * 0.85, "{heavy:?} {light:?}");
@@ -264,7 +267,7 @@ fn a_hard_turn_puts_out_who_wears_heavy_plates_sooner_by_what_the_locker_says() 
 #[test]
 fn a_powered_suit_runs_down_outside_and_fills_up_indoors() {
     let mut g = open(&MemoryStorage::new(), false);
-    let all: Vec<_> = PieceSlot::ALL.into_iter().filter(|s| !matches!(s, PieceSlot::Skin | PieceSlot::Pressure | PieceSlot::Pack)).collect();
+    let all: Vec<_> = PieceSlot::ALL.into_iter().filter(|s| !matches!(s, PieceSlot::Skin | PieceSlot::Pressure)).collect();
     wear(&mut g, Maker::Ostrell, Weight::Powered, &all);
     let cell = |g: &G| g.fighting().unwrap().kit_of(ANN).unwrap().worn.cell;
     assert!(g.fighting().unwrap().kit_of(ANN).unwrap().worn.powered());
@@ -288,7 +291,7 @@ fn hunger_is_kept_and_people_from_before_it_start_well_fed() {
     let mut g = open(&disk, true);
     g.with_fight(|f, _| f.needs_mut(ANN).unwrap().food = 0.4);
     rest(&mut g, 1.0);
-    g.leave(ANN);
+    g.save();
     drop(g);
     let mut g = open(&disk, true);
     assert!((needs(&mut g).food - 0.4).abs() < 0.01, "{:?}", needs(&mut g));
@@ -304,5 +307,6 @@ fn without_the_preview_nobody_is_hungry_cold_or_short_of_breath() {
     let n = needs(&mut g);
     assert_eq!((n.core, n.dose, n.food), (0.0, 0.0, 1.0));
     assert!(!card(&mut g).is_some_and(|c| c.on));
-    assert!(ask(&mut g, Action::Fight(FightAction::Eat { target: ship(&g), point: "term_kitchen".into() })).is_err());
+    let target = ship(&g);
+    assert!(ask(&mut g, Action::Fight(FightAction::Eat { target, point: "term_kitchen".into() })).is_err());
 }

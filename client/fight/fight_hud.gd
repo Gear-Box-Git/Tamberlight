@@ -146,7 +146,8 @@ func _process(dt: float) -> void:
 	if heard != "" and AudioDirector.current != null:
 		AudioDirector.current.play(heard)
 	var foot := fight.ui.state.context == "foot"
-	visible = fight.on and (foot or fight.wakes_in >= 0.0 or fight.is_stopped())
+	var grey := float(fight.ui.state.needs.get("grey", 0)) / 100.0
+	visible = fight.on and (foot or fight.wakes_in >= 0.0 or fight.is_stopped() or grey > 0.05 or fight.is_down())
 	if not visible:
 		fight.ui.hud.markers.cover = Rect2()
 		return
@@ -156,8 +157,8 @@ func _process(dt: float) -> void:
 	var m := _hurt.material as ShaderMaterial
 	m.set_shader_parameter("blur", clampf(fight.hurt["blur"], 0, 1))
 	m.set_shader_parameter("red", clampf(1.0 - fight.hurt["blood"], 0.0, 0.8) + _sting * 0.5)
-	m.set_shader_parameter("dark", 1.0 if dead else (0.55 if down else 0.0))
-	_hurt.visible = down or dead or _sting > 0.0 or fight.hurt["blur"] > 0.01 or fight.hurt["blood"] < 0.98
+	m.set_shader_parameter("dark", 1.0 if dead else maxf(0.55 if down else 0.0, grey * 0.9))
+	_hurt.visible = down or dead or grey > 0.05 or _sting > 0.0 or fight.hurt["blur"] > 0.01 or fight.hurt["blood"] < 0.98
 	var size := _cross.size
 	_cross.visible = foot and not down and not quiet
 	_cross.queue_redraw()

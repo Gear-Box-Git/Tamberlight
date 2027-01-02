@@ -84,6 +84,11 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
+            TestAsk::Wear => {
+                let needs = self.fight.as_mut().filter(|f| f.survival).and_then(|f| f.needs_mut(who)).ok_or(Refusal::NotAllowed)?;
+                (needs.food, needs.water, needs.stamina, needs.dose, needs.fed) = (0.08, 0.05, 0.3, 0.5, 0.0);
+                Ok(())
+            }
             TestAsk::Tear => {
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let (Some(c), Some(f)) = (&mut self.combat, &mut self.fight) else { return Err(Refusal::NotAllowed) };

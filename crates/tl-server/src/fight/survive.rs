@@ -1,7 +1,7 @@
 //! Warmth, dose, food, breath and hard turns: what is round each player, what it does to them, and what
 //! they are told of it. The rules are in `tl_body::needs`, the numbers in `data/body/needs.ron`.
 //!
-//! All of it but air, tears and the charge of powered suits waits for `--preview survival`.
+//! Air, tears and the charge of powered suits are part of `fight`. The rest is `survival`, on in every game.
 
 use super::*;
 use tl_body::Surroundings;
@@ -23,6 +23,8 @@ const CHARGE: f64 = 12.0;
 const TEAR: f64 = 1.0 / 90.0;
 /// Air thinner than this, in Pa, neither warms nor cools.
 const THIN: f64 = 1_500.0;
+/// Air at least this thick, in Pa, holds all the warmth that the star gives.
+const THICK: f64 = 70_000.0;
 /// Somewhere this far under the ground is out of the light, and milder, metres.
 const UNDER: f64 = 4.0;
 /// From the middle of Ondra, in its own radii: the middle of the belt, and how far it goes either way.
@@ -55,11 +57,6 @@ impl Fight {
         if f.body.is_up() && f.needs.strain(&self.needs, g, self.needs.turning + turn, TICK_DT) {
             f.body.knock_out(self.needs.out_s);
         }
-    }
-
-    /// Share of a jump they have under what they carry.
-    pub fn spring(&self, who: AccountId) -> f64 {
-        self.fighters.get(&who).filter(|_| self.survival).map_or(1.0, |f| self.needs.spring(f.load))
     }
 
     /// A tick of everything slow. Returns harm a second to the chest.
@@ -171,14 +168,14 @@ impl Fight {
 }
 
 /// Where a ship has something hot to eat, and from how far. Without a stove of its own, it is in the
-/// middle of the room people live in. client/fight/fight.gd offers the same.
+/// middle of the room people live in. client/fight/fight.gd offers the same, by `FightWords.STOVES` and `FightWords.TABLES`.
 fn kitchen(model: &str, point: &str, stoves: &[String]) -> Option<(DVec3, f64)> {
     let c = cabin(model)?;
     let mut all = c.terms.iter().filter(|t| stoves.contains(&t.name)).peekable();
     if all.peek().is_some() {
         return all.find(|t| t.name == point).map(|t| (t.pos, t.reach + 0.7));
     }
-    let room = ["galley", "mess", "cabin"].into_iter().find_map(|n| c.rooms.iter().find(|r| r.name == n))?;
+    let room = ["galley", "mess", "dining", "cabin", "bunk", "crew_room", "ready_room"].into_iter().find_map(|n| c.rooms.iter().find(|r| r.name == n))?;
     (room.name == point).then(|| ((room.min + room.max) / 2.0, 2.0))
 }
 
@@ -232,7 +229,7 @@ fn round(around: &Around, foot: &FootState, spec: &tl_body::NeedsSpec) -> Surrou
         let to = around.pose_in(&Pose { frame: FrameId::Body(m), pos: at + sun * SHADE, rot: DQuat::IDENTITY }, foot.frame);
         up.dot(sun) > 0.05 && to.is_some_and(|p| around.clear(foot.frame, centre, p.pos))
     });
-    Surroundings { felt: Some(air + if sunny { spec.sunlight } else { 0.0 }), dose }
+    Surroundings { felt: Some(air + if sunny { spec.sunlight * (pressure / THICK).min(1.0) } else { 0.0 }), dose }
 }
 
 /// Uses nobody's suit but that of the computer's people: players breathe from the one the game keeps.

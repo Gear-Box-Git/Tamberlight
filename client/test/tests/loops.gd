@@ -990,6 +990,38 @@ func play_hand_tool() -> void:
 
 
 ## Holds the trigger with the eyes on something until it is done. Takes a picture half way.
+func play_heat() -> void:
+	await start("Heat on Oru")
+	await until(func() -> bool: return ui.state.needs.get("felt") != null, 8)
+	var n: Dictionary = ui.state.needs
+	say(n.get("on", false) and n["felt"] > 55 and n["felt"] <= n["hottest"], "midday on the rim, and the first suit stands it: %s" % [n])
+	await picture("heat", 2)
+	await _slate("Health", "heat_wrist")
+
+
+func play_meal() -> void:
+	await start("A hot meal")
+	await until(func() -> bool: return ui.state.needs.get("food", 100) <= 10, 8)
+	await press("leave_seat")
+	await wait(1.0)
+	var warned: Array = load("res://ui/hud/warnings.gd").of(ui.state).map(func(w: Dictionary) -> String: return w["text"])
+	say(warned.any(func(w: String) -> bool: return w.begins_with("Thirsty")), "told to find something to eat: %s" % [warned])
+	await walk_ship([[0.0, -15.3]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -13.0], [0.0, -9.6], [-1.15, -8.3]])
+	await ship_door("door_bunks")
+	await walk_ship([[-1.15, -5.1]])
+	await ship_door("door_galley")
+	await walk_ship([[-1.15, -3.75], [1.35, -3.75], [1.45, -3.1]])
+	face(Vector3(1.0, 0, 0), ship())
+	await wait(0.4)
+	await picture("stove", 2)
+	if not await use("Cook and eat", 6.5):
+		return
+	var n: Dictionary = ui.state.needs
+	say(n["food"] > 90 and n["water"] > 90 and n["fed"] > 40, "fed: %s" % [n])
+
+
 func hold_on(where: Callable, done: Callable, seconds: float, shot: String) -> void:
 	for i in 12:
 		look_at(where.call())

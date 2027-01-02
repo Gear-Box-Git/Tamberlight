@@ -42,6 +42,7 @@ impl Preview {
     pub const OPEN: &[Self] = &[
         Self::Trade,
         Self::Fight,
+        Self::Survival,
         Self::Outposts,
         Self::Bases,
         Self::Social,

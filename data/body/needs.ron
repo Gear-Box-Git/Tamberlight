@@ -10,8 +10,8 @@
     // How far in it is when hands begin to shake and legs to tire, 0 to 1. Harm to the chest a second once all the way in.
     felt: 0.5,
     harm: 0.35,
-    // Degrees C that standing in the star's light adds, where there is air to walk in.
-    sunlight: 30.0,
+    // Degrees C that standing in the star's light adds in thick air. Thin air holds less of it.
+    sunlight: 42.0,
     // Degrees C in rooms, ships and towns.
     room: 21.0,
     // Hours outdoors for a full dose: in open space, on ground with next to no air, and in Ondra's belt.
@@ -34,15 +34,13 @@
     meal: 0.85,
     meal_price: 15,
     // Points where there is something hot to eat.
-    kitchens: ["term_galley", "term_kitchen", "term_mess_food", "term_food", "term_tea", "term_bar", "term_kettle"],
+    kitchens: ["term_galley", "term_kitchen", "term_kitchen_3", "galley", "term_mess_food", "term_food", "term_tea", "term_bar", "term_kettle"],
     // Seconds of running with nothing on, and how much sooner a load at the limit tires them. Getting breath back.
     run_s: 150.0,
     load: 1.5,
     breath_s: 15.0,
     // Out of breath until this much of it is back.
     winded: 0.25,
-    // Share of a jump lost under a load at the limit. It goes on falling with more, down to half a jump.
-    jump: 0.2,
     // g a pilot stands for good in a suit that costs nothing, and how many g over that, held for a second, put them out.
     turning: 9.0,
     grey: 5.0,

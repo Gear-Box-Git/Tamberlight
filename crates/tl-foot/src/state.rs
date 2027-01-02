@@ -44,15 +44,8 @@ pub struct FootState {
     pub laden: bool,
     /// 1 for a healthy person in a skin suit; lower when hurt or in armour. A crate does not change it.
     pub speed_scale: f64,
-    /// Share of a jump they have under what is on their back. 1 with little.
-    #[serde(default = "whole")]
-    pub spring: f64,
     /// Speed at which the feet last hit the floor, for landing sounds and injuries. Zero on other ticks.
     pub landed_at: f64,
-}
-
-fn whole() -> f64 {
-    1.0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,7 +95,6 @@ impl FootState {
             carrying: None,
             laden: false,
             speed_scale: 1.0,
-            spring: 1.0,
             landed_at: 0.0,
         }
     }

@@ -34,7 +34,6 @@ pub struct NeedsSpec {
     pub load: f64,
     pub breath_s: f64,
     pub winded: f64,
-    pub jump: f64,
     pub turning: f64,
     pub grey: f64,
     pub grey_back: f64,
@@ -44,11 +43,6 @@ pub struct NeedsSpec {
 impl NeedsSpec {
     pub fn standard() -> Self {
         ron::from_str(include_str!("../../../data/body/needs.ron")).expect("data/body/needs.ron")
-    }
-
-    /// Share of a jump left under this share of what a person can carry.
-    pub fn spring(&self, load: f64) -> f64 {
-        (1.0 - self.jump * load * load).max(0.5)
     }
 }
 
