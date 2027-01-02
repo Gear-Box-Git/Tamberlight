@@ -192,15 +192,15 @@ def lining(m, r, z0, z1, seed, every=4.0, courses=9, color=0.5, high=3.4):
     return m
 
 
-def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", edge=0.34, t=0.018):
-    """Riveted plates on a gable's face, which looks along Z by `way`, cut `edge` clear of its door."""
+def gable_plates(m, r, z, door, seed, way=-1, high=3.4, color=0.5, mat="steel", edge=0.34, t=0.018, cy=0.0):
+    """Riveted plates on a gable's face, which looks along Z by `way`, cut `edge` clear of its door. `cy` as in gable()."""
     g = np.random.default_rng(seed)
     rows = [0.0, 1.25, door[1] + edge]
-    while rows[-1] + 1.5 < r - 0.3:
+    while rows[-1] + 1.5 < cy + r - 0.3:
         rows.append(rows[-1] + 1.5)
     q = ry(0 if way > 0 else 180)
     for y0, y1 in zip(rows, rows[1:]):
-        x = math.sqrt(max(r * r - y1 * y1, 0)) - 0.12
+        x = math.sqrt(max(r * r - max(abs(y0 - cy), abs(y1 - cy)) ** 2, 0)) - 0.12
         spans = [(-x, -door[0] / 2 - edge), (door[0] / 2 + edge, x)] if y0 < door[1] else [(-x, x)]
         for a, b in spans:
             n = max(1, round((b - a) / 2.3))

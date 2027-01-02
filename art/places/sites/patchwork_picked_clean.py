@@ -142,11 +142,13 @@ def office(p):
     pw.dome(m, HR, -24.5, -1, 78, at=(HX, HY), depth=0.7)
     t = Mesh()
     pl.gable(t, HR + 0.25, 0, h, color=paint("#8B9384"), t=0.3, cy=HY)
+    pl.gable_plates(t, HR + 0.25, 0.15, h, 61, 1, color=paint("#8B9384"), mat=PAINT, edge=0.15, t=0.007, cy=HY)
+    pl.door_trim(t, 0.15, h, 1)
     m.merge(t, (HX, 0, -0.8))
     m.lathe("yellow", [(HR + 0.1, -0.3), (HR + 0.5, -0.3), (HR + 0.5, 0.3), (HR + 0.1, 0.3)], (HX, HY, -0.8), rx(90), seg=36)
     pl.porch(m, (HX, 0, -1.69), 0, 0.99, 2.7, 3.0)
     pl.board(m, "OFFICE", (HX, 5.2, -0.6), 0, 0.9, seed=8, gap=0.02)
-    pw.hand(m, "ALL PRICES FINAL", 0.24, (HX, 3.6, -0.648), color=ORANGE, seed=9)
+    pw.hand(m, "ALL PRICES FINAL", 0.24, (HX, 3.6, -0.641), color=ORANGE, seed=9)
     for s in (-1, 1):  # what is left of the wings
         k = 1.0 if s < 0 else 0.42  # the right one is cut off short, inside the fence
         m.prism(PAINT, [(0, -20), (0, -11), (s * 3.2 * k, -11 - 2 * k), (s * 3.4 * k, -20 + 3 * k)][::s], 0.3, (HX + s * 5.9, 1.6, 0), color=paint(GREY))
