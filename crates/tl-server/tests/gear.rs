@@ -8,7 +8,7 @@ use tl_jobs::{locker, Content, Jobs};
 use tl_ledger::{derive_id, Batch, Entry, Fault, Holder, Ledger, MemoryStorage, Place, RecordChange, MINT};
 use tl_market::MarketSpec;
 use tl_server::{fight::fighter::Kit, game::{Game, Start}, preview::Preview};
-use tl_sim::scene;
+use tl_sim::{scene, Own};
 
 const ANN: AccountId = AccountId(3000);
 const BOB: AccountId = AccountId(3001);
@@ -549,4 +549,40 @@ fn a_failing_disk_neither_copies_nor_loses_what_lies_on_the_ground() {
         let (mut g, _) = open(&disk);
         assert_eq!(g.with_fight(|f, h| f.tally(h)).unwrap(), all, "{fault:?} and a kill");
     }
+}
+
+#[test]
+fn others_are_told_what_hangs_on_the_chest_and_it_changes_as_it_is_used() {
+    let disk = made();
+    let (mut g, _) = open(&disk);
+    let loops = |events: Vec<GameEvent>, of: EntityId| events.into_iter().filter_map(|e| if let GameEvent::Fight(FightEvent::Chest { who, loops }) = e { (who == of).then_some(loops) } else { None }).next_back();
+    let ann = match g.snapshot(ANN).unwrap().1 {
+        Some(Own::Person { id, .. }) => id,
+        other => panic!("{other:?}"),
+    };
+    let round = |g: &mut G, ticks| {
+        for _ in 0..ticks {
+            g.step(|_, _| Control::None);
+        }
+        loops(events(g, BOB), ann)
+    };
+    g.with_fight(|f, _| f.arm_for_test(ANN, "ostrell_p9"));
+    let told = round(&mut g, 60).expect("Bob sees it");
+    let k = kit(&g, ANN);
+    let mags = k.pouch.belt.iter().filter(|m| m.count > 0).count();
+    assert!(mags > 0 && told.iter().filter(|l| l.as_str() == "mag:ostrell_p9").count() > 0, "{told:?}");
+    assert!(told.len() == 8, "a light chest has eight loops, and magazines fill them first: {told:?}");
+    // A grenade thrown is a loop emptied.
+    g.with_fight(|f, _| {
+        let k = f.kit_for_test(ANN);
+        k.pouch.belt.truncate(2);
+        k.thrown.insert("dray_smoke".into(), 1);
+    });
+    // Putting the gun away has the kit told afresh.
+    fight(&mut g, ANN, FightAction::Draw { gun: None }).unwrap();
+    let before = round(&mut g, 30).expect("told again");
+    assert_eq!(before[2..], ["dray_smoke".to_string(), "dressing".to_string()], "{before:?}");
+    fight(&mut g, ANN, FightAction::Throw { kind: "dray_smoke".into(), dir: glam::DVec3::NEG_Z }).unwrap();
+    let after = round(&mut g, 30).expect("told again");
+    assert!(!after.iter().any(|l| l == "dray_smoke"), "{after:?}");
 }

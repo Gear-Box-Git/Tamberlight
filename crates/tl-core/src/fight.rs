@@ -578,6 +578,9 @@ pub enum FightEvent {
     Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.
     Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
+    /// What hangs in the loops of their chest plate, one name for each loop filled, in order: `mag:` and a
+    /// gun it fits, a thrown thing, or `dressing`.
+    Chest { who: EntityId, loops: Vec<String> },
     Fettle { who: EntityId, how: Fettle },
     Gun { who: EntityId, what: GunMoment },
     /// The shooter hears of each shot at once, and everyone else of a few at a time.

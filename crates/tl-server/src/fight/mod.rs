@@ -539,6 +539,7 @@ impl Fight {
         let mut out = vec![
             FightEvent::Wearing { who: id, pieces, paint, scars },
             FightEvent::Slung { who: id, guns },
+            FightEvent::Chest { who: id, loops: if f.untold { f.chest(&self.cat) } else { f.told.chest.clone() } },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
         if f.told.holding.0.is_some() {
@@ -893,7 +894,7 @@ impl Fight {
                     GunEvent::NothingToLoad => GunMoment::NothingToLoad,
                     GunEvent::Cycled | GunEvent::Charging(_) | GunEvent::ModeReady(_) => continue,
                 };
-                f.untold |= matches!(what, GunMoment::ReloadDone | GunMoment::Jammed);
+                f.untold |= matches!(what, GunMoment::ReloadDone | GunMoment::Jammed | GunMoment::MagazineOut | GunMoment::MagazineIn);
                 self.say.push(Say::Near(f.id, None, GameEvent::Fight(FightEvent::Gun { who: f.id, what })));
             }
         }
@@ -1417,6 +1418,11 @@ impl Fight {
                 if guns != f.told.slung {
                     f.told.slung.clone_from(&guns);
                     seen(FightEvent::Slung { who: id, guns });
+                }
+                let loops = f.chest(cat);
+                if loops != f.told.chest {
+                    f.told.chest.clone_from(&loops);
+                    seen(FightEvent::Chest { who: id, loops });
                 }
             }
             if npc {

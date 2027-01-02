@@ -448,6 +448,7 @@ pub struct Told {
     pub record: RecordCard,
     pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
+    pub chest: Vec<String>,
     pub wanted: bool,
     pub prison: Option<i64>,
     /// Which edition of the wanted list.
@@ -532,6 +533,19 @@ impl Fighter {
     /// On their feet and free to use their hands.
     pub fn able(&self, now: Tick) -> bool {
         self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
+    }
+
+    /// What hangs in the loops of the chest plate, in the order they fill: magazines with rounds left, then
+    /// grenades, then a pouch of dressings. `mag:` and a gun they fit, a thrown thing's name, or `dressing`.
+    pub fn chest(&self, cat: &Catalogue) -> Vec<String> {
+        let kit = &self.kit;
+        if kit.worn.get(PieceSlot::Chest).is_none() {
+            return Vec::new();
+        }
+        let mags = kit.pouch.belt.iter().filter(|m| m.count > 0).map(|m| format!("mag:{}", magazine_card(cat, m).gun));
+        let thrown = kit.thrown.iter().flat_map(|(k, n)| std::iter::repeat_n(k.clone(), *n as usize));
+        let dressing = (kit.dressings > 0).then(|| "dressing".to_string());
+        mags.chain(thrown).chain(dressing).take(room::loops(&cat.armour, &kit.worn)).collect()
     }
 
     pub fn gun<'a>(&self, cat: &'a Catalogue) -> Option<(&Gun, &'a GunSpec)> {
