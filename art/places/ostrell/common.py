@@ -307,6 +307,25 @@ def ground(p, tint, size=420, y=-0.6, amp=5.0, clear=60.0, seed=1, mat="rock"):
     p.own_mesh("standin_ground", m, group="standin_ship", solid=False)
 
 
+def deck(m, x0, x1, z0, z1, mid, step=5.64, seams=True):
+    """What a landing deck is made of: plates with a seam between them (not if it was poured), and pots to tie a ship down to.
+    None where the number is, at `mid`."""
+    nx, nz = round((x1 - x0) / step), round((z1 - z0) / step)
+    for i in range(1, nx if seams else 1):
+        x = x0 + (x1 - x0) * i / nx
+        m.slab("black", x - 0.04, x + 0.04, 0, 0.004, z0, z1, bevel=0, skip="-y")
+    for j in range(1, nz if seams else 1):
+        z = z0 + (z1 - z0) * j / nz
+        m.slab("black", x0, x1, 0, 0.0036, z - 0.04, z + 0.04, bevel=0, skip="-y")
+    for i in range(1, nx, 2):
+        for j in range(1, nz, 2):
+            at = np.array([x0 + (x1 - x0) * (i + 0.5) / nx, 0, z0 + (z1 - z0) * (j + 0.5) / nz])
+            if np.hypot(*(at - mid)[[0, 2]]) > 6:
+                m.cyl("yellow", 0.2, 0.008, at, seg=20, bevel=0, color=0.6)
+                m.cyl("black", 0.13, 0.01, at, seg=20, bevel=0)
+                m.rod("steel", at + [-0.14, 0.012, 0], at + [0.14, 0.012, 0], 0.012, seg=8)
+
+
 def pad(p, m, name, cx, cz, w, d, number, y=0.0):
     """Landing marks and the volume the tower hands out."""
     for s in (-1, 1):

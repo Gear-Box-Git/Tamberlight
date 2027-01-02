@@ -20,6 +20,9 @@ uniform vec3 rock_pale : source_color = vec3(0.80, 0.62, 0.46);
 uniform vec3 salt : source_color = vec3(0.86, 0.82, 0.75);
 uniform vec3 scrub : source_color = vec3(0.36, 0.34, 0.20);
 
+// How much of the shape of the coarser piece before it this one still has. Set by crates/tl-world/src/gd.rs.
+instance uniform float still = 0.0;
+
 varying vec4 place;
 varying vec3 body_normal;
 varying vec3 up;
@@ -28,6 +31,16 @@ varying mat3 to_world;
 
 void vertex() {
 	place = CUSTOM0;
+	// A piece comes in the shape of the coarser one before it and slides into its own: see `Settling` in terrain.rs.
+	if (still > 0.0 && CUSTOM1.w > 0.0) {
+		vec3 n = vec3(CUSTOM1.x, 1.0 - abs(CUSTOM1.x) - abs(CUSTOM1.y), CUSTOM1.y);
+		n.xz -= sign(n.xz) * max(-n.y, 0.0);
+		vec3 rise = transpose(mat3(MODEL_MATRIX)) * normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - MAIN_CAM_INV_VIEW_MATRIX[3].xyz - planet_center) * CUSTOM1.z * still;
+		VERTEX += rise;
+		place += vec4(rise, CUSTOM1.z * still);
+		NORMAL = normalize(mix(NORMAL, normalize(n), still));
+		COLOR = mix(COLOR, CUSTOM2, still);
+	}
 	body_normal = NORMAL;
 	up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD - planet_center);
 	to_world = mat3(MODEL_MATRIX);

@@ -15,10 +15,10 @@ until the faulty one is alone. Labels keep this, because a waiting run is lost w
 Whoever got the label `land` first goes first. One that others have pushed out by clashing PUSHED times gets the label
 `first`: until it lands, and for HOLD minutes at most, whatever would clash with it waits. Anybody may give that label.
 
-A pull request that does not merge cleanly is left out and told so. The line with the network version is
-the one thing that may clash: it gets the next number.
+A pull request that does not merge cleanly is left out and told so. Two things may clash: the line with the network
+version, which gets the next number, and new functions that two have put in the same place, which are both kept.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 from touches import AREAS
@@ -30,8 +30,9 @@ FIRST = "first"
 PUSHED = 3
 HOLD = 90
 CLASHES = "This does not merge cleanly"
-# What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
-MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
+# The long tests that run after something they can be affected by has landed, if not begun in the last so many hours:
+# `crowd` for what makes ships and people move, `views` for what is drawn.
+LONG = {"crowd": ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/"), "views": ("client/",)}
 LONG_REST = 4
 # How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
 OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
@@ -39,6 +40,10 @@ RULES = (".github/workflows/train.yml", ".github/workflows/ci.yml")
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
+# The same with what was there before, as `merge.conflictStyle=diff3` writes it.
+ADDED = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^\|{7}[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
+DEFINES = re.compile(r"^\s*(?:(?:pub(?:\([^)]*\))?|static|async|const|unsafe)\s+)*(?:def|func|fn|class|struct|enum|trait|mod)\s+(\w+)", re.M)
+APART = {".py": "\n\n", ".gd": "\n\n", ".rs": "\n"}
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 
 
@@ -64,6 +69,39 @@ def one_version(text):
 
     text = CLASH.sub(settle, text)
     return None if whole else text
+
+
+def both_new(text, apart):
+    """The text with every clash settled where both sides only added functions or the like, none of the same name. Or None.
+    What both changed stays a clash: they may have mended the same fault in two ways."""
+    whole = []
+
+    def settle(m):
+        ours, before, theirs = m.groups()
+        names = [set(DEFINES.findall(side)) for side in (ours, theirs)]
+        if before.strip() or not all(names) or names[0] & names[1]:
+            whole.append(m)
+            return m[0]
+        bare = not ours.endswith("\n\n") and not theirs.startswith("\n")
+        return ours + (apart if bare else "") + theirs
+
+    text = ADDED.sub(settle, text)
+    return None if whole or CLASH.search(text) else text
+
+
+def settled(path):
+    """Settles the clashes in a file if that can be done without understanding it, and says whether."""
+    kind = os.path.splitext(path)[1]
+    if path != VERSION and kind not in APART or not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    text = CLASH.search(text) and (path == VERSION and one_version(text) or kind in APART and both_new(text, APART[kind]))
+    if not text:
+        return False
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    return True
 
 
 def version_at(commit):
@@ -101,36 +139,31 @@ def merge(number, head, title):
     old, ours, theirs = (version_at(at) for at in (git("merge-base", "HEAD", head).stdout.strip(), "HEAD", head))
     for _ in range(2):  # fetching can fail for a moment
         bring(head)
-        done = git("merge", "--no-ff", "--no-edit", "-m", f"Merge #{number}: {title}", head, check=False)
+        done = git("-c", "merge.conflictStyle=diff3", "merge", "--no-ff", "--no-edit", "-m", f"Merge #{number}: {title}", head, check=False)
         clashes = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split("\n")[:-1]
         if done.returncode == 0 or clashes:
             break
         print(f"#{number}: git failed without a clash:\n{done.stdout}{done.stderr}", flush=True)
         git("merge", "--abort", check=False)
         git("reset", "--hard", check=False)
-    if done.returncode == 0:
-        # Two that chose the same number do not clash, but they are two versions.
-        if ours == theirs != old:
-            with open(VERSION, encoding="utf-8") as f:
-                text = f.read()
-            with open(VERSION, "w", encoding="utf-8", newline="\n") as f:
-                f.write(NUMBER.sub(f"pub const PROTOCOL: u32 = {ours + 1};", text))
-            git("commit", "--amend", "--no-edit", VERSION)
-        return None
-    if not clashes:
+    if clashes and all([settled(c) for c in clashes]):
+        git("add", "--sparse", *clashes)  # most of them lie outside what is written out here
+        git("commit", "--no-edit")
+        print(f"#{number}: kept what both added in {', '.join(clashes)}")
+    elif clashes:
+        print(f"#{number} clashes:\n{done.stdout}{done.stderr}", flush=True)
+        git("merge", "--abort", check=False)
+        return clashes
+    elif done.returncode:
         raise Broken
-    if clashes == [VERSION]:
+    # Two that chose the same number do not clash, but they are two versions.
+    if ours == theirs != old:
         with open(VERSION, encoding="utf-8") as f:
-            text = one_version(f.read())
-        if text:
-            with open(VERSION, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text)
-            git("add", VERSION)
-            git("commit", "--no-edit")
-            return None
-    print(f"#{number} clashes:\n{done.stdout}{done.stderr}", flush=True)
-    git("merge", "--abort", check=False)
-    return clashes
+            text = f.read()
+        with open(VERSION, "w", encoding="utf-8", newline="\n") as f:
+            f.write(NUMBER.sub(f"pub const PROTOCOL: u32 = {ours + 1};", text))
+        git("commit", "--amend", "--no-edit", VERSION)
+    return None
 
 
 def say(**outputs):
@@ -296,20 +329,10 @@ def culprits(jobs):
     return [j for j in jobs if j["conclusion"] == "failure"] or [j for j in jobs if j["conclusion"] not in ("success", "skipped", None)]
 
 
-def reason(job):
-    """What a job says in its last line, such as `failed: tl-gear models`."""
-    for wait in (0, 5, 10, 15):  # the log comes some seconds after the job has ended
-        time.sleep(wait)
-        log = subprocess.run(["gh", "api", f"repos/{REPO}/actions/jobs/{job}/logs"], capture_output=True, encoding="utf-8", errors="replace").stdout
-        if found := re.findall(r"^\S+Z (failed: .+)$", log or "", re.M):
-            return found[-1]
-    return ""
-
-
 def failed(numbers):
     run = f"actions/runs/{os.environ['GITHUB_RUN_ID']}"
     jobs = culprits(api(f"{run}/jobs?per_page=100")["jobs"])
-    what = "; ".join(filter(None, (reason(j["id"]) for j in jobs)))
+    what = os.environ.get("FAILED", "")  # which test, from the job itself
     what = f"\n\n```\n{what[:1000]}\n```\n\n" if what else " "
     jobs = [j["name"] for j in jobs]
     changed = {}
@@ -328,9 +351,11 @@ def failed(numbers):
             api(f"issues/{n}/labels", "-f", f"labels[]=suspect {len(suspects)}")
 
 
-def lately(workflow):
+def lately(job):
+    """Whether this long test has begun lately. A run of only another one skipped it."""
     since = (datetime.now(timezone.utc) - timedelta(hours=LONG_REST)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return api(f"actions/workflows/{workflow}/runs?per_page=1&created=>{since}")["total_count"] > 0
+    runs = api(f"actions/workflows/long-tests.yml/runs?per_page=100&created=>{since}")["workflow_runs"]
+    return any(r["display_title"] in ("long tests", f"long tests: only {job}") for r in runs)
 
 
 def with_main(branch):
@@ -359,8 +384,9 @@ def main():
         git("push", "origin", "--delete", rest[0], check=False)
         if moved:
             api("actions/workflows/ci.yml/dispatches", "-f", "ref=main", "-F", "inputs[landed]=true")  # fills the caches, and runs what only Windows does
-            if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
-                api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
+            for job, of in LONG.items():
+                if any(f.startswith(of) for f in gained) and not lately(job):
+                    api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", f"inputs[only]={job}")
         again()
     elif what in ("failed", "stop"):
         branch, *numbers = rest

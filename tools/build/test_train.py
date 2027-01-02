@@ -3,7 +3,7 @@ import contextlib, io, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-import touches, train
+import art_tests, build, touches, train
 
 CODE = "pub const PROTOCOL: u32 = {};\nfn a() {{}}\n"
 
@@ -55,11 +55,30 @@ class Merging(unittest.TestCase):
         self.assertIn("CONFLICT", self.said.getvalue())
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_keeps_new_functions_that_two_put_in_the_same_place(self):
+        start, end = "def a():\n    pass\n\n\n", "def z():\n    pass\n"
+        one, two = ("def {}():\n    {}\n\n\n".format(*x) for x in (("one", "x = 1\n    return x"), ("two", "return 2")))
+        self.commit({"art/f.py": start + end, "g.py": "a = 1\n"})
+        self.branch("one", {"art/f.py": start + one + end, train.VERSION: CODE.format(2)})
+        self.branch("two", {"art/f.py": start + two + end, train.VERSION: CODE.format(2)})
+        self.branch("again", {"art/f.py": start + one.replace("1", "3") + end})
+        self.branch("changed", {"art/f.py": start.replace("pass", "return 5") + end})
+        self.branch("other", {"art/f.py": start.replace("pass", "return 6") + end})
+        self.assertIsNone(self.merge("one"))
+        self.git("sparse-checkout", "set", "crates")  # as train.yml does: most files are not written out
+        self.assertIsNone(self.merge("two"))
+        self.assertEqual(self.git("show", "HEAD:art/f.py"), start + one + two + end)
+        self.assertEqual(train.version_at("HEAD"), 3)
+        self.assertEqual(self.merge("again"), ["art/f.py"])  # two ways of doing the same thing
+        self.assertIsNone(self.merge("changed"))
+        self.assertEqual(self.merge("other"), ["art/f.py"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def failing(self, times):
         real, left = train.git, [times]
 
         def git(*args, check=True):
-            if args[0] == "merge" and args[1] == "--no-ff" and left[0]:
+            if "--no-ff" in args and left[0]:
                 left[0] -= 1
                 return subprocess.CompletedProcess(args, 128, "", "fatal: could not fetch")
             return real(*args, check=check)
@@ -228,7 +247,7 @@ class Blaming(unittest.TestCase):
 
     def test_a_group_ends_at_the_first_failure_and_says_what_failed(self):
         """Three groups in a row waited up to 20 minutes for a fault that one test had shown long before."""
-        asked, log = [], "2027-01-01T14:21:21.06Z 1295 tests passed\n2027-01-01T14:21:21.07Z failed: tl-jobs pay\n2027-01-01T14:21:22Z bye\n"
+        asked = []
         files = {"7": "crates/a.rs", "8": "crates/b.rs", "9": "art/a.py"}
 
         def api(path, *args):
@@ -238,20 +257,55 @@ class Blaming(unittest.TestCase):
         def git(*args, **_):
             n = args[-1].rpartition("/")[2]
             return subprocess.CompletedProcess(args, 0, files.get(n, "") if args[0] == "diff" else "", "")
-        # The log of a job is not there yet when the next one starts.
-        ran = [subprocess.CompletedProcess((), 1, "", "404"), subprocess.CompletedProcess((), 0, log, "")]
-        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), mock.patch.object(train.subprocess, "run", side_effect=ran), mock.patch.object(train.time, "sleep"), \
-                mock.patch.dict(os.environ, GITHUB_RUN_ID="5"), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
+
+        # What the failed check says must be what ci.yml hands on.
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, GITHUB_OUTPUT=f"{d}/out"):
+            self.assertEqual(touches.tell("tl-jobs pay"), "failed: tl-jobs pay")
+            said = Path(d, "out").read_text().removeprefix("failed=").strip()
+        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), \
+                mock.patch.dict(os.environ, GITHUB_RUN_ID="5", FAILED=said), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
             train.main()
         self.assertIn(("issues/7/labels", "-f", "labels[]=suspect 2"), asked)
         self.assertIn(("issues/8/labels", "-f", "labels[]=suspect 2"), asked)
         self.assertFalse([a for a in asked if a[0].startswith("issues/9/")])
-        self.assertIn("failed: tl-jobs pay", next(a for a in asked if a[0] == "issues/7/comments")[2])
+        self.assertIn("\ntl-jobs pay\n", next(a for a in asked if a[0] == "issues/7/comments")[2])
         self.assertEqual([a[0] for a in asked[-2:]], ["actions/workflows/train.yml/dispatches", "actions/runs/5/cancel"])
+        ci = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+        for what in ("rust_tests.py", "build.py ${{", "art_tests.py"):
+            self.assertRegex(ci, rf"- id: tests\n(        if: .*\n)?        run: python tools/build/{re.escape(what)}")
 
 
 class Areas(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[2]
+
+    def test_a_run_of_one_long_test_says_nothing_about_another(self):
+        """`views` was over budget for a day: it was skipped in every run that the train had started for `crowd`."""
+        with mock.patch.object(train, "api", lambda *_: {"workflow_runs": [{"display_title": "long tests: only crowd"}]}):
+            self.assertTrue(train.lately("crowd"))
+            self.assertFalse(train.lately("views"))
+        with mock.patch.object(train, "api", lambda *_: {"workflow_runs": [{"display_title": "long tests"}]}):
+            self.assertTrue(train.lately("crowd") and train.lately("views"))
+        text = Path(__file__).parents[2].joinpath(".github/workflows/long-tests.yml").read_text(encoding="utf-8")
+        for job in train.LONG:
+            self.assertIn(f"\n  {job}:\n", text)
+
+    def test_a_check_that_is_stopped_has_not_failed(self):
+        """A group's comment blamed the Gannet, whose test had only been cut off because another had failed."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            for code, kind in ((1, SystemExit), (-15, build.Stopped), (0xC000013A, build.Stopped)):
+                with mock.patch.object(build.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, "")):
+                    with self.assertRaises(SystemExit) as e:
+                        build.checked(["x"], 1)
+                self.assertIs(type(e.exception), kind)
+
+    def test_the_parts_of_the_art_tests_leave_nothing_out(self):
+        found = {("art/places", ".", str(n)): ["t"] * n for n in range(1, 8)}
+        parts = [art_tests.part_of(found, f"{k}/2") for k in (1, 2)]
+        self.assertEqual(sorted(s for p in parts for s in p), sorted(found))
+        ci = self.ROOT.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
+        listed = re.search(r"^  art:.*?part: \[(.*?)\]", ci, re.M | re.S)[1].split(", ")
+        self.assertEqual(listed, [f"{k}/{len(listed)}" for k in range(1, len(listed) + 1)])
+        self.assertEqual(train.area("check / art (1/2)"), touches.AREAS["art"])
 
     def test_every_long_job_has_an_area(self):
         jobs = re.findall(r"^  (\w+):\n    needs: changes", (self.ROOT / ".github/workflows/ci.yml").read_text("utf-8"), re.M)

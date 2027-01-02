@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_shades()
 	_crowd()
 	_glows()
+	await _unseen()
 	_floods()
 	_drifting()
 	_fill()
@@ -308,6 +309,19 @@ func _hills() -> void:
 
 
 ## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.
+## The furniture of a hangar was drawn from outside however far off it was.
+func _unseen() -> void:
+	var hangar := Place.new()
+	hangar.place = "corrin_hangar"
+	root.add_child(hangar)
+	while not hangar.is_built:
+		await process_frame
+	for name: String in ["dressing", "flat_room"]:
+		check((hangar.find_child(name, true, false) as GeometryInstance3D).visibility_range_end == Place.INDOOR_SEEN, "%s is not drawn from far off" % name)
+	check((hangar.find_child("shell", true, false) as GeometryInstance3D).visibility_range_end == 0.0, "but the walls that an open door shows are")
+	hangar.free()
+
+
 func _glows() -> void:
 	var lit := 0
 	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
@@ -352,6 +366,10 @@ func _glows() -> void:
 	root.add_child(town)
 	var points := town.find_children("*", "GeometryInstance3D", true, false).filter(func(n: GeometryInstance3D) -> bool: return n.material_override == PlaceGlow.material())
 	check(points.size() > 0 and points.size() < 100, "Vantry's points of light take few draws, %d" % points.size())
+	var waiting := points.filter(func(n: GeometryInstance3D) -> bool: return n.visibility_range_begin > 0.0)
+	check(waiting.size() > 5, "points of light that do not show yet are not drawn, %d of %d" % [waiting.size(), points.size()])
+	for n: GeometryInstance3D in waiting:
+		check(n.visibility_range_begin + n.get_aabb().size.length() * 0.5 <= PlaceGlow._far * PlaceGlow.FROM + 0.01, "%s is drawn in time" % n.get_parent().name)
 	var sum := 0.0
 	for n: GeometryInstance3D in points:
 		var copies := n as MultiMeshInstance3D

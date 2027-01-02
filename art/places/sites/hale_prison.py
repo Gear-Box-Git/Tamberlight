@@ -67,8 +67,8 @@ def lamp(p, m, at, color=COLD, energy=3.0, reach=9.0, cord=0.0, warm=True, light
         p.light(at - [0, 0.45, 0], color, energy, reach, far=46)
 
 
-def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"):
-    """A sign that says the same on both sides, in letters small enough for the board. It hangs from the roof on rods, or stands on two legs. Gives its height."""
+def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black", back=True):
+    """A sign that says the same on both sides, on its front alone, or `back`, in letters small enough for the board. It hangs from the roof on rods, or stands on two legs. Gives its height."""
     at, q = np.asarray(at, float), ry(yaw)
     size *= min(1, (w - 0.24) / max(_layout(t, SANS, 0.05)[1] * size / _font(SANS)[2] for t, _ in lines))
     b, gap = Mesh(), size * 1.45
@@ -79,12 +79,14 @@ def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"
     for s in (-1, 1):
         b.box("steel_dark", (0.04, h, 0.08), (s * w / 2, 0, 0), bevel=0.006)
         if legs:
-            b.box("steel_dark", (0.07, at[1] + h / 2 - legs + 0.05, 0.07), (s * (w / 2 - 0.12), (legs - at[1] + h / 2) / 2 - 0.02, -0.06 if s else 0), bevel=0.006)
+            b.box("steel_dark", (0.07, at[1] + h / 2 - legs + 0.05, 0.07), (s * (w / 2 - 0.035), (legs - at[1] + h / 2) / 2 - 0.02, -0.06 if s else 0), bevel=0.006)
         elif rods:
             b.rod("steel_dark", (s * (w / 2 - 0.2), h / 2, 0), (s * (w / 2 - 0.2), h / 2 + rods, 0), 0.016, seg=6, caps=True)
             p.hung.append(at + q @ np.array([s * (w / 2 - 0.2), h / 2 + rods, 0]))
-    for turn in (0, 180):
-        for i, (text, mat) in enumerate(lines):
+    sides = (0, 180) if back else (0,)
+    p.signs += [(at, q @ ry(turn), w - 0.24, h - 0.18) for turn in sides]
+    for turn in sides:
+        for i, (text, mat) in enumerate(back if turn and back is not True else lines):
             b.text(mat, text, size, ry(turn) @ np.array([0, h / 2 - 0.09 - gap * (i + 0.5) - size * 0.36, 0.027]), ry(turn), depth=0.004, track=0.05)
     m.merge(b, at, q)
     return h
@@ -379,16 +381,19 @@ def hall(p):
     for sx, yaw in ((x - 5.0, 60), (x + 5.0, -60)):
         h = board(p, m, (sx, 1.75, 2.9), yaw, [("YOUR SHIFT", "yellow"), ("1  DIG AT YOUR BLOCK'S FACE", "paint_white"), ("2  BRING IT TO THE WEIGH GATE", "paint_white"), ("3  MEND OR COOK FOR A BREAK", "paint_white"), ("YOU GO HOME WHEN YOUR TIME IS UP", "paint_white")], 2.8, 0.16, legs=0.02)
         p.collide((2.8, h, 0.14), (sx, 1.75, 2.9), ry(yaw))
-        for k in (-1.28, 1.28):
+        for k in (-1.365, 1.365):
             p.collide((0.1, 1.3, 0.14), np.array([sx, 0.65, 2.9]) + ry(yaw) @ np.array([k, 0, -0.06]), ry(yaw))
         p.light((sx, 3.0, 2.3), WORK, 1.4, 4.5, far=40)
     for a in range(0, 360, 90):
         c = (x + 3.8 * math.cos(math.radians(a + 45)), 4.4, 3.8 * math.sin(math.radians(a + 45)))
         lamp(p, m, c, COLD, 3.2, 11, cord=2.6)
-    board(p, m, (x, 3.1, -9.0), 0, [("CANTEEN", "yellow")], 1.9, 0.26, rods=1.9)
-    board(p, m, (x, 3.1, 8.8), 0, [("PUMP ROOM", "yellow")], 2.1, 0.26, rods=2.2)
-    board(p, m, (x - 9.5, 3.3, 0), 90, [("A  B   CELLS AND DIGGING", "paint_white")], 3.6, 0.22, rods=2.5)
-    board(p, m, (x + 9.5, 3.3, 0), 90, [("C   LIFT", "paint_white")], 2.2, 0.24, rods=2.6)
+    board(p, m, (x, 3.1, -9.0), 0, [("CANTEEN", "yellow")], 1.9, 0.26, rods=1.9, back=False)
+    board(p, m, (x, 3.1, -12.2), 180, [("WEIGH GATE", "yellow")], 2.1, 0.26, rods=1.3, back=False)
+    board(p, m, (x, 3.1, 8.8), 180, [("PUMP ROOM", "yellow")], 2.1, 0.26, rods=2.2, back=False)
+    board(p, m, (x, 3.1, 11.8), 0, [("WEIGH GATE", "yellow")], 2.1, 0.26, rods=1.3, back=False)
+    board(p, m, (x - 9.5, 3.3, 0), 90, [("A  B   CELLS AND DIGGING", "paint_white")], 3.6, 0.22, rods=2.5, back=[("WEIGH GATE   CANTEEN", "paint_white")])
+    board(p, m, (x + 9.3, 3.3, 0), -90, [("C   LIFT", "paint_white")], 2.2, 0.24, rods=2.6, back=False)
+    board(p, m, (x + 11.2, 3.3, 0), 90, [("WEIGH GATE", "paint_white")], 2.2, 0.24, rods=1.7, back=False)
     # the lamp rack, to be mended
     b = Mesh()
     b.box("steel_dark", (2.0, 1.7, 0.1), (0, 1.15, 0), bevel=0.01)
@@ -486,8 +491,8 @@ def lift(p):
     gate.collide((2 * w, 1.15, 0.08), (0, 0.6, 0))
     for name, y in (("door_lift_low", LOW), ("door_lift_top", 0.05)):
         p.moving(name, "door", Mesh().merge(gate), (x, y, z + w + 0.12), (2 * w + 0.15, 0, 0), 1.2, radius=1.8, use_at=(x, y, z + w + 0.9))
-    board(p, m, (x, 3.4, z + 2.4), 0, [("LIFT", "yellow"), ("GREAT CHAMBER, 15 METRES DOWN", "paint_white")], 3.4, 0.2, rods=3.6)
-    board(p, m, (61.5, 2.9, 4.6), 40, [("ROAD DOWN", "yellow")], 2.0, 0.24, rods=2.4)
+    board(p, m, (x, 3.4, z + 2.4), 0, [("LIFT", "yellow"), ("GREAT CHAMBER, 15 METRES DOWN", "paint_white")], 3.4, 0.2, rods=3.6, back=False)  # the lift's own posts stand behind it
+    board(p, m, (61.5, 2.9, 4.6), 220, [("ROAD DOWN", "yellow")], 2.0, 0.24, rods=2.4, back=False)
     lamp(p, m, (x - 3.4, 4.0, 2.2), COLD, 3.4, 10, cord=2.6)
     lamp(p, m, (x + 3.2, 4.0, 1.6), COLD, 3.4, 10, cord=2.6)
     lamp(p, m, (x - 2.6, LOW + 4.0, 2.4), COLD, 3.4, 10, cord=2.6)
@@ -524,10 +529,10 @@ def below(p):
     p.colliders += [(c, h, r, None) for c, h, r in m.col]
     m.col = []
     p.put("hx_cabin", (5.5, y, 60.5), 160)
-    crates(p, m, (11, y, 62), 20, 7)
+    crates(p, m, (14.6, y, 62), 20, 7)
     crates(p, m, (24, y, 53.5), 75, 9)
     drums(p, m, (0.5, y, 57), 5)
-    for x, z, tx, tz in ((12, 57, 6, 48), (3, 48, 14, 56), (21, 49, 12, 60)):  # masts with work lights
+    for x, z, tx, tz in ((12, 57, 6, 48), (3, 45.8, 14, 56), (21, 49, 12, 60)):  # masts with work lights
         b = Mesh()
         for a in range(3):
             b.beam("steel_dark", (0.8 * math.cos(2.1 * a), 0, 0.8 * math.sin(2.1 * a)), (0, 1.2, 0), 0.05)
@@ -539,7 +544,7 @@ def below(p):
         p.collide((0.6, 2.4, 0.6), (x, y + 1.2, z))
         p.light((x, y + 5.0, z), "#EEF3FF", 5.5, 17, far=80)
     board(p, m, (0.0, y + 3.2, 48.8), 82, [("OLD WORKINGS", "lamp_red"), ("NO PRISONERS PAST HERE", "paint_white")], 3.6, 0.24, rods=4.8)
-    board(p, m, (9.5, y + 3.0, 60.6), 25, [("DIGGING FOR ALL BLOCKS", "lamp_amber")], 3.2, 0.2, legs=y + 0.02)
+    board(p, m, (11.2, y + 3.0, 61.0), 25, [("DIGGING FOR ALL BLOCKS", "lamp_amber")], 3.2, 0.2, legs=y + 0.02)
     for n, (x, z, yaw) in enumerate(((-7.30, 78.03, 150), (-8.35, 74.53, 95), (39.18, 74.06, 210), (39.90, 70.26, -85)), 13):
         face(p, m, n, (x, y, z), yaw)
     for k in ("nb1", "nb2", "nb3", "nb4"):

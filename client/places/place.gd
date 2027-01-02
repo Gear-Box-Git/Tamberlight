@@ -30,6 +30,7 @@ const MORE_NEAR := 8.0  ## if the eye is no further than this outside their ligh
 const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
 const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
+const SHELL := 5.0  ## Lower things than this are furniture and side rooms. Higher ones are the walls that an open hangar shows from far off.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 ## Building in flight may take this long out of each frame, microseconds.
@@ -525,6 +526,8 @@ func _own_models() -> void:
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
 			_keep_inside(n)
 			n.layers = INDOOR_LAYER  # walls among them, which keep the lamps next door out
+			if box.size.y < SHELL:
+				n.visibility_range_end = INDOOR_SEEN
 		elif data.groups.get(name, "") == "hull":
 			n.layers = HULL_LAYER
 		_seen_from(n, how, box.get_longest_axis_size() * 0.5)

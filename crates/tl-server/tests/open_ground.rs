@@ -298,3 +298,23 @@ fn a_bed_in_a_base_wakes_its_owner() {
         }
     }
 }
+
+/// It used to swap between diving and braking on the way, and a ship that came with a first base had
+/// nothing left to fly home on.
+#[test]
+fn coming_down_from_orbit_leaves_enough_to_fly_home() {
+    let spec = ShipSpec::tern();
+    for drift in [0.0, 130.0] {
+        let mut g = game(&[ANN]);
+        let town = vantry(&g);
+        lift(&mut g, ANN, body::ORU, town, 94_000.0);
+        let item = g.jobs().player(ANN).unwrap().first_ship;
+        let s = g.ship_mut(item).unwrap();
+        s.fuel = spec.fuel_capacity;
+        s.vel.linear = town.normalize().any_orthonormal_vector() * drift;
+        until_down(&mut g, ANN);
+        let used = 1.0 - ship(&g, ANN).fuel / spec.fuel_capacity;
+        println!("drifting at {drift} m/s: {used:.2} of the tank");
+        assert!(used < 0.35, "{used:.2} of the tank, from a drift of {drift} m/s");
+    }
+}

@@ -55,6 +55,15 @@ func _stones() -> void:
 	for i in points.size():
 		out += int(normals[i].dot(points[i] - Vector3(0, 0.16, 0)) > 0.0)
 	ok(out == points.size(), "every face of a stone is lit from outside, %d of %d" % [out, points.size()])
+	# The shader wears down the edges between the same faces that the stone was cut with. As many as it has room for.
+	var skin: ShaderMaterial = world._stone(2).surface_get_material(0)
+	var cuts: PackedVector4Array = skin.get_shader_parameter("cuts")
+	var code: String = load("res://world/stone.gdshader").code
+	ok(cuts.size() > 0 and code.contains("uniform vec4 cuts[%d];" % cuts.size()) and code.contains("i < %d;" % cuts.size()), "the shader knows all %d faces of a stone" % cuts.size())
+	var on := 0
+	for p in points:
+		on += int(range(cuts.size()).any(func(i: int) -> bool: return absf(cuts[i].x * p.x + cuts[i].y * p.y + cuts[i].z * p.z - cuts[i].w) < 0.002))
+	ok(on == points.size(), "and where they are, %d of %d" % [on, points.size()])
 	for level in 3:
 		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
 		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
@@ -226,6 +235,8 @@ func _in_the_world() -> void:
 	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
 	ok(Look.room_eyes(1.0, 0.0) > Look.ROOM_EXPOSURE * 1.5 and Look.room_eyes(1.0, 0.9) == Look.ROOM_EXPOSURE, "but not in a mine, where the suit's lamp is on")
 	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.15 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
+	ok(CaveView.thrown_back(1) > 2.5 and CaveView.thrown_back(3) < 1.3, "ice throws far more of it back than grey rock")
+	ok(CaveView.turned_down(0.7, 7.0, 4.0) < CaveView.turned_down(0.7, 7.0) * 0.35 and CaveView.turned_down(7.0, 7.0, 4.0) == 0.5, "so it turns down further there, most of all up close")
 	# At a loaded cave, the rock ahead is found the way the lamp points: straight down is the floor.
 	var cave: CaveView = load("res://world/cave.tscn").instantiate()
 	root.add_child(cave)

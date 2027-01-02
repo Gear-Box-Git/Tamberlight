@@ -12,8 +12,9 @@ const THICK := 0.0028
 const SECTION := 6
 ## How far a strap lies above what it is pulled over.
 const PROUD := 0.0008
-## Not worth drawing beyond this, metres.
-const NEAR := 30.0
+## Not worth drawing beyond this, metres: about ten pixels wide there. A slate with its straps takes as many draws as the
+## rest of its wearer, and a full hall has a hundred of them.
+const NEAR := 14.0
 const BONES: Array[String] = ["lowerarm_l", "upperarm_l", "hand_l"]
 
 var rig: Node3D
@@ -34,6 +35,8 @@ static func make(person: Node3D) -> SlateStraps:
 		n.reparent(s, false)
 		GearLook.dress(n)
 		_look(n)
+		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false) + ([n] if n is GeometryInstance3D else []):
+			m.visibility_range_end = NEAR
 		if part != "cradle":
 			s._wings.append(n)
 	s._buckle = (model.find_child("buckle", true, false) as MeshInstance3D).mesh
