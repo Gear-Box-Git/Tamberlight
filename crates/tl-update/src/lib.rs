@@ -7,6 +7,7 @@ pub mod cut;
 pub mod feed;
 pub mod http;
 pub mod install;
+pub mod patience;
 pub mod publish;
 pub mod tidy;
 
@@ -49,6 +50,10 @@ pub enum Error {
     Stopped,
     TooNew,
     Disk(String),
+    /// Another program did not let go of this file.
+    Held(String),
+    /// A virus scanner or a rule of Windows does not want this file.
+    Refused(String),
 }
 
 impl std::error::Error for Error {}
@@ -67,6 +72,14 @@ impl std::fmt::Display for Error {
             Error::Damaged(what) => write!(f, "What arrived is not what was published ({what}), so it was not used."),
             Error::Stopped => write!(f, "Stopped. What has arrived is kept for next time."),
             Error::TooNew => write!(f, "This launcher is too old for the newest release. Download the new one."),
+            Error::Held(file) => write!(
+                f,
+                "Another program is still using {file}. Most likely your antivirus is checking it. Wait a few minutes and try again, or restart the computer first. What has arrived is kept."
+            ),
+            Error::Refused(file) => write!(
+                f,
+                "Windows or your antivirus blocked {file}. Look in the antivirus under blocked files, allow Tamberlight there, then try again."
+            ),
             Error::Disk(why) => write!(f, "A file could not be written or read. {why}"),
         }
     }
