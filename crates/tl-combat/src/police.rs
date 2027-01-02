@@ -160,6 +160,11 @@ impl Combat {
         self.ships.get(&ship).map(Hull::side)
     }
 
+    /// Whether this is somebody's freighter, also one that has given up or that players hold.
+    pub fn is_freighter(&self, ship: EntityId) -> bool {
+        self.ships.get(&ship).is_some_and(|h| h.robbed.is_some() || h.npc.as_ref().is_some_and(|n| n.trip.is_some()))
+    }
+
     /// Once a second: whom a patrol goes for, and whether she is done here.
     pub(crate) fn walk_beat(&mut self, world: &World, id: EntityId) {
         let Some(h) = self.ships.get(&id) else { return };

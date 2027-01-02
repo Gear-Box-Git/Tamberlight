@@ -57,9 +57,11 @@ func on_news(e: Dictionary) -> void:
 		root.ui.state.notice.emit(("Clamped on to %s. Her door is across from your %s" % [e["name"], e["room"]] if e["room"] != null and ours == e["held"] else "Clamped on to %s" % e["name"]) if on else "%s is loose" % e["name"], "good" if on else "attention")
 		if on and ours == e["held"] and e["locked"] and Game.has_preview("fight"):
 			root.ui.state.notice.emit("Her crew are armed. Draw your gun before you go in", "attention")
+		elif on and ours == e["held"] and not e["locked"] and not e["taken"] and was.is_empty():
+			root.ui.state.notice.emit("Her crew let you in. Carry off what you like from her hold", "good")
 		root._sound("ship/gear_lock" if on else "ship/gear_up_lock", Vector3.ZERO, ours)
 	if was.get("locked", false) and not e["locked"] and not e["taken"]:
-		root.ui.state.notice.emit(("Her crew are out of it. " if Game.has_preview("fight") else "Her crew have given up. ") + "Sit at her controls to take her", "good")
+		root.ui.state.notice.emit(("Her crew are out of it. " if Game.has_preview("fight") else "Her crew have given up. ") + "Sit at her controls to take her, or carry off what is in her hold", "good")
 	if e["taken"] and not was.get("taken", false):
 		root.ui.state.notice.emit("%s is yours. Bring her to a port to sell her" % e["name"], "good")
 
