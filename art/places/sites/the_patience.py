@@ -21,6 +21,7 @@ SHUT = ("door_hangar_left", "door_ramp")
 WORK = ("door_hangar_stair", "door_fuel_stair", "door_magazine_stair", "door_engine_deck")       # people open and shut these
 TORN = ("hangar", "port_passage", "port_lock", "fuel_dock", "magazine", "engine_control", "engine_deck")   # no air on this side of them
 DECK = -16.5
+SHAFT = {"min": (1.4, -2.9, 60), "max": (5, 23.9, 66)}        # the lift and the ladder go up it to the tower; the ship's file has no room for it
 USES = (                             # what stories and jobs want somebody to stand at
     ("term_fuel_dock", "fuel_dock", "Fuel ledger"), ("term_power", "engine_control", "Engine power board"),
     ("term_reactor", "engine_deck", "Reactor"), ("term_kettle", "galley", "Kettle"), ("term_sheets", "stores", "Delivery sheets"),
@@ -44,11 +45,24 @@ def skin(ship):
         yield t[~np.any([((mid > np.array(r["min"]) + 0.1) & (mid < np.array(r["max"]) - 0.1)).all(1) for r in ship["rooms"]], 0)]
 
 
-def in_rooms(ship, size, at, turn, skin=0.6):
-    """Does this piece of the outside reach into a room?"""
-    k = np.linspace(-0.5, 0.5, 9)
-    spots = np.array([(x, 0, z) for x in k for z in k]) * size @ turn.T + at
-    return any(((spots > np.array(r["min"]) + skin) & (spots < np.array(r["max"]) - skin)).all(1).any() for r in ship["rooms"])
+def in_rooms(ship, size, at, turn, skin=(0.6, 0.15, 0.6)):
+    """Does this piece of the outside reach into a room? Floors have less room for error than walls: people trip on them."""
+    k = [np.linspace(-0.5, 0.5, max(9, int(np.ceil(size[i] / 0.5)) + 1)) for i in (0, 2)]
+    spots = np.array([(x, 0, z) for x in k[0] for z in k[1]]) * size @ turn.T + at
+    return any(((spots > np.array(r["min"]) + skin) & (spots < np.array(r["max"]) - (0.6, 0.6, 0.6))).all(1).any() for r in (*ship["rooms"], SHAFT))
+
+
+def round_rooms(ship, size, at, turn):
+    """The parts of this piece that keep out of the rooms: a roof goes on round the shaft that comes up through it."""
+    if not in_rooms(ship, size, at, turn):
+        return [(size, at, turn)]
+    k = 0 if size[0] > size[2] else 2
+    if size[k] < 1.5:
+        return []
+    half = np.array(size, float)
+    half[k] /= 2
+    step = np.array(turn)[:, k] * half[k] / 2
+    return [b for s in (-1, 1) for b in round_rooms(ship, half, np.array(at) + s * step, turn)]
 
 
 def torn(s):
@@ -72,8 +86,8 @@ def build():
             wide = 0 if s["half"][0] > s["half"][2] else 2
             p.hull_door(d["name"], 2 * np.array(s["half"]), d["pos"], tuple(d["size"][0] * (k == wide) for k in range(3)), d["seconds"])
     for size, at, turn in boxes(np.concatenate(list(skin(ship))), thick=0.3, pitch=1.0, full=0.88, least=5.0):
-        if not in_rooms(ship, size, at, turn):
-            p.collide(size, at, turn)
+        for part in round_rooms(ship, size, at, turn):
+            p.collide(*part)
     for x, z, deep in ((-41.3, 8.8, 1.7), (41.3, 8.8, 1.7), (41.3, 52.8, 0.9)):      # what works the big doors
         p.collide((0.8, 2.2, deep), (x, DECK + 1.1, z))
     for x in ship["ladders"]:

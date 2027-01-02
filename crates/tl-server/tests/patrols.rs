@@ -397,16 +397,20 @@ impl Play {
         self.g.jobs().ledger().items_at(&Place::Ship(item)).count()
     }
     /// Bob is far away, and a patrol comes by Ann's ship. What the scanner shows is up to luck, so this
-    /// goes on until she is told to stop.
+    /// goes on until she is told to stop. The clock on the wall stands still meanwhile: the goods are
+    /// nothing to hide once her job has lapsed.
     fn stopped(&mut self) -> StopWhy {
         self.put(BOB, FrameId::Body(body::CORRIN), OUTSIDE * 4.0);
-        for _ in 0..12 {
+        for _ in 0..40 {
             self.told.clear();
-            self.later(2_000);
+            self.g.round_now(ANN);
             for _ in 0..90 {
                 self.rest(1);
                 if let Some(why) = self.fights(ANN).find_map(|e| if let FightEvent::Stopped { why, .. } = e { Some(*why) } else { None }) {
                     return why;
+                }
+                if self.radio(ANN).iter().any(|t| t.contains("All in order")) {
+                    break;
                 }
             }
         }
@@ -586,4 +590,45 @@ fn a_lockdown_brings_one_warship_and_no_second() {
     assert_eq!(p.patrols(), ["mastiff", "patience", "stoat", "stoat"]);
     p.rest(90);
     assert!(p.in_prison(ANN), "{:?}", p.radio(ANN));
+}
+
+impl Play {
+    /// Tick by tick, whether a patrol ship would fire on Ann's.
+    fn ever_aimed_at(&mut self, seconds: u32) -> bool {
+        let ship = self.ship(ANN);
+        (0..seconds * 30).any(|_| {
+            self.g.step(|_, _| Control::None);
+            self.told.extend(self.g.take_out());
+            let c = self.combat();
+            // Those on their way home count too.
+            let all: Vec<_> = c.patrols().map(|p| p.id).collect();
+            all.into_iter().any(|id| c.hunts(id, ship))
+        })
+    }
+}
+
+/// They went for her with everything as they turned for home: whom they came for was forgotten a moment
+/// before whom they aimed at.
+#[test]
+fn a_patrol_that_lets_her_go_does_not_fire_on_her() {
+    let mut p = Play::two();
+    p.threat("corrin", 130);
+    p.stopped();
+    assert!(!p.ever_aimed_at(75));
+    assert_eq!(p.ends(), [StopEnd::Waved], "{:?}", p.radio(ANN));
+    assert!(p.patrols().is_empty(), "they have gone home");
+}
+
+/// The same when a wanted pilot pays, and the patrol that came for her is called off.
+#[test]
+fn a_patrol_that_is_called_off_does_not_fire_on_whoever_paid() {
+    let mut p = Play::two();
+    p.charge(ANN, Crime::Piracy, "corrin", 5);
+    p.hands.insert(ANN, PilotInput { translate: DVec3::new(0.0, 1.0, 0.0), ..Default::default() });
+    p.later(250);
+    p.rest(8);
+    assert!(!p.patrols().is_empty());
+    p.g.request(ANN, TxId(9), Action::Fight(FightAction::PayFines)).unwrap();
+    assert!(!p.ever_aimed_at(10));
+    assert!(p.patrols().is_empty(), "{:?}", p.patrols());
 }

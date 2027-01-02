@@ -1021,3 +1021,31 @@ fn a_crate_is_worth_about_what_shops_ask_for_it() {
     }
     assert!(seen > 20, "{seen}");
 }
+
+/// What the trade screen compares: the price here, and those seen elsewhere with their age. Four places need
+/// four ports with a shop, and there are two so far, so nobody can have seen more prices than that.
+#[test]
+fn a_shop_tells_what_was_seen_elsewhere_how_old_it_is_and_where_else_there_are_shops() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(0));
+    let here = shop(&mut g, ANN);
+    assert!(here.seen.is_empty(), "nothing of a place nobody has been to");
+    assert_eq!(here.ports, ["corrin_ring", "vantry"]);
+    g.move_person(ANN, vantry());
+    wait(&mut g, 1);
+    let there = shop(&mut g, ANN);
+    let price = |s: &Shop, good: &str| s.shelves.iter().find(|r| r.good == good).unwrap().price;
+    let seen = |s: &Shop, good: &str| s.seen.iter().find(|p| p.good == good).map(|p| (p.place.clone(), p.price, p.age));
+    assert_eq!(seen(&there, "hull_plate"), Some(("corrin_ring".into(), price(&here, "hull_plate"), 0)));
+
+    // Later the price is still the one that was seen, and its age is told.
+    wait(&mut g, 1_200);
+    g.move_person(ANN, hangar(0));
+    wait(&mut g, 1);
+    let back = shop(&mut g, ANN);
+    let (place, old, age) = seen(&back, "hull_plate").unwrap();
+    assert_eq!((place.as_str(), old), ("vantry", price(&there, "hull_plate")));
+    assert!((15..=25).contains(&age), "{age} minutes");
+    let places: std::collections::BTreeSet<_> = back.seen.iter().map(|p| p.place.as_str()).collect();
+    assert!(places.iter().all(|p| back.ports.iter().any(|x| x == p)), "a price from a place without a shop: {places:?}");
+}

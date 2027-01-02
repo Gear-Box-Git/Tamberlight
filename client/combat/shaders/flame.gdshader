@@ -3,6 +3,9 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
 
+// Less than 1 with "Soften bright flashes": the tongues move slowly, so that none of them flickers.
+uniform float pace = 1.0;
+
 varying flat float seed;
 varying flat float strong;
 
@@ -29,7 +32,7 @@ void vertex() {
 
 void fragment() {
 	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y); // up from the deck
-	float t = TIME * 1.5 + seed;
+	float t = TIME * 1.5 * pace + seed;
 	// Rising air bends it, more the higher it gets.
 	float sway = (noise(vec2(seed, q.y * 1.6 - t * 1.3)) - 0.5) * 1.1 * q.y;
 	float curl = (noise(vec2(q.x * 2.0 + seed, q.y * 3.2 - t * 2.2)) - 0.5) * 0.55 * smoothstep(0.05, 0.6, q.y);

@@ -12,6 +12,7 @@ pub mod gear;
 pub mod homes;
 pub mod jobs;
 pub mod link;
+pub mod map;
 pub mod nav;
 pub mod seam;
 mod people;
