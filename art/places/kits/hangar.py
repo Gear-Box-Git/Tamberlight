@@ -42,7 +42,7 @@ def pressed(m, low=False):
             m.add("hangar_panel", q, [f] * 4, [(0, 0), (1.2, 0), (1.2, 0.04), (0, 0.04)], [(0, 1, 2), (0, 2, 3)], c)
     for x in (-1.49, 0, 1.49):
         for y in (-1.49, 0, 1.49):
-            m.cyl("steel", 0.02, 0.007, (x, y, 0), rx(90), seg=6)
+            m.bolt("blue_grey" if low and y < -0.6 else "hangar_panel", 0.02, (x, y, 0), rx(90), color=0.8)  # painted over with the panel
     if low:
         out(-H, H, -H, -0.62, 0.0, 0.004, "blue_grey", 0.95)
         out(-H, H, -0.62, -0.575, 0.0, 0.0045, "yellow", 0.9)

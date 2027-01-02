@@ -658,7 +658,7 @@ def lights(p):
     for s in (-1, 1):
         p.light((s * 12.6, 7.6, -9.9), "#FFC98A", 1.4, 8, far=90)  # warm spill from the windows
     for s in (-1, 1):
-        p.light((s * (b.door_w + b.jamb) / 2, b.door_h - 0.05, (b.front + 0.3 - b.z) / 2), "#E9EEF5", 3.0, 11, spot=24, far=40)  # where the leaves go
+        p.light((s * (b.door_w + b.jamb) / 2, b.door_h - 0.05, (b.front + 0.3 - b.z) / 2), "#E9EEF5", 4.0, 12, spot=42, far=40)  # where the leaves go
     p.light((0, b.door_h + 0.1, b.front - 1.2), "#E9EEF5", 5.0, 15, spot=62, aim=(0, -1, 0.1), far=300)
     p.probe((0, b.h / 2, 0), (2 * b.x, b.h + 2, 2 * b.z + 2), "#B2B5B8", 0.75)
 

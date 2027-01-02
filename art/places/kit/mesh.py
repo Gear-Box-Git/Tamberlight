@@ -265,6 +265,9 @@ class Mesh:
         if r >= 0.01:
             up = 0.13 * r
             Mesh.lathe(self, mat, [(1.5 * r, 0), (1.44 * r, up), (0.8 * r, up)], at, rot, 12, color, crease=20)
+            t = np.linspace(0, 2 * np.pi, 12, endpoint=False)  # its back, for where it stands a little off a curved or sloping face
+            ring = np.column_stack([1.5 * r * np.cos(t), 0 * t, 1.5 * r * np.sin(t)])
+            self.add(mat, ring @ rot.T + np.asarray(at, float), np.tile([0.0, -1, 0], (12, 1)) @ rot.T, ring[:, [0, 2]], [(0, i, i + 1) for i in range(1, 11)], color)
         return Mesh.lathe(self, mat, [(r, up * 0.5), (r, h - 0.17 * r), (0.8 * r, h), (0, h)], at, rot, 6, color, crease=20)
 
     def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):

@@ -541,8 +541,8 @@ def cc_chair(m):
     m.collide((0.42, 0.47, 0.42), (0, 0.235, 0)).collide((0.42, 0.88, 0.08), (0, 0.44, -0.24))
 
 
-def plaque(m, lines, at, rot=I3, plate="#2E241B", ink="#E8CF9A", font=SERIF):
-    """A cast plate with raised letters, as wide and as high as its `lines` (words, height of a capital) need, with the same margin all
+def plaque(m, lines, at, rot=I3, plate="#2A211A", ink="#C7A560", font=SERIF):
+    """A dark enamelled plate with raised gilt letters, as wide and as high as its `lines` (words, height of a capital) need, with the same margin all
     round, a rim and four bolts. `at` is the middle of its back, on the wall. Returns its width and height."""
     gap = 0.8 * max(size for _, size in lines)
     margin = 0.055
@@ -550,7 +550,7 @@ def plaque(m, lines, at, rot=I3, plate="#2E241B", ink="#E8CF9A", font=SERIF):
     high = sum(size for _, size in lines) + 0.72 * gap * (len(lines) - 1) + 2 * margin
     at = np.asarray(at, float)
     on = lambda x, y, z: at + rot @ np.array([x, y, z])
-    m.box("bronze", (wide + 0.07, high + 0.07, 0.014), on(0, 0, 0.007), rot, bevel=0.003, color=plate)
+    m.box("plastic", (wide + 0.07, high + 0.07, 0.014), on(0, 0, 0.007), rot, bevel=0.003, color=plate)
     for x, y, w, h in ((0, high / 2 + 0.028, wide + 0.064, 0.008), (0, -high / 2 - 0.028, wide + 0.064, 0.008), (wide / 2 + 0.028, 0, 0.008, high + 0.048), (-wide / 2 - 0.028, 0, 0.008, high + 0.048)):
         m.box("bronze", (w, h, 0.006), on(x, y, 0.016), rot, bevel=0.0025, color="#A8875A")
     for x in (-1, 1):
@@ -559,7 +559,7 @@ def plaque(m, lines, at, rot=I3, plate="#2E241B", ink="#E8CF9A", font=SERIF):
     y = high / 2 - margin
     for t, size in lines:
         y -= size
-        m.text("bronze", t, size, on(0, y, 0.014), rot, 0.003, font=font, color=ink)
+        m.text("plastic", t, size, on(0, y, 0.014), rot, 0.003, font=font, color=ink)
         y -= 0.72 * gap
     return wide + 0.07, high + 0.07
 
