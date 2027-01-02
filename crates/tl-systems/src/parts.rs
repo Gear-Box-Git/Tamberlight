@@ -125,6 +125,21 @@ impl Part {
         self.traits().output * 3f64.powi(self.size as i32 - bay_size as i32)
     }
 
+    /// Kilograms. The size 1 figures are those of `data/craft/recipes.ron`.
+    pub fn mass(&self, kind: PartKind) -> f64 {
+        let one = match kind {
+            PartKind::Reactor => 60.0,
+            PartKind::Cooler => 40.0,
+            PartKind::Shield => 45.0,
+            PartKind::LongDrive => 55.0,
+            PartKind::AirPlant => 30.0,
+            PartKind::Scanner => 18.0,
+            PartKind::Engines => 90.0,
+            PartKind::Tanks => 50.0,
+        };
+        one * 3f64.powi(i32::from(self.size) - 1) * self.traits().mass
+    }
+
     /// Credits, new.
     pub fn price(&self) -> i64 {
         (400.0 * 3f64.powi(self.size as i32) * self.traits().price).round() as i64

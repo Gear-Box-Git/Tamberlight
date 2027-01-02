@@ -2,6 +2,7 @@ use crate::{
     crew::Person,
     guns::GunState,
     parts::*,
+    refit::{Fitted, Unit},
     rng,
     spec::{Preset, Role, SystemsSpec},
 };
@@ -45,6 +46,15 @@ pub struct Systems {
     pub trim: DVec3,
     /// Seconds until the reactor blows. Somebody can shut it down in time.
     pub runaway: Option<f64>,
+    /// Parts out of their bays, on the deck or in somebody's hands.
+    #[serde(default)]
+    pub loose: Vec<Unit>,
+    /// The gun on each mount, in the spec's order.
+    #[serde(default)]
+    pub mounts: Vec<Fitted>,
+    /// Standing at a port, where a crane lifts what nobody can carry.
+    #[serde(default)]
+    pub docked: bool,
     /// Just arrived by Wick: guns, missiles and shields are out until it passes.
     pub dark: bool,
     pub(crate) seed: u64,
@@ -63,11 +73,20 @@ pub struct PartState {
     pub temp: f64,
     /// One bit for each glass fuse on the bay's shelf, set while it is good.
     pub fuses: u8,
+    /// The hatch stands open.
+    #[serde(default)]
+    pub open: bool,
+    /// Nothing in the bay. `part` is what was there last, and health is 0.
+    #[serde(default)]
+    pub out: bool,
+    /// Credits somebody paid for it. 0 came with the ship, and no dock buys that back.
+    #[serde(default)]
+    pub paid: i64,
 }
 
 impl PartState {
     pub fn new(part: Part) -> Self {
-        Self { part, health: 1.0, patched: false, spent: false, temp: AMBIENT, fuses: 0xFF }
+        Self { part, health: 1.0, patched: false, spent: false, temp: AMBIENT, fuses: 0xFF, open: false, out: false, paid: 0 }
     }
     pub fn good_fuses(&self) -> u8 {
         self.fuses.count_ones() as u8
@@ -252,6 +271,9 @@ impl Systems {
             tiles_lost: 0.0,
             trim: DVec3::ZERO,
             runaway: None,
+            loose: Vec::new(),
+            mounts: spec.hardpoints.iter().map(|h| Fitted { gun: h.fitted.clone(), paid: 0 }).collect(),
+            docked: false,
             dark: false,
             seed,
         }
@@ -352,6 +374,7 @@ impl Systems {
             || self.supply(spec) <= 0.0
             || self.part(PartKind::Engines).health <= 0.0
             || self.part(PartKind::Engines).fuses == 0
+            || self.part(PartKind::Tanks).out
         {
             Status::Disabled
         } else {
@@ -381,7 +404,9 @@ impl Systems {
                 side_drag[1] += p.drag * right;
             }
         }
-        let tanks = self.part(PartKind::Tanks).health;
+        // The valves shut when the unit comes out.
+        let tanks = self.part(PartKind::Tanks);
+        let tanks = if tanks.out { 1.0 } else { tanks.health };
         Condition {
             main: push,
             lift: push,
