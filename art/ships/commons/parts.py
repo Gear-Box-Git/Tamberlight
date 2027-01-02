@@ -101,7 +101,7 @@ def pane_flat(w, h, frame, glass):
 def far_port(r, glass):
     """Porthole for places nobody can walk up to, looking along +Z."""
     m = W._spin([(r*1.42, -.03), (r*1.42, .05), (r*1.05, .07), (r, .02)], STEEL, 18)
-    return m.add([(r*math.cos(k*math.pi/9), r*math.sin(k*math.pi/9), .02) for k in range(18)], [tuple(range(18))], glass)
+    return m.add([(r*math.cos(k*math.pi/9), r*math.sin(k*math.pi/9), .045) for k in range(18)], [tuple(range(18))], glass)
 
 
 def fender(r, w):

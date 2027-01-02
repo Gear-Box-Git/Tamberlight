@@ -17,7 +17,7 @@ const ALL: Array[Dictionary] = [
 	{"title": "Scars and the clinic", "about": "At the clinic in Vantry with two scars and 50,000 credits.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["scar"], ["scar"], ["foot", "vantry/term_clinic"]],
 		"then": "Take your helmet off and look at your face from outside. Buy the scar treatment at the counter, and the scars are gone. In play, a bad head wound leaves one."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
-		"then": "Call the tower, then land on the pad it gives you."},
+		"then": "Call the tower, then follow the green lights down to the pad it gives you."},
 	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
 		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
 	{"title": "Calling a ship in Corrin's hall", "about": "In the arrivals hall at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hall/hall"]],

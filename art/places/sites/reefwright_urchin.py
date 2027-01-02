@@ -6,6 +6,7 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, align_y, ry
 from ..kit.place import Place
+from ..kit.waymarks import waymarks
 from ..kits import reefwright as rf
 from ..kits import reefwright_ground as rg
 from ..kits.reefwright_ground import pol
@@ -126,6 +127,8 @@ def build():
     p.put("rf_screen", pol(15.5, 58), 58)
     p.point("term_jobs", "terminal", pol(16.4, 58), 1.6, label="Jobs")
 
+    waymarks(p, "way_west", [(-27, -9), (-42, -6), (-58, -14)], color="#4B6076")
+    waymarks(p, "way_north", [(-7, 64), (-12, 78), (-4, 94)][:2] + [(-10, 88)], color="#4B6076")
     for a in (0, 120, 240):
         p.light(pol(3.2, a, FLOOR + 4), "#DDEBF2", 4, 9, shadow=a == 0, far=60)
     p.light((0, 3.4, 0), "#FFC98A", 4, 12, far=120)
