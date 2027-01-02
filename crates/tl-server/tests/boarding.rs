@@ -601,6 +601,8 @@ fn a_crate_of_yours_left_in_a_prize_comes_back_to_you() {
     let ship = p.ship();
     p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
     p.combat(ANN, Ask::LetGo).unwrap();
+    // Or she may burn until she blows up, and the crate with her.
+    p.game.combat_mut().unwrap().systems_mut(id).unwrap().rooms.iter_mut().for_each(|r| r.fire = 0.0);
     p.fly_to(Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY });
     p.run(30 * 602);
     let held = p.game.jobs().ledger().holder(item).unwrap().clone();
@@ -630,6 +632,8 @@ fn a_prize_outlasts_a_restart() {
     let id = p.prize().expect("still there");
     assert_eq!(goods(&p, id), had);
     assert!((p.game.combat_mut().unwrap().hull_left(id) - hull).abs() < 1e-6);
+    // Out of sight of her crew, who would shoot him through the hole.
+    p.put(BOB, FrameId::Interior(p.ship()), DVec3::new(0.0, -2.05, -9.0));
     p.run(30 * 5);
     let (me, her) = (p.pose(p.ship()), p.pose(id));
     assert!((me.pos.distance(her.pos) - gap).abs() < 0.5, "still on the clamps");
