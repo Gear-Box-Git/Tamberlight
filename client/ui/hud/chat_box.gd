@@ -6,8 +6,8 @@ signal opened(on: bool)
 
 const CHANNELS: Array[String] = ["Nearby", "Party"]
 const HINTS: Array[String] = ["Type, then Enter. Lost? /back. Ship stuck? /tow", "Type, then Enter. Lost? /back", "Type, then Enter", "Type here"]
-## There is no keyboard on the screen, so a controller or flight stick can only close it.
-const AWAY := {"pad": ["Type on a keyboard, then Enter. B closes", "B closes"], "stick": ["Type on a keyboard, then Enter. Button 2 closes", "Button 2 closes"]}
+## For a controller or flight stick, whose accept press brings up `UiKeyboard`.
+const AWAY := {"pad": ["A brings up the keys, B closes", "B closes"], "stick": ["Button 1 brings up the keys, Button 2 closes", "Button 2 closes"]}
 
 var link: UiGameLink
 var controls: UiControls
@@ -33,6 +33,10 @@ static func make(l: UiGameLink, c: UiControls = null) -> UiChatBox:
 	b.edit.max_length = 240
 	b.edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.edit.keep_editing_on_text_submit = false
+	# On the keys on the screen up and down walk the keys, so who hears it has a key of its own.
+	b.edit.set_meta("keyboard_title", func() -> String: return b._to.text)
+	b.edit.set_meta("keyboard_extra", [func() -> String: return "" if b.link.state.crew.is_empty() else "Who hears", b._next.bind(1)])
+	b.edit.set_meta("keyboard_cancel", b.close)
 	h.add_child(b.edit)
 	b.add_child(h)
 	b.edit.text_submitted.connect(b._send)
@@ -87,8 +91,12 @@ func _key(e: InputEvent) -> void:
 		close()
 	elif e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down"):
 		edit.accept_event()
-		channel = 0 if link.state.crew.is_empty() else posmod(channel + 1, CHANNELS.size())
-		_label()
+		_next(1)
+
+
+func _next(by: int) -> void:
+	channel = 0 if link.state.crew.is_empty() else posmod(channel + by, CHANNELS.size())
+	_label()
 
 
 func _label() -> void:
