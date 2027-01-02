@@ -10,7 +10,7 @@ use crate::{
     Line, Setting,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{cmp::Reverse, collections::BTreeMap};
 
 pub const DAY: u64 = 24 * 60;
 const FIRST_MOOD: u8 = 70;
@@ -132,7 +132,30 @@ impl Population {
                 *person = Resident { place, job, mood: mood.min(100), hard_days, ..*person };
             }
         }
+        population.settle(setting, &saved.jobs);
         population
+    }
+
+    /// A home that is newer than the save, or that everybody had left, gets its people from wherever more
+    /// live than the data say, so that an old world has them too.
+    fn settle(&mut self, setting: &Setting, known: &[String]) {
+        let mut over: Vec<i64> = vec![0; setting.places.len()];
+        for r in &self.people {
+            over[usize::from(r.place)] += 1;
+        }
+        for (place, home) in homes(setting) {
+            over[usize::from(place)] -= i64::from(home.residents);
+        }
+        for (place, home) in homes(setting).filter(|(_, h)| h.jobs.iter().all(|j| !known.contains(&j.id))) {
+            for _ in 0..(-over[usize::from(place)]).max(0) {
+                let from = (0..over.len()).max_by_key(|i| (over[*i], Reverse(*i))).expect("there are places");
+                let Some(r) = self.people.iter_mut().rev().find(|r| usize::from(r.place) == from).filter(|_| over[from] > 0) else { return };
+                let job = pick_job(home, mix(self.seed ^ mix(u64::from(r.id))));
+                *r = Resident { place, job, hard_days: 0, ..*r };
+                over[from] -= 1;
+                over[usize::from(place)] += 1;
+            }
+        }
     }
 
     /// Residents a player at this place could meet, for giving bodies to. `spot` narrows it.

@@ -269,9 +269,10 @@ def grab(ln=.6, mat=O.ORANGE):
 
 
 def fire_point(hose=False):
-    """Extinguisher hung in a bracket on a red board; its foot is 0.35 below the middle."""
-    m = box(0, -.008, 0, .30, .016, .86, O.RED, .004).join(screws(corners(.30, .86, -.016, .025)))
-    return m.join(extinguisher().at(0, -.096, -.33))
+    """Extinguisher hung in a bracket on a red board; its foot is 0.35 below the middle. The board is thick enough to
+    stand in front of the orange rail that runs along every wall."""
+    m = box(0, -.017, 0, .30, .034, .86, O.RED, .004).join(screws(corners(.30, .86, -.034, .025)))
+    return m.join(extinguisher().at(0, -.114, -.33))
 
 
 def extinguisher():
@@ -633,7 +634,7 @@ def shelf(w=2.4, h=2.1, d=.5, levels=4, seed=1, what="boxes"):
                 hh = min(.30, top)*float(rng.uniform(.90, 1))
                 c = ("#C9C1AC", "#7D8680", "#A9834A", "#6E7F88")[int(rng.integers(4))]
                 a, b, y0, y1, t = x+.001, x+.069, -d/2+.045, -d/2+.295, z+.015+hh
-                m.add([(a, y0, z), (b, y0, z), (b, y0, t), (a, y0, t), (a, y1, z), (b, y1, z), (b, y1, t), (a, y1, t)], [(0, 1, 2, 3), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2)], pal(c, .85))
+                m.add([(a, y0, z), (b, y0, z), (b, y0, t), (a, y0, t), (a, y1, z), (b, y1, z), (b, y1, t), (a, y1, t)], [(0, 1, 2, 3), (3, 2, 6, 7), (4, 0, 3, 7), (1, 5, 6, 2), (5, 4, 7, 6)], pal(c, .85))   # with a back: some shelves stand free
                 m.join(quad(x+.035, -d/2+.041, z+.08, .026, .026, O.BLACK)).join(quad(x+.035, -d/2+.041, z+hh*.72, .044, .05, FACE))
                 x += .078 if rng.random() > .12 else .24
             else:

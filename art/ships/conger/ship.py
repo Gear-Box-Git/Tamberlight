@@ -96,9 +96,9 @@ def build():
     R.button_on(ship, HULL, "door_entry", 23.05, -1.72)
     R.spine(ship, HULL, 3, 23.8, .085, .7, [(13.4, 16.2)])
     R.pad(ship, HULL, 1.5, .5, .05)
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.12, .42), (.52, .82)], scales=wing, scale_h=.05, rib_r=.075, hull=HULL)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.12, .42), (.52, .82)], scales=wing, scale_h=.05, rib_r=.075, hull=HULL, straight=True)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.66,
-                 rib_r=.045, flap_turn=24)
+                 rib_r=.045, flap_turn=24, straight=True)
 
     for sd, w in R.SIDES:
         m = lambda v: v if sd > 0 else 1-v

@@ -64,11 +64,11 @@ def nose_well(h, y, drop, r):
     return [(y0+h.o, y1+h.o, 0, q), (y0+h.o, y1+h.o, 1-q, 1)], (y0, y1, w)
 
 
-def nose_gear(ship, h, uv, y, z, drop, r, top, front, strut=.07, rise=.16):
+def nose_gear(ship, h, uv, y, z, drop, r, top, front, strut=.07, rise=.16, fold=88):
     """Nose leg in a real well under the cockpit floor, behind two doors cut from the hull. top: height of the well's ceiling
     under the floor. front: y ahead of which it may rise."""
     holes, (y0, y1, w) = nose_well(h, y, drop, r)
-    O.leg(ship, "gear_nose", 0, y, z, drop, r, 1, strut=strut)
+    O.leg(ship, "gear_nose", 0, y, z, drop, r, 1, fold, strut=strut)
     s0, s1, _, q = holes[0]
     belly = lambda yy: float(h.point(yy+h.o, 0)[2])-.01
     wide = lambda y: abs(float(h.point(y+h.o, q)[0]))
@@ -77,15 +77,19 @@ def nose_gear(ship, h, uv, y, z, drop, r, top, front, strut=.07, rise=.16):
         hole = holes[side < 0]
         qe = q if side > 0 else 1-q
         a, b = (np.array(h.point(s, qe, .02)) for s in (s0, s1))
-        m = h.patch(*hole, "darkmetal", None, thick=.02, inner=O.DGREY)
+        m = h.patch(*hole, "darkmetal", None, thick=.02, gap=.004, inner=O.DGREY)   # shut, the two all but meet
         if detail() < 2:
-            e = .010/h.perimeter(s0)
-            m.join(O.plates_on(h, s0+.010, s1-.010, hole[2]+e, hole[3]-e, uv, .03))
+            e = .004/h.perimeter(s0)
+            m.join(O.plates_on(h, s0+.004, s1-.004, hole[2]+e, hole[3]-e, uv, .03, .005))
         if fine():
             for t in np.linspace(.12, .88, 4):                 # frames across the inside
                 s = s0+(s1-s0)*t
                 p0, p1 = np.array(h.point(s, (.12*q if side > 0 else 1-.12*q), -.035)), np.array(h.point(s, (.9*q if side > 0 else 1-.9*q), -.035))
                 m.join(O.beam(p0, p1, .03, O.DGREY))
+        if side > 0:                                           # a lip under the other door's edge
+            per, ss = h.perimeter(s0), np.linspace(s0+.04, s1-.04, 9)
+            rows = [h.point(s, qq, -.023) for s in ss for qq in (1-.03/per, .015/per)]
+            m.add(rows, [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(len(ss)-1)], O.BLACK)
         O.hinged(ship, f"gear_nose_door_{'r' if side > 0 else 'l'}", m, a, b, "gear", side*-95, end=.3)
     return holes
 
@@ -211,7 +215,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         # small jets: nose, tail, up, down
         for n, y, z, d in (("nose_side", 6.3, -.25, (side, 0, 0)), ("tail_side", -7.1, .35, (side, 0, .25))):
             x = h.half_width(y*k+h.o, z*k)*side
-            O.jets(ship, f"engine_{n}_{tag}", (x+side*.01, y*k, z*k), d)
+            O.jets(ship, f"engine_{n}_{tag}", (x+side*(.05 if n == "tail_side" else .01), y*k, z*k), d)   # aft the hull leans out over the cups
         O.jets(ship, f"engine_top_{tag}", (side*.62*k, -7.0*k, 1.17*k), (0, 0, 1))
         O.jets(ship, f"engine_under_{tag}", (side*.62*k, -7.0*k, -.98*k), (0, 0, -1))
         yl = 5.05*k-.9*k*.42
