@@ -200,7 +200,8 @@ static func bake(mesh: ArrayMesh, spec: Dictionary) -> void:
 		var found := lights_of(mesh.surface_get_arrays(i))
 		if found.is_empty() or found.any(func(l: Dictionary) -> bool: return (l.half as Vector3)[(l.half as Vector3).max_axis_index()] > LARGEST * 0.5):
 			continue
-		var color := Color(how.color as String).srgb_to_linear() * float(how.emit)
+		# A room behind a window gives what its picture gives, not what a white lamp of that size would. Whole towns were speckled white.
+		var color := Color(how.get("mean", how.color) as String).srgb_to_linear() * float(how.emit)
 		for l in found:
 			l.color = color
 		lights.append_array(found)
