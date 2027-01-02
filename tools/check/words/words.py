@@ -119,6 +119,8 @@ def check(root):
     worded = tuple(re.findall(r'"(\w+)": ', block(fight, "const SHELVES := {") + block(fight, "const LABOUR := {") + block(fight, "const RANGE := {")))
     if 'name.begins_with("bed_")' in read("client/fight/fight.gd"):
         worded += ("bed_",)
+    # A prompt of its own, such as the stylist's.
+    worded += tuple(re.findall(r'^\t\t"terminal" when p\["name"\] == "(\w+)":', hands, re.M))
     placed = read("crates/tl-sim/src/scene.rs")
     for name in sorted(set(re.findall(r'file!\("(\w+)"\)', placed))):
         text = read(f"client/assets/places/{name}.ron").split("points: [", 1)[-1].split("\n    ],", 1)[0]

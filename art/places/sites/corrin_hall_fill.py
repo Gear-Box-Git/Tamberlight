@@ -508,17 +508,17 @@ def stylist(p):
     """An open stand by the windows: two chairs at their mirrors, a desk to ask at, and room to walk round both chairs."""
     s = mid(SALON)
     m = Mesh()
-    along = cc.along(Mesh(), "timber_dark", (3.5, 0.012, 4.9), (-7.35, 0.006, 0))
+    along = cc.along(Mesh(), "timber_pale", (3.5, 0.012, 4.9), (-7.35, 0.006, 0), color=0.3)
     m.merge(along)
     for z in (-2.44, 2.44):  # an edge of steel round the boards
-        m.box("steel_clean", (3.5, 0.014, 0.03), (-7.35, 0.007, z), bevel=0)
+        m.box("steel_bright", (3.5, 0.014, 0.03), (-7.35, 0.007, z), bevel=0)
     # the wall that carries the mirrors, with its back to the windows
     m.box("teal", (0.12, 2.3, 4.3), (-9.1, 1.15, 0), bevel=0.012, color=1.3)
     m.box("timber_pale", (0.16, 0.05, 4.36), (-9.1, 2.32, 0), bevel=0.01)
     m.collide((0.14, 2.35, 4.3), (-9.1, 1.17, 0))
-    m.box("black", (0.16, 0.5, 4.3), (-9.1, 2.68, 0), bevel=0.012)
-    m.text("sign_ink", "Comb & Mirror", 0.3, (-9.015, 2.57, 0), IN, 0.008, track=0.03)
-    m.text("sign_ink", "Comb & Mirror", 0.3, (-9.185, 2.57, 0), OUT, 0.008, track=0.03)
+    m.box("teal", (0.16, 0.5, 4.3), (-9.1, 2.68, 0), bevel=0.012, color=0.25)
+    m.text("screen_ink", "Comb & Mirror", 0.3, (-9.015, 2.57, 0), IN, 0.008, track=0.03)
+    m.text("screen_ink", "Comb & Mirror", 0.3, (-9.185, 2.57, 0), OUT, 0.008, track=0.03)
     for k, z in enumerate((-1.25, 0.75)):
         salon.station(m, (-9.04, 0, z), IN, w=1.5, seed=k)
         salon.chair(m, (-7.75, 0, z), OUT)
