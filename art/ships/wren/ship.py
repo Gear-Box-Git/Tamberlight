@@ -108,14 +108,19 @@ def outside(ship):
     edges = [e for h in holes for e in h[:2]]+[8.3, 8.4, 8.5, 8.65, 13.1]+([13.4, 13.6, 13.75, 13.86, 13.94, 13.985] if d == 0 else [13.7])
     sl = HULL.lines((.24, .7, 1.6)[d], edges)
     ql = HULL.qlines((112, 24, 14)[d], [e for h in holes if d < 2 or h in CABHOLES or h is DOOR for e in h[2:]])
+    if d == 2:                  # the skirt of the cab meets the skin, which sags ragged there between few lines
+        ql = sorted(set(ql) | {HULL.q_at(9.6, z, port) for z in np.linspace(-.1, .36, 8) for port in (False, True)})
     out.join(HULL.skin(sl, ql, "paint", reg.uv, holes if d < 2 else [DOOR]+CABHOLES))
     out.join(HULL.jamb(*DOOR, .154, GREEN, step=.06))
+    if d == 2:                  # far off there is no room behind the glass: a dark floor, or one looks through the ship
+        for a, b, q0, q1 in CABHOLES:
+            out.join(HULL.skin([v for v in sl if a <= v <= b], [v for v in ql if q0 <= v <= q1], DARK, None))
     if d < 2:
         a, b, c, e = SLOT                                            # its slot runs in level, under the floor
         ends = [HULL.point(*p) for p in ((a, c), (b, c), (b, e), (a, e))]
         ring = ends+[(-.62, p[1], p[2]) for p in ends]
         out.add(ring, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], "darkmetal")
-    D.windows(ship, HULL, WINDOWS, depth=.154)
+    D.windows(ship, HULL, WINDOWS, depth=.154, far=.03)      # far panes stand clear of the skin over them
     D.cab(ship, SILL, ROOF, SKIRT, Z_SILL, Z_ROOF, Z_SKIRT, bar=.026, over=.13, thick=.07, back_z=CEIL)
     markings(ship, holes)
     tail(ship, preg)
@@ -310,6 +315,22 @@ def wings(ship, wreg):
         ship.lamp(f"nav_{name}", (side*5.05, y(1.35), -.9), "#54F08A" if side > 0 else "#FF3A26", .5, 5, "nav")
         if d < 2:
             t.join(D.on_foil(K.letters("42", .30, D.INK), top, 4.12, y(1.95), side=side).at(*-p))
+        # the hinge: its line lies on the highest of the joint, and a web each side brings the falling skin up to it
+        if d < 2:
+            z = float(p[2])
+            ys = [float(WING[3][0][1]+(WING[3][1][1]-WING[3][0][1])*c) for c in (.04, .1, .18, .28, .4, .52, .64, .76, .86, .96)]
+            for part, x0, x1, at in ((out, fold-.014, fold-.002, (0, 0, 0)), (t, fold+.008, fold+.022, p)):
+                low = [min(float(top(x, v, -.004)[2]), z-.002) for x in ((x0+x1)/2,) for v in ys]
+                web = Mesh()
+                for (a, za), (b, zb) in zip(zip(ys, low), zip(ys[1:], low[1:])):
+                    v = [(side*x, yy, zz) for x in (x0, x1) for yy, zz in ((a, za), (b, zb), (b, z), (a, z))]
+                    f = [(0, 1, 2, 3), (7, 6, 5, 4), (3, 2, 6, 7), (0, 4, 5, 1), (0, 3, 7, 4), (1, 5, 6, 2)]
+                    web.add(v, [q if side < 0 else q[::-1] for q in f], GREY)
+                part.join(web.at(*-np.asarray(at, float)))
+            n = 9
+            for k, (a, b) in enumerate(zip(np.linspace(ys[0], ys[-1], n+1), np.linspace(ys[0], ys[-1], n+1)[1:])):
+                part, at = ((out, np.zeros(3)), (t, p))[k % 2]
+                part.join(P.rod((p[0]-at[0], float(a)-.006-at[1], z-at[2]), (p[0]-at[0], float(b)+.006-at[1], z-at[2]), .026, STEEL, 10))
         for k, (x0, x1, s0, s1) in enumerate(((2.3, 2.95, 2.1, 3.3), (3.02, 3.62, 2.1, 2.95))):
             if d == 2:
                 continue

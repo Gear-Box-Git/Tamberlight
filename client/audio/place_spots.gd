@@ -92,8 +92,8 @@ const SPOTS := {
 		{"sound": "vantry/shutter", "at": Vector3(57.0, 2.0, -12.0), "wait": Vector2(60, 170), "db": -4.0, "near": 45.0},
 		{"sound": "vantry/shutter", "at": Vector3(82.0, 2.0, 12.0), "wait": Vector2(70, 200), "db": -4.0, "near": 45.0},
 		{"sound": "place/vent", "at": Vector3(25.5, 3.2, 17.7), "db": -3.0},
-		{"node": "tram_car_1"}, {"node": "tram_car_2"}, {"node": "tram_car_3"},
-		{"node": "tram_car_4"}, {"node": "tram_car_5"}, {"node": "tram_car_6"},
+		{"node": "tram/tram_car_1"}, {"node": "tram/tram_car_2"}, {"node": "tram/tram_car_3"},
+		{"node": "tram/tram_car_4"}, {"node": "tram/tram_car_5"}, {"node": "tram/tram_car_6"},
 		{"vfx": "street_dust", "at": Vector3(63.0, 0.35, 0.0), "size": Vector3(50.0, 1.2, 4.4), "near": 70.0},
 	],
 }

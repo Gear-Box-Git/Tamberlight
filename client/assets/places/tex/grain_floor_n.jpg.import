@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1o1cvj067bmx"
-path.s3tc="res://.godot/imported/wear_a.jpg-ce31b6ff6f7608f5d7e1ef24dec6eb8f.s3tc.ctex"
+uid="uid://h0e1yjl4k4on"
+path.s3tc="res://.godot/imported/grain_floor_n.jpg-9dad52767b900b11baf2d47900fb204b.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/places/tex/wear_a.jpg"
-dest_files=["res://.godot/imported/wear_a.jpg-ce31b6ff6f7608f5d7e1ef24dec6eb8f.s3tc.ctex"]
+source_file="res://assets/places/tex/grain_floor_n.jpg"
+dest_files=["res://.godot/imported/grain_floor_n.jpg-9dad52767b900b11baf2d47900fb204b.s3tc.ctex"]
 
 [params]
 

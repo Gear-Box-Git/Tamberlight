@@ -702,14 +702,15 @@ def cc_car(m):
         m.box("white_panel", (x1 - x0, y1 - y0, t), ((x0 + x1) / 2, (y0 + y1) / 2, z), bevel=0)
     m.box("timber", (w, 1.0, t), (0, 0.5, z), bevel=0)
     m.box("steel_clean", (w, 0.1, 0.012), (0, 0.05, -d / 2 + 0.006), bevel=0)
-    m.box("steel_dark", (0.04, 1.2, 0.03), (a, 1.6, -d / 2), bevel=0)
-    m.box("steel_dark", (0.04, 1.2, 0.03), (b, 1.6, -d / 2), bevel=0)
-    m.box("steel_dark", (b - a, 0.04, 0.03), ((a + b) / 2, 2.2, -d / 2), bevel=0)
-    m.box("steel_dark", (b - a, 0.04, 0.03), ((a + b) / 2, 1.0, -d / 2), bevel=0)
+    m.box("steel_dark", (0.04, 1.16, 0.03), (a, 1.6, -d / 2), bevel=0)
+    m.box("steel_dark", (0.04, 1.16, 0.03), (b, 1.6, -d / 2), bevel=0)
+    m.box("steel_dark", (b - a + 0.04, 0.04, 0.03), ((a + b) / 2, 2.2, -d / 2), bevel=0)
+    m.box("steel_dark", (b - a + 0.04, 0.04, 0.03), ((a + b) / 2, 1.0, -d / 2), bevel=0)
     m.box("glass_hall", (b - a, 1.2, 0.008), ((a + b) / 2, 1.6, -d / 2 - 0.02), bevel=0, skip="-x+x-y+y")
-    m.box("black", (b - a + 0.3, 2.6, 0.02), ((a + b) / 2, 1.5, -d / 2 - 0.34), bevel=0)
+    m.box("steel_satin", (b - a + 0.3, 2.6, 0.02), ((a + b) / 2, 1.5, -d / 2 - 0.34), bevel=0, color=0.7)  # plain, or it would stand still while the lamps go by
     for s, x in ((-1, a - 0.15), (1, b + 0.15)):
-        m.box("black", (0.02, 2.6, 0.28), (x, 1.5, -d / 2 - 0.2), bevel=0)
+        m.box("steel_satin", (0.02, 2.6, 0.28), (x, 1.5, -d / 2 - 0.2), bevel=0)
+        m.box("steel_dark", (0.03, 2.6, 0.03), (x - 0.02 * s, 1.5, -d / 2 - 0.27), bevel=0)  # the rail the car runs on
     m.collide((w + 0.28, h, 0.14), (0, h / 2, -d / 2 - 0.07))
     # the front, either side of the door and over it
     for s in (-1, 1):
@@ -758,7 +759,7 @@ def add_ride(p, name, at, rot, yaw, title, label):
     at = np.asarray(at, float)
     p.put("cc_car", at, rot=rot)
     words = Mesh()
-    words.text("screen_ink", title, 0.028, at + rot @ np.array([-0.35, 1.435, -CAR_D / 2 + 0.0156]), rot, 0.0)
+    words.text("screen_ink", title, 0.028 if len(title) < 12 else 0.021, at + rot @ np.array([-0.35, 1.435, -CAR_D / 2 + 0.0156]), rot, 0.0)
     p.own_mesh(f"car_{name}", words, far=20, shadow=False)
     z = CAR_D / 2 + 0.115
     use = at + rot @ np.array([0, 0, z])

@@ -85,6 +85,8 @@ mod airlock;
 mod hull_work;
 #[path = "open_ground.rs"]
 mod open_ground;
+#[path = "notices.rs"]
+mod notices;
 #[path = "rescue.rs"]
 mod rescue;
 /// Lent ships that do not come back.
@@ -1225,7 +1227,7 @@ impl<S: Storage> Game<S> {
     /// is never shared, or throwaway accounts could earn it for someone.
     fn shares(&self, who: AccountId, offer: u64) -> (u16, Vec<tl_jobs::CrewMember>) {
         let Some(c) = &self.circles else { return (1, Vec::new()) };
-        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().jobs[&o.def].paid_by_mint);
+        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().def(&o.def).is_some_and(|d| d.paid_by_mint));
         if minted { (1, Vec::new()) } else { c.split(who, &self.near(), self.now) }
     }
 
@@ -1725,6 +1727,7 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),

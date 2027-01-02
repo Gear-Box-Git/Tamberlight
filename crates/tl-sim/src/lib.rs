@@ -14,6 +14,7 @@ mod docks;
 mod frames;
 pub mod ride;
 mod hull;
+pub mod lamps;
 mod meet;
 mod near;
 mod outposts;
@@ -29,6 +30,7 @@ mod shot;
 mod spacewalk;
 pub mod spots;
 mod suit;
+pub mod tram;
 pub mod wick;
 
 pub use alongside::{alongside, Alongside};
