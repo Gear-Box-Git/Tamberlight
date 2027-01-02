@@ -45,9 +45,10 @@ pub enum MakeAsk {
     /// How the ground lies under every plot. Answered with [`MakeNews::Ground`].
     Ground,
     /// Whether you could claim the ground you stand on. Answered with [`MakeNews::Survey`].
-    Survey { heading: f32 },
+    /// `company`: for your company instead of for yourself.
+    Survey { heading: f32, company: bool },
     /// Claims it, with you in the middle.
-    Claim { name: String, heading: f32 },
+    Claim { name: String, heading: f32, company: bool },
     Extend { x: i32, z: i32 },
     /// From anywhere, for anyone's base.
     PayRent { base: u64, days: u32 },
@@ -165,6 +166,8 @@ pub struct BaseCard {
     pub body: u16,
     pub lat: f64,
     pub lon: f64,
+    /// The name of the company it belongs to, if it is one's.
+    pub company: Option<String>,
     pub rent_minutes: i64,
     pub last: Option<(i64, Happening)>,
 }
@@ -266,6 +269,10 @@ pub enum NoClaim {
     BadGround,
     TooSteep,
     TooNear,
+    /// For a company: your rank does not allow it.
+    Rank,
+    /// For a company: its bases stand in the first copy of the world, and this is another.
+    Elsewhere,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

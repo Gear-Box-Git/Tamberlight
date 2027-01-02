@@ -13,7 +13,9 @@ const NO_CLAIM := {
 	"BadGround": "Nobody can build on this ground.",
 	"TooSteep": "It is too steep here. Look for flatter ground.",
 	"TooNear": "This is too near a port, an outpost or someone else's base.",
-	"TooMany": "You have as many bases as you may.",
+	"TooMany": "That is as many bases as one owner may have.",
+	"Rank": "Your rank does not let you claim a base for your company.",
+	"Elsewhere": "Your company's bases are in another copy of the world. You can only claim ground for yourself here.",
 }
 
 

@@ -1,6 +1,6 @@
 class_name HomesScreen
 extends UiDealScreen
-## Your bases, wherever you are, and claiming the ground you stand on.
+## Your bases and those of your company, wherever you are, and claiming the ground you stand on.
 
 const MINE := "Your bases"
 const GROUND := "The ground here"
@@ -11,6 +11,7 @@ const START: Array[String] = ["tent", "wind_tower", "store"]
 var group := MINE
 var chosen := ""
 var name_edit: LineEdit
+var for_company := false ## The ground is claimed for the company.
 var sure := false ## Giving a base up is asked twice.
 var desk: MakeDesk
 var supply: MakeSupply
@@ -64,7 +65,7 @@ func first_ask() -> void:
 
 
 func _look_down() -> void:
-	link.request({"type": "Make", "value": {"type": "Survey", "heading": float(state.heading)}})
+	link.request({"type": "Make", "value": {"type": "Survey", "heading": float(state.heading), "company": for_company}})
 
 
 func ask(what: Variant) -> void:
@@ -112,7 +113,7 @@ func fill_lists() -> void:
 	for c: Dictionary in mine():
 		var key := str(c["id"])
 		var last: String = Making.happening(c["last"][1])[0] if c["last"] != null else ""
-		list_row(key, c["name"], last, [["rent paid", UiWords.crates(maxi(0, floori(c["rent_minutes"] / 1440.0)), "day")]], key == chosen, _pick.bind(key))
+		list_row(key, c["name"], ("%s. " % c["company"] if c.get("company") != null else "") + last, [["rent paid", UiWords.crates(maxi(0, floori(c["rent_minutes"] / 1440.0)), "day")]], key == chosen, _pick.bind(key))
 
 
 func _pick_group(g: String) -> void:
@@ -197,6 +198,8 @@ func _rent(c: Dictionary) -> void:
 func _base(c: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(c["name"], "Heading"))
 	_detail.add_child(UiKit.wrapped(Making.where(c)))
+	if c.get("company") != null:
+		_detail.add_child(UiKit.fact("Belongs to", c["company"]))
 	_rent(c)
 	var days := floori(c["rent_minutes"] / 1440.0)
 	_detail.add_child(UiKit.fact("Rent is paid for", UiWords.crates(maxi(0, days), "day"), "attention" if days < 4 else ""))
@@ -224,6 +227,9 @@ func _base(c: Dictionary) -> void:
 
 
 func _ground() -> void:
+	if for_company and state.social.get("company") == null: # left it since
+		for_company = false
+		_look_down()
 	var s: Dictionary = state.making.get("survey", {})
 	if s.is_empty():
 		_detail.add_child(UiKit.wrapped("Stand on the ground of a moon to see what is under it."))
@@ -235,9 +241,17 @@ func _ground() -> void:
 	_detail.add_child(UiKit.fact("Quality of the ore", BaseBook.quality_word(s["quality"])))
 	_detail.add_child(UiKit.fact("Raiders", "about once in %s" % UiWords.crates(roundi(1000.0 / maxf(s["danger"], 1.0)), "day")))
 	_detail.add_child(UiKit.fact("The ground costs", "%s credits" % UiWords.number(s["fee"])))
+	var firm: Variant = state.social.get("company")
+	if firm != null:
+		_detail.add_child(UiKit.fact("It will belong to", firm["name"] if for_company else "you"))
+		if for_company:
+			_detail.add_child(UiKit.wrapped("You pay for the ground. Everyone in the company can go in, and any of them can pay the rent.", "Quiet"))
+		foot_button("Claim it for yourself instead" if for_company else "Claim it for %s instead" % firm["name"], func() -> void:
+			for_company = not for_company
+			_look_down())
 	if s["fit"]:
-		_name("%s's base" % state.player_name if state.player_name != "" else "New base")
-		foot_button("Claim it for %s credits" % UiWords.number(s["fee"]), func() -> void: ask({"type": "Claim", "name": name_edit.text.strip_edges(), "heading": float(state.heading)}), state.money != null and state.money < s["fee"])
+		_name("%s's base" % firm["name"] if for_company else "%s's base" % state.player_name if state.player_name != "" else "New base")
+		foot_button("Claim it for %s credits" % UiWords.number(s["fee"]), func() -> void: ask({"type": "Claim", "name": name_edit.text.strip_edges(), "heading": float(state.heading), "company": for_company}), state.money != null and state.money < s["fee"])
 	else:
 		_detail.add_child(UiKit.wrapped(Making.NO_CLAIM.get(s["why_not"], Making.NO_CLAIM["BadGround"])))
 	foot_button("Look again", _look_down)

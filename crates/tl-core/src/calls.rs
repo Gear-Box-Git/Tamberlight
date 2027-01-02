@@ -11,6 +11,8 @@ pub enum ShipAsk {
     Call { ship: ItemId, at_most: i64 },
     /// Never mind. Only until it has set off, and then nothing is paid.
     CallOff { ship: ItemId },
+    /// Has a ship of your company's that stands at this port taken below, free for the others to call.
+    PutAway { ship: ItemId },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -38,8 +40,23 @@ pub struct ShipCard {
     /// 0 to 1.
     pub hull: f32,
     pub fuel: f32,
+    /// Of a ship of your company's, only those that you may take along.
     pub crates: u32,
     pub call: Call,
+    /// Set for a ship of your company's that you may fly.
+    pub company: Option<CompanyShip>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompanyShip {
+    /// The company's name.
+    pub name: String,
+    /// You are the one who uses it now.
+    pub yours: bool,
+    /// Who else does, if you may know.
+    pub user: Option<String>,
+    /// `ShipAsk::PutAway` would do.
+    pub put_away: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +73,7 @@ pub enum ShipAt {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Call {
-    /// It can be brought here. `mend` if it is in no state to fly and will be repaired first. `unload`
+    /// It can be brought here. With `seconds` 0 it stands here already, and you take it over. `mend` if it is in no state to fly and will be repaired first. `unload`
     /// if its crates have to stay at the port where it stands, because bringing them would cost
     /// more than you have.
     Can { fee: i64, seconds: u32, mend: bool, unload: bool },
@@ -82,4 +99,8 @@ pub enum NoCall {
     Aboard,
     /// Every pad here is taken.
     Full,
+    /// Somebody else of your company uses it now.
+    InUse,
+    /// Crates of somebody else of your company are aboard, where there is nobody to leave them with.
+    Loaded,
 }

@@ -172,7 +172,7 @@ impl Fight {
         // Other people's bunks and ships are not open to them, unless they have lain down there.
         let open = |b: &Berth| mine(b) || b.bed.place == BASE || if b.grade == Grade::Cot { b.bed == *bunk } else { b.bed.ship.is_none() };
         // One in a base of their own counts as chosen: that is what they put it up for.
-        let homes = h.making.and_then(|m| m.homes()).map(|b| b.beds(who)).unwrap_or_default().into_iter().map(|(point, pose, name)| {
+        let homes = h.making.and_then(|m| m.homes()).map(|b| b.beds(h.firms.by(who))).unwrap_or_default().into_iter().map(|(point, pose, name)| {
             Berth { bed: Bed { place: BASE.into(), ship: None, nth: 0, point }, pose, name, grade: Grade::Cot, stock: None }
         });
         let mut all: Vec<_> = self.berths(h).into_iter().chain(homes).filter(open).map(|b| (apart(h.around, &here, &outside(h.around, &b.pose)), b)).collect();

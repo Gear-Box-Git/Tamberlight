@@ -1,5 +1,6 @@
 use crate::{
     animals::{Animals, Scanner, KIND_NOTES},
+    bases::Firms,
     cases::Cases,
     twists::Twists,
     fight::{care::air_at, Fight, Here, Say},
@@ -32,6 +33,9 @@ mod refit;
 mod dampers;
 #[path = "hired.rs"]
 mod hired;
+/// Raiders who come for an event, and what players bring to it.
+#[path = "siege.rs"]
+mod siege;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
@@ -46,6 +50,9 @@ mod rovers;
 mod begin;
 #[path = "yard.rs"]
 mod yard;
+/// Ships and bases of companies.
+#[path = "firm.rs"]
+mod firm;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -68,7 +75,6 @@ use tl_core::{
 use tl_flight::{burn::PlotError, state::Load, wick, ShipSpec, ShipState};
 use tl_foot::{FootInput, FootState, Ladder};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
-use tl_net::voice::RANGE;
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     air::Air,
@@ -120,6 +126,9 @@ mod wild;
 mod traffic_calls;
 #[path = "together.rs"]
 mod together;
+/// What companies at war do to each other in the world.
+#[path = "war_world.rs"]
+mod war_world;
 use together::Wide;
 #[path = "travel.rs"]
 mod travel;
@@ -147,6 +156,9 @@ pub mod copies;
 /// Ships that are not out, and whose hangar is whose.
 #[path = "store.rs"]
 mod store;
+/// Who hears whom, and the radio channels.
+#[path = "radio.rs"]
+mod radio;
 
 /// The pilot's seat, as named in ship models.
 pub const PILOT: &str = "seat_pilot";
@@ -165,8 +177,6 @@ const BACK_SOON: u64 = 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
-/// The nearest this many voices reach someone. More at once is only noise.
-const MOST_VOICES: usize = 12;
 /// Metres past a door's own reach that still count, since the player may have moved a little.
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
@@ -301,6 +311,8 @@ pub struct Game<S> {
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
+    /// Raiders of an event may be flying somewhere.
+    sieges: bool,
     wards: wards::Wards,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
@@ -311,6 +323,9 @@ pub struct Game<S> {
     backs: bring_back::Backs,
     calls: calls::Calls,
     store: store::Store,
+    radio: radio::Radio,
+    /// One speaker is sent to no more people than this by radio: every word of theirs costs the server that often.
+    pub most_ears: usize,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -324,6 +339,10 @@ pub struct Game<S> {
     abroad: BTreeMap<AccountId, circle::Abroad>,
     /// Another copy keeps the friends and companies, and this one only follows.
     follows: bool,
+    /// Which ship of their company each player uses now.
+    using: BTreeMap<AccountId, ItemId>,
+    /// Whether the ships of companies have been looked over, since the world was opened.
+    firms_docked: bool,
     menders: hull_work::Menders,
     copies: copies::Copies,
     patrols: patrols::Patrols,
@@ -331,6 +350,7 @@ pub struct Game<S> {
     patrol_loans: patrol_loans::Loans,
     /// Who put each player's ship out of action last.
     downed: BTreeMap<EntityId, EntityId>,
+    front: war_world::Front,
 }
 
 struct Person {
@@ -585,9 +605,15 @@ struct Streets<'a> {
     making: Option<&'a Making>,
     fight: Option<&'a Fight>,
     combat: Option<&'a tl_combat::Combat>,
+    firms: Firms<'a>,
+    using: &'a BTreeMap<AccountId, ItemId>,
 }
 
 impl Streets<'_> {
+    /// Theirs, or the one of their company that they use.
+    fn flies(&self, who: AccountId, s: &Ship) -> bool {
+        !s.lent && (s.owner == who || self.using.get(&who) == Some(&s.item))
+    }
     fn here(&self, who: AccountId) -> Option<&Person> {
         self.near.people.get(&who).filter(|p| p.gone.is_none())
     }
@@ -602,7 +628,7 @@ impl Town for Streets<'_> {
     }
     fn has_turret(&self, who: AccountId) -> bool {
         let turret = |id| self.combat.and_then(|c| c.systems(id)).is_some_and(|(_, spec)| spec.hardpoints.iter().any(|h| h.mount.is_turret()));
-        self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
+        self.near.ships.iter().any(|(id, s)| self.flies(who, s) && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
         self.near.port(self.stations, who).map(crate::stations::building).or_else(|| {
@@ -660,6 +686,9 @@ impl Land for Streets<'_> {
     fn fitted(&self, gun: ItemId) -> Vec<String> {
         self.fight.and_then(|f| f.put_away(gun)).map_or(Vec::new(), |u| u.parts().to_vec())
     }
+    fn firms(&self) -> Firms<'_> {
+        self.firms
+    }
     fn heavy_things(&self, at: &Pose) -> Vec<(DVec3, f64)> {
         let local = |p: &Pose| {
             let (p, _) = self.near.world.change_frame(p, &Velocity::default(), at.frame, self.near.tick)?;
@@ -684,7 +713,7 @@ impl Land for Streets<'_> {
     }
     fn ships(&self, who: AccountId) -> Vec<(ItemId, f64, Vec<f64>)> {
         let Some(me) = self.here(who) else { return vec![] };
-        let down = self.near.ships.values().filter(|s| s.owner == who && !s.lent && s.state.on_ground());
+        let down = self.near.ships.values().filter(|s| self.flies(who, s) && s.state.on_ground());
         let bays = |s: &Ship| self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect()).unwrap_or_default();
         down.map(|s| (s.item, crate::work::Around::apart(&self.near, &me.pose(), &s.state.pose), bays(s))).collect()
     }
@@ -838,12 +867,16 @@ impl<S: Storage> Game<S> {
             history_days: Some(HISTORY_DAYS),
             data: None,
             hired: Default::default(),
+            // None are flying yet, and it costs nothing to look once.
+            sieges: true,
             wards: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
             test: None,
             backs: Default::default(),
             calls: Default::default(),
+            most_ears: radio::MOST_EARS,
+            radio: radio::Radio::default(),
             store: Default::default(),
             fleet: None,
             prizes: Default::default(),
@@ -852,12 +885,15 @@ impl<S: Storage> Game<S> {
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
             follows: false,
+            using: BTreeMap::new(),
+            firms_docked: false,
             menders: Default::default(),
             copies: Default::default(),
             patrols: Default::default(),
             rounds: Default::default(),
             patrol_loans: Default::default(),
             downed: Default::default(),
+            front: Default::default(),
         };
         let outposts = tl_jobs::outposts::all().iter().filter(|o| game.world.site(o.scene).is_some()).map(|o| o.scene);
         let ports: Vec<_> = game.stations.iter().map(|s| s.key).chain(outposts).collect();
@@ -932,7 +968,9 @@ impl<S: Storage> Game<S> {
             }
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
-                self.circles = Some(Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?);
+                let mut circles = Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?;
+                circles.contest(war_world::sites(&self.world));
+                self.circles = Some(circles);
             }
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
@@ -984,7 +1022,7 @@ impl<S: Storage> Game<S> {
         let around = around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, foam, self.tick);
         let hull = |id| self.ships.get(&id).map(|s| s.item);
         let ties = |a, b| self.circles.as_ref().map_or_else(Default::default, |c| c.ties(a, b, self.now));
-        f(&mut Here { around: &around, hull: &hull, ties: &ties, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
+        f(&mut Here { around: &around, hull: &hull, ties: &ties, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref(), firms: firm::of(&self.circles, self.follows) })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
@@ -1097,11 +1135,11 @@ impl<S: Storage> Game<S> {
         self.jobs.vouch(who).expect("someone who has joined");
     }
     fn streets(&self) -> Streets<'_> {
-        Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() }
+        Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref(), firms: self.firms(), using: &self.using }
     }
     fn with_deals<R>(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &Streets) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
-        let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref(), firms: firm::of(&self.circles, self.follows), using: &self.using };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
         let world = deals.events.as_mut().map(|e| std::mem::take(&mut e.out)).unwrap_or_default();
@@ -1142,11 +1180,14 @@ impl<S: Storage> Game<S> {
         self.with_events(|d, jobs, _, _| d.ship_lost(jobs, place, now));
     }
     pub fn beat_a_raider(&mut self, crew: &[AccountId]) {
-        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew));
+        self.beat_one(crew, None);
+    }
+    fn beat_one(&mut self, crew: &[AccountId], tag: Option<u64>) {
+        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew, tag));
     }
     pub fn upset(&mut self, place: &str, by: i32) {
         if let Some(r) = &mut self.residents {
-            let (people, _) = r.cheered(place, by);
+            let (people, _) = r.cheered(&[place.to_owned()], by);
             r.adopt(people);
         }
     }
@@ -1184,7 +1225,7 @@ impl<S: Storage> Game<S> {
     }
     fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
-        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref(), combat: self.combat.as_ref() };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref(), combat: self.combat.as_ref(), firms: firm::of(&self.circles, self.follows), using: &self.using };
         let making = self.making.as_mut()?;
         let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
         let (news, moved) = (making.take_out(), making.take_moved());
@@ -1232,12 +1273,14 @@ impl<S: Storage> Game<S> {
         }
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         let before = self.jobs.ledger().credits(who);
+        let asked = ask.clone();
         let done = self.with_making(|m, jobs, town, world, tick| {
             m.students = apart.1.iter().copied().collect();
             m.hands_off = apart.0.into_iter().chain(apart.1).collect();
             m.ask(jobs, town, world, tick, ctx, who, ask)
         }).unwrap_or(Err(Refusal::Invalid.into()));
         self.stand_bases();
+        self.bases_changed(who, &asked);
         // Plans, makers' fees, ground and rent.
         let balance = self.jobs.ledger().credits(who);
         if balance != before {
@@ -1251,7 +1294,10 @@ impl<S: Storage> Game<S> {
         let circles = self.circles.as_mut().filter(|_| !self.follows)?;
         let r = f(circles, &mut self.jobs, &Wide { near, abroad: &self.abroad });
         let seen = circles.take_seen();
-        for (to, news) in circles.take_out() {
+        for (to, mut news) in circles.take_out() {
+            if let SocialNews::Company(Some(card)) = &mut news {
+                self.fill_card(to, card);
+            }
             self.send_anywhere(to, GameEvent::Social(news));
         }
         for (about, news) in seen {
@@ -1271,9 +1317,14 @@ impl<S: Storage> Game<S> {
     }
     fn social_ask(&mut self, who: AccountId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
         let ctx = tl_social::Ctx::new(tx, self.now);
+        if !self.follows && self.jobs.ledger_mut().applied(tx).map_err(|e| refusal("social", e.into()))?.is_none() {
+            self.firm_allows(who, &ask)?;
+        }
         let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
         let had: Vec<_> = self.people.keys().filter(|_| pays).map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
         let done = self.with_circles(|c, jobs, near| c.ask(jobs, near, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        // At once, or somebody could call a ship that is not the company's any more.
+        self.move_won_ships();
         for (to, before) in had {
             let balance = self.jobs.ledger().credits(to);
             if balance != before {
@@ -1300,7 +1351,13 @@ impl<S: Storage> Game<S> {
     }
     /// False for a mentor and what belongs to their student.
     fn may_take(&self, taker: AccountId, owner: AccountId) -> bool {
-        self.circles.as_ref().is_none_or(|c| c.social().may_take(taker, owner, self.now))
+        self.circles.as_ref().is_none_or(|c| c.social().may_pass(taker, owner, self.now))
+    }
+    /// Drops from a bounty's crew whoever may take nothing from an owner of one of `ships`: money made
+    /// with a student's ship is not split with their mentor.
+    fn without_mentors(&self, crew: &mut Vec<AccountId>, ships: &[EntityId]) {
+        let owners: Vec<_> = ships.iter().filter_map(|s| self.ships.get(s)).map(|s| s.owner).collect();
+        crew.retain(|a| owners.iter().all(|o| self.may_take(*a, *o)));
     }
     fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
         who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
@@ -1323,8 +1380,9 @@ impl<S: Storage> Game<S> {
         let over = |(who, p): (&AccountId, &Person)| {
             let id = p.seat.as_ref().filter(|s| s.name == PILOT)?.ship;
             let ship = self.ships.get(&id)?;
-            let owner_here = || self.people.get(&ship.owner).is_some_and(|o| o.gone.is_none() && o.pose().frame == FrameId::Interior(id));
-            ((ship.state.on_ground() || owner_here()) && !self.may_fly(*who, ship.owner)).then_some(*who)
+            let firm_here = || self.firm_of(ship).is_some() && self.people.iter().any(|(a, o)| o.gone.is_none() && o.foot.frame == FrameId::Interior(id) && self.may_fly_her(*a, ship));
+            let owner_here = || firm_here() || self.people.get(&ship.owner).is_some_and(|o| o.gone.is_none() && o.pose().frame == FrameId::Interior(id));
+            ((ship.state.on_ground() || owner_here()) && !self.may_fly_her(*who, ship)).then_some(*who)
         };
         let over: Vec<_> = self.people.iter().filter_map(over).collect();
         for who in over {
@@ -1388,10 +1446,9 @@ impl<S: Storage> Game<S> {
     /// Does nothing for things that are not ships, or that are in the world already.
     fn add_ship(&mut self, item: ItemId, saved: Option<&[u8]>) -> Result<(), String> {
         let Some(ItemKind::Ship { model }) = self.jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
-        if self.ships.values().any(|s| s.item == item) || self.jobs.in_store(item) {
-            return Ok(());
-        }
-        let Some(owner) = self.jobs.ledger().holder(item).map(|h| h.owner) else { return Ok(()) };
+        // Ships in store, or at stake in a war, are nowhere in the world.
+        let held = self.jobs.ledger().holder(item).filter(|h| !matches!(h.place, tl_ledger::Place::Store(_)));
+        let Some(owner) = held.map(|h| h.owner).filter(|_| self.ships.values().all(|s| s.item != item)) else { return Ok(()) };
         let spec = self.specs.get(&model).ok_or(format!("no ship data for {model}"))?;
         let saved = saved.and_then(|b| match serde_json::from_slice::<SavedShip>(b) {
             // One left at an outpost, in a world without them, goes back to a pad.
@@ -1511,6 +1568,7 @@ impl<S: Storage> Game<S> {
         })?;
         let first = self.ship_out(who).unwrap_or(first);
         let was_here = self.people.get(&who).is_some_and(|p| p.gone.is_none());
+        self.radio.forget(who);
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
             p.known.clear();
@@ -1537,6 +1595,7 @@ impl<S: Storage> Game<S> {
                 let _ = self.sit(who, seat.ship, &seat.name);
             }
         }
+        self.find_firm_ship(who);
         let (you, foot) = (self.people[&who].id, self.people[&who].foot);
         if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot)) {
             log("joining a fight", e);
@@ -1555,13 +1614,14 @@ impl<S: Storage> Game<S> {
         }
         self.send_wardrobe(who, None);
         if let Some(m) = &self.making {
-            for news in m.hello(who, self.tick) {
+            for news in m.hello(self.by(who), self.tick) {
                 self.send(who, ToClient::Event(GameEvent::Make(news)));
             }
         }
         self.repeat_clearance(who);
         self.pass_on_notices();
         let ctx = tl_social::Ctx::new(TxId(rand::random()), self.now);
+        self.front.forget(who);
         if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
             log("remembering a name", e);
         }
@@ -1687,6 +1747,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + LINGER));
         }
+        self.radio.forget(who);
         self.tell_who_is_here(who, Coming::Lost);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
@@ -1704,6 +1765,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + if at_peace { GOODBYE } else { LINGER }));
         }
+        self.radio.forget(who);
         self.tell_who_is_here(who, Coming::Left);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
@@ -1810,6 +1872,8 @@ impl<S: Storage> Game<S> {
             Action::Greet(whom) => self.greet(who, whom),
             Action::Begin { start } => self.begin(who, ctx, &start),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
+            Action::Spoke { channel, text } => self.spoke(who, channel, text.trim()),
+            Action::Tune { to } => self.tune(who, to),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if point.starts_with("ladder_") => self.take_ladder(who, target, &point),
@@ -1901,7 +1965,7 @@ impl<S: Storage> Game<S> {
         let Some(s) = self.ships.get(&ship) else { return Err(Refusal::Gone) };
         let item = s.item;
         let pose = cabin(&s.model).and_then(|c| seat_pose(c, name, ship)).ok_or(Refusal::Invalid)?;
-        if !self.prize_seat(ship)? && name == PILOT && !self.may_fly(who, s.owner) && !self.must_fly(who, ship) {
+        if !self.prize_seat(ship)? && name == PILOT && !self.may_fly_her(who, s) && !self.must_fly(who, ship) {
             return Err(Refusal::NotAllowed);
         }
         if self.people.iter().any(|(a, p)| *a != who && p.seat.as_ref() == Some(&seat)) {
@@ -1922,6 +1986,7 @@ impl<S: Storage> Game<S> {
             self.ships.get_mut(&ship).expect("found above").pilot = Some(who);
             self.report(Fact::Sat { who, ship: item });
             self.take_prize(who, ship);
+            self.take_up(who, item);
         }
         Ok(())
     }
@@ -1971,7 +2036,7 @@ impl<S: Storage> Game<S> {
     /// Plots a burn that ends over a base, and has "Land for me" go there. Already at its moon, only that.
     fn head_for(&mut self, who: AccountId, base: u64) -> Result<(), Refusal> {
         let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
-        let (moon, at) = self.making.as_ref().and_then(|m| m.homes()).ok_or(Refusal::Invalid)?.way_to(base, who)?;
+        let (moon, at) = self.making.as_ref().and_then(|m| m.homes()).ok_or(Refusal::Invalid)?.way_to(base, self.by(who))?;
         let s = self.ships.get(&ship).ok_or(Refusal::Gone)?;
         if pad_frame(&self.world, &s.state.pose, self.tick) == Some(FrameId::Body(moon)) {
             if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
@@ -2078,6 +2143,7 @@ impl<S: Storage> Game<S> {
         }
         let Some(ember) = ember else { return };
         let (id, tick) = (self.new_id(), self.tick);
+        let by = self.ships.get(&ship).map_or(AccountId(0), |s| self.payer(s));
         let Some(s) = self.ships.get_mut(&ship) else {
             // A raider's. They are wanted, every one, so theirs burns as long as it does for the wanted.
             if let Some(w) = &mut self.wicks {
@@ -2089,7 +2155,7 @@ impl<S: Storage> Game<S> {
         if let Some(w) = &mut self.wicks {
             // Nobody is wanted until the law is switched on.
             let wanted = self.fight.as_ref().is_some_and(|f| f.is_wanted(s.pilot.unwrap_or(s.owner)));
-            w.leave_ember(id, ember, s.owner, wanted, tick);
+            w.leave_ember(id, ember, by, wanted, tick);
         }
     }
 
@@ -2148,7 +2214,7 @@ impl<S: Storage> Game<S> {
         for (who, _) in self.people.iter().filter(|(_, p)| p.gone.is_none() && p.seat.is_none()) {
             let Some(me) = place(&self.people[who].foot.pose()) else { continue };
             let far = |id: &EntityId| Some(self.world.change_frame(&self.ships[id].state.pose, &still, me.frame, self.tick)?.0.pos.distance(me.pos));
-            let nearest = self.own_ships(*who).filter_map(|id| Some((id, far(&id)?))).min_by(|a, b| a.1.total_cmp(&b.1));
+            let nearest = self.ships_at_hand(*who).into_iter().filter_map(|id| Some((id, far(&id)?))).min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((ship, _)) = nearest {
                 let s = &self.ships[&ship];
                 news.push((*who, GameEvent::OwnShip { ship, model: s.model.clone(), pose: s.state.pose }));
@@ -2222,7 +2288,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn ask_for_tow(&mut self, who: AccountId) -> Result<(), Refusal> {
-        let mut own: Vec<_> = self.flying(who).into_iter().chain(self.own_ships(who)).collect();
+        let mut own: Vec<_> = self.flying(who).into_iter().chain(self.ships_at_hand(who)).collect();
         own.sort_by_key(|id| self.ships[id].state.hull > 0.0);
         let id = own.iter().copied().find(|id| self.needs_tow(*id)).ok_or(if own.is_empty() { Refusal::Gone } else { Refusal::NotAllowed })?;
         self.tow(who, id)
@@ -2357,31 +2423,6 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    fn say(&mut self, who: AccountId, channel: Channel, text: &str) -> Result<(), Refusal> {
-        if text.trim().eq_ignore_ascii_case(TOW_WORD) {
-            return self.ask_for_tow(who);
-        }
-        if bring_back::WORDS.iter().any(|w| text.trim().eq_ignore_ascii_case(w)) {
-            return self.ask_back(who);
-        }
-        let me = &self.people[&who];
-        let (id, here) = (me.id, self.in_system(&me.pose()));
-        let to: Vec<_> = match channel {
-            Channel::Nearby => self.people.iter().filter(|(a, p)| self.in_system(&p.pose()).distance(here) < HEAR && !self.copies.apart(who, **a)).map(|(a, _)| *a).collect(),
-            Channel::Radio(_) => self.people.keys().copied().collect(),
-            Channel::Party if self.circles.is_some() => self.crew(who),
-            Channel::Party => return Err(Refusal::Invalid),
-        };
-        let to: Vec<_> = to.into_iter().filter(|a| !self.blocked(who, *a)).collect();
-        if channel == Channel::Party {
-            self.say_abroad(who, &to, text);
-        }
-        for a in to {
-            self.send(a, ToClient::Event(GameEvent::Said { who: id, channel, text: text.into() }));
-        }
-        Ok(())
-    }
-
     // Ships on loan
 
     /// Puts a ship of this model on open ground, and this player at its door. It replaces the one
@@ -2393,7 +2434,7 @@ impl<S: Storage> Game<S> {
             names.sort_unstable();
             let text = format!("{} and one of: {}", fleet::COMMAND, names.join(", "));
             let id = self.people[&who].id;
-            self.send(who, ToClient::Event(GameEvent::Said { who: id, channel: Channel::Nearby, text }));
+            self.send(who, ToClient::Event(GameEvent::Said { who: id, channel: Channel::Nearby, text, spoken: false }));
             return Ok(());
         };
         let old = self.fleet.as_ref().and_then(|f| f.0.get(&who)).copied();
@@ -2575,7 +2616,7 @@ impl<S: Storage> Game<S> {
                 return Err(Refusal::NotAllowed);
             }
         }
-        if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, &built.place)) {
+        if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, self.by(who), here, &built.place)) {
             return Err(Refusal::NotAllowed);
         }
         let pose = me.pose();
@@ -2719,7 +2760,7 @@ impl<S: Storage> Game<S> {
                 continue;
             }
             // The ship they left, else one of their own, else the flat they started from.
-            let ships = p.fell_from.map(|f| f.0).into_iter().chain(self.own_ships(*who));
+            let ships = p.fell_from.map(|f| f.0).into_iter().chain(self.ships_at_hand(*who));
             let mut foot = p.foot;
             if let Some(ship) = ships.into_iter().find(|ship| bring_in(&mut foot, *ship, &around)) {
                 log("brought someone back aboard ship", ship.0);
@@ -2950,7 +2991,8 @@ impl<S: Storage> Game<S> {
         self.hold_prizes();
         self.step_nets();
         if let Some(c) = &mut self.combat {
-            for (id, s) in &mut self.ships {
+            // One in the store has not flown, and would be hurt again by what hurt her before.
+            for (id, s) in self.ships.iter_mut().filter(|s| !s.1.in_store()) {
                 c.after_flight(*id, &mut s.state);
             }
         }
@@ -3018,6 +3060,7 @@ impl<S: Storage> Game<S> {
             self.step_hired();
             self.step_wards();
             self.step_patrols();
+            self.step_sieges();
             self.step_rounds();
             self.step_patrol_loans();
             for i in 0..self.stations.len() {
@@ -3052,7 +3095,7 @@ impl<S: Storage> Game<S> {
             let online: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect();
             if let Some(Err(e)) = self.with_making(|m, jobs, town, world, tick| {
                 m.watch_bases(town, &online);
-                m.step(jobs, world, tick)
+                m.step(jobs, world, tick, Land::firms(town))
             }) {
                 log("workshops and bases", e);
             }
@@ -3062,6 +3105,8 @@ impl<S: Storage> Game<S> {
                 log("parties", e);
             }
             self.end_loans();
+            self.tend_firms();
+            self.step_war();
             if tick.0.is_multiple_of(crate::events::EVERY * SECOND) {
                 self.with_events(|d, jobs, residents, here| d.step_events(jobs, residents, here, now));
             }
@@ -3570,7 +3615,8 @@ impl<S: Storage> Game<S> {
     /// Saves where a ship now stands together with who owns it.
     fn record_place(&mut self, id: EntityId, station: Option<usize>) {
         let s = &self.ships[&id];
-        if s.lent {
+        // One at stake is the winner's, wherever it stands until nobody is in it.
+        if s.lent || self.at_stake(s.item) {
             return;
         }
         let mut ctx = Ctx::new(TxId(rand::random()), self.now);
@@ -3807,34 +3853,6 @@ impl<S: Storage> Game<S> {
     pub fn picked(&self, who: &[AccountId]) -> Vec<Vec<usize>> {
         let (people, sight, tick) = (&self.people, &self.sight, self.tick);
         side_by_side(who, |w| people.get(w).map_or(Vec::new(), |me| sight.pick(me.id, &me.known, tick)))
-    }
-
-    /// For each of these who are speaking: what they are in the world, and who hears them. Both
-    /// must be able to see each other, so a voice never gives away someone hidden, and a hull
-    /// keeps sound in both ways.
-    pub fn hearing(&self, speaking: &[AccountId]) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
-        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
-        let who: HashMap<EntityId, AccountId> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (p.id, *a)).collect();
-        let mut out: HashMap<_, _> = speaking.iter().filter_map(|a| Some((*a, (here(a)?.id, Vec::new())))).collect();
-        let mut heard: HashMap<AccountId, Vec<(f64, AccountId)>> = HashMap::new();
-        for speaker in out.keys() {
-            let me = &self.people[speaker];
-            for (id, a) in me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((*id, *who.get(id)?))) {
-                let far = self.sight.apart(me.id, id).unwrap_or(f64::INFINITY);
-                if far < RANGE && self.people[&a].known.binary_search(&me.id).is_ok() && !self.blocked(*speaker, a) {
-                    heard.entry(a).or_default().push((far, *speaker));
-                }
-            }
-        }
-        for (listener, mut near) in heard {
-            near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (_, speaker) in near.into_iter().take(MOST_VOICES) {
-                if let Some((_, to)) = out.get_mut(&speaker) {
-                    to.push(listener);
-                }
-            }
-        }
-        out
     }
 
     /// A player's snapshot without the things round them.

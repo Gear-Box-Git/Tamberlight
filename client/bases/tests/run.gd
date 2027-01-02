@@ -18,6 +18,13 @@ class Errors:
 			seen.append("%s:%d %s %s" % [file, line, code, why])
 
 
+## Takes requests and answers none.
+class Asked:
+	extends RefCounted
+	func request(_a: Dictionary) -> int:
+		return 1
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -512,6 +519,7 @@ func _plain_words() -> void:
 	await _open(ground, state, false)
 	check("choose The ground here" in _texts(ground), "how to claim")
 	await _close(ground)
+	await _ground_for_a_company()
 
 	var base := BaseScreen.new()
 	base.base = Demo.base().merged({"may_build": false, "rent_days": 60}, true)
@@ -528,6 +536,32 @@ func _plain_words() -> void:
 	base.desk.answered.emit(UiWords.REFUSALS["NotAllowed"])
 	check("The rent is owed. Pay it first." in _texts(base), "a refusal says the rent is owed")
 	await _close(base)
+
+
+## Ground can be claimed for the company one is in, and its bases say whose they are.
+func _ground_for_a_company() -> void:
+	var state := UiState.new()
+	state.making = _made([{"id": 9, "name": "Lamp House", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": null, "company": "Lamp and Line"}])
+	var s := HomesScreen.new()
+	await _open(s, state)
+	check("Belongs to" in _texts(s) and "Lamp and Line" in _texts(s), "whose base it is")
+	state.making["survey"] = {"water": 50, "ore": 50, "quality": 500, "danger": 100, "fee": 4000, "fit": true, "why_not": null}
+	s.link.game = Asked.new()
+	s._pick_group(HomesScreen.GROUND)
+	check(not "It will belong to" in _texts(s), "no question without a company")
+	state.social = {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}}
+	s.refresh()
+	check("Claim it for Lamp and Line instead" in _texts(s), "the choice: " + _texts(s))
+	s.for_company = true
+	s.refresh()
+	check("Claim it for yourself instead" in _texts(s) and s.name_edit.text == "Lamp and Line's base", "and back, with a name to go with it")
+	state.making["survey"].merge({"fit": false, "why_not": "Rank"}, true)
+	s.refresh()
+	check("Your rank does not let you" in _texts(s), "why not")
+	state.social = {}
+	s.refresh()
+	check(not s.for_company, "nobody claims for a company they have left")
+	await _close(s)
 
 
 ## The screen is drawn again every few seconds, also while a name is being typed.

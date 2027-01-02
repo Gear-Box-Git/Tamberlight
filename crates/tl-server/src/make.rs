@@ -5,16 +5,18 @@
 //! they may reach there, and turns crates into the loose goods that both work with.
 
 use crate::{
-    bases::Homes,
+    bases::{Firms, Homes},
     deals::{here, part, Town},
 };
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
+use tl_bases::{Bases, By, Owner};
 use tl_core::{make::*, msg::Refusal, AccountId, ItemId, Pose, Tick, TxId, TICK_HZ};
 use tl_craft::{Bench, CraftError, Crafts, Fault, Maker, Rules, Work};
 use tl_gear::catalogue::Maker as Brand;
 use tl_jobs::{crate_id, Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{Asset, Batch, Entry, Holder, Outcome, Place, RecordChange, Storage};
+use tl_social::Right;
 use tl_world::World;
 
 pub const KIND_MAKING: &str = "making";
@@ -64,6 +66,9 @@ pub trait Land: Town {
     fn fitted(&self, _gun: ItemId) -> Vec<String> {
         Vec::new()
     }
+    fn firms(&self) -> Firms<'_> {
+        Firms::default()
+    }
 }
 
 /// Minutes for workshops and bases. It runs with the world, and goes on for a while when that stops.
@@ -105,6 +110,17 @@ pub(crate) struct Moment<'a> {
     pub now: i64,
     /// How far `now` is ahead of the world's own time.
     pub ahead: i64,
+    pub firms: Firms<'a>,
+}
+
+impl<'a> Moment<'a> {
+    pub fn by(self, who: AccountId) -> By<'a> {
+        self.firms.by(who)
+    }
+    /// Whose a base is to be: theirs, or their company's. `None` without a company.
+    pub fn owner(self, who: AccountId, company: bool) -> Option<Owner> {
+        if company { self.firms.social?.company_of(who).map(|c| Owner::Company(c.0)) } else { Some(Owner::Person(who)) }
+    }
 }
 
 /// Something a player made.
@@ -207,19 +223,19 @@ impl Making {
         std::mem::take(&mut self.moved)
     }
     /// The first things someone hears on joining: what is open, and where their bases are.
-    pub fn hello(&self, who: AccountId, tick: Tick) -> Vec<MakeNews> {
+    pub fn hello(&self, by: By, tick: Tick) -> Vec<MakeNews> {
         let mut out = vec![MakeNews::Open { bases: self.homes.is_some(), things: self.things }];
-        out.extend(self.homes.as_ref().map(|h| MakeNews::Bases(h.cards(who, self.clock.now(tick)))));
+        out.extend(self.homes.as_ref().map(|h| MakeNews::Bases(h.cards(by, self.clock.now(tick)))));
         out
     }
 
-    fn moment<'a>(&self, world: &'a World, tick: Tick) -> Moment<'a> {
-        Moment { world, now: self.clock.now(tick), ahead: self.clock.ahead }
+    fn moment<'a>(&self, world: &'a World, tick: Tick, firms: Firms<'a>) -> Moment<'a> {
+        Moment { world, now: self.clock.now(tick), ahead: self.clock.ahead, firms }
     }
 
     /// Whether something keeps them on this server: a base, or work on a bench.
     pub fn keeps(&self, who: AccountId) -> bool {
-        let base = |h: &Homes| h.bases().bases().any(|(_, b)| b.owner == tl_bases::Owner::Person(who));
+        let base = |h: &Homes| h.bases().bases().any(|(_, b)| b.owner == Owner::Person(who));
         self.crafts.orders_of(who).next().is_some() || self.homes.as_ref().is_some_and(base)
     }
     pub fn moved_away<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId) -> Result<(), Fault> {
@@ -247,8 +263,8 @@ impl Making {
     }
 
     /// Once a second.
-    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, world: &World, tick: Tick) -> Result<(), JobError> {
-        let at = self.moment(world, tick);
+    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, world: &World, tick: Tick, firms: Firms) -> Result<(), JobError> {
+        let at = self.moment(world, tick, firms);
         if at.now > self.told {
             for (_, o) in self.crafts.orders().filter(|(_, o)| (self.told + 1..=at.now).contains(&o.ready)) {
                 self.out.push((o.owner, MakeNews::Ready { bench: o.bench.clone(), what: what(&o.work).0 }));
@@ -269,7 +285,7 @@ impl Making {
         jobs.ready()?;
         self.crafts.ready(jobs.ledger_mut()).map_err(bad_craft)?;
         self.meet(land, who);
-        let at = self.moment(world, tick);
+        let at = self.moment(world, tick, land.firms());
         use MakeAsk as A;
         if !self.things && matches!(ask, A::Make { .. } | A::BuyPlan { .. } | A::TakeApart { .. }) {
             return Err(Refusal::Invalid.into());
@@ -337,7 +353,7 @@ impl Making {
                 if l(jobs)? {
                     return Ok(());
                 }
-                let o = self.crafts.order(order).filter(|o| self.may_collect(o, desk, who)).ok_or(Refusal::Gone)?;
+                let o = self.crafts.order(order).filter(|o| self.may_collect(o, desk, at.by(who))).ok_or(Refusal::Gone)?;
                 let maker = o.owner;
                 let to = match &o.work {
                     Work::Thing(_) => Holder::new(who, Place::Store(LOCKER.into())),
@@ -375,7 +391,7 @@ impl Making {
                 self.crafts.take_apart(jobs.ledger_mut(), ctx.tx, by, item, &key)
             }
             MakeAsk::Reclaim => {
-                return if desk.base.is_some() { Err(Refusal::TooFar.into()) } else { self.reclaim(jobs, &ctx, who, desk) };
+                return if desk.base.is_some() { Err(Refusal::TooFar.into()) } else { self.reclaim(jobs, at, &ctx, who, desk) };
             }
             _ => return Err(Refusal::Invalid.into()),
         };
@@ -384,32 +400,42 @@ impl Making {
 
     /// Whether an order can be collected here. What someone made is theirs, but goods refined at a base were made
     /// of the base's own, so anyone who works there can put them in its store.
-    fn may_collect(&self, o: &tl_craft::Order, desk: &Desk, who: AccountId) -> bool {
+    fn may_collect(&self, o: &tl_craft::Order, desk: &Desk, by: By) -> bool {
         let goods = matches!(o.work, Work::Goods { .. });
         if o.bench == desk.key {
-            return o.owner == who || goods && desk.base.is_some() && desk.may.work;
+            return o.owner == by.who || goods && desk.base.is_some() && desk.may.work;
         }
         // Orders at a base that is gone can be collected anywhere, and so can a thing whose maker is no longer let in.
         let Some(id) = o.bench.strip_prefix("base.").and_then(|id| id.parse().ok()) else { return false };
         let Some(bases) = self.homes.as_ref().map(|h| h.bases()) else { return false };
-        o.owner == who && (bases.base(id).is_none() || !goods && !bases.may(id, tl_bases::By { who, social: None }, tl_bases::Need::Use))
+        o.owner == by.who && (bases.base(id).is_none() || !goods && !bases.may(id, by, tl_bases::Need::Use))
+    }
+
+    /// Where things of theirs wait after a base is gone, and those of their company if they may take from it.
+    fn lost(&self, at: Moment, who: AccountId) -> Vec<Holder> {
+        let company = at.firms.social.and_then(|s| s.company_of(who)).filter(|(_, x)| x.may(who, Right::Remove) && !x.givers().any(|a| self.hands_off.contains(a)));
+        let owners = [Some(Owner::Person(who)), company.map(|c| Owner::Company(c.0))];
+        owners.into_iter().flatten().map(Bases::lost).collect()
     }
 
     /// What was left when a base was given up or cleared comes to a port's workshop.
-    fn reclaim<S: Storage>(&mut self, jobs: &mut Jobs<S>, ctx: &Ctx, who: AccountId, desk: &Desk) -> Result<(), JobError> {
-        let lost = Holder::new(who, Place::Store(tl_bases::LOST.into()));
+    fn reclaim<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment, ctx: &Ctx, who: AccountId, desk: &Desk) -> Result<(), JobError> {
+        let all = self.lost(at, who);
         let mut entries = vec![];
         let mut room = desk.room;
-        for h in self.heaps(jobs, &lost) {
-            let kg = h.kg.min(room);
-            if kg > 0 {
-                entries.extend(Entry::transfer(lost.clone(), desk.goods.clone(), Asset::Bulk(h.good), kg));
-                room -= kg;
+        for lost in &all {
+            for h in self.heaps(jobs, lost) {
+                let kg = h.kg.min(room);
+                if kg > 0 {
+                    entries.extend(Entry::transfer(lost.clone(), desk.goods.clone(), Asset::Bulk(h.good), kg));
+                    room -= kg;
+                }
             }
         }
         let mut moved = vec![];
-        let items: Vec<ItemId> = jobs.ledger().items_at(&lost.place).filter(|i| jobs.ledger().holder(*i) == Some(&lost)).collect();
-        for item in items {
+        let holder = |i: ItemId| jobs.ledger().holder(i).filter(|h| all.contains(h)).cloned();
+        let items: Vec<_> = jobs.ledger().items_at(&Place::Store(tl_bases::LOST.into())).filter_map(|i| Some((i, holder(i)?))).collect();
+        for (item, lost) in items {
             let place = if jobs.item(item).is_some() {
                 moved.push(Notice::CrateMoved { item });
                 Place::Site(desk.freight.ok_or(Refusal::TooFar)?.into())
@@ -577,7 +603,7 @@ impl Making {
 
     fn show_bench<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, who: AccountId) -> Result<(), JobError> {
         let desk = self.desk(jobs, land, at, who)?;
-        let orders = self.crafts.orders().filter(|(_, o)| self.may_collect(o, &desk, who)).map(|(id, o)| {
+        let orders = self.crafts.orders().filter(|(_, o)| self.may_collect(o, &desk, at.by(who))).map(|(id, o)| {
             let (what, kg) = what(&o.work);
             OrderView { id, what, kg, quality: o.quality_now(), waits: (o.begins - at.now).max(0), left: (o.ready - at.now).max(0), minutes: o.ready - o.begins }
         });
@@ -587,8 +613,7 @@ impl Making {
         let locker = Place::Store(LOCKER.into());
         let mut things: Vec<ItemId> = jobs.ledger().items_at(&locker).filter(|i| jobs.ledger().holder(*i).is_some_and(|h| h.owner == who)).collect();
         things.sort_unstable();
-        let lost = Holder::new(who, Place::Store(tl_bases::LOST.into()));
-        let unclaimed = !self.heaps(jobs, &lost).is_empty() || jobs.ledger().items_at(&lost.place).any(|i| jobs.ledger().holder(i) == Some(&lost));
+        let unclaimed = self.lost(at, who).iter().any(|lost| !self.heaps(jobs, lost).is_empty() || jobs.ledger().items_at(&lost.place).any(|i| jobs.ledger().holder(i) == Some(lost)));
         let view = BenchView {
             goods: if desk.may.work { self.heaps(jobs, &desk.goods) } else { vec![] },
             room: desk.room,

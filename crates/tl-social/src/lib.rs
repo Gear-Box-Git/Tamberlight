@@ -4,11 +4,11 @@
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! The server uses friends, parties, companies and mentors in every shared world. Wars, and a company's
-//! hangar, paint and station, are not joined to it yet.
+//! The server uses all of it in every shared world.
 
 mod company;
 mod friend;
+mod hold;
 mod mentor;
 mod names;
 mod party;
@@ -141,6 +141,8 @@ pub struct Social {
     pub(crate) people: BTreeMap<AccountId, Person>,
     /// Which party each person is in, worked out from `parties`.
     in_party: BTreeMap<AccountId, u64>,
+    /// Whose ledger account each company's is, worked out from `companies`.
+    accounts: BTreeMap<AccountId, u64>,
     /// Worked out from `people`: everyone each mentor ever taught, who waits, and who has a lesson now.
     pupils: BTreeMap<AccountId, BTreeSet<AccountId>>,
     waiting: BTreeSet<AccountId>,
@@ -182,6 +184,9 @@ impl Social {
         }
         update(&mut self.parties, c.parties.clone());
         update(&mut self.companies, c.companies.clone());
+        if c.all || !c.companies.is_empty() {
+            self.sort_accounts();
+        }
         update(&mut self.wars, c.wars.clone());
         update(&mut self.people, c.people.clone());
         if c.all || !c.parties.is_empty() {
@@ -194,7 +199,7 @@ impl Social {
         }
     }
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, SocialError> {
-        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), pupils: BTreeMap::new(), waiting: BTreeSet::new(), taught_now: BTreeSet::new(), notices: Vec::new(), loaded: None, copied: None };
+        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), accounts: BTreeMap::new(), pupils: BTreeMap::new(), waiting: BTreeSet::new(), taught_now: BTreeSet::new(), notices: Vec::new(), loaded: None, copied: None };
         s.ready(ledger)?;
         s.notices.clear();
         Ok(s)
@@ -211,6 +216,13 @@ impl Social {
         self.in_party = self.parties.iter().flat_map(|(id, p)| p.members.iter().map(|m| (m.0, *id))).collect();
     }
 
+    fn sort_accounts(&mut self) {
+        // The same companies nearly always, and working out an account takes a hash.
+        if self.accounts.len() != self.companies.len() || !self.accounts.values().all(|id| self.companies.contains_key(id)) {
+            self.accounts = self.companies.keys().map(|id| (company_account(*id), *id)).collect();
+        }
+    }
+
     /// Reads everything again after a storage failure left it unclear what was saved. Every call that
     /// changes something does this first; whatever reads before that must do it itself.
     pub fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), SocialError> {
@@ -224,6 +236,7 @@ impl Social {
             self.wars = load(ledger, KIND_WAR, number)?;
             self.people = load(ledger, KIND_PERSON, |k| u128::from_str_radix(k, 16).ok().map(AccountId))?;
             self.sort_people();
+            self.sort_accounts();
             self.sort_mentors();
             self.loaded = Some(ledger.reloads());
             if self.copied.is_some() {
@@ -264,7 +277,10 @@ impl Social {
             update(&mut self.parties, c.parties);
             self.sort_people();
         }
-        update(&mut self.companies, c.companies);
+        if !c.companies.is_empty() {
+            update(&mut self.companies, c.companies);
+            self.sort_accounts();
+        }
         update(&mut self.wars, c.wars);
         let changed: Vec<_> = c.people.keys().copied().collect();
         update(&mut self.people, c.people);

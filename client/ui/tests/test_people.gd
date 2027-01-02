@@ -3,7 +3,7 @@ extends UiTest
 
 const Menus := preload("res://ui/tests/test_menus.gd")
 const GROUPS: Array[String] = [UiPeopleScreen.WAITING, UiPeopleScreen.PARTY, UiPeopleScreen.FRIENDS, UiPeopleScreen.NEAR,
-	UiPeopleScreen.LESSONS, UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED]
+	UiPeopleScreen.LESSONS, UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.HANGAR, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED]
 
 
 class FakeGame:
@@ -133,6 +133,65 @@ func test_only_what_you_may_do_is_offered() -> void:
 	_shut(s)
 
 
+func _hangar(rank: int, here := true) -> UiPeopleScreen:
+	var facts := UiDemo.social()
+	facts["roster"]["members"][0]["rank"] = rank
+	facts["roster"]["members"][2]["rank"] = 2 - rank
+	facts["roster"]["ranks"][2]["may"] = ["Use"]
+	facts["roster"]["here"] = here
+	var s := await _people(facts)
+	_go(s, UiPeopleScreen.HANGAR)
+	return s
+
+
+func _texts(s: UiPeopleScreen) -> String:
+	return " ".join(PackedStringArray(s.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)))
+
+
+func test_the_hangar_says_where_each_ship_is_and_who_flies_it() -> void:
+	var s := await _hangar(0)
+	same(s.listed(UiPeopleScreen.HANGAR).size(), 5, "three ships and two bases")
+	check("Ari uses it" in _texts(s) and "In the store at Corrin Ring" in _texts(s) and "At stake in a war" in _texts(s), "a line for each: %s" % _texts(s))
+	_go(s, UiPeopleScreen.HANGAR, "ship:601")
+	check("At Corrin Ring" in _texts(s), "where it is")
+	check(s._foot.get_children().any(func(c: Node) -> bool: return c is Button and c.text == "Take it for yourself" and c.disabled), "not while somebody flies it")
+	_go(s, UiPeopleScreen.HANGAR, "ship:603")
+	same(_buttons(s), [], "nobody moves one that is at stake")
+	_go(s, UiPeopleScreen.HANGAR, "ship:602")
+	_press(s, "Take it for yourself")
+	same(_asked(s), null, "asks first")
+	s._confirm.yes.pressed.emit()
+	same(_asked(s), {"type": "War", "value": {"type": "TakeShip", "value": "602"}}, "now")
+	s.link._on_reply(1, "Busy")
+	check("Somebody uses that ship" in s.answer, "why not: %s" % s.answer)
+	_shut(s)
+
+
+func test_the_hangar_shows_only_the_buttons_of_your_rank() -> void:
+	var s := await _hangar(2)
+	_go(s, UiPeopleScreen.HANGAR, "ship:602")
+	same(_buttons(s), ["Your ships"], "who may fly it may not take it")
+	_go(s, UiPeopleScreen.HANGAR, "base:10")
+	same(_buttons(s), ["Your bases"], "nor name a station")
+	_shut(s)
+	s = await _hangar(1)
+	_go(s, UiPeopleScreen.HANGAR, "ship:602")
+	same(_buttons(s), [], "nor fly it without the right")
+	_shut(s)
+	s = await _hangar(0, false)
+	_go(s, UiPeopleScreen.HANGAR, "ship:602")
+	same(_buttons(s), [], "nothing from another copy of the world")
+	check("another copy of the world" in _texts(s), "and it says why")
+	_go(s, UiPeopleScreen.HANGAR, "base:10")
+	_press(s, "Call it the company's station")
+	same(_asked(s), {"type": "SetStation", "value": 10}, "but naming the station works from there")
+	s.link._on_reply(1, "")
+	_go(s, UiPeopleScreen.HANGAR, "base:9")
+	_press(s, "Do not call it the station any more")
+	same(_asked(s), {"type": "SetStation", "value": null}, "and taking that back")
+	_shut(s)
+
+
 func test_blocking_asks_first() -> void:
 	var s := await _people()
 	_go(s, UiPeopleScreen.NEAR, "near:14")
@@ -237,8 +296,11 @@ func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
 	up.pressed = true
 	box._key(up)
 	same(box._to.text, "To nearby", "nobody to talk to")
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
 	s.take({"crew": [{"name": "Ari", "online": true}], "social": UiDemo.social()})
-	box._key(up)
+	box._key(down)
 	same(box._to.text, "To party", "now there is")
 	var said: Array = []
 	s.said.connect(func(d: Dictionary) -> void: said.append(d["who"]))
@@ -389,7 +451,7 @@ func test_no_screen_offers_what_the_server_has_not() -> void:
 		for key: String in s._rows.get_children().map(func(c: Node) -> String: return c.get_meta("key", "")):
 			_go(s, g, key)
 			var all := " ".join(PackedStringArray(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) + _buttons(s))).to_lower()
-			for word in [" war ", "declare", "company hangar", "company paint", "company station"]:
+			for word in ["declare", "company paint", "paint the company"]:
 				check(not word in all, "%s, %s offers \"%s\"" % [g, key, word])
 	_shut(s)
 
@@ -503,6 +565,13 @@ func test_a_stranger_can_be_muted_and_stays_muted() -> void:
 	_click(s, "Unmute their voice")
 	same(s.link.game.hushed.slice(-2), [[12, false], [22, false]], "undone for every number they had")
 	same(s.state.muted, [], "nobody muted")
+	# Someone far away, heard only by radio.
+	s.link.on_event({"type": "OnAir", "who": 90, "name": "Far Away"})
+	s.link.mute("Far Away", true)
+	same(s.link.game.hushed[-1], [90, true], "a voice on the radio is muted too")
+	s.link.on_event({"type": "OnAir", "who": 91, "name": "Far Away"})
+	same(s.link.game.hushed[-1], [91, true], "and when they come back under another number")
+	s.link.mute("Far Away", false)
 	s.link.mute("Teo", true)
 	s.link._on_ended("")
 	same(s.state.muted, [], "mutes last until the game ends")

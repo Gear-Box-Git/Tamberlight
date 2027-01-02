@@ -269,7 +269,7 @@ impl<S: Storage> Game<S> {
         if self.prizes.contains_key(&ship) {
             return;
         }
-        let Some((owner, lent)) = self.ships.get(&ship).map(|s| (s.owner, s.lent)) else { return };
+        let Some((owner, lent)) = self.ships.get(&ship).map(|s| (self.payer(s), s.lent)) else { return };
         self.bring_home(ship);
         if !lent {
             if let Err(e) = self.charge(owner, TxId(rand::random()), combat::RESCUE, Vec::new()) {
@@ -332,7 +332,7 @@ impl<S: Storage> Game<S> {
     fn wrong(&mut self, by: EntityId, on: EntityId, blow: Blow, tag: Option<u64>) {
         let Some(from) = self.ships.get(&by) else { return };
         let from = from.pilot.unwrap_or(from.owner);
-        let theirs = self.ships.get(&on).filter(|_| !self.prizes.contains_key(&on)).map(|s| (s.pilot.unwrap_or(s.owner), s.state.pose));
+        let theirs = self.ships.get(&on).filter(|_| !self.prizes.contains_key(&on)).and_then(|s| Some((self.who_flies(on)?, s.state.pose)));
         let (Some(combat), Some(fight)) = (&self.combat, &self.fight) else { return };
         let (victim, at) = match theirs {
             // An outlaw aboard makes her fair game, whoever flies her.

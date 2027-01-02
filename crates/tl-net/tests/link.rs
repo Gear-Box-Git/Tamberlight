@@ -315,9 +315,10 @@ fn speech_goes_only_to_those_who_may_hear_it() {
     assert_eq!(server.speaking(), (vec![], false));
     say(&clients[0]);
     // The first of it waits until the game has said who hears it.
-    until("someone new speaking", || (server.speaking() == (vec![accounts[0]], true)).then_some(()));
+    until("someone new speaking", || (server.speaking() == (vec![voice::Talking { who: accounts[0], over: voice::Over::NEAR }], true)).then_some(()));
     assert!(clients[1].poll_voice().is_none());
-    server.set_hearing([(accounts[0], (EntityId(40), vec![accounts[1]]))].into());
+    let near = voice::Over::NEAR;
+    server.set_hearing([(accounts[0], voice::Hearing { from: EntityId(40), over: near, to: vec![(accounts[1], Channel::Nearby)] })].into());
     assert!(!server.speaking().1);
     for _ in 0..2 {
         assert_eq!(until("speech", || clients[1].poll_voice()).from, EntityId(40));
@@ -327,6 +328,19 @@ fn speech_goes_only_to_those_who_may_hear_it() {
     say(&clients[1]);
     std::thread::sleep(Duration::from_millis(100));
     assert!(clients.iter_mut().all(|c| c.poll_voice().is_none()));
+    // On another channel nobody hears it until the game has said who does, and then only they.
+    let party = voice::Over::only(Channel::Party);
+    let mut by_radio = |c: &Client| mic.push(&[0.1; voice::FRAME]).iter().for_each(|s| c.say_over(s, party));
+    by_radio(&clients[0]);
+    until("a change of channel", || (server.speaking().0.contains(&voice::Talking { who: accounts[0], over: party }) && server.speaking().1).then_some(()));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(clients.iter_mut().all(|c| c.poll_voice().is_none()));
+    server.set_hearing([(accounts[0], voice::Hearing { from: EntityId(40), over: party, to: vec![(accounts[2], Channel::Party)] })].into());
+    let heard = until("the radio", || clients[2].poll_voice());
+    assert_eq!((heard.from, heard.on), (EntityId(40), Channel::Party));
+    assert!(clients[1].poll_voice().is_none());
+    server.set_hearing([(accounts[0], voice::Hearing { from: EntityId(40), over: near, to: vec![(accounts[1], Channel::Nearby)] })].into());
+    let mut say = |c: &Client| mic.push(&[0.1; voice::FRAME]).iter().for_each(|s| c.say_aloud(s));
     // Far too much at once is thinned out, and nobody is thrown off for it.
     for _ in 0..300 {
         say(&clients[0]);

@@ -235,7 +235,7 @@ func test_cancel_in_chat_closes_chat_and_chooses_who_hears() -> void:
 	ui.hud.chat.open()
 	await frames(3)
 	await _choose(ui, "extra", "pad")
-	same(ui.hud.chat.channel, 1, "the party")
+	same(ui.hud.chat.channel, "Party", "the party")
 	same(ui.keyboard._title.text, "To party", "said above the words")
 	await _press(JOY_BUTTON_B)
 	check(not ui.hud.chat.visible and not ui.keyboard.is_open(), "B closes both")

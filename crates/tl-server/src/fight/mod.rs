@@ -143,6 +143,8 @@ pub struct Here<'a, 'w> {
     pub ties: &'a dyn Fn(AccountId, AccountId) -> law::Ties,
     /// Workshops, where they are switched on.
     pub making: Option<&'a crate::make::Making>,
+    /// For the bases of companies.
+    pub firms: crate::bases::Firms<'a>,
 }
 
 impl Here<'_, '_> {
@@ -297,7 +299,7 @@ fn sees(around: &Around, from: &FootState, to: &FootState) -> Option<f64> {
     [to.height * 0.61, to.height - 0.15].into_iter().find(clear)
 }
 
-fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
+pub(crate) fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
     sees(around, from, to).is_some()
 }
 

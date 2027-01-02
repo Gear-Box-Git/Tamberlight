@@ -257,6 +257,21 @@ fn a_company_has_one_bank_for_all_copies() {
     assert_eq!((has(&c, 4), c.game(B).unwrap().credits(who(4))), (four + 700, four + 700), "where they are");
     assert_eq!(has(&c, 0), none - 500);
     assert_eq!(money(&disks, &c), all);
+    // What they write to the company goes everywhere. An open channel is each copy's own.
+    c.take_out();
+    c.request(who(4), TxId(9), Action::Say { channel: Channel::Company, text: "All paid".into() }).unwrap();
+    let said = c.take_out();
+    let abroad = ToClient::Event(GameEvent::Social(SocialNews::FirmSaid { by: "P4".into(), text: "All paid".into() }));
+    assert!(said.contains(&(who(0), abroad)), "P0 is in the other copy: {said:?}");
+    let here = said.iter().any(|(a, m)| *a == who(3) && matches!(m, ToClient::Event(GameEvent::Said { channel: Channel::Company, .. })));
+    assert!(here, "P3 is in the same one: {said:?}");
+    for (n, tx) in [(0, 10), (4, 11)] {
+        c.request(who(n), TxId(tx), Action::Tune { to: Some(4) }).unwrap();
+    }
+    c.take_out();
+    c.request(who(4), TxId(12), Action::Say { channel: Channel::Radio(4), text: "Anyone?".into() }).unwrap();
+    let to: Vec<_> = c.take_out().into_iter().filter(|(_, m)| matches!(m, ToClient::Event(GameEvent::Said { .. } | GameEvent::Social(_)))).map(|(a, _)| a).collect();
+    assert_eq!(to, [who(4)], "only the one who wrote it");
 }
 
 #[test]

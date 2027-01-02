@@ -572,6 +572,7 @@ class Row:
 				_bar.value = inverse_lerp(extra[0], extra[1], v)
 				if extra[3] == "%": show_value(UiWords.percent(v))
 				elif key == "fps_cap" and v == 0.0: show_value("No limit")
+				elif key == "radio_number": show_value(str(roundi(v)) if v > 0.0 else "Off")
 				else: show_value("%d%s%s" % [roundi(v), "" if extra[3] == "°" else " ", extra[3]])
 
 	func show_value(text: String) -> void:

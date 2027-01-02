@@ -43,8 +43,13 @@ static func sets_power(s: Dictionary) -> bool:
 	return s.get("role") == "Pilot" and not s.get("engineer", false)
 
 
+## A raider, or a ship that a war between companies lets you fire on.
+static func is_foe(c: Dictionary) -> bool:
+	return c["raider"] or c.get("foe", false)
+
+
 static func hostile(s: Dictionary) -> Array:
-	return s["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] == "Working")
+	return s["contacts"].filter(func(c: Dictionary) -> bool: return is_foe(c) and c["status"] == "Working")
 
 
 func _draw() -> void:
@@ -167,18 +172,19 @@ static func clamp_words(s: Dictionary) -> String:
 	return ". Passing at %d m/s, %s%d to clamp on" % [roundi(drift), "come nearer and slow to " if s["clamp"] == "far" else "slow to ", roundi(s["clamp_slow"])]
 
 
-## Raiders and outlaws wear a chevron and brackets, others a plain diamond, so that shape says who is who.
+## Raiders, outlaws and enemies in a war wear a chevron and brackets, others a plain diamond, so that shape says who is who.
 func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var chosen: bool = c["id"] == _s["target"]
 	var there: Vector3 = c["position"]
 	var gone: bool = c["status"] != "Working"
-	var foe: bool = c["raider"] or c.get("wanted", false)
+	var foe: bool = is_foe(c) or c.get("wanted", false)
 	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if foe else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
 	if c["status"] == "Disabled": words += "  dead in space" + (clamp_words(_s) if chosen and c["far"] < 2000.0 else "")
 	elif c.get("running", false): words += "  running"
 	elif c.get("wanted", false): words += "  wanted"
 	elif c.get("patrol", false): words += "  patrol"
+	if c.get("foe", false): words += "  enemy"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
 		if chosen or (foe and not gone):

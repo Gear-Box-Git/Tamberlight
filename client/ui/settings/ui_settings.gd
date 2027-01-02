@@ -47,6 +47,11 @@ const SPEC := {
 	"vol_speech": ["Sound", "Characters", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_music": ["Sound", "Music", 0.7, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_voice": ["Sound", "Other players", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],
+	"vol_radio": ["Sound", "Other players by radio", 1.0, "range", [0.0, 1.0, 0.05, "%"], "On top of the one above."],
+	"radio_mute": ["Sound", "Silence the radio", false, "switch", null, "Nobody's voice comes over the radio. What they type still shows."],
+	"radio_channel": ["Sound", "Talk by radio to", "party", "choice", {"party": "Your party", "company": "Your company", "open": "An open channel"}, "Hold the radio key to talk. They hear you however far off they are, and people beside you do not, unless you hold the other key too."],
+	"radio_number": ["Sound", "Open channel", 0.0, "range", [0.0, 999.0, 1.0, ""], "You hear everybody who is on the same number, and they hear you. Zero switches it off."],
+	"write_speech": ["Sound", "Write down what I say", false, "switch", null, "Whoever hears you can also read you. Your own computer does it, in English only, and sends no sound anywhere for it. Uses 150 MB of memory."],
 	"voice_mode": ["Sound", "Your microphone", "push", "choice", {"off": "Off", "push": "Hold to talk", "open": "Always on"}, "People near you hear you. Walls and helmets muffle it."],
 
 	"window": ["Picture", "Window", "borderless", "choice", {"window": "Window", "borderless": "Borderless", "full": "Full screen"}, ""],

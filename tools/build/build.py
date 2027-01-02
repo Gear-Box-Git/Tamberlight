@@ -23,6 +23,7 @@ import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import speech_model
 from touches import tell
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -363,6 +364,11 @@ def main():
     a = p.parse_args()
     library(a.release or a.export, ["-p", "tl-update"] if a.export else [])
     g = godot()
+    if a.run:
+        try:
+            speech_model.fetch()
+        except OSError as e:
+            print("no model for writing down speech, so that setting does nothing:", e)
     if a.templates:
         templates()
     # Godot crashes if it first meets the Rust library half way through an import, so list it beforehand.
@@ -510,6 +516,7 @@ def main():
             for made in (setup, setup.parent / "tl-release", out / server, *out.glob("*.so")):
                 needs_common_linux(made)
         shutil.copytree(ROOT / "data", out / "data")
+        shutil.copytree(speech_model.fetch(), out / "speech")
         shutil.copy2(ROOT / "tools/build/how_to_play.txt", out / "HOW TO PLAY.txt")
         commit = subprocess.check_output(["git", "log", "-1", "--format=%cs %h"], cwd=ROOT, text=True).strip()
         (out / "version.txt").write_text(commit + "\n")

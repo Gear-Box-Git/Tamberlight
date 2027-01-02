@@ -71,6 +71,33 @@ fn stored(g: &mut Play, who: AccountId) {
     assert!(g.store_ship(ship, CORRIN));
 }
 
+/// It was hurt again by its old dents on every tick in there, until it was a wreck.
+#[test]
+fn a_damaged_ship_gets_no_worse_in_the_store() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    to_hall(&mut g, ANN, 0);
+    let ship = item(&g, ANN);
+    let (id, _) = g.ship(ship).unwrap();
+    g.combat_mut().unwrap().systems_mut(id).unwrap().hull *= 0.8;
+    run(&mut g, 1);
+    stored(&mut g, ANN);
+    run(&mut g, 5);
+    assert!((card(&mut g, ANN).hull - 0.8).abs() < 0.01, "{}", card(&mut g, ANN).hull);
+    g.save();
+    drop(g);
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    to_hall(&mut g, ANN, 0);
+    run(&mut g, 5);
+    let c = card(&mut g, ANN);
+    assert!((c.hull - 0.8).abs() < 0.01 && matches!(c.call, Call::Can { mend: false, .. }), "{c:?}");
+    call(&mut g, ANN, 0).unwrap();
+    run(&mut g, 8);
+    assert!((g.ship(ship).unwrap().1.hull - 0.8).abs() < 0.02);
+}
+
 #[test]
 fn a_ship_from_the_store_comes_up_for_nothing_and_the_lift_goes_to_it() {
     let disk = MemoryStorage::new();

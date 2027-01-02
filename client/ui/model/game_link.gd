@@ -6,6 +6,7 @@ extends Node
 var state: UiState
 var game: Object
 var names := {} ## EntityId -> person's name
+var callsigns := {} ## the same for those who are heard by radio, and may never have been seen
 var others := {} ## ids of people who are not players
 var heard := {} ## id -> name of everyone heard on voice, until the game ends
 ## name -> ids the game was told to mute. By name, so that it holds when they come back under a new number.
@@ -65,6 +66,7 @@ var _lines: Array = [] # what people in a story still have to say, one after ano
 var _line_left := 0.0 # seconds until the next of them
 var _held := -1 ## the ship our damper had hold of last
 var _courses := {} ## courses asked for and not answered yet: request number to how
+var _spoke := [[], 0] ## who was last written down and what they said, and when
 var _spent_on := ["", 0] ## what we asked for last that costs money, and when, in ms
 var _job_done := ["", 0] ## the job that ended last, and when
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
@@ -229,6 +231,7 @@ func _on_ended(reason: String) -> void:
 	state.take({"retrying": false, "playing": [], "look": {}, "look_known": false, "outfit": {}, "wardrobe": {}, "counter": {}})
 	_why.clear()
 	names.clear()
+	callsigns.clear()
 	others.clear()
 	heard.clear()
 	muted.clear()
@@ -516,7 +519,7 @@ func _paid_for(amount: int) -> String:
 func mute(name: String, on: bool) -> void:
 	if on:
 		muted.get_or_add(name, [])
-		for known: Dictionary in [names, heard]:
+		for known: Dictionary in [names, heard, callsigns]:
 			for id: int in known:
 				if known[id] == name and id != me:
 					_hush(id, name)
@@ -559,7 +562,12 @@ func mark_here() -> bool:
 func say(text: String, channel: Variant = "Nearby") -> void:
 	var clean := text.strip_edges().left(240)
 	if clean != "":
-		request({"type": "Say", "channel": channel, "text": clean})
+		request({"type": "Say", "channel": channel, "text": clean}, {"Busy": "Not so fast. Wait a moment before you write on the radio again.", "NotAllowed": "You are not on that channel."})
+
+
+## What to call somebody we hear or read.
+func name_of(body: int) -> String:
+	return names.get(body, callsigns.get(body, _mate(body)))
 
 
 ## Six crates sold at once are six payments but one piece of news, so those that come together are added up.
@@ -629,7 +637,16 @@ func on_event(e: Variant) -> void:
 			if k[0] == "Person":
 				names[b["id"]] = k[1]["name"]
 		"Said":
-			state.said.emit({"who": names.get(b["who"], _mate(b["who"])), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
+			var line := {"who": name_of(int(b["who"])), "text": str(b["text"]), "channel": b["channel"], "kind": "speech" if b.get("spoken", false) else "chat"}
+			# Someone who talked aloud and by radio at once is written down for both.
+			var same: bool = line["kind"] == "speech" and _spoke[0] == [line["who"], line["text"]] and Time.get_ticks_msec() - _spoke[1] < 2000
+			_spoke = [[line["who"], line["text"]], Time.get_ticks_msec()]
+			if not same:
+				state.said.emit(line)
+		"OnAir":
+			callsigns[int(b["who"])] = str(b["name"])
+			if muted.has(str(b["name"])):
+				_hush(int(b["who"]), str(b["name"]))
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
 		"EventsBegun":
@@ -680,6 +697,9 @@ func on_event(e: Variant) -> void:
 		"Loan":
 			var words := UiWords.loan(b["value"])
 			state.notice.emit(words[0], words[1])
+		"War": # {"type": "Told", ...}
+			var words := UiWarWords.told(b["value"])
+			state.notice.emit(words[0], words[1])
 		"Look":
 			if int(b.get("who", -2)) == you and b.get("look") is Dictionary:
 				state.take({"look": b["look"], "look_known": true})
@@ -690,6 +710,8 @@ func on_event(e: Variant) -> void:
 			state.take({"wardrobe": {"owned": b["owned"], "rows": b["rows"]}})
 		"CrewSaid": # from another copy of the world, so there is no body to know them by
 			state.said.emit({"who": str(b["by"]), "text": str(b["text"]), "channel": "Party", "kind": "chat"})
+		"FirmSaid":
+			state.said.emit({"who": str(b["by"]), "text": str(b["text"]), "channel": "Company", "kind": "chat"})
 		"Called":
 			var words := UiWords.called(b["waiting"])
 			state.notice.emit(words[0], words[1])

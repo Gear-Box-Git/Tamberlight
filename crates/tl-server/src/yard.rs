@@ -140,7 +140,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Being in store mends nothing and fills no tank.
-    fn as_it_was(&mut self, item: ItemId, spec: &ShipSpec) {
+    pub(super) fn as_it_was(&mut self, item: ItemId, spec: &ShipSpec) {
         let mut saved = |kind| match self.jobs.ledger_mut().records(kind) {
             Ok(all) => all.into_iter().find(|(k, _)| *k == key(item)).map(|r| r.1),
             Err(e) => {
@@ -176,7 +176,7 @@ impl<S: Storage> Game<S> {
             (loads.first()?.0, loads.iter().map(|l| l.1).sum())
         };
         let edge = content.goods.get(good)?.crate_edge_m;
-        let out = self.ship_out(who)?;
+        let out = self.using.get(&who).copied().or_else(|| self.ship_out(who))?;
         let ship = self.ships.values().find(|s| s.item == out)?;
         let room = self.holds.get(&ship.model).map_or(0, |h| h.bays.iter().filter(|b| b.size + 1e-6 >= edge).count());
         let crates = |n: usize| if n == 1 { "1 crate".into() } else { format!("{n} crates") };

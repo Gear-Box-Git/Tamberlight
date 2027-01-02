@@ -13,6 +13,7 @@ import argparse, itertools, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import speech_model
 from touches import tell
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,6 +95,8 @@ def main():
         lost = {f.stem for f in ROOT.glob("tests/*.rs")} - listed
         if lost:
             sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
+    if any(t[0] == "tl-speech" for t in todo):
+        speech_model.fetch()
     failed, passed = [], 0
     # Those of the server take longest, and most faults show in the others.
     together = sorted((t for t in todo if t[:2] not in ALONE), key=lambda t: t[0] == "tl-server")

@@ -26,7 +26,7 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_radio", "hud_wick", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]

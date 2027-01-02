@@ -118,11 +118,11 @@ impl Residents {
         std::mem::take(&mut self.changed).then(|| RecordChange::put(KIND_RESIDENTS, KEY, serde_json::to_vec(&saved()).expect("plain data")))
     }
 
-    /// Everyone at a place as they will feel after some news, and the record of it. Save that, then
+    /// Everyone at these places as they will feel after some news, and the record of it. Save that, then
     /// [`adopt`](Self::adopt) them.
-    pub fn cheered(&self, place: &str, by: i32) -> (Population, RecordChange) {
+    pub fn cheered(&self, places: &[String], by: i32) -> (Population, RecordChange) {
         let mut people = self.people.clone();
-        people.cheer(&self.setting, place, by);
+        places.iter().for_each(|p| people.cheer(&self.setting, p, by));
         let saved = Saved { day: self.day, people: people.save(&self.setting) };
         (people, RecordChange::put(KIND_RESIDENTS, KEY, serde_json::to_vec(&saved).expect("plain data")))
     }

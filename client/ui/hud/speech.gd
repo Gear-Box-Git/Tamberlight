@@ -68,11 +68,11 @@ func add(line: Dictionary) -> void:
 		r.add_text("[%s]" % line["text"])
 	else:
 		if who != "":
-			var chan := UiGameLink.variant(line.get("channel", ""))[0] as String
+			var chan := UiRadio.words(line.get("channel", ""))
 			r.push_bold()
 			r.add_text(who)
 			r.pop()
-			r.add_text(" (party)  " if chan == "Party" else "  ")
+			r.add_text("  " if chan in ["", "nearby"] else " (%s)  " % chan)
 		r.add_text(str(line["text"]))
 	add_child(r)
 	# Speech wins: sounds make way for it and for each other, the one longest unheard first.

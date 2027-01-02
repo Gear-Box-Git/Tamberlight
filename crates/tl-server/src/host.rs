@@ -239,10 +239,11 @@ impl Host {
         let (speaking, new) = self.net.speaking();
         if new || tick.0.is_multiple_of(HEARING_EVERY) {
             let mut hearing = HashMap::new();
-            for (_, game) in self.games.games() {
-                let here: Vec<_> = speaking.iter().copied().filter(|a| game.has(*a)).collect();
-                hearing.extend(game.hearing(&here));
+            for game in self.games.games_mut() {
+                let here: Vec<_> = speaking.iter().copied().filter(|t| game.has(t.who)).collect();
+                hearing.extend(game.on_air(&here));
             }
+            self.deliver(); // names, before the voices that they belong to
             self.net.set_hearing(hearing);
         }
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {

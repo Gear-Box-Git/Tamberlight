@@ -1,6 +1,6 @@
 //! Friends, parties and companies, as they cross the network.
 
-use crate::{EntityId, Pose};
+use crate::{calls::ShipAt, war::{WarAsk, WarNews}, EntityId, ItemId, Pose};
 use serde::{Deserialize, Serialize};
 
 /// A player, in the way other players are told of them. Not their account, which stays on the server.
@@ -58,6 +58,10 @@ pub enum SocialAsk {
     PayIn(i64),
     PayOut { to: Who, amount: i64 },
     Disband,
+    /// The paint scheme that the company's ships can wear, or none.
+    SetPaint(Option<String>),
+    /// Which of the company's bases is its station, by [`CompanyBase::id`], or none.
+    SetStation(Option<u64>),
 
     /// As a new player: whether you would like someone to show you round.
     AskMentor(bool),
@@ -70,6 +74,8 @@ pub enum SocialAsk {
     /// Puts on a look you earned for teaching, instead of any other of its kind, or takes it off. The kind is
     /// the first word of its key: `patch`, `paint` or `jacket`.
     WearLook { look: String, on: bool },
+    /// Wars between companies.
+    War(WarAsk),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -88,11 +94,14 @@ pub enum SocialNews {
     Loan(LoanNews),
     /// Somebody of the party in another copy of the world says something.
     CrewSaid { by: String, text: String },
+    /// The same for somebody of the company.
+    FirmSaid { by: String, text: String },
     /// To the leader who called everyone together: who cannot come yet, by name, and why.
     Called { waiting: Vec<(String, WhyNot)> },
     /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until
     /// they put on their first. Looks change nothing but how somebody looks.
     Wears { who: EntityId, looks: Vec<String> },
+    War(WarNews),
 }
 
 /// About a ship that somebody other than its owner flies.
@@ -279,6 +288,38 @@ pub struct CompanyCard {
     /// Highest first. The first is the head's.
     pub ranks: Vec<RankCard>,
     pub members: Vec<Colleague>,
+    /// Its ships, also those at stake in a war.
+    pub ships: Vec<HangarShip>,
+    /// Its bases, the station first.
+    pub bases: Vec<CompanyBase>,
+    pub paint: Option<String>,
+    /// You are in the copy of the world where its ships and bases are. In another they can only be looked at.
+    pub here: bool,
+}
+
+/// A ship that a company owns.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HangarShip {
+    pub ship: ItemId,
+    pub model: String,
+    /// `None` while it is at stake in a war, and nowhere in the world.
+    pub at: Option<ShipAt>,
+    /// 0 to 1.
+    pub hull: f32,
+    pub fuel: f32,
+    /// Somebody uses it now, and who, if you may know.
+    pub used: bool,
+    pub user: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompanyBase {
+    pub id: u64,
+    pub name: String,
+    /// The moon it stands on.
+    pub body: u16,
+    /// The company calls this one its station.
+    pub station: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -306,12 +347,12 @@ pub enum Right {
     Ranks,
     /// Take money from the bank, up to the rank's daily limit.
     Spend,
-    /// Fly the company's ships and use its goods. The server asks before it lets someone in the seat.
+    /// Fly the company's ships, and work in its bases.
     Use,
-    /// Take ships and goods out of the company for good.
+    /// Take ships and goods out of the company for good, also goods out of its bases.
     Remove,
     Paint,
-    /// Manage the company's station.
+    /// Claim bases for the company, build there, and give them up. Say which is its station.
     Station,
     /// Offer, sign and give up wars.
     War,

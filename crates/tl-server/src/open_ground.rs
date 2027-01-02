@@ -96,7 +96,7 @@ impl<S: Storage> Game<S> {
         let home = pilot.zip(homes).and_then(|(who, h)| {
             let over = here.pos.normalize();
             let far = |b: &tl_bases::Base| over.angle_between(b.spot.turn() * DVec3::Y) * radius;
-            let mut all: Vec<_> = h.homes_of(who, moon).map(|(base, b)| (self.ships[&id].bound != Some(base), far(b), b)).filter(|(other, far, _)| !other || *far < HOME_REACH).collect();
+            let mut all: Vec<_> = h.homes_of(self.by(who), moon).map(|(base, b)| (self.ships[&id].bound != Some(base), far(b), b)).filter(|(other, far, _)| !other || *far < HOME_REACH).collect();
             all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
             all.first().map(|(_, _, b)| (h, *b))
         });
@@ -152,11 +152,11 @@ impl<S: Storage> Game<S> {
                 continue;
             }
             let on = |b: &tl_bases::Base| homes.pads(b).iter().any(|(at, _, fills)| *fills && at.distance(s.state.pose.pos) < ON_PAD);
-            due.extend(homes.homes_of(who, moon).find(|(_, b)| on(b)).map(|(base, _)| (*id, who, base, empty)));
+            due.extend(homes.homes_of(self.by(who), moon).find(|(_, b)| on(b)).map(|(base, _)| (*id, who, base, empty)));
         }
         for (id, who, base, empty) in due {
             let now = self.making.as_ref().map_or(0, |m| m.minute(self.tick));
-            let Some((kg, share)) = self.making.as_ref().and_then(|m| m.pad_fuel(&self.jobs, now, who, base, empty)) else { continue };
+            let Some((kg, share)) = self.making.as_ref().and_then(|m| m.pad_fuel(&self.jobs, now, self.by(who), base, empty)) else { continue };
             let Some(s) = self.ships.get_mut(&id) else { continue };
             let (had, tank) = (s.state.fuel, self.specs[&s.model].fuel_capacity);
             s.state.fuel = (had + share * tank).min(tank);

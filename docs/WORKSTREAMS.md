@@ -29,6 +29,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **U. Ground vehicles** | `crates/tl-sim/src/rover.rs`, `crates/tl-server/src/rovers.rs`, `crates/tl-client/src/rovers.rs`, `data/vehicles`, `art/vehicles`, `client/vehicles` |
 | **Q. Look** | `client/look`, `tools/look` |
 | **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
+| **U. Speech written down** | `crates/tl-speech` (stands alone), `tools/build/speech_model.py` |
 | **T. Installing and updating** | `crates/tl-update`, `.cargo` |
 | **S. Crews and ship combat** | `crates/tl-combat`, `crates/tl-server/src/combat.rs`, `crates/tl-client/src/combat.rs`, `client/combat`, `data/combat`, `art/audio/gen_combat.py` |
 
@@ -62,6 +63,7 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 7. `tl-server`, `tl-client`, `tl-bots`
 
 `tl-update` stands alone: it uses none of ours, and none of ours uses it.
+`tl-speech` uses none of ours either. Only `tl-client` uses it.
 
 ## Rules
 

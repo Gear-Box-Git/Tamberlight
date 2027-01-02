@@ -5,9 +5,13 @@
 //! what they may know: names of the people they deal with, but whether someone is online only to
 //! friends, the party and the company, never to someone they blocked, and where they are only to the party.
 
+/// Wars between companies. It needs the private parts of `Circles`.
+#[path = "wars.rs"]
+pub mod wars;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::fight::law::Ties;
-use tl_core::{msg::Refusal, social::*, AccountId, EntityId, FrameId, Pose, TxId};
+use tl_core::{msg::Refusal, social::*, war::WarAsk, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_jobs::{CrewMember, JobError, Jobs};
 use tl_ledger::{derive_id, Storage};
 use tl_social::{company_account, Ctx, Marker, Notice, Rank, Rules, Social, SocialError};
@@ -61,6 +65,8 @@ pub struct Abroad {
     pub rides_with: Option<(AccountId, bool)>,
     /// Too new to give things away.
     pub new: bool,
+    /// The place they stand at, alive, that a war is fought over.
+    pub holds: Option<String>,
 }
 
 /// Whether someone is new, wherever their property is.
@@ -101,6 +107,7 @@ pub struct Circles {
     out: Vec<(AccountId, SocialNews)>,
     /// For everyone who can see this person.
     seen: Vec<(EntityId, SocialNews)>,
+    wars: wars::Wars,
 }
 
 fn who(account: AccountId) -> Who {
@@ -133,6 +140,7 @@ impl Circles {
         social.take_notices();
         let known = social.people().map(|a| (who(a), a)).collect();
         Ok(Self {
+            wars: wars::Wars::new(&social, now),
             social,
             known,
             dirty: BTreeSet::new(),
@@ -206,6 +214,11 @@ impl Circles {
         (own, others.into_iter().filter(|m| town.body(m.0).is_some()).map(|(who, weight)| CrewMember { who, weight }).collect())
     }
 
+    /// Something on the page of this person's company is different now.
+    pub fn card_changed(&mut self, member: AccountId) {
+        self.changed.extend(self.social.company_of(member).map(|c| c.0));
+    }
+
     /// Someone connected, or came back.
     pub fn joined<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId) -> Result<(), SocialError> {
         self.known.insert(who(me), me);
@@ -221,6 +234,7 @@ impl Circles {
         self.sort_notices(town, ctx.now);
         self.dirty.remove(&me);
         self.show(town, me, ctx.now);
+        self.war_greeting(jobs, town, me, ctx.now);
         named
     }
 
@@ -260,7 +274,7 @@ impl Circles {
 
     /// Whether an ask leaves something in the save, and so has to be limited.
     pub fn saves(ask: &SocialAsk) -> bool {
-        !matches!(ask, SocialAsk::ShowCompany | SocialAsk::Reunite)
+        !matches!(ask, SocialAsk::ShowCompany | SocialAsk::Reunite | SocialAsk::War(WarAsk::List { .. }))
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId, ask: SocialAsk) -> Result<(), SocialError> {
@@ -292,6 +306,9 @@ impl Circles {
             self.called(me)?;
             self.out.push((me, SocialNews::Called { waiting: Vec::new() }));
             return Ok(());
+        }
+        if let SocialAsk::War(WarAsk::List { find }) = &ask {
+            return self.list_wars(jobs, town, me, ctx.now, find);
         }
         // One that already worked must not be answered with what is true now.
         self.social.ready(jobs.ledger_mut())?;
@@ -331,9 +348,12 @@ impl Circles {
         };
         // Found first, because the rules cannot be read while they change.
         let whom = match &ask {
-            SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) => Some(find(w.clone())?),
+            SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) | SocialAsk::War(WarAsk::AskAlly { whom: w, .. }) => Some(find(w.clone())?),
             _ => None,
         };
+        if let SocialAsk::War(ask) = ask {
+            return self.war_ask(jobs, town, ctx, me, whom, ask);
+        }
         let them = || whom.ok_or(Refusal::Gone);
         // Whether they can see if this one is online: friends, the party, and a company whose list shows it.
         let friends: BTreeSet<AccountId> = whom.iter().copied().filter(|a| {
@@ -351,7 +371,7 @@ impl Circles {
         };
         let s = &mut self.social;
         match ask {
-            SocialAsk::ShowCompany | SocialAsk::PayIn(_) | SocialAsk::Reunite => unreachable!("done above"),
+            SocialAsk::ShowCompany | SocialAsk::PayIn(_) | SocialAsk::Reunite | SocialAsk::War(_) => unreachable!("done above"),
             SocialAsk::Befriend(_) => s.befriend(l, ctx, me, them()?),
             SocialAsk::Unfriend(w) => s.unfriend(l, ctx, me, known(w)?),
             SocialAsk::Block { yes, .. } => s.block(l, ctx, me, them()?, yes),
@@ -401,6 +421,8 @@ impl Circles {
             }
             SocialAsk::PayOut { to, amount } => s.withdraw(l, ctx, me, known(to)?, amount),
             SocialAsk::Disband => s.disband(l, ctx, me),
+            SocialAsk::SetPaint(paint) => s.set_paint(l, ctx, me, paint),
+            SocialAsk::SetStation(base) => s.set_station(l, ctx, me, base.map(|b| b.to_string())),
 
             SocialAsk::AskMentor(yes) => s.ask_for_mentor(l, ctx, me, yes),
             SocialAsk::Teach(yes) => s.offer_to_teach(l, ctx, me, yes),
@@ -590,14 +612,16 @@ impl Circles {
                         }
                     }
                 }
-                Notice::CompanyChanged { company } => drop(self.changed.insert(company)),
+                Notice::CompanyChanged { company } => self.company_changed(company),
                 Notice::Reloaded => {
+                    self.wars_reloaded();
                     self.dirty.extend(town.online());
                     town.online().into_iter().for_each(|a| self.show_looks(town, a));
                     self.changed.extend(town.online().into_iter().filter_map(|a| Some(self.social.company_of(a)?.0)));
                 }
-                // Not joined to the server yet.
-                Notice::WarChanged { .. } | Notice::WarOver { .. } | Notice::ItemMoved { .. } => {}
+                Notice::WarChanged { war } => self.war_changed(war),
+                Notice::WarOver { war, winner } => self.war_over(war, winner),
+                Notice::ItemMoved { item } => self.wars.moved(item),
                 Notice::LookEarned { to, look } => {
                     self.dirty.insert(to);
                     self.out.push((to, SocialNews::Lesson(LessonNews::Earned { look })));
@@ -718,6 +742,11 @@ impl Circles {
             bank: jobs.ledger().credits(company_account(id)),
             ranks: x.ranks.iter().map(|r| RankCard { name: r.name.clone(), may: r.may.iter().copied().collect(), daily: r.daily }).collect(),
             members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.is_on(*a) && !self.social.blocked(me, *a) }).collect(),
+            // The game adds these, which stand in the world.
+            ships: Vec::new(),
+            bases: Vec::new(),
+            paint: x.paint.clone(),
+            here: true,
         })
     }
 }

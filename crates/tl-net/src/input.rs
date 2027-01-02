@@ -118,7 +118,7 @@ pub fn check_action(action: &Action) -> bool {
             pose.pos.is_finite() && pose.pos.abs().max_element() < 1.0e13 && pose.rot.is_finite() && (pose.rot.length_squared() - 1.0).abs() < 1.0e-3
         }
         Action::Social(SocialAsk::Mark(Some(m))) => m.at.pos.is_finite() && m.at.rot.is_finite(),
-        Action::Make(MakeAsk::Survey { heading }) => heading.is_finite(),
+        Action::Make(MakeAsk::Survey { heading, company: _ }) => heading.is_finite(),
         _ => true,
     };
     numbers && sizes_ok(action)

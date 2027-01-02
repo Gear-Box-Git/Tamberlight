@@ -489,7 +489,7 @@ func test_old_stick_buttons_that_the_hat_presses_are_given_up() -> void:
 	for id: String in UiActions.ALL:
 		var p := UiBindings.parse(UiActions.default_for(id, "stick"))
 		for input: String in [p["hold"], p["input"]]:
-			if input.begins_with("b") and not id in ["test_menu", "report"]:
+			if input.begins_with("b") and not id in ["test_menu", "report", "radio_pick"]: # the radio channel is in the settings too
 				check(int(input.substr(1)) <= 10, "%s needs more than eleven buttons and a hat: %s" % [id, input])
 	check(UiBindings.parse("stick:b12").is_empty(), "button 13 is the hat")
 	var f := ConfigFile.new()

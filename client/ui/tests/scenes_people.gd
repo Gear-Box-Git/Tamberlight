@@ -36,6 +36,14 @@ static func people_company(root: Node) -> void:
 	_open(root, UiPeopleScreen.COMPANY, "own")
 
 
+static func people_hangar(root: Node) -> void:
+	_open(root, UiPeopleScreen.HANGAR, "ship:602")
+
+
+static func people_near(root: Node) -> void:
+	_open(root, UiPeopleScreen.NEAR, "near:14")
+
+
 static func people_lessons(root: Node) -> void:
 	_open(root, UiPeopleScreen.LESSONS, "own")
 

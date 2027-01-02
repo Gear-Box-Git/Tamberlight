@@ -40,6 +40,7 @@ var objective := {}
 ## What can be done right now: [{"action": id, "text", "hold": bool, "off": reason or ""}]
 var prompts: Array = []
 var talking: Array = [] ## names of people speaking on voice now
+var talking_on := {} ## for those of them on the radio: name to the channel in words
 var mic_live := false
 
 ## 0..1 where null means unknown.

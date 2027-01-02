@@ -1,6 +1,6 @@
 class_name UiShipsScreen
 extends UiDealScreen
-## Your ships: where each one is, and having one brought to the port you are at. The server flies it
+## Your ships and those of your company: where each one is, and having one brought to the port you are at. The server flies it
 ## in and sets the price; this only shows and asks.
 
 const LOOK_S := 4.0 ## how often to ask again while one is on its way
@@ -10,6 +10,8 @@ const WHY_NOT := {
 	"TooLarge": "Nothing here is big enough for it.",
 	"Aboard": "Someone is aboard. It can come once they are out.",
 	"Full": "There is no hangar or pad free here. Try again in a little while.",
+	"InUse": "Somebody else in your company uses it now.",
+	"Loaded": "Somebody else's crates are aboard, and it is not at a port where they could be put down.",
 }
 const TITLES := {"stoat_crew": "Crew Stoat"}
 
@@ -54,7 +56,7 @@ func explain(words: String) -> String:
 		"TooFar": return WHY_NOT["NoPort"]
 		"NoSpace": return WHY_NOT["Full"]
 		"Busy": return "It cannot be done now. Look again."
-		"Gone": return "That ship is not yours any more."
+		"Gone": return "That ship is not yours any more, or your company does not let you fly it."
 	return words
 
 
@@ -79,8 +81,19 @@ func fill_lists() -> void:
 		chosen = str(ships()[0]["ship"])
 	for s: Dictionary in ships():
 		var key := str(s["ship"])
-		list_row(key, title_of(s["model"]), line_of(s, state.fleet.get("port")), [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
+		list_row(key, title_of(s["model"]), firm_line(s) + line_of(s, state.fleet.get("port")), [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
 			func() -> void: chosen = key)
+
+
+## The `NoCall` of a ship that cannot be called, or "".
+static func not_why(s: Dictionary) -> String:
+	var call := UiGameLink.variant(s["call"])
+	return "" if call[0] != "Not" else str(call[1]["value"] if call[1] is Dictionary else call[1])
+
+
+## Whose it is, before the line on where it is, for a ship of the company.
+static func firm_line(s: Dictionary) -> String:
+	return "%s. " % s["company"]["name"] if s.get("company") != null else ""
 
 
 ## One line on where a ship is or what it is doing, from a tl_core ShipCard.
@@ -105,9 +118,16 @@ func _ship(s: Dictionary) -> void:
 	var at := where(s["at"], port)
 	_detail.add_child(UiKit.fact("Where", at))
 	_detail.add_child(UiKit.fact("Crates aboard", str(int(s["crates"]))))
+	var firm: Variant = s.get("company")
+	if firm != null:
+		_detail.add_child(UiKit.fact("Belongs to", firm["name"]))
+		_detail.add_child(UiKit.fact("Now", "You use it" if firm["yours"] else "%s uses it" % firm["user"] if firm["user"] != null else "Somebody uses it" if not_why(s) == "InUse" else "Free"))
 	var call := UiGameLink.variant(s["call"])
 	var it: Variant = call[1]
 	match call[0]:
+		"Can" when int(it["seconds"]) == 0:
+			_detail.add_child(UiKit.wrapped("It stands at this port and nobody uses it. You pay for its fuel and repairs while you fly it. Crates that others left in it are put down here for them.", "Body"))
+			foot_button("Take it over", func() -> void: ask({"type": "Call", "ship": s["ship"], "at_most": 0}))
 		"Can":
 			var fee := int(it["fee"])
 			var below: bool = at == "In the store here"
@@ -139,10 +159,12 @@ func _ship(s: Dictionary) -> void:
 		"Landing":
 			_detail.add_child(UiKit.wrapped("It is coming in to land now. Keep clear of the pad.", "Body"))
 		"Not":
-			var why := str(it["value"] if it is Dictionary else it)
+			var why := not_why(s)
 			_detail.add_child(UiKit.wrapped(WHY_NOT.get(why, ""), "Body"))
 			if why == "Here" and not pump.is_empty() and float(s["fuel"]) < 0.995:
 				foot_button("Fill its tank, up to 200 credits", _fill)
+	if firm != null and firm["put_away"]:
+		foot_button("Put it away for the others", func() -> void: ask({"type": "PutAway", "ship": s["ship"]}))
 
 
 func _fill() -> void:

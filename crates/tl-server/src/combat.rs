@@ -46,7 +46,8 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn ship_name(&self, s: &Ship) -> String {
         let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
-        self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
+        let owner = self.people.get(&s.owner).map(|p| &p.name).or_else(|| self.firm_of(s).map(|(_, x)| &x.name));
+        owner.map_or(model.into(), |name| format!("{name}'s {model}"))
     }
 
     /// Whoever sits in a ship may be working a gun in it, whether or not they fly.
@@ -355,7 +356,7 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    fn act_on(&mut self, what: Happened) {
+    pub(super) fn act_on(&mut self, what: Happened) {
         self.hired_news(&what);
         if let Happened::Struck { by, victim, .. } = &what {
             self.in_trouble([*by, *victim]);
@@ -369,14 +370,19 @@ impl<S: Storage> Game<S> {
         if let Happened::Struck { victim, .. } = &what {
             self.damper_struck(*victim);
         }
+        self.war_news(&what);
         match what {
-            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
-                let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
+            Happened::Beaten { bounty, by, tag, .. } | Happened::Away { bounty, by, tag, .. } => {
+                let mut crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
+                if crew.is_empty() {
+                    return;
+                }
+                self.beat_one(&crew, tag);
+                self.without_mentors(&mut crew, &by);
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
                     return;
                 }
-                self.beat_a_raider(&crew);
                 let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
                 if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
                     log("a bounty", e);
@@ -385,12 +391,15 @@ impl<S: Storage> Game<S> {
             Happened::Adrift { ship } => self.leave_wreck(ship),
             Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
+                let sunk = self.cargo_lost(ship);
                 let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
                 self.ship_lost(near);
-                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner).or(self.lent_to(ship))) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then(|| self.payer(s)).or(self.lent_to(ship))) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
                 self.bring_home(ship);
+                // Once she is saved as back, so that a crash in between counts nothing twice.
+                self.count_cargo(sunk);
                 let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
                     eprintln!("a rescue bill: {e:?}");

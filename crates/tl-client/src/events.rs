@@ -27,7 +27,7 @@ impl Events {
         }
     }
 
-    /// `until` is when it ends, or ended, in server time.
+    /// `until` is when it ends, or ended, in server time, and null if only people can end it.
     pub fn shown(&self) -> Value {
         let card = |c: &EventCard| json!({
             "kind": c.kind,
@@ -37,7 +37,7 @@ impl Events {
             "helps": c.helps,
             "so_far": so_far(c.counts, c.done, c.goal),
             "share": f64::from(c.done) / f64::from(c.goal.max(1)),
-            "until": self.at + f64::from(c.seconds) * if c.ended.is_some() { -1.0 } else { 1.0 },
+            "until": (c.ended.is_some() || c.seconds != u32::MAX).then(|| self.at + f64::from(c.seconds) * if c.ended.is_some() { -1.0 } else { 1.0 }),
             "over": c.ended.is_some(),
             "well": c.ended == Some(true),
         });
@@ -69,6 +69,8 @@ mod tests {
         let v = e.shown()["events"].take();
         assert_eq!((&v[0]["so_far"], &v[0]["until"], &v[0]["over"]), (&json!("2.5 of 15 tonnes"), &json!(160.0), &json!(false)));
         assert_eq!((&v[1]["until"], &v[1]["well"]), (&json!(40.0), &json!(true)));
+        e.hear(EventNews::All { events: vec![EventCard { seconds: u32::MAX, ..card(0, None) }] }, 100.0);
+        assert!(e.shown()["events"][0]["until"].is_null(), "until somebody ends it");
         let says = e.hear(EventNews::Says { who: "Vantry port".into(), text: "Hello.".into() }, 0.0).unwrap();
         assert_eq!((&says["type"], &says["who"]), (&json!("Speech"), &json!("Vantry port")));
     }

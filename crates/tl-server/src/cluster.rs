@@ -120,6 +120,9 @@ impl<S: Storage> Cluster<S> {
     pub fn game(&self, id: ShardId) -> Option<&Game<S>> {
         self.games.get(&id)
     }
+    pub fn games_mut(&mut self) -> impl Iterator<Item = &mut Game<S>> + '_ {
+        self.games.values_mut()
+    }
     pub fn game_mut(&mut self, id: ShardId) -> Option<&mut Game<S>> {
         self.games.get_mut(&id)
     }
@@ -416,6 +419,9 @@ impl<S: Storage> Cluster<S> {
                 self.look_abroad();
             }
         }
+        // The first shard keeps the score of every war.
+        let sunk: Vec<_> = self.games.iter_mut().filter(|(id, _)| **id != HUB).flat_map(|(_, g)| g.take_sunk()).collect();
+        self.games.get_mut(&HUB).into_iter().for_each(|hub| hub.hear_sunk(sunk.iter().copied()));
         self.pass_on_friends();
         if self.tick().0.is_multiple_of(SWEEP) {
             self.sweep();
