@@ -207,6 +207,8 @@ fn a_tense_town_sends_them_further_and_never_into_the_middle_of_the_belt() {
     p.charge(ANN, Crime::Piracy, "corrin", 5);
     let corrin = p.g.world.body_pose(body::CORRIN, p.g.tick()).pos;
     let far = corrin + DVec3::Y * 1.0e6;
+    // Bob is where no patrol on its round comes past him.
+    p.put(BOB, FrameId::System, p.g.world.open_belt().middle_for_test());
     p.put(ANN, FrameId::System, far);
     p.rest(2);
     p.later(600);
