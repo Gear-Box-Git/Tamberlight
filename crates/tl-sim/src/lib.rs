@@ -45,7 +45,7 @@ pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};
 pub use pads::{berths, fits, pad_fits, pad_list, pad_target, pads, Pad, Size};
 pub use scene::{scene, Built};
-pub use suit::{pressure_at, Suit};
+pub use suit::{in_storm, pressure_at, Suit};
 pub use spacewalk::Way;
 pub use ship::{coasting, ground_under, no_room_to_turn, ships_agree, step_ship};
 pub use shot::{through, Struck};

@@ -134,7 +134,7 @@ impl Deals {
                 })
             })
             .collect();
-        json!({ "place": self.place(&s.place), "tax": s.tax_bp as f64 / 10_000.0, "furnace": s.furnace, "ships": s.place == "corrin_ring", "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
+        json!({ "place": self.place(&s.place), "outpost": s.outpost.as_deref().map(|o| self.site(o)), "tax": s.tax_bp as f64 / 10_000.0, "furnace": s.furnace, "ships": s.place == "corrin_ring" && s.outpost.is_none(), "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
     }
 
     fn works(&self, w: &Works) -> Value {
@@ -255,7 +255,7 @@ mod tests {
         let mut d = deals();
         let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53] };
         let seen = SeenPrice { place: "vantry".into(), good: row.good.clone(), price: 88, stock_kg: 150_000, age: 12 };
-        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
+        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), outpost: None, minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
         let shop = &d.shown()["shop"];
         assert_eq!((&shop["place"], &shop["tax"]), (&json!("Corrin Ring"), &json!(0.02)));
         let places = shop["shelves"][0]["places"].as_array().unwrap();

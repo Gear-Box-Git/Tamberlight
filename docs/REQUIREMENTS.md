@@ -197,9 +197,9 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-007** Stations built from one shared modular kit. _Accept:_ Kit pieces validated for size, collision and pivots. (step 5; #stations)
 - [ ] **WLD-008** Harrow refinery with a walkable furnace floor. _Accept:_ Rushed batch costs and wastes more. (step 3; P06; #stations)
 - [ ] **WLD-009** Land types per moon. _Accept:_ Oru five, Sill four, Hale three as listed, each captured. (step 5; P07)
-- [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world)
+- [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world) _So far:_ three kinds that hide from scanners, drain suits and are seen coming, in `crates/tl-world/tests` and the server's. Nothing keeps light ships on the ground yet.
 - [x] **WLD-011** Four cave types: sandstone, ice, flooded, lava tube. _Accept:_ More than one exit each; largest takes the rover. (step 5; P10; brief world) _Evidence:_ `crates/tl-world/tests/cave.rs`: `a_person_can_get_from_every_mouth_to_every_other`; `crates/tl-sim/tests/rover_cave.rs`: `a_cob_drives_through_the_largest_cave`
-- [ ] **WLD-012** First Landing: one site, five wings, restorable power, doors stay open. _Accept:_ State persists for the next crew. (step 5; P11; brief world)
+- [x] **WLD-012** First Landing: one site, five wings, restorable power, doors stay open. _Accept:_ State persists for the next crew. (step 5; P11; brief world) _Evidence:_ `crates/tl-server/tests/old_power.rs`: the order of the switches, the generator and the doors, and all of it after the server starts again. `crates/tl-sim/tests/outposts.rs`: `every_old_switch_of_first_landing_can_be_reached`, `the_old_doors_of_first_landing_hold_shut_and_let_people_through_open`. On for everyone.
 - [ ] **WLD-013** Lawless Grindstone station with colour keys, timed vault, one ship exit. _Accept:_ No patrols, no tax; run completes by bots. (step 5; P12; brief world)
 - [ ] **WLD-014** About 60 outposts from ten types. _Accept:_ Mine, farm, clinic, relay, garage, fort, smuggler camp, weather post, shelter, scrapyard. (step 5; P13; brief world)
 - [ ] **WLD-015** Two depots with physical cargo in and out. _Accept:_ Player crates visibly arrive and depart. (step 5; P14)
@@ -298,10 +298,10 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 
 ## AUD: Audio, music, effects
 
-- [ ] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio)
+- [x] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio) _Evidence:_ `client/audio/tests/music_test.gd`: "is in the lists of moments", "is not marked as a loop", "music stays rare", and each moment with those beside it that have none.
 - [x] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "another ship is silent in space", "sound needs air at both ends".
-- [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio)
-- [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio)
+- [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio) _So far:_ all seven sound different to the listener in `art/audio/engine_check.py`, 176 of 176 ships and distances. No person has taken a blind test yet.
+- [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio) _So far:_ walls, lightning, ice and metal-dust storms, and fire with smoke; no one has compared them with the artifact yet.
 
 ## MON: Free to play
 
@@ -317,10 +317,10 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [x] **ANI-002** **[STEP 1]** Swim and zero-g: strokes push back, head leads. _Accept:_ Tested at all speeds and directions. (step 1; #backwards; brief quality) _Evidence:_ `crates/tl-foot/src/anim/tests.rs`: `swimmers_go_head_first_and_push_water_back`, `floating_people_lean_towards_where_they_go`.
 - [ ] **ANI-003** **[STEP 1]** Model facing checked before any animation. _Accept:_ Every body, animal, vehicle, ship passes a forward-axis test. (step 1; #backwards; brief quality)
 - [ ] **ANI-004** **[STEP 1]** Start and end poses in order. _Accept:_ Sit starts standing; door starts shut. (step 1; #backwards)
-- [ ] **ANI-005** **[STEP 1]** Event order lists per action. _Accept:_ Old magazine leaves before new enters. (step 1; #backwards)
+- [x] **ANI-005** **[STEP 1]** Event order lists per action. _Accept:_ Old magazine leaves before new enters. (step 1; #backwards) _Test:_ `old_magazine_leaves_before_the_new_one_enters` in `crates/tl-gear/tests/shooting.rs`, and what is drawn in `client/gear/tests/gun_handling_test.gd`.
 - [ ] **ANI-006** **[STEP 1]** Independent second look at clips. _Accept:_ Reviewer describes clip without label; mismatch opens an issue. (step 1; #backwards)
 - [ ] **ANI-007** **[STEP 1]** No jumps, foot sliding, missed hands or clipping. _Accept:_ Each allowed transition tested at start, middle and end. (step 1; #testing; brief quality)
-- [ ] **ANI-008** **[STEP 1]** Deliberate reverse play only when marked. _Accept:_ Unmarked negative speed fails CI. (step 1; #backwards)
+- [x] **ANI-008** **[STEP 1]** Deliberate reverse play only when marked. _Accept:_ Unmarked negative speed fails CI. (step 1; #backwards) _Test:_ `test_the_client_passes` in `tools/check/anim/test_reverse.py`, over every client script.
 
 ## QAT: Testing and quality
 

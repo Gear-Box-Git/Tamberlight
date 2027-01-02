@@ -98,6 +98,7 @@ func _ready() -> void:
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
 	hands = Hands.new(entities)
+	Game.combat.connect(hands.on_combat)
 	guns = Fight.new(ui, entities, camera)
 	add_child(guns)
 	guns.lane.land = world.get_node("Ground")

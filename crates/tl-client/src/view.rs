@@ -4,7 +4,8 @@ use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
 use tl_core::msg::EntityState;
 use tl_core::person::Stance;
-use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
+use std::f32::consts::{PI, TAU};
+use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_net::ViewClock;
 use tl_sim::tram::line;
 use tl_world::{
@@ -173,9 +174,33 @@ impl View {
         if let Some((_, own)) = self.own_steps.filter(|(who, _)| *who == id) {
             return Some(own);
         }
-        let s = self.latest(id)?;
-        let p = s.person.unwrap_or_default();
-        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch, holding: p.holding })
+        // At the moment that is drawn. The newest is a tenth of a second ahead of it, and legs would land from a jump,
+        // or sit down, while the body is still in the air or on its way.
+        let buf = self.entities.get(&id)?;
+        let next = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len());
+        let (t0, a) = &buf[next.saturating_sub(1)];
+        let p = a.person.unwrap_or_default();
+        let now = Stepping { vel: a.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch, holding: p.holding };
+        let Some((t1, b)) = buf.get(next).filter(|(_, b)| next > 0 && b.pose.frame == a.pose.frame) else { return Some(now) };
+        let k = (self.now - t0) / (t1 - t0);
+        let to = b.person.unwrap_or_default();
+        let round = (to.look_yaw - p.look_yaw + PI).rem_euclid(TAU) - PI;
+        Some(Stepping {
+            vel: a.vel.linear.lerp(b.vel.linear, k),
+            look_yaw: p.look_yaw + round * k as f32,
+            look_pitch: p.look_pitch + (to.look_pitch - p.look_pitch) * k as f32,
+            ..now
+        })
+    }
+
+    /// How fast something goes and turns at the moment that is drawn.
+    pub fn motion(&self, id: EntityId) -> Option<Velocity> {
+        let buf = self.entities.get(&id)?;
+        let next = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len());
+        let (t0, a) = &buf[next.saturating_sub(1)];
+        let Some((t1, b)) = buf.get(next).filter(|(_, b)| next > 0 && b.pose.frame == a.pose.frame) else { return Some(a.vel) };
+        let k = (self.now - t0) / (t1 - t0);
+        Some(Velocity { linear: a.vel.linear.lerp(b.vel.linear, k), angular: a.vel.angular.lerp(b.vel.angular, k) })
     }
 
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {
@@ -556,6 +581,25 @@ mod tests {
         assert!(ship.length() < 10.0);
         assert!((you - ship - DVec3::new(0.25, 1.0, -3.0)).length() < 1e-4);
         assert!(!v.centre_on(EntityId(2)));
+    }
+
+    #[test]
+    fn legs_land_when_the_body_that_is_drawn_does_and_not_before() {
+        let mut v = View::default();
+        let at = |stance: Stance, y: f64, fall: f64| {
+            let mut s = state(1, FrameId::System, DVec3::Y * y, DVec3::NEG_Y * fall);
+            s.person = Some(tl_core::person::PersonVisible { stance, ..Default::default() });
+            s
+        };
+        v.spawn(at(Stance::Fall, 1.0, 4.0), Tick(0));
+        v.update(&at(Stance::Fall, 0.5, 6.0), Tick(3));
+        v.update(&at(Stance::Stand, 0.0, 0.0), Tick(6));
+        v.now = 1.5 * TICK_DT;
+        let now = v.stepping(EntityId(1)).unwrap();
+        assert_eq!(now.stance, Stance::Fall);
+        assert!((now.vel.y + 5.0).abs() < 1e-9 && (v.motion(EntityId(1)).unwrap().linear.y + 5.0).abs() < 1e-9);
+        v.now = 6.5 * TICK_DT;
+        assert_eq!(v.stepping(EntityId(1)).unwrap().stance, Stance::Stand);
     }
 
     #[test]

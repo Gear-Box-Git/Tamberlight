@@ -110,6 +110,9 @@ Inside the ship the player is in.
 | `tool/out`, `tool/away` | hand tool leaving and entering its holster | Foot |
 | `tool/beam`, `patch`, `cutter`, `drill`, `scan`, `med` | loops, one for each head, under load | World |
 | `weather/wind`, `weather/storm`, `weather/grit` | loops, stereo: wind; a dust storm; dust on a helmet or hull | Outside |
+| `weather/snow`, `weather/filings` | loops, stereo: Sill's ice storm; Hale's metal dust ticking on a helmet or hull, faint | Outside |
+| `weather/static.1-4` | a spark of static close by, in metal dust, placed | World |
+| `weather/thunder.1-3`, `weather/thunder_far.1-3` | a bolt a few kilometres off; one so far that only the low end is left. Placed on the side it comes from, late by its distance | Outside |
 | `weather/gust.1-3` | one swell of wind over the loops, stereo | Outside |
 | `bed/cave`, `cave/drip.1-3` | stereo place bed; a drop into water, placed | World |
 | `wick/warm`, `wick/glass` | loops: the drive taking hold; the thin note left when all else is off | Ship |
@@ -162,13 +165,19 @@ Wild animals, each placed at the animal. Nothing is sampled: the voices come fro
 | `animal/hunter_call.1-3`, `hunter_growl.1-3`, `hunter_bite.1-3`, `hunter_hurt.1-3`, `hunter_down.1-2` | to the pack; to you; jaws; pain; the body falling | World |
 | `animal/giant_call.1-2`, `giant_ice.1-2` | the Sill giant, and ice falling from its back; also felt through the ground | Foot |
 
-## Bank `music` (gen_music.py)
+## Bank `music` (gen_music.py, music_themes.py)
+
+Everything plays once. When, is in the list at the top of `client/audio/music_cues.gd`. `python art/audio/gen_music.py sill maker_dray` renders only those and leaves the other files alone. Mode, metre and idea of each are at the top of the two scripts. All grow from one cell: up a step, up a fourth, down a step.
 
 | id | what |
 |---|---|
-| `music/corrin` | Corrin Ring: 60-100 s, plays once |
-| `music/oru` | Oru and Vantry: 60-100 s, plays once |
-| `music/corrin_short`, `music/oru_short` | 10-20 s endings of the same themes, for payment and return |
+| `music/corrin` | Corrin Ring: 60-100 s |
+| `music/oru` | Oru and Vantry: 60-100 s |
+| `music/sill`, `hale`, `ondra`, `grindstone`, `patience` | the other places: 40-65 s |
+| `music/corrin_short`, `oru_short`, `sill_short`, `hale_short`, `ondra_short`, `grindstone_short` | 10-20 s endings of the same themes, for payment and return |
+| `music/maker_dray`, `maker_harrow`, `maker_ostrell`, `maker_reef`, `maker_finch`, `maker_volt`, `maker_patch` | one for each ship maker: 14-25 s |
+
+A new piece is note data in `music_themes.py`. Every bar must be full, or the script stops. Sustained notes a semitone apart on a strong beat are left only where they are meant: the flat second of Grindstone, the major sevenths of Sill and Volt, the two thirds of Patch.
 
 ## Bank `voice` (gen_voice.py)
 

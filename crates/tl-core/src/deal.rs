@@ -166,6 +166,8 @@ pub struct BatchCard {
 pub struct Shop {
     /// Key in `data/market/places.ron`.
     pub place: String,
+    /// The outpost this desk is at, where that only has what `place` sends it.
+    pub outpost: Option<String>,
     /// Market minutes. Ages of prices count from here.
     pub minute: i64,
     /// Taken from what you sell, in hundredths of a percent.

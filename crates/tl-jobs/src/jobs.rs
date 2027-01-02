@@ -318,8 +318,12 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// Whether the ports this work begins and ends at are in this world.
-    fn stands(&self, d: &JobDef) -> bool {
+    fn stands(&self, key: &str, d: &JobDef) -> bool {
+        let points = self.content.marks.get(key).into_iter().flatten().map(|m| m.near);
+        let choices = self.content.twists.get(key).into_iter().flat_map(|t| &t.choices).map(|c| c.near);
+        let eyes = self.content.twists.get(key).and_then(|t| t.watch.as_ref()).into_iter().flat_map(|w| &w.eyes).map(|e| e.near);
         [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)))
+            && points.chain(choices).chain(eyes).all(|n| !self.shut.iter().any(|s| s == n.station()))
     }
 
     /// The work of the events that are on now: its key, and a number for the event. Each player can take it
@@ -359,6 +363,10 @@ impl<S: Storage> Jobs<S> {
     pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
     }
+    /// Jobs under way with choices, care or eyes to stay out of.
+    pub fn with_twists(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.twists.contains_key(&j.def))
+    }
     pub fn item(&self, id: ItemId) -> Option<&ItemInfo> {
         self.items.get(&id)
     }
@@ -396,14 +404,14 @@ impl<S: Storage> Jobs<S> {
                 let rests = !self.offer_all && p.rests.get(*key).is_some_and(|taken| self.clock.saturating_sub(*taken) < RESTS);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
                 let ready = self.offer_all || (self.is_open(key, d) && p.trust(&d.client) >= d.trust && self.content.begun_with(key).is_none_or(theirs));
-                let there = self.offer_all || self.stands(d);
+                let there = self.offer_all || self.stands(key, d);
                 ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
             })
             .map(|(key, _)| key)
             .chain(self.rush.iter().filter(|(key, event)| {
                 let d = self.content.rush.get(*key);
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
-                d.is_some_and(|d| self.stands(d) && self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
+                d.is_some_and(|d| self.stands(key, d) && self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
             }).map(|(key, _)| key))
             .map(|key| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()

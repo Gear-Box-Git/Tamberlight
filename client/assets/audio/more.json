@@ -351,6 +351,16 @@
   "radius": 2,
   "seconds": 8.0
  },
+ "weather/filings": {
+  "bus": "Outside",
+  "files": [
+   "weather/filings.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 26.0
+ },
  "weather/grit": {
   "bus": "Outside",
   "files": [
@@ -373,6 +383,29 @@
   "radius": 0.0,
   "seconds": 4.2
  },
+ "weather/snow": {
+  "bus": "Outside",
+  "files": [
+   "weather/snow.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 42.0
+ },
+ "weather/static": {
+  "bus": "World",
+  "files": [
+   "weather/static.1.ogg",
+   "weather/static.2.ogg",
+   "weather/static.3.ogg",
+   "weather/static.4.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 1.5,
+  "seconds": 0.103
+ },
  "weather/storm": {
   "bus": "Outside",
   "files": [
@@ -382,6 +415,30 @@
   "loop": true,
   "radius": 0.0,
   "seconds": 40.0
+ },
+ "weather/thunder": {
+  "bus": "Outside",
+  "files": [
+   "weather/thunder.1.ogg",
+   "weather/thunder.2.ogg",
+   "weather/thunder.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 30,
+  "seconds": 7.249
+ },
+ "weather/thunder_far": {
+  "bus": "Outside",
+  "files": [
+   "weather/thunder_far.1.ogg",
+   "weather/thunder_far.2.ogg",
+   "weather/thunder_far.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 30,
+  "seconds": 9.193
  },
  "weather/wind": {
   "bus": "Outside",

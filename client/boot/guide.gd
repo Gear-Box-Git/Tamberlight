@@ -19,6 +19,8 @@ const HALL_CAR := "car_1"
 ## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
 const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
 const PAD := 21.0
+## Whoever stands this near the middle of a lift is on it, metres.
+const NICHE := 4.0
 ## A crate that cannot be seen from this near is not there any more.
 const NOT_THERE := 3.0
 ## This near the foot of a ramp, it can be let down or walked up.
@@ -88,10 +90,18 @@ static func _by_lift(entities: Node, feet: Vector3, to: Dictionary) -> Dictionar
 	return to.merged(best, true).merged({"note": ""}, true) if not best.is_empty() else to
 
 
-## The closed hangar somebody or something is in, if it is one that only a lift goes to.
+## The closed hangar somebody or something is in, if it is one that only a lift goes to. Its lifts stand in niches
+## outside its rooms, the one for freight too.
 static func _hangar(entities: Node, at: Vector3) -> Place:
 	for place: Place in entities.places.values():
-		if place.is_indoors(at) and place.data.get("spawns", []).any(func(p: Dictionary) -> bool: return p["name"] == CAR):
+		var car: Array = place.data.get("spawns", []).filter(func(p: Dictionary) -> bool: return p["name"] == CAR)
+		if car.is_empty():
+			continue
+		var niches := [Vector3(car[0]["at"][0], car[0]["at"][1], car[0]["at"][2]) + CHEST]
+		for to: Array in DROPS["corrin.freight"]:
+			if to[0] == place.place:
+				niches.append(to[2])
+		if place.is_indoors(at) or niches.any(func(n: Vector3) -> bool: return (place.global_transform * n).distance_to(at) < NICHE):
 			return place
 	return null
 
