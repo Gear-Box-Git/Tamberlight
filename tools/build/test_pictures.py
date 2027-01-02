@@ -1,5 +1,5 @@
 """How the pictures inside ship models are stored. python3 -m unittest discover -s tools/build"""
-import tempfile, unittest
+import json, struct, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -25,6 +25,24 @@ class Packing(unittest.TestCase):
                 self.assertIn(f"compress/normal_map={int(kind == 'nrm')}", settings("nocturne", kind))
                 # the Tern's are stored in the finest way, which has no squares
                 self.assertIn("compress/high_quality=true", settings("tern", kind))
+
+
+class Unpacked(unittest.TestCase):
+    def test_a_model_whose_pictures_are_gone_is_imported_again(self):
+        """The rover stopped every group: a cache held Godot's copy of it, but not the pictures that the copy needs."""
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(build, "CLIENT", Path(t)):
+            folder, copies = Path(t) / "assets/vehicles/cob", Path(t) / ".godot/imported"
+            folder.mkdir(parents=True)
+            copies.mkdir(parents=True)
+            inside = json.dumps({"images": [{"name": "t_deck_col", "mimeType": "image/jpeg", "bufferView": 0}, {"name": "palette_col", "mimeType": "image/png", "bufferView": 1}, {"uri": "elsewhere.png"}]}).encode()
+            for name in ("whole", "bare", "plain"):
+                (folder / f"{name}.glb").write_bytes(b"glTF" + struct.pack("<IIII", 2, 20 + len(inside), len(inside), 0x4E4F534A) + inside)
+                (folder / f"{name}.glb.import").write_text(f"gltf/embedded_image_handling={int(name != 'plain')}\n")
+                (copies / f"{name}.glb-abc.md5").write_text("")
+            for picture in ("whole_t_deck_col.jpg", "whole_palette_col.png", "bare_t_deck_col.jpg"):
+                (folder / picture).write_bytes(b"")
+            build.models_without_pictures()
+            self.assertEqual(sorted(f.name for f in copies.iterdir()), ["plain.glb-abc.md5", "whole.glb-abc.md5"])
 
 
 if __name__ == "__main__":
