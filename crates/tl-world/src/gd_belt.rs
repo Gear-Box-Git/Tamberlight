@@ -6,15 +6,15 @@
 //! size, so the two never overlap.
 
 use crate::belt::{Belt, RockId};
-use crate::gd::{basis, vec};
+use crate::gd::{basis, vec, HALVES};
 use crate::noise::smoothstep;
 use crate::rock::{form_mesh, Rock, FORMS, ROCK_CELLS};
-use crate::terrain::{Piece, PieceId};
+use crate::terrain::{eased, half, Before, Pace, Piece, PieceId, Settling};
 use crate::{body, Environment, World};
 use glam::{DQuat, DVec3};
-use godot::builtin::{Aabb, Array, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector2Array, PackedVector3Array, VarDictionary, Variant, Vector2, Vector3};
+use godot::builtin::{Aabb, Array, Color, PackedByteArray, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector2Array, PackedVector3Array, VarDictionary, Variant, Vector2, Vector3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{ArrayMesh, INode3D, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, ShaderMaterial};
 use godot::prelude::*;
@@ -149,12 +149,15 @@ struct Drawn {
     node: Gd<MeshInstance3D>,
     origin: DVec3,
     last_used: u64,
+    /// How much of the coarser shape it is drawn in: see [`Settling`].
+    still: f32,
 }
 
 struct Built {
     rock: Rock,
     node: Gd<Node3D>,
     pieces: HashMap<PieceId, Drawn>,
+    settling: Settling,
 }
 
 /// Works out which rocks are around the camera and streams them in. Costs nothing until `look` is called.
@@ -188,6 +191,7 @@ struct TamberBelt {
     points: Vec<(Gd<MeshInstance3D>, DVec3)>,
     waiting: Vec<Points>,
     frame: u64,
+    pace: Pace,
     unfinished: usize,
 }
 
@@ -217,6 +221,7 @@ impl INode3D for TamberBelt {
             points: Vec::new(),
             waiting: Vec::new(),
             frame: 0,
+            pace: Pace::default(),
             unfinished: 0,
         }
     }
@@ -502,7 +507,7 @@ impl TamberBelt {
                 node.set_material_override(m);
             }
             b.node.add_child(&node);
-            if let Some(old) = b.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: frame }) {
+            if let Some(old) = b.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: frame, still: 0.0 }) {
                 old.node.free();
             }
         }
@@ -517,24 +522,33 @@ impl TamberBelt {
             if !self.built.contains_key(&rock.id) {
                 let node = Node3D::new_alloc();
                 self.base_mut().add_child(&node);
-                self.built.insert(rock.id, Built { rock, node, pieces: HashMap::new() });
+                self.built.insert(rock.id, Built { rock, node, pieces: HashMap::new(), settling: Settling::default() });
             }
         }
         let mut ready = Vec::new();
         let mut wanted = Vec::new();
+        let passed = self.base().get_process_delta_time();
+        let step = self.pace.step(camera, passed);
         for (id, b) in &mut self.built {
             let pose = b.rock.pose(seconds);
             b.node.set_transform(Transform3D::new(basis(pose.rot), vec(pose.pos - camera)));
             b.node.set_visible(shown.contains(id));
             let eye = pose.rot.inverse() * (camera - pose.pos);
-            let (draw, whole) = choose(&b.rock, eye, self.detail, &mut b.pieces, frame, &mut wanted);
+            // It settles once it is seen: until then a copy stands in for it.
+            let step = step.map(|(seconds, speed)| if shown.contains(id) { (seconds, speed) } else { (0.0, 0.0) });
+            let (draw, whole) = choose(&b.rock, eye, self.detail, step, &mut b.settling, &mut b.pieces, frame, &mut wanted);
+            self.unfinished += if shown.contains(id) { b.settling.moving } else { 0 };
             if whole && self.close.iter().any(|r| r.id == *id) {
                 ready.push(*id);
             }
             for (id, d) in &mut b.pieces {
-                let show = draw.contains(id);
-                if d.node.is_visible() != show {
-                    d.node.set_visible(show);
+                let still = draw.get(id);
+                if d.node.is_visible() != still.is_some() {
+                    d.node.set_visible(still.is_some());
+                }
+                if let Some(still) = still.filter(|s| **s != d.still) {
+                    d.still = *still;
+                    d.node.set_instance_shader_parameter("still", &still.to_variant());
                 }
             }
             if b.pieces.len() > KEEP {
@@ -548,6 +562,7 @@ impl TamberBelt {
             }
         }
         ready.sort_unstable();
+        self.pace.all_here(wanted.is_empty() && !shown.is_empty());
         self.unfinished += wanted.len();
         let mut work = self.queue.work.lock().unwrap();
         for (rock, id) in work.pieces.drain(..) {
@@ -575,45 +590,68 @@ impl TamberBelt {
         arrays.set(ArrayType::NORMAL.ord() as usize, &normals.to_variant());
         arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
         arrays.set(ArrayType::INDEX.ord() as usize, &order.to_variant());
+        // The coarser rock that each point slides away from: the way there, its normal and its colour. See belt.gdshader.
+        let mut format = ArrayFormat::from_ord(0);
+        if !piece.before.is_empty() {
+            let way: Vec<u8> = piece.before.iter().flat_map(|b| [b.by.x, b.by.y, b.by.z, 0.0]).flat_map(|v| half(v).to_le_bytes()).collect();
+            let bytes = |of: &dyn Fn(&Before) -> [f32; 4]| piece.before.iter().flat_map(|b| of(b).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)).collect::<Vec<u8>>();
+            let normal = bytes(&|b| (b.normal * 0.5 + 0.5).extend(1.0).to_array());
+            arrays.set(ArrayType::CUSTOM0.ord() as usize, &PackedByteArray::from(way.as_slice()).to_variant());
+            arrays.set(ArrayType::CUSTOM1.ord() as usize, &PackedByteArray::from(normal.as_slice()).to_variant());
+            arrays.set(ArrayType::CUSTOM2.ord() as usize, &PackedByteArray::from(bytes(&|b| b.cover).as_slice()).to_variant());
+            format = ArrayFormat::from_ord(HALVES << ArrayFormat::CUSTOM0_SHIFT.ord());
+        }
         let mut mesh = ArrayMesh::new_gd();
-        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(format).done();
         mesh
     }
 }
 
-/// Which pieces of a rock to draw, coarse far away and fine close by. A piece stands in for its
-/// children until all four are ready. The flag says whether the rock is covered all over.
-fn choose(rock: &Rock, eye: DVec3, detail: f64, pieces: &mut HashMap<PieceId, Drawn>, frame: u64, wanted: &mut Vec<(Rock, PieceId)>) -> (HashSet<PieceId>, bool) {
+/// Which pieces of a rock to draw, coarse far away and fine close by, and how much each still has of the shape of the one
+/// before it. A piece stands in for its children until all four are ready. The flag says whether the rock is covered all over.
+#[allow(clippy::too_many_arguments)]
+fn choose(rock: &Rock, eye: DVec3, detail: f64, step: Option<(f64, f64)>, settling: &mut Settling, pieces: &mut HashMap<PieceId, Drawn>, frame: u64, wanted: &mut Vec<(Rock, PieceId)>) -> (HashMap<PieceId, f32>, bool) {
     let mut place = |id: PieceId| {
         pieces.get_mut(&id).map(|d| {
             d.last_used = frame;
             d.origin
         })
     };
-    let (mut draw, mut stack, mut whole) = (HashSet::new(), Vec::new(), true);
-    // Depth 0 looks the same as a copy, so start one finer.
-    for id in PieceId::ROOTS.into_iter().flat_map(PieceId::children) {
-        match place(id) {
-            Some(at) => stack.push((id, at)),
-            None => {
-                whole = false;
-                wanted.push((*rock, id));
-            }
+    let old = std::mem::take(&mut settling.split);
+    settling.moving = 0;
+    let (mut draw, mut stack, mut whole) = (HashMap::new(), Vec::new(), true);
+    // Depth 0 looks the same as a copy, so start one finer. What takes the place of the copy comes in its shape.
+    for root in PieceId::ROOTS {
+        let children = root.children().map(|c| (c, place(c)));
+        let missing = children.iter().filter(|c| c.1.is_none()).count();
+        whole &= missing == 0;
+        wanted.extend(children.iter().filter(|c| c.1.is_none()).map(|c| (*rock, c.0)));
+        let now = settling.give_way(&old, root, true, 0.0, step.map(|s| (s, rock.radius))).unwrap_or(0.0);
+        if missing == 0 {
+            settling.split.insert(root, now);
+            settling.moving += usize::from(now > 0.0);
         }
+        stack.extend(children.into_iter().filter_map(|(c, at)| Some((c, at?, now))));
     }
-    while let Some((id, at)) = stack.pop() {
+    while let Some((id, at, still)) = stack.pop() {
         let edge = id.edge(rock.radius);
         // Round the back only the outline of its shadow counts, so coarse pieces do.
         let hidden = (eye - at).dot(at.normalize()) < -0.4 * eye.distance(at);
-        if !hidden && id.depth < rock.finest() && at.distance(eye) - edge * 0.71 < edge * detail {
+        let near = !hidden && id.depth < rock.finest() && at.distance(eye) - edge * 0.71 < edge * detail;
+        if near || old.contains_key(&id) {
             let children = id.children().map(|c| (c, place(c)));
-            if children.iter().all(|c| c.1.is_some()) {
-                stack.extend(children.into_iter().filter_map(|(c, at)| Some((c, at?))));
+            let missing = children.iter().any(|c| c.1.is_none());
+            if let Some(now) = settling.give_way(&old, id, near, still, step.map(|s| (s, edge * detail))).filter(|_| !missing) {
+                settling.split.insert(id, now);
+                settling.moving += usize::from(now > 0.0);
+                stack.extend(children.into_iter().filter_map(|(c, at)| Some((c, at?, now))));
                 continue;
             }
-            wanted.extend(children.iter().filter(|c| c.1.is_none()).map(|c| (*rock, c.0)));
+            if near {
+                wanted.extend(children.iter().filter(|c| c.1.is_none()).map(|c| (*rock, c.0)));
+            }
         }
-        draw.insert(id);
+        draw.insert(id, eased(still));
     }
     (draw, whole)
 }

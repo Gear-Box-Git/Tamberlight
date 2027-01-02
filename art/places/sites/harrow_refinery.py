@@ -10,6 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
+from ..kit.stone import ground_stone
 from ..kits import array, bays, concourse
 from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
@@ -326,7 +327,7 @@ def yard(p):
         if (-48 < x < 80 and z < 12) or (-14 < x < 62 and z < 60) or (-38 < x < 0 and z < 34):
             continue
         s = 0.35 + 1.5 * g.random() ** 3
-        p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.1, z), 360 * g.random(), s)
+        p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.1, z), 360 * g.random(), s, tint=ground_stone("hale"))
     for n, x, y, z, w in (("stores", -19.6, F, 8.55, 0), ("control", -10.6, F, -7.4, 60), ("furnace", 13.6, F, 2.4, 40), ("mess", -31.6, F, 3.2, 180), ("pier", 74.0, G, 0.6, 90)):
         p.spawn(f"npc_{n}", (x, y, z), w)
 

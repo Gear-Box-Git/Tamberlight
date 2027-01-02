@@ -604,6 +604,9 @@ func on_event(e: Variant) -> void:
 		"Lesson":
 			var words := UiWords.lesson(b["value"])
 			state.notice.emit(words[0], words[1])
+		"Loan":
+			var words := UiWords.loan(b["value"])
+			state.notice.emit(words[0], words[1])
 		"Look":
 			if int(b.get("who", -2)) == you and b.get("look") is Dictionary:
 				state.take({"look": b["look"], "look_known": true})
