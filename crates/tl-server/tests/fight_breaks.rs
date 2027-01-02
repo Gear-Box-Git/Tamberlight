@@ -18,6 +18,10 @@ const BOB: AccountId = AccountId(2001);
 const NOW: u64 = 1_000_000;
 type G = Game<MemoryStorage>;
 
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn open_at(disk: &MemoryStorage, now: u64) -> G {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
@@ -192,10 +196,9 @@ fn whoever_goes_down_or_to_prison_lets_go_of_their_crate() {
 }
 
 fn at_guns(g: &mut G) -> EntityId {
-    let hangar = scene()[0].place.point("term_guns").unwrap();
-    let all = g.sight().look(id(g, ANN), &[]);
-    let shop = all.into_iter().find(|i| buy(g, *i, "tamber_x") == Err(Refusal::TooFar)).unwrap();
-    g.move_person(ANN, scene()[0].out(hangar.at, DQuat::IDENTITY));
+    let hangar = lodge().place.point("term_guns").unwrap();
+    let shop = g.building_named("corrin_hall").unwrap();
+    g.move_person(ANN, lodge().out(hangar.at, DQuat::IDENTITY));
     rest(g, 0.1);
     shop
 }
@@ -328,7 +331,7 @@ fn chaos(seed: u64, turns: u64) {
     let mut now = NOW;
     let mut g = open_at(&disk, now);
     let mut on = vec![false; all.len()];
-    let places: Vec<Pose> = ["term_guns", "term_wardrobe"].iter().map(|p| scene()[0].out(scene()[0].place.point(p).unwrap().at, DQuat::IDENTITY)).collect();
+    let places: Vec<Pose> = ["term_guns", "term_wardrobe"].iter().map(|p| lodge().out(lodge().place.point(p).unwrap().at, DQuat::IDENTITY)).collect();
     // What there should be. Rounds, dressings and things to throw are used up; the rest is for ever.
     let mut have = BTreeMap::new();
     let mut what_happened = BTreeMap::<&str, u32>::new();
@@ -377,7 +380,7 @@ fn chaos(seed: u64, turns: u64) {
                     g.move_person(who, places[shop]);
                     g.step(|_, _| Control::None);
                     let point = ["term_guns", "term_wardrobe"][shop].to_string();
-                    let target = g.building_named("corrin_hangar").unwrap();
+                    let target = g.building_named("corrin_hall").unwrap();
                     let _ = g.request(who, TxId(r.random()), Action::Fight(FightAction::Browse { target, point: point.clone() }));
                     let rows = g.take_out().into_iter().find_map(|(a, m)| match m {
                         ToClient::Event(GameEvent::Fight(FightEvent::Shelf { rows, .. })) if a == who => Some(rows),
@@ -405,7 +408,7 @@ fn chaos(seed: u64, turns: u64) {
                     };
                     let parts = parts.iter().filter(|_| r.random_bool(0.35)).map(|p| p.to_string()).collect();
                     bought = true;
-                    Some(FightAction::Build { target: g.building_named("corrin_hangar").unwrap(), point: "term_guns".into(), from, parts, at_most: r.random_range(0..9_000) })
+                    Some(FightAction::Build { target: g.building_named("corrin_hall").unwrap(), point: "term_guns".into(), from, parts, at_most: r.random_range(0..9_000) })
                 }
                 26 => Some(FightAction::Repack),
                 27..=37 => {
@@ -513,8 +516,8 @@ fn chaos(seed: u64, turns: u64) {
 #[test]
 fn part_of_a_powered_suit_lets_its_wearer_shuffle_back_to_a_locker() {
     let mut g = two(&MemoryStorage::new());
-    let (i, wardrobe) = scene().iter().enumerate().find_map(|(i, b)| Some((i, b.place.point("term_wardrobe")?))).unwrap();
-    g.move_person(ANN, scene()[i].out(wardrobe.at, DQuat::IDENTITY));
+    let wardrobe = lodge().place.point("term_wardrobe").unwrap();
+    g.move_person(ANN, lodge().out(wardrobe.at, DQuat::IDENTITY));
     rest(&mut g, 0.5);
     let buy = |target| FightAction::Buy { target, point: "term_wardrobe".into(), id: "ostrell_powered_helmet".into(), count: 1 };
     let near = g.sight().look(id(&g, ANN), &[]);

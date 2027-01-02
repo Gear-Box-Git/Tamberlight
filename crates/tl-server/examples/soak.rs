@@ -257,6 +257,7 @@ fn main() {
         let spread = |rng: &mut StdRng, r: f64| DVec3::new(rng.random_range(-r..r), rng.random_range(-r..r), rng.random_range(-r..r));
         let pos = if i < ports + fighters { DVec3::NEG_Z * 20_000.0 + spread(&mut rng, 2_000.0) } else { DVec3::X * 60_000.0 + spread(&mut rng, 20_000.0) };
         let item = game.jobs().player(*a).unwrap().first_ship;
+        game.put_at_controls(*a).unwrap();
         game.ship_mut(item).unwrap().pose = Pose { frame: FrameId::Body(body::CORRIN), pos, rot: DQuat::IDENTITY };
     }
     let control = |a: AccountId, t: Tick| {

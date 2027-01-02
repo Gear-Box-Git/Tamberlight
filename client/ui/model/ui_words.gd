@@ -13,6 +13,14 @@ const REFUSALS := {
 	"Invalid": "That did not work.",
 	"NoHangar": "No ship of yours is in a hangar here. Call one at a ship desk first.",
 }
+## Why money was not sent.
+const PAY := {
+	"TooFar": "Walk up to them first. You have to be close enough to talk.",
+	"Gone": "They are not here any more.",
+	"NotAllowed": "You cannot send that. Finish your first job first. Until you have finished ten, you can give away 1,000 credits a day. A student cannot pay their mentor.",
+	"Busy": "That was a lot in one minute. Wait a moment, then try again.",
+	"Invalid": "You cannot send money to them.",
+}
 const OUTSIDE := {
 	"safe": ["Air here is safe", ""], "thin": ["Air here is thin", "attention"],
 	"none": ["No air here", "attention"], "bad": ["Air here is not fit to breathe", "danger"],
@@ -217,6 +225,12 @@ const TOWER := {
 		"Landed": "You are fast to the arm. Open up when you are ready.",
 		"Fined": "You docked without asking. That is a fine.",
 	},
+	"port": {
+		"Cleared": "You are cleared for pad {pad}. The lights are on, come on in.",
+		"Queue": "Nothing is free just now. You are number {place} in line. Hold where you are.",
+		"TooFast": "Easy, you are coming in too fast. Slow down or go round.",
+		"Landed": "Good landing. Welcome aboard.",
+	},
 	"vantry": {
 		"Cleared": "You're clear for pad {pad}. Follow the lights, and mind the wind.",
 		"Queue": "Full house down here. You're number {place} in the queue. Hold where you are.",
@@ -230,19 +244,22 @@ const TOO_BIG := {
 	"corrin": "Your ship is too big for the hangars here. Stop outside the ring.",
 	"vantry": "Your ship is too big for the pads here. Land on open ground outside the town.",
 	"picket": "Your ship cannot dock here.",
+	"port": "Your ship is too big for the hangars here. Stop outside.",
 }
+## Which tower's words a station's are. All others share one voice, "port".
 const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
-const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}
+const TOWER_NAMES := {5: "Corrin tower", 6: "Corrin tower", 7: "Vantry tower", 51: "Picket 9", 49: "Refinery tower", 50: "Bastion tower", 52: "Lantern tower",
+	55: "Shell tower", 56: "Stackhouse tower", 57: "Odd Lot tower", 59: "Burrow tower"}
 
 
 static func tower_name(station: int) -> String:
-	return TOWER_NAMES[TOWER_OF.get(station, "corrin")]
+	return TOWER_NAMES.get(station, "Port tower")
 
 
 ## `line` is a tl_core TowerLine, such as "Landed" or {"type": "Cleared", "pad": 14}.
 static func tower(station: int, line: Variant) -> String:
 	var v := UiGameLink.variant(line)
-	var text: String = TOWER[TOWER_OF.get(station, "corrin")].get(v[0], "")
+	var text: String = TOWER[TOWER_OF.get(station, "port")].get(v[0], "")
 	var facts := {}
 	for k in ["pad", "place"]:
 		if v[1] is Dictionary and v[1].has(k):

@@ -703,9 +703,9 @@ def cc_car(m):
     """Inside of a lift car, the same at both ends. Origin in the middle of its floor, door to +Z. The slot in its back wall shows
     the lamps of the shaft going by; `run_lamps` makes those."""
     w, d, h, t = CAR_W, CAR_D, CAR_H, 0.06
-    m.box("rubber", (w, 0.03, d), (0, -0.015, 0), bevel=0, skip="-y")
+    m.box("rubber", (w, 0.036, d), (0, -0.012, 0), bevel=0, skip="-y")  # 6 mm over the floor of a building that runs on under it
     for i in range(9):
-        m.box("steel_dark", (w - 0.3, 0.003, 0.012), (0, 0.0015, -0.9 + 0.225 * i), bevel=0)
+        m.box("steel_dark", (w - 0.3, 0.006, 0.012), (0, 0.009, -0.9 + 0.225 * i), bevel=0)
     m.box("white_panel", (w, 0.06, d), (0, h + 0.03, 0), bevel=0)
     m.box("lamp_cool", (1.3, 0.012, 1.3), (0, h - 0.004, 0), bevel=0, color=0.45)
     for s in (-1, 1):
@@ -758,11 +758,11 @@ def cc_car(m):
     return m
 
 
-def run_lamps():
+def run_lamps(low=-0.75, step=1.5, many=10):
     """Lamps on the shaft's wall, 1.5 m apart for 13.5 m, which slide past the slot of a car. Built round the slot's middle."""
     m = Mesh()
-    for i in range(10):
-        y = -0.75 + 1.5 * i
+    for i in range(many):
+        y = low + step * i
         m.box("lamp_cool", (0.3, 0.07, 0.02), (0, y, 0), bevel=0, color=0.35)
         m.box("steel_dark", (0.4, 0.05, 0.03), (0, y - 0.35, 0), bevel=0)
     return m
@@ -783,7 +783,7 @@ def car_leaf(side, lettered=""):
     return m
 
 
-def add_ride(p, name, at, rot, yaw, title, label):
+def add_ride(p, name, at, rot, yaw, title, label, lamps=None, run=10.5):
     """A lift car standing in place `p` with its floor's middle `at` and its door the way `yaw` points +Z. Names: see tl_sim::ride."""
     at = np.asarray(at, float)
     p.put("cc_car", at, rot=rot)
@@ -797,8 +797,8 @@ def add_ride(p, name, at, rot, yaw, title, label):
         x = side * (DOOR_W / 4 + 0.015)
         p.moving(f"door_ride_{name}_{n}", "door", leaf, at + rot @ np.array([x, 0, z]), rot @ np.array([side * 0.74, 0, 0]), 1.6, radius=1.9, use_at=use)
         p.points[-1]["label"] = "Lift door"
-    lamps = Mesh().merge(run_lamps(), (0, 0, 0), rot)
-    p.moving(f"ride_{name}", "lift", lamps, at + rot @ np.array([0.46, 0.0, -CAR_D / 2 - 0.3]), rot @ np.array([0, -10.5, 0]), 9.0, radius=1.6, use_at=at + rot @ np.array([-0.3, 0, -0.5]))
+    lamps = Mesh().merge(lamps or run_lamps(), (0, 0, 0), rot)
+    p.moving(f"ride_{name}", "lift", lamps, at + rot @ np.array([0.46, 0.0, -CAR_D / 2 - 0.3]), rot @ np.array([0, -run, 0]), 9.0, radius=1.6, use_at=at + rot @ np.array([-0.3, 0, -0.5]))
     p.points[-1]["label"] = label
     p.spawn(f"car_{name}", at, yaw)
     size = np.abs(rot) @ np.array([CAR_W, CAR_H, CAR_D])

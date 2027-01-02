@@ -5,9 +5,9 @@
 //! Positions and encoded states are worked out once for everybody, so the cost of one more
 //! player is comparing distances and copying bytes.
 
-use crate::{game::side_by_side, walls::{Spots, Walls}};
+use crate::{game::copies::{parted, Copy}, walls::{Spots, Walls}};
 use glam::{DQuat, DVec3};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::OnceLock};
 use tl_core::{msg::EntityState, person::PersonVisible, ship::ShipVisible, EntityId, FrameId, Pose, Tick};
 use tl_net::PackedEntity;
 use tl_sim::AllDoors;
@@ -19,6 +19,7 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+const SEE_ROVER: f64 = 2_000.0;
 /// The same for a ship when it or whoever looks is in the worst of a storm, which hides it from eyes and scanners. Well
 /// past the last of it that can be seen there.
 const SEE_IN_STORM: f64 = 6_000.0;
@@ -70,6 +71,7 @@ pub enum Kind {
         /// Metres at which it is first sent: a giant is news from further off than a crab.
         reach: u16,
     },
+    Rover,
 }
 
 impl Kind {
@@ -88,10 +90,13 @@ struct Thing {
     hull: Option<(EntityId, f64)>,
     /// Shown only to these people and whoever is aboard these ships, in order.
     only: Option<Vec<EntityId>>,
+    /// The copy of a hall it is in, when it is only there.
+    copy: Option<Copy>,
     /// Ticks for which nothing about it has changed, up to `SETTLED`.
     still: u8,
     /// Where it may be seen, if there are buildings about that could hide it.
-    spots: Option<Spots>,
+    /// Worked out when somebody is first near enough to ask.
+    spots: OnceLock<Option<Spots>>,
     /// How thick the storm round it is, 0..=1.
     murk: f64,
 }
@@ -111,14 +116,19 @@ pub struct Sight {
 impl Sight {
     /// `state.pose` may be in any frame. Ids must be unique.
     pub fn add(&mut self, kind: Kind, state: EntityState) {
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, still: 0, spots: None, murk: 0.0 });
+        self.add_in(None, kind, state);
+    }
+
+    /// Someone or something that is only in one copy of a hall.
+    pub(crate) fn add_in(&mut self, copy: Option<Copy>, kind: Kind, state: EntityState) {
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, copy, still: 0, spots: OnceLock::new(), murk: 0.0 });
     }
 
     /// Something hidden, such as a ship lying in wait, that only the people and the ships' crews
     /// in `to` have found. They still have to be near enough.
     pub fn add_hidden(&mut self, kind: Kind, state: EntityState, mut to: Vec<EntityId>) {
         to.sort_unstable();
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), still: 0, spots: None, murk: 0.0 });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), copy: None, still: 0, spots: OnceLock::new(), murk: 0.0 });
     }
 
     /// Call once everything has been added.
@@ -159,16 +169,6 @@ impl Sight {
         self.frames = frames;
         self.tick = tick;
         self.walls = Walls::now(world, doors, tick);
-        let spots = side_by_side(&self.things, |t| {
-            let vel = || over_ground(&self.frames, &t.state);
-            match t.kind {
-                _ if t.hull.is_some() || !t.at.is_finite() => None,
-                Kind::Person { .. } => self.walls.standing(t.at, vel()),
-                Kind::Crate => self.walls.lying(t.at, vel()),
-                _ => None,
-            }
-        });
-        self.things.iter_mut().zip(spots).for_each(|(t, s)| t.spots = s);
         let big = world.bodies().iter().filter(|b| b.gravity.is_some());
         self.moons = big.map(|b| (world.body_pose(b.id, tick).pos, b.radius * SOLID)).collect();
     }
@@ -257,8 +257,20 @@ impl Sight {
     }
 
     fn behind_walls(&self, me: &Thing, eyes: Option<&Spots>, t: &Thing) -> bool {
-        let (Some(eyes), Some(spots)) = (eyes, &t.spots) else { return false };
-        t.at.distance_squared(me.at) > BESIDE * BESIDE && self.walls.hide(eyes, spots)
+        let Some(eyes) = eyes else { return false };
+        if t.at.distance_squared(me.at) <= BESIDE * BESIDE {
+            return false;
+        }
+        let spots = t.spots.get_or_init(|| {
+            let vel = || over_ground(&self.frames, &t.state);
+            match t.kind {
+                _ if t.hull.is_some() || !t.at.is_finite() => None,
+                Kind::Person { .. } => self.walls.standing(t.at, vel()),
+                Kind::Crate => self.walls.lying(t.at, vel()),
+                _ => None,
+            }
+        });
+        spots.as_ref().is_some_and(|spots| self.walls.hide(eyes, spots))
     }
 
     fn may_see(&self, me: &Thing, t: &Thing, slack: f64, moons: &[(DVec3, f64)]) -> bool {
@@ -267,7 +279,7 @@ impl Sight {
         if id == me.state.id || mine == Some(id) || (mine.is_some() && mine == t.hull.map(|(ship, _)| ship)) {
             return true;
         }
-        if t.hull.is_some_and(|(_, shows)| shows == 0.0) {
+        if parted(me.copy, t.copy) || t.hull.is_some_and(|(_, shows)| shows == 0.0) {
             return false;
         }
         // Whatever is aboard a hidden ship is as hidden as the ship.
@@ -283,6 +295,7 @@ impl Sight {
             Kind::Ship { .. } => SEE_SHIP + (SEE_IN_STORM - SEE_SHIP) * me.murk.max(t.murk),
             Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
+            Kind::Rover => SEE_ROVER,
             Kind::Animal { reach } => reach.into(),
         };
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;

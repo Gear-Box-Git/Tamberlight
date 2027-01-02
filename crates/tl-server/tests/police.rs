@@ -307,13 +307,25 @@ fn talking_without_papers_and_saying_nothing_both_end_in_a_record() {
         p.marshal(ANN, 0);
         p.smuggles();
         let (bob, before) = (p.id(BOB), p.money(BOB));
-        p.ask(ANN, FightAction::Stop { who: bob }).unwrap();
-        match how {
-            Some(how) => p.answer(BOB, how).unwrap(),
-            None => p.rest(22.0),
-        }
-        p.rest(1.5);
-        assert_eq!((p.ended(BOB), p.crimes(BOB), p.holds(BOB)), (vec![StopEnd::Caught], vec!["Smuggling".to_string()], 0), "{how:?}");
+        // Talk and a good hiding place work now and then: that is the dice. Then again, until they do not.
+        let caught = (0..20).any(|_| {
+            p.ask(ANN, FightAction::Stop { who: bob }).unwrap();
+            match how {
+                Some(how) => p.answer(BOB, how).unwrap(),
+                None => p.rest(22.0),
+            }
+            p.rest(1.5);
+            let ended = p.ended(BOB).pop();
+            if how.is_some() && ended == Some(StopEnd::Waved) {
+                assert_eq!((p.crimes(BOB).len(), p.holds(BOB), p.money(BOB)), (0, 1, before), "{how:?}");
+                p.later(601);
+                return false;
+            }
+            assert_eq!(ended, Some(StopEnd::Caught), "{how:?}");
+            true
+        });
+        assert!(caught, "{how:?} works every time");
+        assert_eq!((p.crimes(BOB), p.holds(BOB)), (vec!["Smuggling".to_string()], 0), "{how:?}");
         assert_eq!(before, p.money(BOB));
         // A smuggler is no outlaw: the marshal can take him in once he gives up, for no pay, and a hunter cannot.
         p.ask(BOB, FightAction::GiveUp).unwrap();
@@ -469,7 +481,8 @@ fn from_the_crime_to_the_way_home() {
     p.rest(1.0);
     assert_eq!(left(&mut p), None);
     assert!(p.heard(ANN).any(|e| matches!(e, FightEvent::Freed { place } if place.contains("Corrin"))));
-    assert_eq!(at(&p).frame, floor(0.0).frame, "home at Corrin");
+    let hall = &scene()[tl_sim::ride::hall(tl_world::body::CORRIN).unwrap()];
+    assert!(at(&p).frame == hall.pose.frame && at(&p).pos.distance(hall.pose.pos) < 150.0, "in Corrin's arrivals hall");
     let r = p.record(ANN);
     assert_eq!((r.crimes.len(), r.wanted, r.fines, r.sentence), (0, false, 0, 0), "a clean start");
     // And she may even become a marshal.

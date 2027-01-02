@@ -154,6 +154,10 @@ impl Rough<'_> {
         }
     }
 
+    pub fn is_cave(&self) -> bool {
+        matches!(self.shape, Shape::Cave(_))
+    }
+
     /// Height of still water over a place in the cave, along the cave's own up.
     pub fn water(&self, at: DVec3) -> Option<(f64, DVec3)> {
         let Shape::Cave(c) = self.shape else { return None };

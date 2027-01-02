@@ -140,7 +140,9 @@ def turf(size=1024, blades=15000):
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "client/assets/places/tex"
-    over(wear()).save(f"{out}/wear_a.png", optimize=True)
+    worn = wear()
+    over(worn).save(f"{out}/wear_a.png", optimize=True)
+    over(1 - 0.28 * (1 - worn[::2, ::2])).save(f"{out}/wear_clean_a.png", optimize=True)  # for rooms that somebody cleans every night
     for name, (light, bumps) in {"grain_floor": floor_grain(), "grain_rock": rock_grain()}.items():
         light.save(f"{out}/{name}_a.png", optimize=True)
         bumps.save(f"{out}/{name}_n.jpg", quality=92, subsampling=0)

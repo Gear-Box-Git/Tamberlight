@@ -217,8 +217,8 @@
         (near: Place("harrow_pithead"), at: (-22.70, 0.50, 9.10), yaw: 0.0, busy: Lean),
     ],
     "harrow_refinery/furnace_floor": [
-        (near: Place("harrow_refinery"), at: (10.80, 1.92, 8.40), yaw: 99.0, busy: Read),
-        (near: Place("harrow_refinery"), at: (9.60, 1.92, 8.60), yaw: -81.0, busy: Wait),
+        (near: Place("harrow_refinery"), at: (26.40, 1.20, 5.40), yaw: 99.0, busy: Read),
+        (near: Place("harrow_refinery"), at: (25.20, 1.20, 5.60), yaw: -81.0, busy: Wait),
         (near: Place("harrow_refinery"), at: (-2.80, 1.92, 8.60), yaw: -56.0, busy: Read),
         (near: Place("harrow_refinery"), at: (-4.60, 1.92, 8.40), yaw: -60.0, busy: Read),
     ],

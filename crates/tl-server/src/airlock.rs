@@ -29,11 +29,14 @@ pub(super) fn missing(s: &Ship) -> Vec<(String, f64)> {
     rooms.filter(|(_, p)| *p < 1.0).map(|(room, p)| (room.to_owned(), p)).collect()
 }
 
-impl<S: Storage> Game<S> {
-    /// How much air there is outside a ship. On a port, the station's own.
-    pub(super) fn air_beyond(&self, s: &Ship) -> f64 {
-        if s.port().is_some() { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
+impl Ship {
+    /// How much air there is outside her. On a port, the station's own.
+    pub(super) fn air_beyond(&self, world: &World, tick: Tick) -> f64 {
+        if self.port().is_some() { 1.0 } else { air_outside(world, &self.state.pose, tick) }
     }
+}
+
+impl<S: Storage> Game<S> {
 
     /// Whether an outside door may be open now: people can walk out, or float beside her.
     fn may_open_out(&self, s: &Ship, door: &str) -> bool {
@@ -49,7 +52,7 @@ impl<S: Storage> Game<S> {
         }
         let ship = &self.ships[&id];
         let cabin = cabin(&ship.model).ok_or(Refusal::Invalid)?;
-        let outside = self.air_beyond(ship);
+        let outside = ship.air_beyond(&self.world, self.tick);
         if ship.doors.heading(&door.name) == 0.0 && door.is_outer() && !self.may_open_out(ship, &door.name) {
             return Err(Refusal::NotAllowed);
         }
@@ -71,7 +74,7 @@ impl<S: Storage> Game<S> {
         if door.is_outer() || s.doors.heading(name) > 0.0 || s.air.waiting().any(|w| w == name) {
             return;
         }
-        let (was, outside) = (self.ship_doors(id), self.air_beyond(s));
+        let (was, outside) = (self.ship_doors(id), s.air_beyond(&self.world, self.tick));
         let burns = s.state.burn.is_some_and(|b| b.elapsed.is_some());
         let s = self.ships.get_mut(&id).expect("just seen");
         // They know what is behind it, so being warned does not stop them.
@@ -170,7 +173,7 @@ impl<S: Storage> Game<S> {
                 continue;
             };
             let was = self.ship_doors(id);
-            let outside = self.air_beyond(s);
+            let outside = s.air_beyond(&self.world, self.tick);
             let (mut doors, mut air) = (s.doors.clone(), s.air.clone());
             // Taking off shuts whatever leads outside, and so does leaving a port.
             let left = s.was.docked && s.port().is_none();

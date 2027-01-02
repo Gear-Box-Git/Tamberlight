@@ -1396,12 +1396,13 @@ func play_escape() -> void:
 	const OVER := [[49, 9], [42, 24], [36, 39.6], [33, 41], [28.5, 42.6], [24.6, 44.2], [20, 47], [10, 52.5], [-2, 50.5], [-14, 48], [-20, 50], [-27, 49.6], [-34, 44], [-47, 38]]
 	const WAYS := {
 		"boarded": [[[-48.4, 31], [-47, 24], [-54, 22.7], [-61, 24], [-71, 24], [-76.8, 22]],
-			[[-82, 19], [-88, 15], [-94, 11.4], [-96, 7.6], [-96, 0], [-92, -11], [-85, -20], [-82, -23], [-79.5, -25.5], [-76, -29], [-66.4, -36.8]]],
+			[[-82, 19], [-88, 15], [-94, 11.4], [-96, 7.6], [-96, 0], [-92, -11], [-85, -20], [-82, -23], [-79.5, -25.5], [-76, -29], [-66.4, -36.8], [-65.7, -37.1]]],
 		"rusted": [[[-61, 38], [-60, 45], [-61, 52], [-66, 53.6], [-70, 53.4], [-75, 52.6], [-77, 54.6]],
 			[[-81, 58], [-87, 62], [-94, 66.5], [-94.2, 70.5], [-93.3, 73.8], [-92, 77.2], [-82, 84], [-71, 89]]],
 		"netting": [[[-61, 38], [-60, 45], [-61, 52], [-60.4, 54.4]],
 			[[-59, 60], [-55, 66], [-49.5, 69], [-46, 72.6], [-37, 74], [-29, 81], [-27, 92]]]}
-	for go in 12:
+	var only := OS.get_environment("ESCAPE_BY")  # boarded, rusted or netting, to try that one way out
+	for go in 12 if only == "" else 60:
 		if not ok:
 			return
 		heard.clear()
@@ -1413,6 +1414,9 @@ func play_escape() -> void:
 		if not say(not told.is_empty(), "a test world names the vent"):
 			return
 		var which: String = WAYS.keys().filter(func(w: String) -> bool: return w in told[0])[0]
+		if only != "" and which != only:
+			await wait(1.1)  # the sentence decides, and goes by the second
+			continue
 		note("try %d, %s, lamps %s" % [go + 1, which, boot.guns.watch._lit])
 		ui.controls.set("_crouch", false)  # quicker as far as anybody may go
 		if not await _sneak(OVER.slice(0, 9)):
@@ -1420,9 +1424,11 @@ func play_escape() -> void:
 		await press("foot_down")
 		if not await _sneak(OVER.slice(9) + WAYS[which][0]):
 			continue
-		await use("Open the door", 2.0)
+		if doors_open("hale_prison", {"boarded": "door_hatch_1", "rusted": "door_hatch_2", "netting": "door_hatch_3"}[which]) < 0.5:  # or it stands open from an earlier try
+			await use("Open the door", 2.0)
 		if not await _sneak(WAYS[which][1]):
 			continue
+		note("before the vent, at %s" % at(place("hale_prison")))
 		await use("Work the vent loose", 1.0)
 		await until(func() -> bool: return boot.guns.prison.is_empty(), 20)
 		say(boot.guns.prison.is_empty(), "out, at %s" % ui.state.here)

@@ -25,6 +25,11 @@ class Bay:
     desk: tuple         # where the ship desk stands, x and z
     wall: float = 0.5
     say: str = "BAY {}"
+    also: tuple = ()    # more numbers it may carry
+
+    @property
+    def carries(self):
+        return (*self.also, *range(self.first, self.last + 1))
 
     @property
     def leaf(self):
@@ -49,7 +54,7 @@ class Bay:
 def numbered(p, b, out, mat, words, size, at, rot=np.eye(3), depth=0.0, **k):
     """Lettering with the bay's number, {}, in it. All are made; the game shows the bay's own."""
     lots = p.__dict__.setdefault("numbers", {})
-    for n in range(b.first, b.last + 1):
+    for n in b.carries:
         lots.setdefault((n, out), Mesh()).text(mat, words.format(n), size, at, rot, depth, **k)
 
 

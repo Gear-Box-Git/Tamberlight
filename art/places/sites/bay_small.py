@@ -17,7 +17,7 @@ from ..kits.hangar import KIT as HANGAR
 from ..kits.station import KIT as STATION, truss
 from . import bay_parts as bp
 
-B = bp.Bay(x=14.0, z=16.5, h=10.4, door_w=10.5, door_h=8.0, leaves=3, first=9, last=24, ship=(17, 6, 24), seconds=9.0, desk=(-11.2, 2.0))
+B = bp.Bay(x=14.0, z=16.5, h=10.4, door_w=10.5, door_h=8.0, leaves=3, first=6, last=24, ship=(17, 6, 24), seconds=9.0, desk=(-11.2, 2.0))
 P, SP, EP = 3.2, 2 * B.z / 10, 2 * B.x / 9   # a panel's height, and its width on the sides and the ends
 COLUMNS = (-16.15, -9.9, -3.3, 3.3, 9.9, 16.15)
 LIT = (0, 1, 3)                              # bays of each side with windows. Outside, the number is on bay 2 and a heat panel on 4
@@ -352,7 +352,7 @@ def hull(p):
                     hw.bolts(q, 5.0, 4.5, 0.6, 0.05)
                     q.box("hull_orange", (4.4, 0.12, 0.012), (0, 1.0, 0.055), bevel=0)
                     m.merge(q, mid, rot, col=False)
-                    bp.numbered(p, b, True, "black", "CORRIN", 0.72, (x + 0.056 * s, 9.4, z), rot, 0.0, track=0.08)
+                    bp.numbered(p, b, True, "black", "HANGAR", 0.72, (x + 0.056 * s, 9.4, z), rot, 0.0, track=0.08)
                     bp.numbered(p, b, True, "black", "{}", 2.7, (x + 0.056 * s, 6.15, z), rot, 0.0, track=0.05)
                 else:
                     hw.fit(m if kind in ("windows", "radiator") else low, kind, mid, rot, w - 1.0, hi - lo, i + (s > 0))
@@ -409,7 +409,7 @@ def hull(p):
         hw.flood(low, (s * 7.4, y1 - 0.5, fw), back)
     m.box("steel_dark", (12.4, 1.55, 0.22), (0, 10.15, fw - 0.1), bevel=0.06)
     m.box("black", (12.0, 1.2, 0.02), (0, 10.15, fw - 0.215), bevel=0)
-    bp.numbered(p, b, True, "window_warm", "CORRIN RING   BAY {}", 0.72, (0, 9.8, fw - 0.226), back, 0.0, track=0.08)
+    bp.numbered(p, b, True, "window_warm", "HANGAR {}", 0.72, (0, 9.8, fw - 0.226), back, 0.0, track=0.08)
     for x in np.arange(-8.4, 8.5, 4.2):  # lamps on the lintel shine down on the sill
         m.box("steel_dark", (1.3, 0.24, 0.42), (x, h + 0.42, f - 0.6), bevel=0.04)
         m.box("lamp_cool", (1.1, 0.02, 0.28), (x, h + 0.295, f - 0.6), bevel=0)

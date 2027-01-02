@@ -14,7 +14,6 @@ extends Node3D
 ##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
-const FOV := 75.0
 const READING := Vector2(-0.1, -0.36) ## where the raised slate is from straight ahead, in radians
 const WALK := 600.0 ## nobody is led further than this on foot, metres
 const EYES := 1.3 ## how high over the floor a corner of the way is marked
@@ -41,6 +40,7 @@ var _aboard := -1
 var _crowd := CrowdShadows.new()
 var _aboard_model := 0 ## its model, which can change under the same number
 var _behind := ShipView.new()
+var _follow := RoverView.new()
 var _box := AABB(Vector3(-12, -4, -20), Vector3(24, 8, 40)) ## round the ship being flown
 var _reading := 0.0
 var _screens: UiCockpitScreens
@@ -103,10 +103,11 @@ func _ready() -> void:
 	guns.lane.land = world.get_node("Ground")
 	hands.more.append(guns.things)
 	tools.guns = guns
-	add_child(Levers.new(ui, tools, guns))
+	add_child(Levers.new(ui, tools, guns, func() -> bool: return outside))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	hands.more.append(fight.outside_work)
+	hands.more.append(fight.nets.offers)
 	add_child(marks)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
@@ -131,6 +132,10 @@ func _ready() -> void:
 	Game.look_from.connect(func(yaw: float, pitch: float) -> void:
 		ui.controls.yaw = yaw
 		ui.controls.pitch = pitch)
+	Game.took_wheel.connect(func(lamps: int) -> void:
+		ui.controls.lamps = lamps
+		ui.controls.wheel_look = Vector2.ZERO
+		_follow.forget())
 	Game.took_levers.connect(func(levers: Dictionary) -> void:
 		ui.controls.throttle = levers["throttle"]
 		ui.controls.flight_mode = levers["mode"]
@@ -187,8 +192,10 @@ class Levers:
 	var ui: UiRoot
 	var tools: ToolChoice
 	var guns: Fight
+	var outside: Callable
 
-	func _init(from: UiRoot, held: ToolChoice, armed: Fight) -> void:
+	func _init(from: UiRoot, held: ToolChoice, armed: Fight, seen_from_outside: Callable) -> void:
+		outside = seen_from_outside
 		ui = from
 		tools = held
 		guns = armed
@@ -206,9 +213,12 @@ class Levers:
 				# The trigger is the gun's while one is out.
 				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
 				guns.watch.low = input["crouch"]
+				input["reading"] = ui.is_reading()
 				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
+			"drive":
+				Game.set_wheel(ui.controls.drive_input(dt, outside.call(), ui.state.rover.get("speed", 0.0)))
 			"gunner":
 				Game.set_pilot(ui.controls.gunner_input(dt))
 
@@ -227,6 +237,7 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("view"):
 		outside = not outside
 		_behind.forget()
+		_follow.forget()
 	if Input.is_action_just_pressed("shoulder"):
 		camera.swap_shoulder()
 	var me := Game.local_state()
@@ -242,7 +253,7 @@ func _process(dt: float) -> void:
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
 		part.callv("set_view", place)
-	caves.light_way(camera.global_basis, me["context"] == "foot", guns.watch.hides())
+	caves.light_way(camera.global_basis, me["context"] in ["foot", "drive"], guns.watch.hides())
 
 
 func _look_from(me: Dictionary, dt: float) -> void:
@@ -251,16 +262,19 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	var subject: Transform3D = Game.transform_of(ship) if seated else Transform3D()
 	# Seated, the camera is at the eyes of a head that the ship does not know about.
 	entities.nodes[me["id"]].visible = outside or not seated
+	var rover: int = me["rover"].get("id", -1)
+	entities.ride(rover)
 	# Behind a parked ship is still inside it for someone who is walking about in there.
 	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
-		camera.fov = FOV
+		camera.fov = UiSettings.shared().get_value("fov")
+		camera.bob = UiSettings.shared().get_value("bob")
 	if seated and outside and entities.ships.has(ship):
 		_box = entities.ships[ship].data.box
 		ui.controls.view = ShipView.size_of(entities.ships[ship].data.length)
 	else:
-		ui.controls.view = "foot" if me["context"] == "foot" else ""
+		ui.controls.view = "foot" if me["context"] in ["foot", "drive"] else ""
 	if seated and entities.people.has(me["id"]):
 		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
@@ -269,11 +283,18 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	elif gunning:
 		entities.nodes[me["id"]].visible = false
 		camera.global_transform = fight.gunner_view()
-		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
+		camera.fov = lerpf(camera.fov, UiSettings.shared().get_value("fov") * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		var turn: Vector2 = ui.controls.around.clamp(-NECK, NECK)
 		camera.global_transform = subject * entities.eye(me["id"], ship) * Transform3D(Basis(Vector3.UP, turn.x) * Basis(Vector3.RIGHT, turn.y))
+		camera.snap()
+	elif outside and entities.rovers.has(rover):
+		entities.people[me["id"]].auto_update = true
+		var at: Transform3D = Game.transform_of(rover)
+		var up: Vector3 = at.basis.y if ship >= 0 else VfxRoot.current.up_at(at.origin)
+		var turn: Vector2 = ui.controls.wheel_look if me["context"] == "drive" else Vector2(me["person"]["look_yaw"], me["person"]["look_pitch"])
+		camera.global_transform = _follow.place(at, up, turn, ui.controls.zoom, dt, Game.clear_way)
 		camera.snap()
 	elif entities.people.has(me["id"]):
 		var body: PersonRig = entities.people[me["id"]]
@@ -329,7 +350,7 @@ func _use_hands(me: Dictionary) -> void:
 		return
 	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
-	if ui.state.context == "foot":
+	if ui.state.in_the_open():
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
 		if guns.lane.lane >= 0:

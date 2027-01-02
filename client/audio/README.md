@@ -14,8 +14,10 @@ Add one `AudioDirector` node to the main scene, and one `VfxRoot` (`client/vfx`)
 | `ship_knocks.gd` | Touchdown, knocks, scrapes, levers, and tones for the warnings on the HUD |
 | `cargo_sound.gd`, `weather_sound.gd`, `wick_sound.gd` | Crates, being out of doors, and the Wick drive |
 | `animal_sound.gd` | What wild animals say and do |
+| `rover_sound.gd` | One ground rover: motor, tyres and knocks. Your own is felt through the seat (Foot bus); others need air |
 | `placed_sound.gd` | A sound at a spot in a place |
 | `sound_bank.gd`, `loop_layer.gd` | Finding sounds, and fading loops |
+| `captions.gd` | Which sounds are put into words for "Describe important sounds", and from which side they come |
 | `lab/demo_trip.tscn` | A trip in 100 seconds, for listening |
 
 Sounds are made by the scripts in `art/audio`; `art/audio/SPEC.md` lists every id.
@@ -25,8 +27,11 @@ Sounds are made by the scripts in `art/audio`; `art/audio/SPEC.md` lists every i
 Use `AudioDirector.current`, which is null if there is no sound.
 
 - **People and places** need no calls. Steps come from `PersonRig.footfall`, rooms and doors from `Place`. New floors go in `PersonSound.FLOORS` and `DECKS`, new machines in `PlaceSpots`.
+- **Rovers:** add a `RoverSound` to the rover's node; call `run(dt, speed, on_ground, own)` every frame and `knock(hard)` on a blow.
 - **Ships:** when a model is loaded, `VfxRoot.current.fit(id, model)`.
-- **Interface:** `play("ui/ok")` and the other `ui/*` sounds. Connect `captioned(text)` to show warnings as text. Tower speech follows `data/dialogue/tower.ron` word for word, so subtitles should too.
+- **Interface:** `play("ui/ok")` and the other `ui/*` sounds. Connect `captioned(text)` to show sounds as text. Tower speech follows `data/dialogue/tower.ron` word for word, so subtitles should too.
+
+- **A new sound somebody would act on** needs a line in `captions.gd`. Only what is really played, and loud enough at the ear, is described. Steps and other sounds that mostly mean nothing are `ASKED`: the part that knows calls `describe` or `steps_behind`.
 
 ## Rules of the mix
 
