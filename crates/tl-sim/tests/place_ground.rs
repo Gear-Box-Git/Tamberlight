@@ -64,6 +64,22 @@ fn hanging(b: &Built, land: &Land) -> Option<String> {
     None
 }
 
+/// A hangar at Vantry with a part of its floor that has no ledge under it.
+fn off_its_ledge(b: &Built) -> Option<String> {
+    let town = scene().iter().find(|o| o.name == "vantry").unwrap();
+    let floor = b.place.colliders.iter().filter(|c| c.at.y < 0.0 && c.half.y < 0.5).max_by(|a, b| a.half.length().total_cmp(&b.half.length())).unwrap();
+    for (x, z) in [(0.0, 0.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+        let p = b.out(floor.at + DVec3::new(floor.half.x * x, 0.0, floor.half.z * z), glam::DQuat::IDENTITY).pos;
+        let at = town.pose.rot.inverse() * (p - town.pose.pos);
+        // `at` is in the middle of the slab.
+        let top = town.place.colliders.iter().filter(|c| c.point.is_none()).filter_map(|c| c.top(at.x, at.z)).filter(|t| *t < at.y + 1.0).fold(f64::NEG_INFINITY, f64::max);
+        if top < at.y - floor.half.y - 0.12 {
+            return Some(format!("its floor is {:.2} m over its ledge at {at:.1}", at.y - floor.half.y - top));
+        }
+    }
+    None
+}
+
 #[test]
 fn nothing_hangs_over_the_ground_and_no_stones_come_through_floors() {
     tl_world::set_outposts(true);
@@ -77,7 +93,12 @@ fn nothing_hangs_over_the_ground_and_no_stones_come_through_floors() {
                         let (at, _) = world.change_frame(&b.pose, &Velocity::default(), FrameId::Body(moon), Tick(0))?;
             let land = Land { world, moon, radius: world.body(moon)?.radius, at };
             // Vantry stands on shelves of a canyon wall, with its lowest floors on legs.
-            let hangs = if b.name == "vantry" { None } else { hanging(b, &land) };
+            // Its hangars stand on ledges that are part of it.
+            let hangs = match b.name {
+                "vantry" => None,
+                n if n.starts_with("pit_") => off_its_ledge(b),
+                _ => hanging(b, &land),
+            };
             stones(b, &land, site.radius.min(250.0)).or(hangs).map(|e| format!("{}: {e}", b.name))
         };
         let runs: Vec<_> = (0..4).map(|k| s.spawn(move || scene().iter().skip(k).step_by(4).filter_map(check).collect::<Vec<_>>())).collect();

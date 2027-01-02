@@ -38,6 +38,10 @@
         // Those who live aboard a raider's ship. Nobody comes after them.
         "raider": (side: Outlaw, names: ["Cobb", "Issy Vane", "Halloway", "Rook", "Mother Tansy"],
             gun: Some("dray_steward"), armour: Some((Dray, Medium)), miss: 2.2, react: 0.8, sees: 60.0, bounty: 450, back: 600),
+        // Who sails alone in a small raider, or makes up the numbers in a big one: no soldier, and she has just
+        // been shot to a standstill round them.
+        "raider_hand": (side: Outlaw, names: ["Pim", "Dobbs", "Cousin Ray", "Little Anstey", "Wick"],
+            gun: Some("dray_courier"), armour: Some((Dray, Light)), miss: 3.4, react: 1.4, sees: 40.0, bounty: 300, back: 600),
         "raider_shotgun": (side: Outlaw, names: ["Big Lune", "Fetch", "Orrick"],
             gun: Some("harrow_breaker"), armour: Some((Harrow, Medium)), miss: 2.6, react: 0.9, sees: 60.0, bounty: 600, back: 600),
         "robber_rifle": (side: Outlaw, names: ["Long Etta", "Brandt"],

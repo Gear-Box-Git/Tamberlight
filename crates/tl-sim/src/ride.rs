@@ -1,18 +1,24 @@
-//! The lifts between the home hangars, on Corrin's still hub, and the arrivals hall, on its turning
-//! wheel. Each has a car standing at both ends. They look the same inside, and have no way to see out
-//! but a strip of frosted glass with lamps going by. While both are shut and the lamps are moving, the
-//! server swaps whoever is in them. Nobody can tell, and nothing has to load.
+//! The lifts between a port's hall and its hangars. A car stands in every hangar, and several in the
+//! hall. They look the same inside, and have no way to see out but a strip of frosted glass with lamps
+//! going by. While the doors are shut and the lamps are moving, the server moves whoever is in a car to
+//! the same spot of another. Nobody can tell, and nothing has to load. So no lift needs a shaft, and
+//! any car of the hall can take each rider to a hangar of their own.
 
-use crate::scene::{scene, Built};
+use crate::{pads::pad_list, scene::{scene, Built}};
 use glam::{DQuat, DVec3};
 use std::sync::OnceLock;
-use tl_core::Pose;
+use tl_core::{FrameId, Pose};
 use tl_foot::FootState;
+use tl_world::body;
 
-/// The car at one end of a ride.
+/// One car of a port's lifts.
 #[derive(Debug)]
-pub struct End {
-    /// By place in [`scene`].
+pub struct Car {
+    /// The port, whichever frame the car itself stands in.
+    pub station: u16,
+    /// The pad whose hangar it is in, by place in [`pad_list`]. None in the hall.
+    pub pad: Option<u16>,
+    /// The building it is in, by place in [`scene`].
     pub built: usize,
     /// The first leaf of its door.
     pub door: String,
@@ -23,11 +29,15 @@ pub struct End {
     half: DVec3,
 }
 
-impl End {
-    fn new(built: usize, b: &Built, name: &str) -> Option<Self> {
+/// The building people gather in at a port, and the port it belongs to.
+const HALLS: [(&str, u16); 2] = [("corrin_hall", body::CORRIN), ("vantry_hall", body::VANTRY)];
+
+impl Car {
+    fn new(station: u16, pad: Option<u16>, built: usize, name: &str) -> Option<Self> {
+        let b: &Built = &scene()[built];
         let room = b.place.volumes("car").find(|v| v.name == format!("car_{name}"))?;
         let stand = b.place.spawn(&format!("car_{name}"))?;
-        Some(Self { built, door: format!("door_ride_{name}_a"), run: format!("ride_{name}"), floor: b.out(stand.at, stand.rot()), half: room.half })
+        Some(Self { station, pad, built, door: format!("door_ride_{name}_a"), run: format!("ride_{name}"), floor: b.out(stand.at, stand.rot()), half: room.half })
     }
     /// Whether someone at a pose is in the car. Never true for a pose measured from anywhere else.
     pub fn holds(&self, pose: &Pose) -> bool {
@@ -38,18 +48,34 @@ impl End {
     }
 }
 
-/// The two ends of each ride, the hangar's first.
-pub fn rides() -> &'static [[End; 2]] {
-    static ALL: [OnceLock<Vec<[End; 2]>>; 2] = [const { OnceLock::new() }; 2];
+/// The hall of a port, by place in [`scene`].
+pub fn hall(station: u16) -> Option<usize> {
+    let (name, _) = HALLS.iter().find(|h| h.1 == station)?;
+    scene().iter().position(|b| b.name == *name)
+}
+
+/// The port whose hall or hangar a pose is in, or whose buildings share its frame.
+pub fn port_of(frame: FrameId) -> Option<u16> {
+    let FrameId::Body(id) = frame else { return None };
+    let halls = HALLS.iter().filter(|h| scene().iter().any(|b| b.name == h.0 && b.pose.frame == frame));
+    halls.map(|h| h.1).next().or_else(|| (!pad_list(id).is_empty()).then_some(id))
+}
+
+/// Every car there is: each port's hall cars, then those of its hangars in order.
+pub fn cars() -> &'static [Car] {
+    static ALL: [OnceLock<Vec<Car>>; 2] = [const { OnceLock::new() }; 2];
     ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
-        let Some((hall, there)) = scene().iter().enumerate().find(|(_, b)| b.name == "corrin_hall") else { return Vec::new() };
-        let homes = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar");
-        homes.zip(1..).filter_map(|((i, b), n)| Some([End::new(i, b, "ring")?, End::new(hall, there, &n.to_string())?])).collect()
+        let port = |&(_, station): &(&str, u16)| {
+            let hall = hall(station).into_iter().flat_map(move |h| (1..).map_while(move |n: u16| Car::new(station, None, h, &n.to_string())));
+            let bays = pad_list(station).iter().zip(0..).filter_map(move |(p, n)| Car::new(station, Some(n), p.bay?, "ring"));
+            hall.chain(bays)
+        };
+        HALLS.iter().flat_map(port).collect()
     })
 }
 
 /// Puts someone who is in one car into the same spot of the other.
-pub fn cross(s: &mut FootState, from: &End, to: &End) {
+pub fn cross(s: &mut FootState, from: &Car, to: &Car) {
     let turn: DQuat = to.floor.rot * from.floor.rot.inverse();
     s.pos = to.floor.pos + turn * (s.pos - from.floor.pos);
     s.basis = (turn * s.basis).normalize();
@@ -62,23 +88,46 @@ pub fn cross(s: &mut FootState, from: &End, to: &End) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{pads::pads, spots::spots};
-    use tl_world::body::CORRIN;
+    use crate::{pads::Size, spots::spots};
     use tl_world::World;
 
-    /// The client paints hangar n with an n, and the lift doors in the hall say "Hangar n".
+    /// The core of Corrin once reached through the back of sixteen cars, and pushed the riders forward.
     #[test]
-    fn a_pad_and_the_lift_to_it_have_the_same_number() {
+    fn no_other_building_reaches_into_a_car() {
+        let steps = |far: f64| (-4..=4).map(move |i| f64::from(i) / 4.0 * far);
+        for c in cars() {
+            for b in scene().iter().enumerate().filter(|(i, b)| *i != c.built && b.pose.frame == c.floor.frame).map(|b| b.1) {
+                for (x, z) in steps(c.half.x - 0.05).flat_map(|x| steps(c.half.z - 0.05).map(move |z| (x, z))) {
+                    for y in [0.1, 1.0, 1.9] {
+                        let p = c.floor.pos + c.floor.rot * DVec3::new(x, y, z);
+                        let at = b.pose.rot.inverse() * (p - b.pose.pos);
+                        let hit = b.place.colliders.iter().find(|k| matches!(k.nearest(at), crate::place::Nearest::Inside { .. }));
+                        assert!(hit.is_none(), "{} reaches into the car of {:?} at port {}: {hit:?}", b.name, c.pad, c.station);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The client paints hangar n with an n, and the tower and the ship desks say "hangar n".
+    #[test]
+    fn every_hangar_has_its_own_number_and_a_lift() {
         let named = spots(&World::tamber());
-        let hub = &scene().iter().find(|b| b.name == "corrin_hub").unwrap().place;
-        assert_eq!((pads(CORRIN).len(), rides().len()), (4, 4));
-        for (i, (pad, ends)) in pads(CORRIN).iter().zip(rides()).enumerate() {
-            let n = i + 1;
-            let hangar = &scene()[ends[0].built].pose;
-            assert_eq!(hangar.pos, hub.spawn(&format!("hangar_origin_{n}")).unwrap().at);
-            assert!(pad.pos.distance(hangar.pos) < 10.0, "pad {n} is in hangar {n}");
-            assert_eq!(ends[1].run, format!("ride_{n}"));
-            assert!(named.iter().any(|s| s.id == format!("pad/{CORRIN}/{i}") && s.name == format!("Hangar {n}")));
+        for (station, open, sizes) in [(body::CORRIN, 0, [16, 8, 2]), (body::VANTRY, 4, [12, 6, 0])] {
+            let all = pad_list(station);
+            for (size, many) in [Size::Small, Size::Medium, Size::Large].into_iter().zip(sizes) {
+                assert_eq!(all.iter().filter(|p| p.bay.is_some() && p.size == size).count(), many, "{station}: {size:?}");
+            }
+            assert!(cars().iter().filter(|c| c.station == station && c.pad.is_none()).count() >= 4);
+            for (i, pad) in all.iter().enumerate() {
+                assert_eq!(pad.number(i), i as u16 + 1);
+                assert_eq!(pad.bay.is_some(), i >= open);
+                let lift = cars().iter().find(|c| (c.station, c.pad) == (station, Some(i as u16)));
+                assert_eq!(lift.is_some(), i >= open, "{station}: lift of {}", i + 1);
+                assert!(lift.is_none_or(|c| pad.has_in_it(&Pose { pos: c.floor.pos + c.floor.up(), ..c.floor })));
+                let word = if i >= open { "Hangar" } else { "Pad" };
+                assert!(named.iter().any(|s| s.id == format!("pad/{station}/{i}") && s.name == format!("{word} {}", i + 1)));
+            }
         }
     }
 }

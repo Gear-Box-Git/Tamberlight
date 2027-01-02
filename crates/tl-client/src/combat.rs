@@ -23,6 +23,8 @@ const REACH: f64 = 0.02;
 const STALE: f64 = 1.0;
 /// The clamps reach this far from hull to hull, metres. A little less than the server allows.
 const CLAMPS: f64 = 70.0;
+/// And this is how fast the ships may pass each other, m/s. Again a little less.
+const SLOW: f64 = 25.0;
 
 #[derive(Default)]
 pub struct Combat {
@@ -219,8 +221,7 @@ impl Combat {
     fn lead(&self, view: &View, me: EntityId, them: EntityId, speed: f64) -> Option<(DVec3, f64)> {
         let (a, b) = (view.pose(me)?, view.pose(them)?);
         let gap = view.seen_from(b, a.frame)?.pos - a.pos;
-        let (va, vb) = (view.latest(me)?, view.latest(them)?);
-        let drift = if va.pose.frame == vb.pose.frame { vb.vel.linear - va.vel.linear } else { DVec3::ZERO };
+        let drift = view.drift(me, them);
         Some((gap + drift * time_to_meet(gap, drift, speed), gap.length()))
     }
 
@@ -384,15 +385,18 @@ impl Combat {
         // What the pilot's clamps would do now.
         let holding = self.prizes.iter().any(|(id, by)| *by == Some(r.ship) || *id == r.ship && by.is_some());
         let near = |id: EntityId| {
-            let c = self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
+            self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
             let far = self.lead(view, r.ship, id, speed)?.1;
+            let drift = view.drift(r.ship, id).length();
             let long = |s: &SystemsSpec| s.half.length();
-            Some((c, far < long(spec) + long(self.spec(id)?) + CLAMPS))
+            Some((far < long(spec) + long(self.spec(id)?) + CLAMPS, drift))
         };
-        let clamp = match r.target.and_then(near) {
+        let beaten = r.target.and_then(near);
+        let clamp = match beaten {
             _ if holding => Some("held"),
-            Some((_, true)) => Some("ready"),
-            Some((_, false)) => Some("far"),
+            Some((true, drift)) if drift > SLOW => Some("fast"),
+            Some((true, _)) => Some("ready"),
+            Some((false, _)) => Some("far"),
             None => None,
         };
         let eye = turret.map(|t| json!({ "at": vec3(spec.hardpoints[t].at), "up": vec3(spec.hardpoints[t].facing), "gun": spec.hardpoints[t].name }));
@@ -433,9 +437,13 @@ impl Combat {
             "runaway": s.runaway,
             "fix": fix.map(|f| job_words(f.job)),
             "doing": me.and_then(|p| p.task()).map(|(j, left)| json!({ "text": job_words(j), "left": left })),
-            "clamp": clamp,
             "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
         });
+        // More than one `json!` can hold.
+        into["combat"]["clamp"] = json!(clamp);
+        // How fast a beaten raider and this ship pass each other, m/s.
+        into["combat"]["clamp_drift"] = json!(beaten.map(|b| b.1));
+        into["combat"]["clamp_slow"] = json!(SLOW);
         into["combat"]["repairs"] = repairs.into();
     }
 
@@ -815,8 +823,10 @@ mod tests {
             out["combat"]["clamp"].clone()
         };
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
-        for (off, words) in [(60.0, json!("ready")), (900.0, json!("far"))] {
-            let (mut c, v) = scene(0, DVec3::NEG_Z * off);
+        for (off, speed, words) in [(60.0, 20.0, json!("ready")), (60.0, 50.0, json!("fast")), (900.0, 50.0, json!("far"))] {
+            let (mut c, mut v) = scene(0, DVec3::NEG_Z * off);
+            let pose = v.pose(RAIDER).unwrap();
+            v.spawn(EntityState { id: RAIDER, pose, vel: Velocity { linear: DVec3::X * speed, angular: DVec3::ZERO }, ship: None, person: None }, Tick(0));
             assert_eq!(clamp(&c, &v), Value::Null, "she still fights");
             let now = |status, side| Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side, status, running: false, look: Default::default() });
             tell(&mut c, now(Status::Disabled, Side::Raider));

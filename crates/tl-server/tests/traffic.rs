@@ -40,6 +40,8 @@ fn every_lane_is_clear_of_buildings_pads_and_the_other_lanes() {
             assert_eq!(port.in_way(&world, b), None, "the way to berth {i} of port {} goes through something", port.body);
             for other in &port.berths[..i] {
                 for (x, y) in [(&b.arrive, &other.arrive), (&b.arrive, &other.leave), (&b.leave, &other.arrive), (&b.leave, &other.leave)] {
+                    let far = |a: &Lane, b: &Lane| (40..1_200).map(|i| { let (p, (q, way)) = (a.at(f64::from(i) * 100.0).0, b.at(3_500.0)); let off = p - q; (off - way * off.dot(way).max(0.0)).length() }).fold(f64::INFINITY, f64::min);
+                    assert!(far(x, y) > 2.0 * REACH, "two lanes of port {} cross far out, {:.0} m apart", port.body, far(x, y));
                     assert!(least(x, y) > 2.0 * REACH, "two lanes of port {} are {:.0} m apart", port.body, least(x, y));
                 }
             }
@@ -164,7 +166,7 @@ fn ships_come_and_go_all_day_smoothly_and_clear_of_everything() {
             for (i, (_, a)) in all.iter().enumerate() {
                 for (_, b) in &all[..i] {
                     let far = a.state().pose.pos.distance(b.state().pose.pos);
-                    assert!(a.port != b.port || far > a.reach() + b.reach(), "{} and {} are {far:.0} m apart", a.model, b.model);
+                    assert!(a.port != b.port || far > a.reach() + b.reach(), "{} and {} are {far:.0} m apart at port {port}, {:?} {:.0} m out at berth {} and {:?} {:.0} m out at berth {}", a.model, b.model, a.phase, a.out(), a.berth, b.phase, b.out(), b.berth);
                 }
             }
         }

@@ -182,7 +182,7 @@ impl Sim {
     fn in_hangar(&self) -> Option<(usize, DVec3)> {
         let p = self.ship().pose;
         let at = |b: &tl_sim::Built| b.pose.rot.inverse() * (p.pos - b.pose.pos);
-        let all = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar" && b.pose.frame == p.frame);
+        let all = scene().iter().enumerate().filter(|(_, b)| b.bay.is_some() && b.pose.frame == p.frame);
         all.map(|(i, b)| (i, at(b))).min_by(|a, b| a.1.length().total_cmp(&b.1.length()))
     }
 
@@ -266,7 +266,7 @@ impl Sim {
         self.walk_to(i, p.at + DVec3::Y * 0.05);
         let had = self.money();
         let target = self.game.building_named(scene()[i].name).unwrap();
-        let target = if scene()[i].name == "corrin_hangar" { EntityId(i as u64 + 1) } else { target };
+        let target = if scene()[i].bay.is_some() { EntityId(i as u64 + 1) } else { target };
         let r = self.ask(Action::Interact { target, point: p.name.clone() });
         self.wait(1.0);
         r.map_err(|e| format!("pump {}: {e:?}", p.name))?;
@@ -325,20 +325,27 @@ impl Sim {
         let help = Assists { hold_velocity: false, ..Default::default() };
         self.fly(1.0 / 30.0, PilotInput { mode: FlightMode::Work, translate: push.clamp(DVec3::NEG_ONE, DVec3::ONE), rotate: turn.clamp_length_max(1.0), assists: help, gear_down: true, ..Default::default() });
     }
+    /// How high her middle goes through the hangar's door. The big ships stand higher than the small
+    /// ones fly, and the Drudge has a metre to spare there, over and under together.
+    fn high(&self) -> f64 {
+        let legs = self.ship_spec().gear.feet.iter().map(|f| -f.y).fold(0.0, f64::max);
+        (legs + 0.5).max(5.0)
+    }
     fn fly_to_vantry(&mut self) -> Result<(), String> {
         self.news.clear();
         self.hail(body::CORRIN);
         self.fly(16.0, PilotInput { gear_down: true, ..Default::default() });
         let (i, _) = self.in_hangar().unwrap();
         let start = self.now;
+        let high = self.high();
         while self.at_corrin() && self.ship().pose.pos.length() < 3000.0 {
-            let at = self.by_hangar(i).0;
+            let (at, v, _) = self.by_hangar(i);
             if self.now > start + 30 * 300 {
                 return Err(format!("never got out of the hangar: {}", self.state()));
             }
             let far = at.z < -56.0;
-            let up = ((5.0 - at.y) * 0.4).clamp(-0.3, 0.3);
-            let on = if far { -1.0 } else if at.y > 4.5 { -0.3 } else { 0.0 };
+            let up = ((high - at.y) * 0.4 - v.y * 0.5).clamp(-0.3, 0.3);
+            let on = if far { -1.0 } else if at.y > high - 0.4 || at.z < -3.0 { -0.3 } else { 0.0 };
             self.fly(1.0 / 30.0, PilotInput { translate: DVec3::new(0.0, if far { 0.0 } else { up }, on), lift_engines: !far, gear_down: true, ..Default::default() });
         }
         self.burn(body::ORU)?;
@@ -369,6 +376,7 @@ impl Sim {
     }
     fn fly_to_corrin(&mut self) -> Result<(), String> {
         self.hail(body::VANTRY);
+        self.fly(16.0, PilotInput { gear_down: true, ..Default::default() }); // the roof over a pit slides open
         let up = self.up();
         self.push(120.0, up, 800.0);
         let (mut asked, start) = (0, self.now);
@@ -390,9 +398,11 @@ impl Sim {
         self.hail(body::CORRIN);
         self.fly(0.1, PilotInput { assists: Assists { hold_velocity: false, ..Default::default() }, ..Default::default() });
         let pad = self.news.iter().find_map(|e| if let GameEvent::Tower { line: TowerLine::Cleared { pad }, .. } = e { Some(*pad) } else { None }).ok_or_else(|| format!("no pad: {:?}", self.news))?;
-        let i = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar").nth(pad.into()).unwrap().0;
+        let i = tl_sim::pad_list(body::CORRIN)[usize::from(pad)].bay.unwrap();
         let start = self.now;
-        while self.auto && !self.ship().is_down() {
+        // As in the game, she is down when the tower says so: a touch in the doorway is not the end.
+        let landed = |s: &Self| s.news.iter().any(|e| matches!(e, GameEvent::Tower { line: TowerLine::Landed, .. }));
+        while self.auto && !landed(self) {
             if self.now > start + 30 * 900 {
                 return Err(format!("still up at {:.0}: {}", self.by_hangar(i).0, self.state()));
             }
@@ -401,24 +411,25 @@ impl Sim {
         if self.auto {
             self.fly(3.0, PilotInput { gear_down: true, ..Default::default() });
             let (at, hull) = (self.by_hangar(i).0, self.ship().hull);
-            return if at.y < 8.0 && at.length() < 25.0 && hull == 1.0 { Ok(()) } else { Err(format!("landed at {at:.1}, hull {hull:.2}")) };
+            return if at.y < 8.0 && at.x.hypot(at.z) < 3.0 && hull == 1.0 { Ok(()) } else { Err(format!("landed at {at:.1}, hull {hull:.2}")) };
         }
+        let high = self.high();
         while self.now < start + 30 * 900 {
             let at = self.by_hangar(i).0;
             // Well out in front first, then along the middle, then down on to the floor.
-            let side = DVec3::new(at.x, at.y - 5.0, 0.0);
-            let aim = if at.z > -150.0 && side.length() > 8.0 && at.z < -40.0 || at.z > -900.0 && side.length() > 60.0 { DVec3::new(at.x, at.y, -2000.0) } else if side.length() > 4.0 && at.z < -100.0 { DVec3::new(0.0, 5.0, at.z.min(-300.0)) } else { DVec3::new(0.0, 5.0, 0.0) };
+            let side = DVec3::new(at.x, at.y - high, 0.0);
+            let aim = if at.z > -150.0 && side.length() > 8.0 && at.z < -40.0 || at.z > -900.0 && side.length() > 60.0 { DVec3::new(at.x, at.y, -2000.0) } else if side.length() > 4.0 && at.z < -100.0 { DVec3::new(0.0, high, at.z.min(-300.0)) } else { DVec3::new(0.0, high, 0.0) };
             let gap = aim - at;
-            if at.z.abs() < 0.6 && at.x.abs() < 0.6 && at.length() < 8.0 {
+            if at.z.abs() < 0.6 && at.x.abs() < 0.6 && at.length() < high + 3.0 {
                 break;
             }
             let most = if at.length() < 90.0 { 6.0 } else { 250.0 };
             let speed = (gap.length() * 2.0 * 1.0).sqrt().min(most).min(gap.length() * 0.5 + 0.1);
             // Over the floor the lift engines carry her. Without them she slides in on her legs.
             if at.z > -70.0 && at.z < 60.0 && at.x.abs() < 20.0 && !self.slides {
-                let (_, _, rot) = self.by_hangar(i);
+                let (_, v, rot) = self.by_hangar(i);
                 let way = rot.inverse() * DVec3::new(-at.x * 0.3, 0.0, (-at.z * 0.4).clamp(-4.0, 4.0)) / 30.0;
-                let up = ((5.0 - at.y) * 0.4).clamp(-0.3, 0.3);
+                let up = ((high - at.y) * 0.4 - v.y * 0.5).clamp(-0.3, 0.3);
                 self.fly(1.0 / 30.0, PilotInput { translate: DVec3::new(way.x, up, way.z), lift_engines: true, gear_down: true, ..Default::default() });
                 continue;
             }
