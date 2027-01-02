@@ -12,6 +12,7 @@ from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..stackhouse.ground import SILL, boxes, deck, door, entry, finish, flight, footing, lock, pad, rails, room, side
 
 WHERE = {"body": SILL, "lat": -9.597, "lon": 16.081, "heading": 60, "elevation": 393.7, "radius": 54}
@@ -59,6 +60,51 @@ def core(p):
     p.probe((CX, 8, CZ), (11.1, 16, 3.1), "#9A948A", 0.6)
     p.put("sk_shelf_a", (CX + 4.4, 0, CZ + 1.8), 180).put("pr_locker", (CX + 2.6, 0, CZ + 1.55), 180).put("sk_jobboard", (CX - 0.8, 0.95, CZ + 1.8), 180)
     p.point("term_jobs", "terminal", (CX - 0.8, 0, CZ + 0.8), 1.4, 180, "Repair calls")
+
+
+def landings(p):
+    """What hangs in the stair tower on the way up. x runs along each wall from the middle of it, to the right as you face it."""
+    m = Mesh()
+
+    def radio_floor(w):
+        D.first_aid(w, 2.4, 1.5)
+        D.extinguisher(w, 2.95)
+        D.picture(w, 0.9, 1.6, 0.9, 0.56, 0)
+        D.picture(w, -0.1, 1.6, 0.6, 0.42, 2, "steel_dark")
+        u = D.hooks(w, -4.2, 1.6, n=4)
+        for i, c in ((0, "#B5602F"), (2, "#33496A"), (3, "#B8923A")):
+            D.coat(w, u[i], c, long=0.85, seed=41 + i)
+        D.cap(w, u[1])
+        D.boots(w, -4.6)
+        D.boots(w, -3.8, "#4A3F30")
+
+    def cabin_floor(w):
+        D.pinboard(w, 0.6, 1.55, 1.15, 0.72, ["night", "cook", "med", "moving", "sorry"])
+        D.picture(w, 2.3, 1.6, 0.9, 0.58, 1)
+        D.shelf(w, 4.4, 1.55, 1.2, (D.books(-0.5, 7, 3), D.potted(0.1), D.mug(0.4)))
+        D.extinguisher(w, -0.5)
+
+    def lock_floor(w):
+        u = D.hooks(w, -4.0, 2.0, n=5)
+        for i, c in ((0, "#B5602F"), (1, "#B5602F"), (3, "#33496A"), (4, "#7E3A31")):
+            D.coat(w, u[i], c, long=0.95, seed=51 + i)
+        D.satchel(w, u[2])
+        D.boots(w, -4.5)
+        D.boots(w, -3.5, "#4A3F30")
+        D.first_aid(w, -2.55, 1.5)
+        D.hose_reel(w, -0.7, 1.25, "#B5602F")
+        D.toolboard(w, 1.3, 1.55, 1.9, 0.95)
+        D.shelf(w, 3.5, 1.5, 1.4, (D.tote(-0.42, "CLIPS"), D.tin(0.0, "GREASE"), D.carton(0.4, "FUSES", 2)))
+        D.picture(w, 5.0, 1.6, 0.8, 0.52, 0)
+
+    for y, draw in ((4, radio_floor), (8, cabin_floor), (12, lock_floor)):
+        D.wall(m, CX, CZ + 1.79, 180, draw, y=y)
+    # the blind ends: a view at the radio floor, and at the top the spare dish gear
+    D.wall(m, CX - 5.79, CZ + 0.3, 90, lambda w: D.picture(w, 0, 1.6, 1.3, 0.8, 2), y=4)
+    D.wall(m, CX - 5.79, CZ + 0.3, 90, lambda w: (D.pinboard(w, -0.5, 1.6, 0.95, 0.72, ["fuel", "lift", "haul", "crane"]), D.trunk(w, -0.5), D.trunk(w, -0.5, 0.3, "#33604F"), D.jerrycans(w, 0.5, 2)),
+           y=12, solid=(1.9, 0.6, 0.42))
+    D.wall(m, CX + 5.79, CZ + 0.3, -90, lambda w: D.picture(w, 0, 1.6, 1.3, 0.8, 1), y=4)
+    p.own_mesh("landings", m, far=45, indoors=True)
 
 
 def arms(p):
@@ -207,6 +253,7 @@ def build():
     s = pad(p, 0, -24.5, "RELAY", fuel=(-1, 0.2))
     s.spawn("arrive_n", CX - 4.6, 24.5, 180)
     core(p)
+    landings(p)
     arms(p)
     roof(p)
     m = Mesh()

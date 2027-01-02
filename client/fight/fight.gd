@@ -34,7 +34,7 @@ var area := {}
 var watch: MineWatch
 var prison := {}
 var wrongs: Array = []
-## While stopped: {"by", "why", "seconds", "fine", "left", "sent": seconds until it may be answered again}.
+## While stopped: {"ship": name of the patrol ship that did it, "" for somebody on foot, "by", "why", "seconds", "fine", "left", "sent": seconds until it may be answered again}.
 var stopped := {}
 ## For a marshal on shift: id of someone near to why they may be stopped.
 var suspects := {}
@@ -156,6 +156,11 @@ func is_stopped() -> bool:
 	return not stopped.is_empty()
 
 
+## A guard is answered standing up, and a patrol ship over the radio from any seat.
+func can_answer() -> bool:
+	return is_stopped() and (ui.state.context == "foot" or stopped["ship"] != "")
+
+
 ## What the player does about it. "GiveUp" is for someone wanted, and is the same as giving up at any time.
 func answer(how: String) -> void:
 	if not is_stopped() or stopped["sent"] > 0.0 or how not in answers().map(func(a: Dictionary) -> String: return a["how"] if a["off"] == "" else ""):
@@ -165,6 +170,10 @@ func answer(how: String) -> void:
 		ask({"type": "Answer", "how": how})
 	elif people.how(me()) != "GivenUp":
 		ask({"type": "GiveUp"})
+
+
+func stopper() -> String:
+	return FightWords.stopped_by(stopped["ship"] if stopped["ship"] != "" else ui.link.names.get(stopped["by"], ""))
 
 
 ## The ways to answer: [{"how", "action", "text", "off": why not, or ""}].
@@ -279,6 +288,8 @@ func _process(dt: float) -> void:
 	_count_down(dt)
 	if state["context"] == "foot":
 		_keys(state, dt)
+	elif can_answer() and not ui.controls.blocked:
+		_stop_keys()
 	var limbs: Array = (state["own_person"] if state.get("own_person") is Dictionary else {}).get("limbs", [1, 1, 1, 1, 1, 1])
 	people.step(dt, me(), limbs, _camera)
 	aimed = people.aimed_of(me()) if state["context"] == "foot" else 0.0
@@ -471,6 +482,8 @@ func things(feet: Vector3) -> Array:
 				say.call(at, REACH, "Bring in %s" % name, {"type": "Arrest", "who": id})
 			elif them != "GivenUp":
 				say.call(at, REACH, "Help %s" % name, {"type": "Treat", "who": id})
+		elif not prison.is_empty() and prison.get("left") != null and ui.link.names.has(id) and not ui.link.names[id].begins_with("Warder "):
+			say.call(at, REACH, "Give %s a minute of the time you worked off" % name, {"type": "Favour", "to": id, "seconds": 60})
 		elif record.get("on_shift", false) and sought:
 			say.call(at, 6.0, "Stop %s" % name, {"type": "Stop", "who": id})
 	for id: int in _entities.packs:
@@ -606,13 +619,18 @@ func _on_event(event: Dictionary) -> void:
 				# Nothing more is said of these to someone off duty.
 				suspects = {}
 				calls = {}
+		"Lent":
+			ui.state.notice.emit("Your %s stands ready on pad %d" % [e["model"], int(e["pad"]) + 1], "good")
+		"Favour":
+			ui.state.notice.emit("%s gave you %s of their time" % [ui.link.names.get(e["by"], "Another inmate"), FightWords.minutes(e["seconds"])], "good")
 		"Warning":
 			ui.state.notice.emit("Careful. Hurting people here is a crime", "attention")
 		"Stopped":
-			stopped = {"by": e["by"], "why": e["why"], "seconds": float(e["seconds"]), "fine": e["fine"], "left": float(e["seconds"]), "sent": 0.6} # the keys are those of the guns: whoever was just drawing one has not answered
+			var ship: Array = ui.state.combat.get("contacts", []).filter(func(c: Dictionary) -> bool: return c["id"] == e["by"])
+			stopped = {"ship": "" if ship.is_empty() else ship[0]["name"], "by": e["by"], "why": e["why"], "seconds": float(e["seconds"]), "fine": e["fine"], "left": float(e["seconds"]), "sent": 0.6} # the keys are those of the guns: whoever was just drawing one has not answered
 			# The panel is not seen from a seat or behind a screen.
-			if ui.state.context != "foot" or ui.screen != null or (ui.slate != null and ui.slate.raised()):
-				ui.state.notice.emit(FightWords.stopped_by(ui.link.names.get(e["by"], "")), "danger")
+			if not can_answer() or ui.screen != null or (ui.slate != null and ui.slate.raised()):
+				ui.state.notice.emit(stopper(), "danger")
 		"StopOver":
 			var why: String = stopped.get("why", "")
 			stopped = {}
@@ -798,6 +816,7 @@ func act(what: String, value: Variant = null) -> void:
 		"forgive":
 			ask({"type": "Forgive", "crime": value})
 			wrongs = wrongs.filter(func(w: Dictionary) -> bool: return w["crime"] != value)
+		"borrow": ask({"type": "Borrow", "model": value})
 		"shift": ask({"type": "Shift", "on": value})
 		_: ask({"type": what})
 	_show()
