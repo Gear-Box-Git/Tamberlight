@@ -13,6 +13,7 @@ const SEATED := "{leave_seat} leaves the seat."
 ## By what the step wants, as `goal` of a job says.
 const SITTING := {
 	"Clearance": "{tower} calls the tower.",
+	"Leave": "{tower} calls the tower.",
 	"Burn": "{wrist} opens the map, and {panels} opens the heat panels.",
 	"Air": "{panels} opens and shuts the heat panels.",
 	"Land": "{tower} calls the tower, {gear} puts the gear down, and {autoland} lands for you.",

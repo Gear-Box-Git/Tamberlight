@@ -672,10 +672,12 @@ fn towed(content: &Content, key: &str, near: bool) -> Result<(), String> {
             p.g.step(|_, _| Control::None);
             p.ask(ANN, Action::Say { channel: Channel::Nearby, text: "/tow".into() })?;
             (0..30).for_each(|_| p.g.step(|_, _| Control::None));
+            let on_the_way = |s: &&tl_jobs::Step| flown(s) || matches!(s.goal, Goal::Clearance(_) | Goal::Leave(_));
+            let from_corrin = steps[..now].iter().rev().take_while(on_the_way).any(|s| matches!(&s.goal, Goal::Leave(p) if p == "corrin"));
             let goal = p.state().map(|s| &steps[usize::from(s.0)].goal);
             match goal {
-                // A flight with work on the way has no step for leaving: the HUD says to, for as long as she stands there.
-                Some(Goal::Land(_)) if !p.at_port(to) && now > 0 && matches!(steps[now - 1].goal, Goal::Do(..)) => continue,
+                // It never was at Corrin on this flight, so no step is for leaving it: the HUD says to, as long as she stands there.
+                Some(Goal::Burn | Goal::Air(_) | Goal::Land(_)) if !p.at_port(to) && !from_corrin => continue,
                 Some(Goal::Burn | Goal::Air(_) | Goal::Land(_)) => return Err(format!("towed from {:?} on the way to {to}, and told to {goal:?} while standing in port", steps[now].goal)),
                 Some(Goal::Clearance(_) | Goal::Leave(_)) if p.at_port(to) => return Err(format!("towed to {to}, and told to {goal:?}")),
                 _ => continue,
