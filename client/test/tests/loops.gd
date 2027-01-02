@@ -557,12 +557,13 @@ func _slate(page: String, name: String) -> void:
 
 
 ## Saves what is on the screen, if the environment names a folder in PICTURES and there is a screen.
-func picture(name: String) -> void:
+## Each frame may take a second here, and the server takes a tool out of the hand of somebody who is not heard from.
+func picture(name: String, frames := 4) -> void:
 	var to := OS.get_environment("PICTURES")
 	if to == "" or DisplayServer.get_name() == "headless":
 		return
 	RenderingServer.render_loop_enabled = true
-	for i in 4:
+	for i in frames:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(to.path_join(name + ".png"))
 	RenderingServer.render_loop_enabled = false
@@ -882,7 +883,6 @@ func play_hand_tool() -> void:
 	for i in 20: # away from the walls and up, where there is nothing else to seal
 		look_at(boot.camera.global_position + model.global_basis * Vector3(0, 0.1, -4))
 		await wait(0.03)
-	await picture("sealing_suit_before")
 	await hold_on(func() -> Vector3: return boot.camera.global_position + model.global_basis * Vector3(0, 0.1, -4), func() -> bool: return not ui.state.person.get("suit_leak", true), 16, "sealing_suit")
 	say(not ui.state.person.get("suit_leak", true), "the suit is sealed")
 	var rooms: Array = boot.fight.state["rooms"]
@@ -910,7 +910,7 @@ func play_hand_tool() -> void:
 	say(words().any(func(w: String) -> bool: return w == "Take out the beam"), "a loose crate asks for the beam: %s" % [words()])
 	await tool("Beam")
 	await until(func() -> bool: return boot.tool_news.aim.get("on") != null, 3)
-	await picture("beam_ready")
+	await picture("beam_ready", 1)
 	var low: float = at(model, box).y
 	key("tool_use", true)
 	await wait(0.6)
@@ -918,7 +918,7 @@ func play_hand_tool() -> void:
 		look_at(boot.camera.global_position + model.global_basis * Vector3(-0.3, -0.25, -2.0))
 		await wait(0.05)
 	say(at(model, box).y > low + 0.4, "the crate came up %.2f m, told %s, offered %s" % [at(model, box).y - low, boot.tool_news.beams, words()])
-	await picture("beam_holding")
+	await picture("beam_holding", 1)
 	key("tool_use", false)
 	await wait(1.0)
 	say(absf(at(model, box).y - low) < 0.05 and boot.tool_news.beams.is_empty(), "and went down again")
@@ -951,7 +951,7 @@ func hold_on(where: Callable, done: Callable, seconds: float, shot: String) -> v
 		if not taken and boot.tool_news.job > 0.5:
 			taken = true
 			var began := Time.get_ticks_msec()
-			await picture(shot)
+			await picture(shot, 1)
 			end += (Time.get_ticks_msec() - began) * 2.0 + seconds * 500.0 # drawing is slow here, and the trigger may have slipped
 	note("%s %s %s" % [boot.tools.head, boot.tool_news.aim, words()])
 	key("tool_use", false)

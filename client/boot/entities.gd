@@ -442,9 +442,10 @@ func tool_of(id: int) -> HandTool:
 	return _tools[id].tool if _tools.has(id) and _tools[id].tool != null and _tools[id].tool.visible else null
 
 
-## Holds the tool of this player up while they aim.
-func aim_tool(id: int, on: bool) -> void:
+## Holds the tool of this player up while they aim, or keeps it pointed at what it works on.
+func aim_tool(id: int, on: bool, outward := false) -> void:
 	if _tools.has(id):
+		_tools[id].outward = outward
 		_tools[id].aiming = on
 
 

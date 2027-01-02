@@ -334,7 +334,7 @@ func _use_hands(me: Dictionary) -> void:
 		ui.state.take({"calls": []})
 		return
 	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
-	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()), tool_news.outward())
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.

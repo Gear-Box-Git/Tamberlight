@@ -120,6 +120,12 @@ func suits(me: Dictionary, camera: Transform3D, combat: Node3D, people: FightPeo
 	return ""
 
 
+## Whether the player's own tool works on anything but themselves.
+func outward() -> bool:
+	var on: Variant = aim.get("on")
+	return on is Dictionary and not (on["type"] == "Person" and on["value"] == entities.me)
+
+
 static func _on_line(camera: Transform3D, at: Vector3, reach: float, across: float) -> bool:
 	var to := at - camera.origin
 	var along := to.dot(-camera.basis.z)
