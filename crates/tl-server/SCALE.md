@@ -64,6 +64,7 @@ What was slow, and is not now:
 
 - Somebody new took 135 ms to let in, because every spot of the floor was tried for them. Which spots are clear is remembered for each hall (`begin.rs`), so 500 at once no longer stop the world. The program lets people in for at most 10 ms of a tick, and the others wait their turn (`Queue` in `host.rs`).
 - Every raider asked about every ship and every other raider, all in the same tick. What does not depend on who asks is worked out once, and looking out for each other is shared between processors.
+- Whoever holds a post on land thought and walked with no player near. They rest until one is within 700 m (`rest_or_rouse` in `fight/npc.rs`). One player alone costs 0.4 ms a tick, and cost 1.3 before.
 
 ## Fights on foot
 
@@ -82,6 +83,8 @@ In a crowd each player hears every tick of the nearest 8 shots, any that pass wi
 | 500 on one pad, walking and not fighting | not measured | 23 |
 
 So 100 in one hall and 500 in groups have plenty of room. 500 all shooting on one pad fit on average, with some late ticks.
+
+Measured again on 2 January 2027 with everything on, 100 on one pad take 7.7 ms and 500 on one pad about 45 ms, which is more than a tick has. What was added since has not been looked into.
 
 Over real connections, with the pretend players on the same four cores:
 
