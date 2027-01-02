@@ -90,9 +90,9 @@ def build():
     b.finish(.35, 72, body, .035, R.name_cells(HULL, *NAME), NOSE)
     R.name_on(ship, HULL, *NAME)
     R.button_on(ship, HULL, "door_entry", 13.08, -.70)
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045, hull=HULL)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045, hull=HULL, straight=True)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.15, .85)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.66,
-                 rib_r=.03, flap_turn=24)
+                 rib_r=.03, flap_turn=24, straight=True)
 
     R.spine(ship, HULL, 2.0, 13.8, .05, .42)
     # small jets, sensor eyes, lamps

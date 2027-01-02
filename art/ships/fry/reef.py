@@ -4,6 +4,7 @@ Everything is grown: overlapping ceramic scales, scalloped wings with copper ski
 round-cornered openings, and rooms made of ribbed chambers. A `surf` below is any function
 (u, v, out) -> point; `out` pushes away from the solid side.
 """
+import copy
 import math
 import numpy as np
 from shipkit import Atlas, Hull, Mesh, T, chain, detail, fine, prims as P, rot
@@ -15,6 +16,7 @@ from .grown import AMBER, FRONT, INK, IVORY, bud, curve, egg, facing, frame, hel
 
 BONE, EDGE, SKIN, COOL = "#D2CCBD", "#4A4744", "#9C5C38", "#DDF0F2"
 SIDES = ((1, "right"), (-1, "left"))
+SEAM = .012                                                 # the gap round anything shut, metres
 
 
 # ---------------------------------------------------------------- small helpers
@@ -93,6 +95,13 @@ class Opening:
         """Loop points a part t of the way from the square cell to the round hole at scale k, in cell units."""
         return [tuple(a*(1-t)+b*t*k*self.scale for a, b in zip(p, q)) for p, q in zip(self.square, self.loop)]
 
+    def fitted(self):
+        """This opening drawn in all round by one seam, however large or long it is."""
+        o = copy.copy(self)
+        k = [float(np.linalg.norm(np.subtract(self.surf(*self.uvw((a, b), self.scale)), self.surf(*self.uvw((-a, -b), self.scale)))))/2 for a, b in ((1, 0), (0, 1))]
+        o.half = tuple(h*(1-SEAM/m) for h, m in zip(self.half, k))
+        return o
+
     def collar(self, mat, uv=None, lift=.03, depth=.12, inner=None):
         """The round lip that turns the square cell into a round hole."""
         ref = self.surf(*self.mid, -1.0)
@@ -125,14 +134,15 @@ class Opening:
 
     def leaf(self, mat, uv, thick=.06, inner="bone"):
         """A door that fits the hole: outside, inside and edge."""
-        m = self.disc(mat, 0, uv=uv)
+        self = self.fitted()
+        m = self.disc(mat, 0, 1.0, uv=uv)
         if detail() == 1 and spare():                          # all in one material from afar
             inner = mat
         if detail() < 2:
             tint = uv if inner == mat else None
-            e = [uv(*self.uvw(p, .985*self.scale)) for p in self.loop]*2 if tint else None
-            m.join(self.disc(inner, -thick, uv=tint, away=False))
-            m.join(strip(self.ring(.985), self.ring(.985, -thick), inner, self.surf(*self.mid, -thick/2), True, uv=e))
+            e = [uv(*self.uvw(p, self.scale)) for p in self.loop]*2 if tint else None
+            m.join(self.disc(inner, -thick, 1.0, uv=tint, away=False))
+            m.join(strip(self.ring(1), self.ring(1, -thick), inner, self.surf(*self.mid, -thick/2), True, uv=e))
         if fine():                                             # stiff rim inside
             q = self.ring(.90, -thick)
             m.join(limb([*q, q[0]], thick*.40, "bone"))
@@ -345,7 +355,7 @@ def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge
             for k, (a, b) in enumerate(zip(r, r[1:])):
                 if b > .93:
                     continue
-                m = max((b-a)*.07, (b-a)*rib_r*1.35/abs(w.point(.4, b)[0]-w.point(.4, a)[0]))      # clear of the ribs
+                m = (b-a)*(rib_r+SEAM)/min(np.linalg.norm(np.subtract(w.point(c, b, 0, 1, side), w.point(c, a, 0, 1, side))) for c in c_gill)      # a seam from the ribs
                 a, b = _clear_of(hull, w, a+m, b-m, c_gill, scale_h, gill_turn), b-m
                 if a is None:
                     continue
@@ -421,14 +431,27 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
     f = ship.part(name, pv)
     g = Mesh()
     wide, deep = (np.linalg.norm(np.subtract(w.point(*a, 0, 1, side), w.point(*b, 0, 1, side))) for a, b in (((c0, t0), (c0, t1)), ((c0, (t0+t1)/2), (1, (t0+t1)/2))))
-    e = (t1-t0)*min(.012, .05/wide)                            # no wider than a hand on the largest wings
+    e = (t1-t0)*min(.012, (.012 if name.startswith("rudder") else .05)/wide)   # no wider than a hand on the largest wings, a seam on a fin
     t2, c2 = w.ts(t0+e, t1-e, dt), np.linspace(c0+slot, 1, (4, 3, 2)[detail()])
     up, dn = w.surf(1, side), w.surf(-1, side)
     g.join(sheet(up, c2, t2, skin, top.uv if skin == "paint" else None))
     g.join(sheet(dn, c2, t2, "paint", under.uv))
     if detail() < 2:
         ref = w.point(1, (t0+t1)/2, 0, 1, side)
-        g.join(strip([up(c2[0], t) for t in t2], [dn(c2[0], t) for t in t2], "bone", ref, True, closed=False))
+        # a round nose about the hinge, in a cove: however far it turns, no sky shows between it and the wing
+        mid = lambda c, t: (np.asarray(up(c, t))+dn(c, t))/2
+        nose, cove = [], []
+        for t in t2:
+            m, n = mid(c0, t), (np.asarray(up(c0, t))-dn(c0, t))/2
+            fwd = mid(c0-.02, t)-m
+            per, thick = np.linalg.norm(fwd)/.02, np.linalg.norm(n)
+            fwd *= thick/np.linalg.norm(fwd)
+            nose.append([up(c2[0], t), *(tuple(m+(n*math.sin(p)+fwd*math.cos(p))*.9) for p in np.linspace(math.pi/2, -math.pi/2, 7 if fine() else 3)), dn(c2[0], t)])
+            cove.append(c0-(thick+.012)/per)
+        for a, b in zip(zip(*nose), list(zip(*nose))[1:]):
+            g.join(strip(list(a), list(b), "bone", mid((c0+c2[0])/2, (t0+t1)/2), True, closed=False))
+        for ring in (nose[0], nose[-1]):
+            g.join(fill(ring, "bone", mid(c0, (t0+t1)/2), True))
         g.join(strip([up(1, t) for t in t2], [dn(1, t) for t in t2], "bone", w.point(c2[0], (t0+t1)/2, 0, 0, side), True, closed=False))
         for t in (t2[0], t2[-1]):
             g.join(strip([up(c, t) for c in c2], [dn(c, t) for c in c2], "bone", w.point(c2[1], (t0+t1)/2, 0, 1, side), True, closed=False))
@@ -438,8 +461,8 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
         if slot*deep/(1-c0) > .05:                             # a wide slot has a lip over it, or the sky shows through the wing
             lip = sheet(up, [c0-.002, c0+slot*1.5], t2, "bone", out=.012)
             ship.outside.join(lip).join(sheet(up, [c0-.002, c0+slot*1.5], t2, "bone", out=.012).flipped())
-        # the closed edge left on the wing
-        ship.outside.join(strip([up(c0, t) for t in t2], [dn(c0, t) for t in t2], "bone", w.point(.4, (t0+t1)/2, 0, 1, side), True, closed=False))
+        # the closed back of the cove left on the wing
+        ship.outside.join(strip([up(c, t) for c, t in zip(cove, t2)], [dn(c, t) for c, t in zip(cove, t2)], "bone", w.point(.4, (t0+t1)/2, 0, 1, side), True, closed=False))
     f.join(g.at(*[-q for q in pv]))
     ship.moves(f, group, turn=-turn, axis=ax)               # +1 lifts the trailing edge
 
@@ -466,7 +489,7 @@ def _gill(ship, w, side, name, t0, t1, c, top, h, turn, start, end):
         g.join(facing(Mesh().add(v, f, "paint", list(uv), True), ref, away))
     if detail() < 2:
         ring = [(0, j) for j in range(nt)]+[(i, nt-1) for i in range(1, nc)]+[(nc-1, j) for j in range(nt-2, -1, -1)]+[(i, 0) for i in range(nc-2, 0, -1)]
-        A, B = [at(*q, h*1.3) for q in ring], [at(*q, h*.35) for q in ring]
+        A, B = [at(*q, h*1.3) for q in ring], [at(*q, 0) for q in ring]          # the rim reaches the skin: no slit when shut
         g.join(strip([a[0] for a in A], [b[0] for b in B], "paint", up((c[0]+c[1])/2, mid, h), True, uv=[a[1] for a in A]+[b[1] for b in B]))
     part.join(g.at(*[-q for q in pv]))
     ship.moves(part, "panels", turn=turn, axis=ax, start=round(start, 3), end=round(end, 3))
@@ -534,26 +557,37 @@ class Body:
                 for k in (0, len(top)//2):
                     a, b, e = (np.asarray(top[(k+j) % len(top)]) for j in (-len(top)//9, 0, len(top)//9))
                     O.join(vein([v+(c-v)*[g, g, 0]-np.array([0, 0, r*q]) for v, g, q in ((a, .10, 0), (a, .12, 2.5), (b, .12, 3), (e, .12, 2.5), (e, .10, 0))], r*.7, COPPER))
-        u0, u1, v0, v1 = cell
-        e = {"u0": ((u0, v0), (u0, v1)), "u1": ((u1, v0), (u1, v1)), "v0": ((u0, v0), (u1, v0)), "v1": ((u0, v1), (u1, v1))}[hinge]
-        a, b = (np.asarray(o.surf(*p)) for p in e)
-        pv = tuple((a+b)/2)
+        # the hinge lies along the door's own edge, not the hole's: pivot and edge agree, so the edge stays in its seam
+        f = o.fitted()
+        k = "uv".index(hinge[0])
+        edge = lambda t, out=0.0: np.asarray(o.surf(*f.uvw((t, -1 if hinge == "v0" else 1) if k else (-1 if hinge == "u0" else 1, t), o.scale), out))
+        a, b = edge(-.5), edge(.5)
+        ax = (b-a)/np.linalg.norm(b-a)
+        q = edge(0)+((a+b)/2-edge(0))/2                        # half way between the middle of the edge and the ends of it
+        into = np.asarray(o.surf(*o.mid))-q
+        into -= ax*(into @ ax)
+        far = float(np.linalg.norm(into))
+        into /= far
+        nr = edge(0, 1.0)-edge(0)
+        nr /= np.linalg.norm(nr)
+        pv = tuple(q+(into-nr)*.012)
         leaf = self.ship.part(name, pv)
         if detail() < 2 or group == "gear":                    # far off the skin has no holes, so small covers are not needed
             g = o.leaf("paint", self.uv, .04)
-            if fine() and group == "gear":                     # curved hinge arms
-                far = np.linalg.norm(np.asarray(o.surf(*o.mid))-pv)
+            if fine():                                         # two curved arms from the door to barrels on the hinge line
                 r = min(.09, .012+far*.05)
-                deep = -.04-r*1.1
-                mid = np.asarray(o.surf(*o.mid, deep))
-                for t in (.24, .76):
-                    q = a+(b-a)*t
-                    p = (u0+(u1-u0)*t, o.mid[1]) if hinge[0] == "v" else (o.mid[0], v0+(v1-v0)*t)
-                    off = np.asarray(o.surf(*p, deep))-mid
-                    lift = np.array([0, 0, 1.0])*far
-                    g.join(vein([mid+off, (mid+off+q)/2+lift*.05, q+(mid+off-q)*.12+lift*.09, q+(mid+off-q)*.02+lift*.06], r, IVORY))
-            leaf.join(g.at(*[-q for q in pv]))
-        ax = (b-a)/np.linalg.norm(b-a)
+                wide = float(np.linalg.norm(edge(1)-edge(-1)))
+                reach = far*(.5 if group == "gear" else .34)
+                knuckle = max(.018, r*.6)
+                at = lambda t, i, d: pv+ax*t+into*i-nr*d
+                for t in (-.26, .26) if sharp > 3 else (-.17, .17):
+                    t *= wide
+                    g.join(limb([at(t, reach, .05), at(t, reach*.55, .03+r*1.6), at(t, r, .02+r), at(t, 0, 0)], [r*.8, r, r*.8, knuckle*.9], IVORY, 8, ends=False))
+                    barrel = [at(t-r, 0, 0), at(t+r, 0, 0)]
+                    O.join(limb(barrel, knuckle, "bone", 10, ends=False))
+                    O.join(limb([at(t, r*1.5, min(depth*.8, r*3)), at(t, r*.6, r*1.2), at(t, 0, 0)], [r, r*.8, knuckle*.9], "bone", 8, ends=False))
+            leaf.join(g.at(*[-c for c in pv]))
+        a, b = q-ax, q+ax
         mid = np.asarray(o.surf(*o.mid))-pv                   # open downwards, whichever way the edge runs
         s = 1 if np.cross(ax, mid)[2] < 0 else -1
         self.ship.moves(leaf, group, turn=turn*s, axis=tuple(ax), start=start, end=end)

@@ -41,6 +41,7 @@ MESSWIN = [(S(y), S(y+.8), 1-side_q(.85), 1-side_q(.15)) for y in (-3.6, -2.2)]
 GLASS = (29.85, 32.9, HULL.face(SHOULDER, .1), HULL.face(SHOULDER, .1, True))
 HOLES = [DOOR, WIN, WIN_P, GLASS, *MESSWIN, (S(RAMP[0]), S(RAMP[1]), 0, RQ), (S(RAMP[0]), S(RAMP[1]), 1-RQ, 1)]
 RIBS = (3.5, 5.7, 7.9, 10.1, 12.3, 14.5, 16.7, 18.9, 21.1, 23.3, 25.2, 26.9, 29.3)
+DOOR_RIB = 25.2                                                  # the side door slides past here
 
 RX0, RX1, RZ0, RZ1, RY0, RY1 = 3.9, 8.82, -3.3, -1.1, -12.9, 12.9
 LIFT_X, LIFT_Y, LIFT_R = 5.21, (-6.66, 6.66), 1.0
@@ -109,7 +110,10 @@ def shell(ship, reg):
     b0, b1 = HULL.face(1, 0), HULL.face(1, 0, True)
     for k, s in enumerate(RIBS):
         halves = 6.9 < s < 19.8                                  # the drag flaps lie on the roof between
-        for a, b in (((b0, HULL.face(ROOF, 0)-.001), (HULL.face(ROOF, 0, True)+.001, b1)) if halves else ((b0, b1),)):
+        spans = ((b0, HULL.face(ROOF, 0)-.001), (HULL.face(ROOF, 0, True)+.001, b1)) if halves else ((b0, b1),)
+        if s == DOOR_RIB:                                        # stops at the lower track and goes on above the upper one
+            spans = ((b0, side_q(UP-.05)), (side_q(1.01), b1))
+        for a, b in spans:
             o.join(H.hoop(HULL, s, a, b, .2, .11, H.PLATE if k % 2 or s < 4 else YELLOW))
     for port in (False, True):                                   # pressed bars between the ribs
         for k, (a, b) in enumerate(zip(RIBS[1:-3], RIBS[2:-2])):
@@ -136,7 +140,7 @@ def runners(ship, side):
     o = ship.outside
     # In this order the first and last leg are on one side, which the facing check needs to see a straight line.
     for x, y in ((1, 0), (-1, 0), (-1, 1), (1, 1)):
-        H.leg(ship, f"gear_{'right' if x > 0 else 'left'}_{'front' if y else 'rear'}", x*FOOT_X, FOOT_Y[y], RZ0, GROUND, .95, .25)
+        H.leg(ship, f"gear_{'right' if x > 0 else 'left'}_{'front' if y else 'rear'}", x*FOOT_X, FOOT_Y[y], RZ0, GROUND, RZ1-RZ0, .95, .25)
     i = 0
     for x, n in ((1, "right"), (-1, "left")):
         H.runner(ship, RX0-.05, RX1, RY0, RY1, RZ0, RZ1, x, [(LIFT_X, y) for y in LIFT_Y], [(FOOT_X, y) for y in FOOT_Y],
@@ -248,8 +252,8 @@ def ramp(ship):
     ln, drop = y1-y0, LOW-GROUND
     a = math.degrees(math.asin(drop/ln))
     p = ship.part("door_ramp", (0, y0, LOW))
-    prof = [(.22, -.32), (ln-.03, -.32), (ln-.03, -.08), (ln-.03, 0), (.02, 0)]
-    v = [(s*(w-.025), y, z) for s in (-1, 1) for y, z in prof]
+    prof = [(.22, -.32), (ln-.004, -.32), (ln-.004, -.08), (ln-.004, 0), (.004, 0)]   # 4 mm shy of the well all round
+    v = [(s*(w-.004), y, z) for s in (-1, 1) for y, z in prof]
     n = len(prof)
     p.join(Mesh().add(v, [(9, 8, 3, 4)], "grate"))
     p.join(Mesh().add(v, [(0, 5, 6, 1)][::1], "tile").flipped())

@@ -205,7 +205,7 @@ def runners(ship, plate):
     # In this order the first and last leg are on one side, which the facing check needs to see a straight line.
     for x, y in ((1, 0), (-1, 0), (-1, 1), (1, 1)):
         H.leg(ship, f"gear_{'right' if x > 0 else 'left'}_{'front' if y else 'rear'}",
-              x*FOOT_X, FOOT_Y[y], RZ0, GROUND, pad=.42, strut=.11)
+              x*FOOT_X, FOOT_Y[y], RZ0, GROUND, RZ1-RZ0, pad=.42, strut=.11)
     i = 0
     for x in (1, -1):
         for y in LIFT_Y:

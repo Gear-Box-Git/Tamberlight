@@ -203,7 +203,7 @@ def runners(ship, strips):
             H.lift_engine(ship, i*2+(1 if sd > 0 else 2), sd*LIFT_X, y, RUN["z0"], LIFT_R)
         for i, y in enumerate(FOOT_Y):
             n = f"gear_{('aft', 'mid', 'fore')[i]}_{'right' if sd > 0 else 'left'}"
-            H.leg(ship, n, sd*FOOT_X, y, RUN["z0"], GROUND, pad=2.9, strut=.85)
+            H.leg(ship, n, sd*FOOT_X, y, RUN["z0"], GROUND, RUN["z1"]-RUN["z0"], pad=2.9, strut=.85)
 
 
 def pump_house(o, sd, x, y, z):
@@ -419,7 +419,7 @@ def ramp(ship):
     hw, ln, y, turn = RAMP["half"], RAMP["long"], RAMP["y"], RAMP["turn"]
     z = HOLD_Z-.1
     p = ship.part("door_boarding", (0, y, z))
-    g, t0, t1, b = .03, .1, -.14, BELLY-z
+    g, t0, t1, b = .01, .1, -.14, BELLY-z
     v = [(sx*(hw-g), yy, zz) for yy, top in ((g, t0), (ln-g, t1)) for sx, zz in ((-1, b), (1, b), (1, top), (-1, top))]
     p.add(v, [(3, 2, 6, 7), (0, 4, 5, 1)[::-1], (1, 5, 6, 2)[::-1][::-1], (0, 3, 7, 4)[::-1][::-1], (4, 7, 6, 5), (0, 1, 2, 3)], H.YELLOW)
     fix(p)
@@ -506,21 +506,28 @@ def stern(ship, reg):
                     o.join(P.rod((x+3*c, -92, z+3*s), (x+1.7*c, -95.6, z+1.7*s), .16, H.YELLOW, 8))
     for z in (-4.6, 4.4, -14):
         o.join(P.box(22, .7, .6, H.YELLOW, .04, (0, -92.2, z if z > -10 else -13.8)))
-    # heat panels: folded flat on the roof, standing up when open
+    # heat panels: folded flat on the roof, standing up when open, each hinged along its outer edge
     for sd in (1, -1):
         for k, y in enumerate((-80.5, -69.5)):
-            p = ship.part(f"panel_{'right' if sd > 0 else 'left'}_{k+1}", (sd*9.7, y, 6.86))
-            p.join(P.box(8.8, 10, .22, H.YPLATE, .03, (-sd*4.6, 0, 0)))
+            p = ship.part(f"panel_{'right' if sd > 0 else 'left'}_{k+1}", (sd*9.5, y, 6.86))
+            p.join(P.box(8.8, 10, .22, H.YPLATE, .03, (-sd*4.4, 0, 0)))
             if detail() < 2:                                     # from far off it would show through the plate
-                p.join(P.box(8.5, 9.7, .06, pal("#6B2A1E", .75, .2), 0, (-sd*4.6, 0, -.13)))
+                p.join(P.box(8.5, 9.7, .06, pal("#6B2A1E", .75, .2), 0, (-sd*4.4, 0, -.13)))
             if detail() < 2:
-                p.join(H.stripes(9.8, 1.1, 1.1, H.INK).turned("z", 90).at(-sd*8.4, 0, .115))
+                p.join(H.stripes(9.8, 1.1, 1.1, H.INK).turned("z", 90).at(-sd*8.2, 0, .115))
             if detail() < 2:
                 for j in range(4):
                     for i2 in range(3):
-                        p.join(P.box(.3, 2.8, .16, H.YELLOW, .05, (-sd*(1.4+1.8*j), -3.2+3.2*i2, .17)))
+                        p.join(P.box(.3, 2.8, .16, H.YELLOW, .05, (-sd*(1.2+1.8*j), -3.2+3.2*i2, .17)))
+            # hinge: barrels in turn on the panel and on posts from the roof
+            for e in range(5):
+                q = p if e % 2 == 0 else o
+                at = np.array((0, 0, 0) if q is p else p.pivot)
+                q.join(P.rod(at+(0, 1.88*e-4.68, 0), at+(0, 1.88*e-2.84, 0), .18, "darkmetal", 10 if fine() else 8))
+                if q is o:
+                    o.join(P.box(.34, .9, .36, H.YELLOW, 0, (sd*9.5, y+1.88*e-3.76, 6.68)))
             ship.moves(p, "panels", turn=sd*78, axis="y", start=.12*k, end=.8+.2*k)
-            o.join(P.box(.5, 9.4, .3, DARK, .03, (sd*9.95, y, 6.62)))
+            o.join(P.box(.5, 9.4, .16, DARK, 0, (sd*9.5, y, 6.55)))
     H.small_thrusters(ship, STERN, [(S(-88.5), STERN.face(H.SIDE, t, p)) for t in (.4, .95) for p in (False, True)], .3, .85)
 
 

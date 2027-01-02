@@ -612,7 +612,7 @@ def belly_ramp(ship):
     d = detail()
     out = ship.outside
     ln = s1-s0
-    v = [(x, y, z) for z in (zb, top) for x, y in ((-RAMP_X+.03, 0), (RAMP_X-.03, 0), (RAMP_X-.03, ln-.03), (-RAMP_X+.03, ln-.03))]
+    v = [(x, y, z) for z in (zb, top) for x, y in ((-RAMP_X+.008, 0), (RAMP_X-.008, 0), (RAMP_X-.008, ln-.008), (-RAMP_X+.008, ln-.008))]  # no wider, or light comes through
     p.add([(a, b, c-piv[2]) for a, b, c in v], [(3, 2, 1, 0)], "tile")
     p.add([(a, b, c-piv[2]) for a, b, c in v], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], pal("#5F5F5C", .7, .2))
     if d < 2:
@@ -620,7 +620,7 @@ def belly_ramp(ship):
             p.join(P.box(.10, ln-.08, .12, YELLOW, .02, (x*(RAMP_X-.09), ln/2-.01, .21)))                       # kerbs
         for k in range(19):                                    # grip bars
             p.join(P.box(2*RAMP_X-.5, .06, .03, DARK, 0, (0, .4+k*.56, .162)))
-        p.join(P.box(2*RAMP_X-.12, .22, .10, "rubber", .03, (0, ln-.10, .10)))
+        p.join(P.box(2*RAMP_X-.12, .22, .10, "rubber", .03, (0, ln-.12, .10)))
     if fine():
         for x in (-1.8, -.6, .6, 1.8):                         # hinge barrels, ribs below them
             p.join(P.cyl(.09, .7, STEEL, 14, bevel=.01).turned("y", 90).at(x-.35, 0, .0))
@@ -639,8 +639,11 @@ def belly_ramp(ship):
         ship.solid((x+e*.1, Y((s0+s1)/2-1), (zb+F1)/2), (.2, s1-s0+2, F1-zb))
         if fine():
             for s in np.arange(s0+.6, s1, 1.35):
-                out.join(P.box(.05, .09, F1-zb-.10, GREY, .01, (x-e*.02, Y(float(s)), (zb+F1)/2+.02)))
+                out.join(P.box(.05, .09, F1-top-.08, GREY, .01, (x-e*.015, Y(float(s)), (top+F1)/2-.01)))   # ends over the ramp's edge
     out.add([(-RAMP_X, Y(s1), zb), (RAMP_X, Y(s1), zb), (RAMP_X, Y(s1), F1), (-RAMP_X, Y(s1), F1)], [(0, 1, 2, 3)], DARK)
+    for x in (-1, 1):                                          # seals just over the shut ramp, so no light comes round it
+        out.join(P.box(.035, ln, .02, "rubber", 0, (x*(RAMP_X-.0175), Y(s0)+ln/2, top+.012)))
+    out.join(P.box(2*RAMP_X, .035, .02, "rubber", 0, (0, Y(s1)-.0175, top+.012)))
     ship.lamp("light_ramp", (0, Y(s1)-.5, zb-.3), "#FFF4E0", 5, 14, "landing", (0, -.3, -1))
     # the control for people on the ground hangs on a pole that folds up against the belly with the wheels
     x, yy, hang = RAMP_X+.9, foot-1.2, GROUND+1.45

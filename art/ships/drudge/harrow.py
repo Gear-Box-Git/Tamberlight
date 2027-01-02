@@ -321,29 +321,40 @@ def ribs_on(hull, s0, s1, face, port, rows=4, t0=.1, t1=.9, h=.12, d=.06, mat=YE
     return m
 
 
-def leg(ship, name, x, y, z, ground, pad=.6, strut=.2, stages=2, mat=YELLOW):
+def leg(ship, name, x, y, z, ground, deep, pad=.6, strut=.2, mat=YELLOW):
     """Foot that slides straight up until its black underside closes the hole in a runner's floor at height z.
-    Hangs from (x, y, z). stages=2 telescopes, for legs longer than the runner is deep."""
+    Hangs from (x, y, z), in a runner `deep` metres deep. A socket fixed to the well's roof holds a telescope of two
+    sleeves and the foot's own strut, each of which stays `lap` inside the one above."""
     drop = z-ground                                             # how far the pad travels
-    each = drop/stages
-    if stages == 2:
-        a = ship.part(name, (x, y, z))
-        a.join(P.box(strut*1.9, strut*1.9, each+.3, mat, .02, (0, 0, -each/2+.145)))
-        a.join(P.box(strut*2.3, strut*2.3, .14, "darkmetal", .015, (0, 0, -each+.05)))
+    each, lap, c = drop/3, strut*.8, strut*1.35
+    # The socket ends just over where the stowed pad's hub and webs reach.
+    low = pad*(.2+.45*(pad*.8-c)/(pad*.8-strut*.6))-.02
+    top = low+lap+each                                          # of all three, stowed
+    assert pad*.42 < low+.06 and top < deep-.03, (name, low, top)
+    o = ship.outside
+    o.join(P.box(c*2, c*2, top+.02-low, PLATE, .02, (x, y, z+(low+top+.02)/2)))
+    o.join(P.box(c*2+strut*.2, c*2+strut*.2, strut*.3, mat, .01, (x, y, z+low+strut*.15-.012)))  # lip, clear of the socket's own end
+    o.join(P.box(c*2.5, c*2.5, strut*.3, mat, .01, (x, y, z+deep*.6-strut*.15)))                  # flange on the roof
+    up = None
+    for i, (part, half) in enumerate(((name, 1.12), (name+"_mid", .92))):
+        a = ship.part(part, (x, y, z), parent=up)
+        hi, lo = low+lap-i*each, low-(i+1)*each
+        a.join(P.box(strut*half*2, strut*half*2, hi-lo, mat, .02, (0, 0, (hi+lo)/2)))
+        if not detail():                                         # far off, a sleeve is one surface
+            a.join(P.box(strut*(half*2+.16), strut*(half*2+.16), strut*.4, PLATE, .015, (0, 0, lo+strut*.2)))
         ship.moves(a, "gear", slide=-each, axis="z", start=.1, end=.9, rest=1)
-        # The foot is a child, so its own travel is on top of the sleeve's.
-        f = ship.part(name+"_foot", (x, y, z), parent=name)
-    else:
-        f = ship.part(name, (x, y, z))
-    ship.moves(f, "gear", slide=.04-each, axis="z", start=.1, end=.9, rest=1)   # 4 cm proud: covers the sleeve
-    top = -each+.25 if stages == 2 else .3
-    f.join(P.box(strut*1.4, strut*1.4, top+drop-.12, pal("#77756F", .45, .7), .015, (0, 0, (top-drop+.12)/2)))
+        up = part
+    # Each is a child of the one above, so its own travel is on top of theirs.
+    f = ship.part(name+"_foot", (x, y, z), parent=up)
+    ship.moves(f, "gear", slide=.04-each, axis="z", start=.1, end=.9, rest=1)   # 4 cm proud: covers the sleeves
+    head = low+lap-2*each
+    f.join(P.box(strut*1.4, strut*1.4, head+drop-.12, pal("#77756F", .45, .7), .015, (0, 0, (head-drop+.12)/2)))
     if fine():
-        for k in range(int((drop-each)/(strut*1.75))):
+        for k in range(int(each/(strut*1.75))):
             for s in (-1, 1):
                 f.join(P.cyl(strut*.3, .012, BLACK, 8).turned("x", -90*s).at(0, s*(strut*.7-.002), -drop+strut*(2.25+1.75*k)))
         for s in (-1, 1):
-            f.join(P.tube([(s*strut*.95, strut*.6, top-.1), (s*strut*.95, strut*.6, -drop+.3)], strut*.14, STEEL, 8))
+            f.join(P.tube([(s*strut*.72, strut*.4, head-.05), (s*strut*.72, strut*.4, -drop+.3)], strut*.1, STEEL, 8))
     eight = [(pad*math.cos(math.radians(22.5+45*k)), pad*math.sin(math.radians(22.5+45*k))) for k in range(8)]
     f.join(P.slab(eight, -drop, -drop+pad*.13, SOOT))
     f.join(P.slab([(a*.9, b*.9) for a, b in eight], -drop+pad*.13, -drop+pad*.2, mat))

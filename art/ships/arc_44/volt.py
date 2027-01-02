@@ -291,8 +291,9 @@ class Skin:
                         self.ship.outside.join(K.bolt(.009*self.big, .003, STEEL, False), on_hull(h, float(x), q))
 
     # -- things that fill a hole --
-    def cover(self, name, hole, group, turn, hinge, start=0.0, end=1.0, thick=.04, inner=DARK):
+    def cover(self, name, hole, group, turn, hinge, start=0.0, end=1.0, thick=.04, inner=DARK, step=.25):
         """A flush door over a hole. hinge: which edge stays put, 'fore', 'aft', 'low' or 'high' q.
+        step: metres between its points; coarse on a sharp curve, its edges cut across and gape.
         turn is how far it swings; the sign that opens outwards is worked out here."""
         h = self.hull
         s0, s1, q0, q1 = hole
@@ -303,7 +304,7 @@ class Skin:
         out = np.subtract(h.point((s0+s1)/2, (q0+q1)/2, .1), mid)
         sign = 1 if np.dot(np.cross(ax, mid-a), out) > 0 else -1
         part = self.ship.part(name, a)
-        m = h.patch(*hole, "paint", self.uv(s0), thick=thick, inner=inner, step=.25)
+        m = h.patch(*hole, "paint", self.uv(s0), thick=thick, inner=inner, step=step)
         if fine():                                                # pressed frame, ribs and bolts inside
             per, e = h.perimeter((s0+s1)/2), .02
             d, w = thick-.004, .035*self.big
@@ -327,7 +328,7 @@ class Skin:
         """Dark box behind a hole so you cannot see into the ship, with frames and pipes. depth in metres up from the belly."""
         h, (s0, s1, q0, q1) = self.hull, hole
         out = self.ship.outside
-        edge = h.jamb(*hole, .06, DARK)
+        edge = h.jamb(*hole, .06, DARK, .07)
         if q0 == 0 or q1 == 1:                                   # nothing along the keel, where the other half begins
             edge.f = [f for f in edge.f if max(abs(edge.v[k][0]) for k in f[0]) > .003]
         out.join(edge)
@@ -613,12 +614,14 @@ def control(ship, name, group, blade, sign, flip, u0, u1, c0, turn, uv, gap=.012
     a, b = pts if sign > 0 else pts[::-1]
     part = ship.part(name, tuple(a))
     m = blade.piece(u0+gap, u1-gap, c0+gap/2, 1, mats, uv)
-    if fine():                                                    # hinge lugs under the gap
+    if fine():                                                    # hinge knuckles on the axis, inside the skin at any angle
         n = max(2, round((u1-u0)/1.2))
-        for u in u0+(u1-u0)*(np.arange(n)+.5)/n:
-            t = blade.chord(u)[2]
-            p = np.array(blade.at(u, c0+.004, -1))
-            m.join(P.box(.05+t*.2, .16+t*.5, .02+t*.15, TITAN, .008), chain(T(*p), rot("y", -math.degrees(blade.cant)), T(0, 0, .002)))
+        p0, p1 = (np.array(blade.at(u, c0, 0)) for u in (u0, u1))
+        for t in (np.arange(n)+.5)/n:
+            u = u0+(u1-u0)*t
+            r = .7*np.linalg.norm(np.subtract(blade.at(u, c0, 1), blade.at(u, c0, 0)))
+            mid, half = p0+(p1-p0)*t, (p1-p0)/np.linalg.norm(p1-p0)*(.08+blade.chord(u)[2]*.25)
+            m.join(P.rod(tuple(mid-half), tuple(mid+half), r, TITAN, 10))
     part.join(flip(m).at(*-a))
     ship.moves(part, group, turn=turn, axis=tuple(b-a), rest=rest)
     return part
