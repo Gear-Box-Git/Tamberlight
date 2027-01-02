@@ -113,7 +113,7 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
 | `gaps` | A slit to the outside in a closed room (`slits.py`) |
 | `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
-| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, a hole one sees the sky through, a thruster sunk in the hull, and an engine or thruster whose flame strikes the ship |
+| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, a hole one sees the sky through, a thruster sunk in the hull, an engine whose bell is filled by something else, an engine or thruster whose flame strikes the ship, and a folded wheel that sticks out through its shut door or cuts through it on the way |
 
 The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
 All but `moves` and `parts` measure moving parts shut. `parts` poses them 5 times. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
