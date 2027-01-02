@@ -6,6 +6,9 @@ uniform sampler2D rock_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 stone : source_color = vec3(0.64, 0.47, 0.35);
 uniform vec3 dust : source_color = vec3(0.68, 0.50, 0.36);
 
+// The flat pieces struck off the stone that is seen up close: see `_stone` in world.gd.
+uniform vec4 cuts[26];
+
 // As in terrain.rs: how high a loose stone of size 1 reaches, and no such stone stands higher than a knee.
 const float TOP = 0.98;
 const float KNEE = 0.6;
@@ -16,6 +19,9 @@ varying float tone;
 varying float size;
 varying float high; // Metres over the ground.
 varying mat3 to_world;
+varying vec3 whole; // Where this is on the stone before it is turned and stretched,
+varying flat mat3 turned; // what that does to its faces,
+varying flat float worn; // and whether its edges are worn down here.
 
 // 0 to 1 and the same for every stone of one size. Smooth, so that rounding never makes it jump.
 float luck(float s, float k) {
@@ -27,6 +33,8 @@ void vertex() {
 	tone = luck(size, 0.0);
 	to_world = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
 	high = VERTEX.y * size;
+	whole = VERTEX;
+	worn = COLOR.g > 0.5 && COLOR.r < 0.5 ? 1.0 : 0.0;
 	// Loose stones are black in COLOR. The big boulders are solid and keep the shape people meet.
 	if (COLOR.r < 0.5) {
 		// Each lies on another of its sides.
@@ -50,6 +58,7 @@ void vertex() {
 		VERTEX = p;
 		NORMAL = normalize(n);
 		high = (p.y - ground) * size;
+		turned = mat3(vec3(1.0 / wide.x, -lean / wide.x, 0.0), vec3(0.0, 1.0 / wide.y, 0.0), vec3(0.0, 0.0, 1.0 / wide.z)) * roll;
 	}
 	at = VERTEX;
 	facing = NORMAL;
@@ -66,6 +75,17 @@ void fragment() {
 	vec4 z = texture(rock_close, p.xy) - level;
 	vec3 slope = w.x * vec3(0.0, x.a, x.b) + w.y * vec3(y.b, 0.0, y.a) + w.z * vec3(z.b, z.a, 0.0);
 	float bright = x.r * w.x + y.r * w.y + z.r * w.z;
+	float near = worn * smoothstep(30.0, 15.0, length(VERTEX));
+	if (near > 0.0) {
+		// Near an edge the faces run into each other, and the rock's own roughness chips the line between them.
+		float chip = 0.11 / max(size, 0.7);
+		vec3 round = vec3(0.0);
+		for (int i = 0; i < 26; i++) {
+			float off = cuts[i].w - dot(cuts[i].xyz, whole * (1.0 - 0.35 * chip * bright));
+			round += cuts[i].xyz * exp(-max(off + chip * 4.0 * bright * dot(cuts[i].xyz, vec3(0.6, 0.5, -0.62)), 0.0) / chip * 2.0);
+		}
+		n = normalize(mix(n, normalize(turned * round), near));
+	}
 	float foot = min(0.16 + 0.06 * size, 0.3 * size);
 	float lying = clamp(smoothstep(0.55, 0.95, n.y + 1.2 * bright) * 0.4 + smoothstep(foot, -0.2 * foot, high + bright * foot), 0.0, 1.0);
 	ALBEDO = mix(stone * (0.7 + 0.6 * tone) * (1.0 + 1.9 * bright), dust, lying);
