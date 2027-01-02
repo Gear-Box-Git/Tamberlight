@@ -671,3 +671,41 @@ fn raiders_carry_goods_that_exist() {
         assert!(content.goods.get(&good).is_some_and(|g| g.by_hand), "{good}");
     }
 }
+
+/// Somebody who goes to another copy of the world takes their crates along, and nothing of the prize is left
+/// behind to come back after a restart.
+#[test]
+fn a_prize_does_not_follow_anybody_to_another_server() {
+    let mut p = Play::new();
+    let id = p.beaten("magpie", off());
+    p.clamp(id);
+    let (n, item, at) = p.crates(id)[0];
+    p.take(id, n, at).unwrap();
+    p.ask(BOB, Action::Place { pose: at, strap: true }).unwrap();
+    let seat = cabin("magpie").unwrap().seat(PILOT).unwrap().pos;
+    p.run(31);
+    p.put(BOB, FrameId::Interior(id), seat);
+    p.press(BOB, id, PILOT).unwrap();
+    p.combat(ANN, Ask::LetGo).unwrap();
+    p.ask(BOB, Action::LeaveSeat).unwrap();
+    // She stands on the ground, and he is back in the hall.
+    let pad = tl_sim::pads(body::VANTRY)[0];
+    let stands = specs()["magpie"].standing_height();
+    let her = p.game.ships_mut().find(|s| s.0 == id).unwrap().1;
+    (her.pose, her.vel, her.visible.gear) = (Pose { pos: pad.pos + pad.up() * (stands + 0.1), ..pad }, Velocity::default(), 1.0);
+    let home = p.game.jobs().player(BOB).unwrap().first_ship;
+    let (ship, _) = p.game.ship(home).unwrap();
+    p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+    p.run(30 * 10);
+    assert!(p.game.ships_mut().any(|s| s.0 == id && s.1.is_down()), "she stands there");
+    // Nobody may go within five minutes of a fight.
+    let parcel = (0..13).find_map(|_| {
+        p.run(30 * 30);
+        p.game.pack(&[BOB], TxId(77), "elsewhere").ok()
+    });
+    let parcel = parcel.unwrap_or_else(|| panic!("{:?}, {:?}", p.game.may_leave(&[BOB]), p.game.held(BOB)));
+    let there = parcel.holdings.iter().find(|h| h.1 == tl_ledger::Asset::Item(item)).map(|h| h.0.place.clone());
+    assert_eq!(there, Some(tl_ledger::Place::Site("vantry.pad".into())));
+    assert!(!p.disk.all_records().keys().any(|(kind, _)| kind == "prize"));
+    assert!(!p.game.ships_mut().any(|s| s.0 == id));
+}

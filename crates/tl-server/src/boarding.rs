@@ -478,6 +478,28 @@ impl<S: Storage> Game<S> {
         self.end_loan(id);
     }
 
+    /// Prizes stay behind when people go to another server: theirs are given up, and the crates they have
+    /// in anybody's are brought in, where the move finds them.
+    pub(super) fn leave_prizes(&mut self, who: &[AccountId]) {
+        let all: Vec<_> = self.prizes.iter().filter_map(|(id, p)| Some((*id, p.taken, self.ships.get(id)?))).map(|(id, taken, s)| (id, taken && who.contains(&s.owner), s.item, s.state.pose)).collect();
+        for (id, theirs, item, pose) in all {
+            if theirs {
+                self.remove_prize(id, false);
+                self.combat.iter_mut().for_each(|c| c.remove(id));
+                continue;
+            }
+            let site = crate::deals::freight_site(self.nearest_port(&pose).map(|(i, _)| self.stations[i].key));
+            let ledger = self.jobs.ledger();
+            let crates: Vec<_> = ledger.items_at(&tl_ledger::Place::Ship(item)).filter(|i| ledger.holder(*i).is_some_and(|h| who.contains(&h.owner))).collect();
+            for c in crates {
+                if let Err(e) = self.jobs.bring_ashore(Ctx::new(TxId(rand::random()), self.now), c, site) {
+                    log("a crate in a prize", e);
+                }
+            }
+        }
+        self.pass_on_notices();
+    }
+
     /// Empties a hold: what nobody has picked up is gone, and players' crates go to this site, or with the ship.
     fn clear_hold(&mut self, ship: ItemId, site: Option<&str>) {
         let aboard: Vec<_> = self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).collect();
