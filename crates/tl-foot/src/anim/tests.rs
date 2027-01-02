@@ -2226,7 +2226,7 @@ fn people_are_drawn_on_a_slope_and_not_above_it() {
             worst = worst.max((lag.off.y - last).abs() / DT);
             last = lag.off.y;
             assert!(lag.off.length() < 0.06, "{speed} m/s, {fall}: {:.3} m off", lag.off.y);
-            assert!(n < 60 || n > 85 || lag.off.length() < 0.01, "{speed} m/s, {fall}: {:.3} m off well down the slope", lag.off.y);
+            assert!(!(60..=85).contains(&n) || lag.off.length() < 0.01, "{speed} m/s, {fall}: {:.3} m off well down the slope", lag.off.y);
         }
         assert!(worst < 2.0, "{speed} m/s, {fall}: shown to jump at {worst:.1} m/s");
     }
