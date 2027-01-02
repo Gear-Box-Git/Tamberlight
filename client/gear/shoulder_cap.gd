@@ -90,7 +90,10 @@ func _make_way(at: Transform3D) -> Transform3D:
 	var parent := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_bone))
 	var was := parent * at
 	var now := was
-	for i_try in TRIES:
+	# What frees it from a collar may push it into the helmet, so it keeps the best place it came by.
+	var best := was
+	var least := INF
+	for i_try in TRIES + 1:
 		var push := Vector3.ZERO
 		var lever := Vector3.ZERO
 		var deepest := 0.0
@@ -107,7 +110,10 @@ func _make_way(at: Transform3D) -> Transform3D:
 					lever += (p - now.origin) * deep
 					deepest = maxf(deepest, deep)
 					sum += deep
-		if sum <= 0.0:
+		if deepest < least:
+			least = deepest
+			best = now
+		if sum <= 0.0 or i_try == TRIES:
 			break
 		push = push.normalized() * deepest
 		lever /= sum
@@ -116,7 +122,7 @@ func _make_way(at: Transform3D) -> Transform3D:
 			var turn := minf(0.7 * push.length() / lever.length(), MOST_ROCK / TRIES)
 			now.basis = Basis(axis.normalized(), turn) * now.basis
 		now.origin += (push * 0.3).limit_length(MOST_SLIDE / TRIES)
-	return parent.affine_inverse() * now
+	return parent.affine_inverse() * best
 
 
 ## Points of the plate to keep out of the helmet.

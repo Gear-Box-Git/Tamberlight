@@ -13,7 +13,15 @@ const ROWS: Array[float] = [0.052, -0.028]
 ## Tallest and deepest that anything may be, so that it stays flat on the chest, under the arms and the gun.
 const TALL := 0.074
 const DEEP := 0.046
-const CLOTH := {"ostrell": "ostrell_dark", "harrow": "canvas_tan", "dray": "canvas_olive", "reefwright": "reef_dark", "calloway": "leather_dark"}
+const CLOTH := {"ostrell": "canvas_olive", "harrow": "canvas_tan", "dray": "canvas_olive", "reefwright": "reef_dark", "calloway": "leather_dark"}
+
+## And the webbing that is sewn on it.
+const WEB := {"ostrell": "skin_cloth", "harrow": "leather_dark", "dray": "dray_olive", "reefwright": "reef_copper", "calloway": "leather"}
+const POUCHES := "res://assets/gear/pouches/pouch_%s.glb"
+## Width, height and depth that they are made at (art/gear/pouches.py).
+const POUCH := Vector3(0.060, 0.050, 0.030)
+## Metres from which plain blocks will do.
+const PLAIN := 14.0
 
 static var _mounts := {}
 
@@ -67,62 +75,151 @@ static func _spot(n: int, across: int) -> Vector3:
 	return Vector3(-WIDE / 2.0 + cell * (n % across + 0.5), ROWS[n / across], 0.0)
 
 
-## A node holding what `loops` names, to be added to the chest part of the worn plate.
+## A node holding what `loops` names, to be added to the chest part of the worn plate. It has one child for each
+## filled loop, which only marks the place: what hangs there is drawn all in one, a surface for each material.
 static func make(maker: String, weight: String, loops: Array, paint: Array[Color] = []) -> Node3D:
 	var out := Node3D.new()
 	out.name = "chest_load"
 	var places := mounts(maker, weight)
 	var cell: float = WIDE / (PLACES[weight] / ROWS.size())
-	var cloth := GearLook.surface(CLOTH.get(maker, "canvas_olive"), paint, 0.3, 0.05)
+	var cloth := {"canvas_olive": CLOTH.get(maker, "canvas_olive"), "dray_olive": WEB.get(maker, "dray_olive")}
+	var near := {}
+	var far := {}
 	for n in mini(loops.size(), places.size()):
-		var at := places[n]
 		var what := str(loops[n])
 		var loop := Node3D.new()
 		loop.name = "loop%d_%s" % [n, what.replace(":", "_")]
-		loop.position = at
+		loop.position = places[n]
 		out.add_child(loop)
-		var wide: float = cell * 0.88
+		# Nobody fills eight pouches alike.
+		var at := Transform3D(Basis(Vector3.BACK, 0.035 * sin(n * 2.4)), places[n])
+		var wide: float = cell * 0.90
 		if what == "dressing":
-			_box(loop, Vector3(wide, TALL * 0.8, 0.028), Vector3(0, -0.004, -0.014), GearLook.surface("canvas_ivory", [], 0.2, 0.05))
-			_box(loop, Vector3(wide * 1.04, 0.012, 0.03), Vector3(0, 0.004, -0.015), GearLook.surface("warn_red", [], 0.2, 0.05))
+			var size := Vector3(minf(wide, 0.062), TALL * 0.84, 0.030)
+			_hang(near, "dressing", at * Transform3D(Basis.from_scale(size / POUCH), Vector3(0, -0.003, 0)), {}, paint)
+			_block(far, size, at * Vector3(0, -0.003, -size.z / 2.0), GearLook.surface("canvas_ivory", paint, 0.3, 0.05))
 			continue
 		var thing := _thing(what)
 		if thing == null:
 			continue
 		var size: AABB = thing.get_meta("box")
 		var grenade := not what.begins_with("mag:")
-		var scale := minf(1.0, minf(TALL / size.size.y, minf(wide / size.size.x, DEEP / size.size.z)))
-		thing.scale = Vector3.ONE * scale
-		var deep := size.size.z * scale
-		var high := size.size.y * scale
+		var scale := Vector3.ONE * minf(1.0, minf((wide - 0.006) / size.size.x, (DEEP - 0.006) / size.size.z))
+		if grenade:
+			scale = Vector3.ONE * minf(scale.x, TALL / size.size.y)
+		else:
+			# A long magazine goes deep into its pouch. Only its end shows, so what is out of sight is made shorter.
+			scale.y = minf(scale.y, TALL / size.size.y)
+		var fit := size.size * scale
 		# Standing on the bottom of the pouch, its back on the plate.
 		var middle := size.get_center() * scale
-		thing.position = Vector3(-middle.x, -TALL / 2.0 + high / 2.0 - middle.y, -deep / 2.0 - 0.003 - middle.z)
-		loop.add_child(thing)
-		var pouch := TALL * (0.4 if grenade else 0.62)
-		_box(loop, Vector3(minf(wide, size.size.x * scale + 0.01), pouch, deep + 0.008), Vector3(0, -TALL / 2.0 + pouch / 2.0 - 0.003, -deep / 2.0 - 0.003), cloth)
+		var stands := Transform3D(Basis.from_scale(scale), Vector3(-middle.x, -TALL / 2.0 + fit.y / 2.0 - middle.y, -fit.z / 2.0 - 0.003 - middle.z))
+		_add(near, thing, at * stands)
+		var pouch := Vector3(fit.x + 0.006, TALL * (0.46 if grenade else 0.64), fit.z + 0.006)
+		var low := -TALL / 2.0 + pouch.y / 2.0 - 0.003
+		_hang(near, "grenade" if grenade else "magazine", at * Transform3D(Basis.from_scale(pouch / POUCH), Vector3(0, low, 0)), cloth, paint)
+		if grenade:
+			_hang(near, "strap", at * Transform3D(Basis.from_scale(Vector3(minf(pouch.x / POUCH.x, 1.0), 1.0, pouch.z / POUCH.z)), Vector3(0, -TALL / 2.0 + fit.y, 0)), cloth, paint)
+		_block(far, pouch, at * Vector3(0, low, -pouch.z / 2.0), GearLook.surface(cloth["canvas_olive"], paint, 0.3, 0.05))
+		_block(far, fit, at * Vector3(0, -TALL / 2.0 + fit.y / 2.0, -fit.z / 2.0 - 0.003), _main_look(thing))
+		thing.free()
+	for of: Array in [[near, 0.0, PLAIN], [far, PLAIN, 0.0]]:
+		if of[0].is_empty():
+			continue
+		var mesh := MeshInstance3D.new()
+		mesh.name = "near" if of[0] == near else "far"
+		mesh.mesh = _joined(of[0])
+		mesh.visibility_range_begin = of[1]
+		mesh.visibility_range_end = of[2]
+		out.add_child(mesh)
 	return out
 
 
-## A magazine of this gun, or a thrown thing, dressed, upright and narrow way forward. Its box is in meta `box`.
+## Adds a pouch from art/gear/pouches.py, in the cloth of this maker.
+static func _hang(into: Dictionary, name: String, at: Transform3D, cloth: Dictionary, paint: Array[Color]) -> void:
+	var pouch := (load(POUCHES % name) as PackedScene).instantiate() as Node3D
+	GearLook.dress(pouch, paint, 0.3, 0.05)
+	for mesh: MeshInstance3D in _meshes(pouch):
+		for i in mesh.mesh.get_surface_count():
+			var look := mesh.mesh.surface_get_material(i).resource_name
+			if cloth.has(look):
+				mesh.set_surface_override_material(i, GearLook.surface(cloth[look], paint, 0.3, 0.05))
+	_add(into, pouch, at)
+	pouch.free()
+
+
+## Adds every surface of a dressed model to those of the same material.
+static func _add(into: Dictionary, model: Node3D, at: Transform3D) -> void:
+	for mesh: MeshInstance3D in _meshes(model):
+		for i in mesh.mesh.get_surface_count():
+			(into.get_or_add(mesh.get_active_material(i), []) as Array).append([mesh.mesh, i, at * _within(mesh, model)])
+
+
+static func _block(into: Dictionary, size: Vector3, at: Vector3, material: Material) -> void:
+	var shape := BoxMesh.new()
+	shape.size = size
+	(into.get_or_add(material, []) as Array).append([shape, 0, Transform3D(Basis.IDENTITY, at)])
+
+
+static func _joined(parts: Dictionary) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for material: Material in parts:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for part: Array in parts[material]:
+			var mesh: Mesh = part[0]
+			if mesh is BoxMesh: # which has no colours, and the shader takes that for worn through
+				var plain := mesh.surface_get_arrays(0)
+				var colours := PackedColorArray()
+				colours.resize((plain[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+				colours.fill(Color(0.0, 0.8, 0.5))
+				plain[Mesh.ARRAY_COLOR] = colours
+				plain[Mesh.ARRAY_TEX_UV] = null
+				plain[Mesh.ARRAY_TANGENT] = null
+				mesh = ArrayMesh.new()
+				(mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
+			tool.append_from(mesh, part[1], part[2])
+		tool.commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, material)
+	return out
+
+
+## What most of a model is made of, for drawing it as a block far away.
+static func _main_look(model: Node3D) -> Material:
+	var most := 0
+	var out: Material
+	for mesh: MeshInstance3D in _meshes(model):
+		for i in mesh.mesh.get_surface_count():
+			var n: int = (mesh.mesh as ArrayMesh).surface_get_array_len(i)
+			if n > most:
+				most = n
+				out = mesh.get_active_material(i)
+	return out
+
+
+## A magazine of this gun, or a thrown thing, dressed, upright and broad side on. Its box is in meta `box`.
 static func _thing(what: String) -> Node3D:
 	var holder := Node3D.new()
 	var model: Node3D
 	if what.begins_with("mag:"):
 		var path := "res://assets/gear/guns/%s.glb" % what.substr(4)
 		if not ResourceLoader.exists(path):
+			holder.free()
 			return null
 		var gun := (load(path) as PackedScene).instantiate() as Node3D
 		var mag := gun.find_child("mag", true, false) as Node3D
 		if mag == null:
 			gun.free()
+			holder.free()
 			return null
 		model = mag.duplicate() as Node3D
-		model.transform = Transform3D.IDENTITY
+		# Carried with the cartridges down, so the floor plate is what shows.
+		model.transform = Transform3D(Basis(Vector3.BACK, PI), Vector3.ZERO)
 		gun.free()
 	else:
 		var path := "res://assets/gear/thrown/%s.glb" % what
 		if not ResourceLoader.exists(path):
+			holder.free()
 			return null
 		model = (load(path) as PackedScene).instantiate() as Node3D
 	GearLook.dress(model, [], 0.25, 0.05)
@@ -168,12 +265,3 @@ static func _within(node: Node3D, parent: Node3D) -> Transform3D:
 		n = n.get_parent() as Node3D
 	return t
 
-
-static func _box(into: Node3D, size: Vector3, at: Vector3, material: Material) -> void:
-	var m := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = size
-	m.mesh = shape
-	m.material_override = material
-	m.position = at
-	into.add_child(m)

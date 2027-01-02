@@ -183,7 +183,7 @@ func _hoses() -> void:
 		hose.set_process(false)
 		await process_frame
 		var look := (hose.get_parent().get_child(0) if hose.get_parent().get_child(0) is MeshInstance3D else hose.get_parent().find_children("*", "MeshInstance3D", true, false)[0]) as MeshInstance3D
-		var swing := func() -> Vector3: return (look.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("swing_right")
+		var swing := func() -> Vector3: return (look.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("swing")
 		for i in 60:
 			hose.step(1.0 / 60)
 		var still: Vector3 = swing.call()
@@ -199,8 +199,14 @@ func _hoses() -> void:
 			hose.step(1.0 / 60)
 		_check((swing.call() as Vector3).distance_to(still) < 0.001, "harrow %s: the hose did not settle" % weight)
 		GearPoses.strike(skeleton, "reach")
-		hose.step(1.0 / 60)
-		_check((swing.call() as Vector3).y > 0.03, "harrow %s: the hose does not make way for a raised arm" % weight)
+		skeleton.force_update_all_bone_transforms()
+		for i in 60:
+			hose.step(1.0 / 60)
+		var gives: PackedVector3Array = (look.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("push_right")
+		var furthest := 0.0
+		for v in gives:
+			furthest = maxf(furthest, v.length())
+		_check(furthest > 0.03 and furthest < HoseSwing.FURTHEST + 0.001, "harrow %s: the hose gives way %.3f m to a raised arm" % [weight, furthest])
 		for h in held:
 			h.free()
 	person.free()

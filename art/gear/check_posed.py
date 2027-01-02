@@ -42,7 +42,7 @@ SETS = [f"{m}_{w}" for m in MAKERS for w in WEIGHTS] + ["ostrell_powered"]
 SLOTS = ("helmet", "chest", "arms", "legs", "boots", "pack")
 WIDEST_HELMET, WIDEST_CHEST = "calloway_heavy", "harrow_heavy"  # as in posed.gd
 NEAR = [("helmet", "chest"), ("helmet", "arms"), ("helmet", "pack"), ("chest", "arms"), ("chest", "legs"),
-        ("chest", "pack"), ("arms", "pack"), ("arms", "boots"), ("legs", "boots")]
+        ("chest", "pack"), ("arms", "pack"), ("arms", "boots"), ("legs", "boots"), ("legs", "pack")]
 # How far one piece may sink into another before it shows, and cloth may stand proud of a plate.
 SINK, CLOTH = 0.005, 0.004
 # How much deeper a known fault may measure before it counts as new: rounding, and another machine's sums.
@@ -171,31 +171,57 @@ def bend(body, pose, names=("suit_pressure", "gloves", "ring_neck"), pack=None):
     return np.concatenate(out), np.concatenate(faces)
 
 
-def matrix(body, pose, set_name, slot, part, outfit="", pack=None):
-    """Where a node of a piece is, in the skeleton's space."""
+def matrix(body, pose, set_name, slot, part, outfit="", pack=None, leans=0.0):
+    """Where a node of a piece is, in the skeleton's space. A pack also leans by `leans`."""
     one = POSES["people"][body]["poses"][pose]
     bone, at = POSES["people"][body]["place"][slot if slot in ("helmet", "pack") else ""][part]
     if part.startswith("shoulder"):
         now = one["caps"][set_name][outfit][part] if outfit else one["plain"][part]
         return square(now) @ square(at)
-    return square(bones_of(body, pose, pack)[bone]) @ square(at)
+    at = square(bones_of(body, pose, pack)[bone]) @ square(at)
+    return at @ leaning(leans) if leans and slot == "pack" and part == "chest" else at
 
 
-def swung(body, pose, part):
+# PackRide.TOP, which packs lean about.
+TOP = np.array((0, 0.33, 0.13))
+
+
+def leaning(by):
+    """A pack that leans this many radians away from the belt, in its own space."""
+    c, s = np.cos(-by), np.sin(-by)
+    m = np.eye(4)
+    m[1:3, 1:3] = ((c, -s), (s, c))
+    m[:3, 3] = TOP - m[:3, :3] @ TOP
+    return m
+
+
+def lean(body, pose, chest, pack):
+    """How far a pack leans beside this chest plate, or beside the one that pushes it furthest."""
+    leans = POSES["people"][body]["poses"][pose]["leans"]
+    if chest:
+        return leans[chest].get(pack, 0.0)
+    return max(leans[s].get(pack, 0.0) for s in SETS if allowed("chest", s, "pack", pack))
+
+
+def swung(body, pose, part, outfit=""):
     """Harrow's hoses as their shader bends them, standing still."""
-    swing = POSES["people"][body]["poses"][pose]["hose"]
+    pack, way = HOSES[part]
+    pushes = POSES["people"][body]["poses"][pose]["hose"][pack]
+    pushes = np.array(pushes.get(outfit, pushes[""]))  # right, then left
     v = part.v
-    ends = HOSE_ENDS[part]
     at = np.c_[np.abs(v[:, 0]), v[:, 1:]]
-    step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-    front = step(0.05, 0.15, -v[:, 2]) * (1 - step(0.24, 0.36, v[:, 1]))
-    way = np.where(v[:, :1] > 0, np.array(swing["swing_right"]) + np.outer(front, swing["aside_right"]),
-                   np.array(swing["swing_left"]) + np.outer(front, swing["aside_left"]))
-    far = np.minimum(*(np.linalg.norm(at - e, axis=1) for e in ends))
-    return Part("hose", v + way * step(0.02, 0.24, far)[:, None], part.n, part.f)
+    run = way[1:] - way[:-1]
+    t = np.clip(((at[:, None] - way[:-1]) * run).sum(2) / (run * run).sum(1), 0, 1)
+    off = np.linalg.norm(at[:, None] - way[:-1] - run * t[:, :, None], axis=2)
+    near = off.argmin(1)
+    t = t[np.arange(len(v)), near][:, None]
+    mine = pushes[np.where(v[:, 0] > 0, 0, 1)]
+    a, b, c, d = (mine[np.arange(len(v)), np.clip(near + i, 0, len(way) - 1)] for i in (-1, 0, 1, 2))
+    push = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+    return Part("hose", v + push, part.n, part.f)
 
 
-HOSE_ENDS = {}
+HOSES = {}
 
 
 def hose_ends():
@@ -203,8 +229,8 @@ def hose_ends():
         for part in parts:
             if part.name == "hose":
                 doc, _ = glb(ARMOUR / f"{set_name}_{slot}.glb")
-                ends = {n["name"]: np.array(n.get("translation", (0, 0, 0))) for n in doc["nodes"] if n.get("name", "").startswith("hose_")}
-                HOSE_ENDS[part] = (ends["hose_in"], ends["hose_out"])
+                way = sorted((n["name"], n.get("translation", (0, 0, 0))) for n in doc["nodes"] if n.get("name", "").startswith("hose_way_"))
+                HOSES[part] = (set_name, np.array([p for _, p in way]))
 
 
 def move(m, v):
@@ -271,8 +297,10 @@ def plugged(a, b, p):
 
 def outfits_for(a, one, b, two):
     """The outfits (see posed.gd) with which to place the shoulder plates for this pair."""
+    hose = b == "pack" and two.startswith("harrow")
     if "arms" not in (a, b):
-        return [""]
+        # Hoses give way to the helmet.
+        return ["", f"h:{one}"] if hose and a == "helmet" else ["", f"b:{WIDEST_CHEST}:{WIDEST_HELMET}"] if hose else [""]
     helmet = one if a == "helmet" else None
     chest = one if a == "chest" else None
     if helmet == "ostrell_powered" or chest == "ostrell_powered" or "ostrell_powered" in (one, two):
@@ -293,22 +321,24 @@ def pairs(job):
             continue
         for pose in POSES["people"][body]["poses"]:
             pack = two if b == "pack" else None
-            for outfit in outfits_for(a, one, b, two):
+            # Upright and leaning, unless it is known beside which chest plate.
+            leans = [lean(body, pose, one, two)] if (a, b) == ("chest", "pack") else [0.0, lean(body, pose, None, two)] if pack else [0.0]
+            for outfit, leant in itertools.product(outfits_for(a, one, b, two), sorted(set(leans))):
                 shape_a, shape_b = PIECES[one, a], PIECES[two, b]
                 for pa, pb in itertools.product(shape_a, shape_b):
-                    if outfit.startswith("b:") and not (pa.name.startswith("shoulder") or pb.name.startswith("shoulder")):
+                    if outfit.startswith("b:") and not (pa.name.startswith("shoulder") or pb.name.startswith("shoulder") or "hose" in (pa.name, pb.name)):
                         continue
-                    x = swung(body, pose, pa) if pa.name == "hose" else pa
-                    y = swung(body, pose, pb) if pb.name == "hose" else pb
+                    x = swung(body, pose, pa, outfit) if pa.name == "hose" else pa
+                    y = swung(body, pose, pb, outfit) if pb.name == "hose" else pb
                     ma = matrix(body, pose, one, a, pa.name, outfit, pack)
-                    mb = matrix(body, pose, two, b, pb.name, outfit, pack)
+                    mb = matrix(body, pose, two, b, pb.name, outfit, pack, leant)
                     into = np.linalg.solve(mb, ma)
                     c = move(into, x.corners)
                     low, high = c.min(0), c.max(0)
                     if (low > y.high).any() or (high < y.low).any():
                         continue
                     key = (pa, pb, np.round(into / 0.004).astype(int).tobytes(),
-                           (body, pose) if "hose" in (pa.name, pb.name) else None)
+                           (body, pose, outfit) if "hose" in (pa.name, pb.name) else None)
                     if key not in cache:
                         cache[key] = inside(x, y, into, low, high)
                     deep = cache[key]

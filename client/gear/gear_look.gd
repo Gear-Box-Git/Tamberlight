@@ -109,10 +109,10 @@ const PATCH_PLACES := {
 static var _cache := {}
 
 
-## Give every surface under `root` its look. `paint` holds up to three colours: main, second, trim.
+## Give every surface of `root` and under it its look. `paint` holds up to three colours: main, second, trim.
 ## A clear one leaves the maker's own.
 static func dress(root: Node, paint: Array[Color] = [], wear := 0.3, dirt := 0.05) -> void:
-	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false) + ([root] if root is MeshInstance3D else []):
 		for i in mesh.mesh.get_surface_count():
 			var mat := mesh.mesh.surface_get_material(i)
 			if mat:

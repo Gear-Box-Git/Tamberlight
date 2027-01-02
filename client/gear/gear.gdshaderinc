@@ -26,11 +26,11 @@ varying vec3 facing;
 // A hose is fixed at both ends and swings in between. Metres, in the space of its node.
 uniform vec3 end_in;
 uniform vec3 end_out;
-uniform vec3 swing_right;
-uniform vec3 swing_left;
-// Only the length in front of the chest, below the helmet.
-uniform vec3 aside_right;
-uniform vec3 aside_left;
+uniform vec3 swing; // in between
+const int WAY = 8; // as hose_swing.gd
+uniform vec3 way[WAY]; // the line of the hose on the right, from end to end
+uniform vec3 push_right[WAY]; // how far each of those gives way
+uniform vec3 push_left[WAY];
 #endif
 
 #ifdef NUMBER
@@ -56,9 +56,26 @@ void vertex() {
 	facing = NORMAL;
 #ifdef HOSE
 	vec3 at = vec3(abs(VERTEX.x), VERTEX.yz);
-	float front = smoothstep(0.05, 0.15, -VERTEX.z) * (1.0 - smoothstep(0.24, 0.36, VERTEX.y));
-	vec3 way = VERTEX.x > 0.0 ? swing_right + aside_right * front : swing_left + aside_left * front;
-	VERTEX += way * smoothstep(0.02, 0.24, min(distance(at, end_in), distance(at, end_out)));
+	int near = 0;
+	float along = 0.0;
+	float best = 1e9;
+	for (int i = 0; i < WAY - 1; i++) {
+		vec3 run = way[i + 1] - way[i];
+		float t = clamp(dot(at - way[i], run) / dot(run, run), 0.0, 1.0);
+		float off = distance(at, way[i] + run * t);
+		if (off < best) {
+			best = off;
+			near = i;
+			along = t;
+		}
+	}
+	vec3 a = VERTEX.x > 0.0 ? push_right[max(near - 1, 0)] : push_left[max(near - 1, 0)];
+	vec3 b = VERTEX.x > 0.0 ? push_right[near] : push_left[near];
+	vec3 c = VERTEX.x > 0.0 ? push_right[near + 1] : push_left[near + 1];
+	vec3 d = VERTEX.x > 0.0 ? push_right[min(near + 2, WAY - 1)] : push_left[min(near + 2, WAY - 1)];
+	// A curve through them, so that it has no corners.
+	vec3 push = b + 0.5 * along * (c - a + along * (2.0 * a - 5.0 * b + 4.0 * c - d + along * (3.0 * (b - c) + d - a)));
+	VERTEX += push + swing * smoothstep(0.02, 0.24, min(distance(at, end_in), distance(at, end_out)));
 #endif
 }
 

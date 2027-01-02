@@ -173,7 +173,30 @@ func _outfits() -> Array:
 	return out
 
 
-## Every bone, the knee plates, the hoses' swing, and the shoulder plates of every set beside every helmet.
+## How far each pack leans away from the belt of each chest plate: {chest: {pack: radians}}.
+func _leans(skeleton: Skeleton3D, body: String) -> Dictionary:
+	var packs := {}
+	var held: Array[Node3D] = []
+	for set_name: String in SETS:
+		for h in _wear(skeleton, body, set_name, "pack"):
+			held.append(h)
+			if h.get_child(0) is PackRide:
+				packs[set_name] = h.get_child(0)
+	var out := {}
+	for set_name: String in SETS:
+		var chest := _wear(skeleton, body, set_name, "chest")
+		out[set_name] = {}
+		for pack: String in packs:
+			packs[pack].step(1.0)
+			out[set_name][pack] = snappedf(packs[pack].lean(), 0.0001)
+		for h in chest:
+			h.free()
+	for h in held:
+		h.free()
+	return out
+
+
+## Every bone, the knee plates, how the hoses give way, and the shoulder plates of every set beside every helmet.
 func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 	var bones := {}
 	for i in skeleton.get_bone_count():
@@ -217,9 +240,21 @@ func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 		caps[arms] = by
 		for h in held:
 			h.free()
+	# How each of Harrow's hoses gives way to the arms, and to each helmet.
+	var hoses := {}
+	for set_name: String in SETS.filter(func(n: String) -> bool: return n.begins_with("harrow")):
+		hoses[set_name] = {}
+		for h in _wear(skeleton, body, set_name, "pack"):
+			for s in h.get_children():
+				if s is HoseSwing:
+					for key: String in _outfits().filter(func(k: String) -> bool: return not k.begins_with("c:")):
+						var near: Array = rooms[key].filter(func(r: HeadRoom) -> bool: return not r.is_chest)
+						hoses[set_name][key] = [0, 1].map(func(i: int) -> Array: return Array((s as HoseSwing).give_way(i, near)).map(func(v: Vector3) -> Array: return [snappedf(v.x, 0.0001), snappedf(v.y, 0.0001), snappedf(v.z, 0.0001)]))
+			h.free()
 	for h in worn:
 		h.free()
 	skeleton.remove_meta(HeadRoom.NAME)
+	out["leans"] = _leans(skeleton, body)
 	out["plain"] = plain
 	out["caps"] = caps
 	var legs := _wear(skeleton, body, "dray_medium", "legs")
@@ -232,20 +267,7 @@ func _read(body: String, skeleton: Skeleton3D) -> Dictionary:
 			bones[side] = _flat(thigh * cap.transform)
 	for h in legs:
 		h.free()
-	var pack := _wear(skeleton, body, "harrow_medium", "pack")
-	for h in pack:
-		for s: Node in h.find_children("*", "Node3D", true, false):
-			if s is HoseSwing:
-				var hose := s as HoseSwing
-				hose.step(1.0 / 60)
-				var look: ShaderMaterial = hose._looks[0]
-				var swing := {}
-				for name: String in ["swing_right", "swing_left", "aside_right", "aside_left"]:
-					var v: Vector3 = look.get_shader_parameter(name)
-					swing[name] = [v.x, v.y, v.z]
-				out["hose"] = swing
-	for h in pack:
-		h.free()
+	out["hose"] = hoses
 	return out
 
 
