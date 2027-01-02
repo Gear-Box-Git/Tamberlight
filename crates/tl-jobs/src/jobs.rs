@@ -819,7 +819,7 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
-    fn scrap(&self, at: Holder, item: ItemId, c: &mut Change) {
+    pub(crate) fn scrap(&self, at: Holder, item: ItemId, c: &mut Change) {
         c.entries.extend(Entry::item(at, Holder::wallet(SCRAP), item));
         c.items.insert(item, None);
         c.notices.push(Notice::CrateGone { item });

@@ -57,6 +57,8 @@ impl Deals {
             DealNews::Ships { for_sale, mine, colours } => {
                 let for_sale: Vec<_> = for_sale.iter().map(|r| { let mut s = ship(&r.model); s["price"] = r.price.into(); s }).collect();
                 let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); (s["paint"], s["paint_price"]) = (crate::livery::told(&o.paint), o.paint_price.into());
+                    (s["cover"], s["wait"], s["lost"]) = (json!(o.cover), o.wait.into(), json!(o.lost));
+                    s["covers"] = o.covers.iter().map(|(c, price)| json!({ "cover": c, "price": price })).collect::<Vec<_>>().into();
                     s["fits"] = o.fits.iter().map(|f| { let mut s = ship(&f.model); s["price"] = f.price.into(); s }).collect::<Vec<_>>().into();
                     s }).collect();
                 self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine, "colours": crate::livery::colours(colours) });
@@ -223,7 +225,7 @@ fn part(condition: u16) -> f64 {
 mod tests {
     use super::*;
     use crate::wire;
-    use tl_core::{msg::Action, ItemId};
+    use tl_core::{calls::{Claim, Cover}, msg::Action, ItemId};
 
     const BIG: ItemId = ItemId(u128::MAX - 5);
 
@@ -237,7 +239,8 @@ mod tests {
     #[test]
     fn ships_for_sale_say_what_they_carry() {
         let mut d = deals();
-        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None, paint: Default::default(), paint_price: 600, fits: vec![ShipRow { model: "tern_escort".into(), price: 61_500 }] };
+        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None, paint: Default::default(), paint_price: 600, fits: vec![ShipRow { model: "tern_escort".into(), price: 61_500 }],
+            cover: Cover::Hull, wait: 220, covers: vec![(Cover::Parts, 130)], lost: Some(Claim { cover: Cover::Hull, seconds: 9, fee: 0, whole: 400, fit: true, shells: false, crates: 2 }) };
         d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own], colours: vec![] });
         let s = &d.shown()["ships"];
         let wren = &s["for_sale"][0];
@@ -248,6 +251,12 @@ mod tests {
         let times = |k: &str| escort["flies"][k].as_f64().unwrap() / now[k].as_f64().unwrap();
         assert!((times("armour") - 1.6).abs() < 0.01 && (times("turn") - 0.86).abs() < 0.001 && times("full") > 0.9, "{escort}");
         assert!(escort["fit"].as_str().unwrap().contains("Two turrets"));
+        let mine = &s["mine"][0];
+        assert_eq!((&mine["cover"], &mine["wait"], &mine["covers"], &mine["lost"]["whole"]), (&json!("Hull"), &json!(220), &json!([{ "cover": "Parts", "price": 130 }]), &json!(400)));
+        let insure = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Insure", "ship": mine["ship"], "cover": "Parts", "at_most": 130 } })).unwrap();
+        assert_eq!(insure, Action::Deal(DealAsk::Insure { ship: BIG, cover: Cover::Parts, at_most: 130 }));
+        let settle = wire::from_script::<Action>(json!({ "type": "Ships", "value": { "type": "Settle", "ship": mine["ship"], "whole": true, "at_most": 400 } })).unwrap();
+        assert_eq!(settle, Action::Ships(tl_core::calls::ShipAsk::Settle { ship: BIG, whole: true, at_most: 400 }));
         let refit = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Refit", "ship": s["mine"][0]["ship"], "model": "tern_escort", "at_most": 61_500 } })).unwrap();
         assert_eq!(refit, Action::Deal(DealAsk::Refit { ship: BIG, model: "tern_escort".into(), at_most: 61_500 }));
         let bring = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "BringShip", "ship": s["mine"][0]["ship"] } })).unwrap();

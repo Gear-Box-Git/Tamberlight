@@ -114,7 +114,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **SHP-009** Interiors carry the maker's character. _Accept:_ Blind reviewer names the maker from interior captures for all seven. (step 6; #inside)
 - [ ] **SHP-010** Makers can be told apart by outline and engine sound. _Accept:_ Silhouette test and blind audio test pass for all seven. (step 6; #ships; #life)
 - [ ] **SHP-011** Plain paint earned, special paint bought, no gameplay effect. _Accept:_ Paint does not change scan, flight or hitbox values. (step 4; S28; brief money)
-- [ ] **SHP-012** Insurance in three levels, wait depends on size and shown before leaving. _Accept:_ Claim returns exactly the insured items once; wait matches quote. (step 3; S26; brief failure)
+- [x] **SHP-012** Insurance in three levels, wait depends on size and shown before leaving. _Accept:_ Claim returns exactly the insured items once; wait matches quote. (step 3; S26; brief failure) Evidence: `shp_012_a_claim_returns_exactly_what_was_insured_once_after_the_wait_that_was_quoted` and `a_server_that_dies_half_way_neither_loses_nor_doubles_anything` in `crates/tl-server/tests/insurance.rs`
 - [ ] **SHP-013** Ground vehicles: rover and tug, then mining crawler, snow bike, armoured carrier. _Accept:_ Each drives up a real ramp and is carried in flight without clipping. (step 5; S27)
 
 ## SYS: Ship systems, damage and combat

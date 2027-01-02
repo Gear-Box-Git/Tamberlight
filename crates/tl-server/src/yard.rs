@@ -45,6 +45,7 @@ impl<S: Storage> Game<S> {
             }
             DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
             DealAsk::Refit { ship, model, at_most } => self.refit(who, ctx, *ship, model, *at_most),
+            DealAsk::Insure { ship, cover, at_most } => self.insure(who, ctx, *ship, *cover, *at_most),
             DealAsk::PaintShip { ship, paint, at_most } => self.paint_ship(who, ctx, *ship, paint, *at_most),
             _ => Ok(()),
         };
@@ -58,6 +59,10 @@ impl<S: Storage> Game<S> {
             paint: self.jobs.paint_of(ship),
             paint_price: self.paint_price(&paints, &model),
             fits: fits.of(&model).map_or(&[][..], |o| o.1).iter().filter_map(|f| Some(ShipRow { price: fits.change(&model, &f.model)?, model: f.model.clone() })).collect(),
+            cover: self.jobs.cover_of(ship),
+            wait: self.wait_for(&model),
+            covers: self.covers_for(ship, &model),
+            lost: self.claim_on(who, ship),
             ship,
             model,
         }).collect();
@@ -168,7 +173,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Whether this ship stands in a hangar of the seller's port, or in that port's store.
-    fn is_at_the_yard(&self, id: EntityId) -> bool {
+    pub(super) fn is_at_the_yard(&self, id: EntityId) -> bool {
         let (s, yard) = (&self.ships[&id], &self.stations[HERE]);
         s.stowed == Some(yard.id) || (s.at == Some(HERE) && s.was.down && yard.pad_under(&self.world, &s.state.pose, self.tick).is_some())
     }
@@ -177,6 +182,9 @@ impl<S: Storage> Game<S> {
     fn bring_out(&mut self, who: AccountId, ctx: Ctx, item: ItemId) -> Result<(), Refusal> {
         let (_, model) = self.jobs.ships_of(who).into_iter().find(|s| s.0 == item).ok_or(Refusal::Gone)?;
         let spec = self.specs.get(&model).filter(|_| self.jobs.in_store(item)).cloned().ok_or(Refusal::Invalid)?;
+        if self.jobs.loss_of(item).is_some() {
+            return Err(Refusal::Busy); // it has to be settled first
+        }
         // One in the world at a time. The one that is out has to be here, empty.
         let old = self.ships.iter().find(|(_, s)| s.owner == who && !s.lent).map(|(id, s)| (*id, s.item));
         let mut pad = None;

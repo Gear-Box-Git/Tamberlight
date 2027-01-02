@@ -1,6 +1,6 @@
 //! Repair at a port, and the tow home. Prices are worked out here; the server takes the money.
 
-use crate::{Combat, Docked, Happened, Hull};
+use crate::{crew, Combat, Docked, Happened, Hull};
 use serde::{Deserialize, Serialize};
 use tl_core::{msg::Refusal, EntityId, TICK_DT};
 use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, Status, Systems, SystemsSpec};
@@ -71,6 +71,15 @@ pub fn tow(ship: EntityId, h: &Hull) -> Result<Bill, Refusal> {
 }
 
 impl Combat {
+    /// What the damage on her would cost to put right, when she was last out of a fight for a while.
+    pub fn owed(&self, id: EntityId) -> i64 {
+        self.hull(id).map_or(0, |h| h.owed)
+    }
+    /// The ship that did most of the damage to this one.
+    pub fn worst_enemy(&self, id: EntityId) -> Option<EntityId> {
+        self.hull(id).and_then(|h| crate::raiders::culprits(h).first().copied())
+    }
+
     /// The server has taken the money.
     pub fn paid(&mut self, bill: Bill) {
         if let Bill::Repair { ship, .. } = bill {
@@ -112,4 +121,34 @@ pub fn renew(h: &mut Hull) {
     h.marks.clear();
     h.target = None;
     h.hurt_by.clear();
+    h.owed = 0;
+}
+
+/// The insides of a ship that replaces a destroyed one, to be saved. She is whole. With `parts` she also has the
+/// shells, missiles and decoys that the old one had left, and no more; without, her racks are empty.
+///
+/// `was` is the old one's record, with all that `Systems` holds. Parts that an owner can change belong here: with
+/// `parts` take them over from `old`, and without it leave her those she is built with.
+pub fn replaced(was: &[u8], model: &str, to: &str, parts: bool) -> Option<Vec<u8>> {
+    let mut s = Systems::new(&SystemsSpec::named(to)?, 0);
+    let old = crew::restore(was, &SystemsSpec::named(model)?).filter(|_| parts && model == to);
+    match old {
+        Some(old) => {
+            s.guns.iter_mut().zip(&old.guns).for_each(|(g, o)| g.rounds = o.rounds);
+            (s.racks, s.tubes, s.decoys, s.blocks) = (old.racks, old.tubes, old.decoys, old.blocks);
+        }
+        None => {
+            s.guns.iter_mut().for_each(|g| g.rounds = 0);
+            s.racks.fill(0);
+            s.tubes.iter_mut().for_each(|t| (t.loaded, t.spares) = (false, 0));
+            s.decoys = [0; 3];
+        }
+    }
+    crew::record(&s)
+}
+
+/// Whether a saved ship has anything in her racks.
+pub fn is_armed(was: &[u8], model: &str) -> bool {
+    let s = SystemsSpec::named(model).and_then(|spec| crew::restore(was, &spec));
+    s.is_some_and(|s| s.guns.iter().any(|g| g.rounds > 0) || s.racks.iter().chain(&s.decoys).any(|n| *n > 0) || s.tubes.iter().any(|t| t.loaded || t.spares > 0))
 }

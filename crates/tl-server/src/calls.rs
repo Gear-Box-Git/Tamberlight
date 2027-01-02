@@ -66,7 +66,7 @@ impl Calls {
 }
 
 impl<S: Storage> Game<S> {
-    pub(super) fn ask_ships(&mut self, who: AccountId, ask: ShipAsk) -> Result<(), Refusal> {
+    pub(super) fn ask_ships(&mut self, who: AccountId, ctx: Ctx, ask: ShipAsk) -> Result<(), Refusal> {
         let mine = |g: &Self, item| g.own_ships(who).find(|id| g.ships[id].item == item).ok_or(Refusal::Gone);
         match ask {
             ShipAsk::List => {}
@@ -82,6 +82,7 @@ impl<S: Storage> Game<S> {
                         self.called_ship(who, ship);
                     }
                     Call::Waiting { .. } | Call::Queued { .. } | Call::Landing => {} // asked twice, it is one call
+                    Call::Lost(_) => return Err(Refusal::Busy),
                     Call::Not(why) => return Err(match why {
                         NoCall::NoPort => Refusal::TooFar,
                         NoCall::Full | NoCall::TooLarge => Refusal::NoSpace,
@@ -89,6 +90,7 @@ impl<S: Storage> Game<S> {
                     }),
                 }
             }
+            ShipAsk::Settle { ship, whole, at_most } => self.settle(who, ctx, ship, whole, at_most)?,
             ShipAsk::CallOff { ship } => {
                 mine(self, ship)?;
                 if self.calls.0.get(&ship).is_some_and(|c| c.tank.is_some()) {
@@ -113,15 +115,15 @@ impl<S: Storage> Game<S> {
     }
 
     /// Gives up a call, with the place in the queue it had.
-    fn forget_call(&mut self, ship: ItemId) {
+    pub(super) fn forget_call(&mut self, ship: ItemId) {
         let Some(c) = self.calls.0.remove(&ship) else { return };
         if self.ship(ship).is_none_or(|(id, _)| self.ships[&id].at != Some(c.station)) {
             self.stations[c.station].tower.left(ship);
         }
     }
 
-    fn tell_ships(&mut self, who: AccountId, told: bool) {
-        let ships = self.own_ships(who).map(|id| {
+    pub(super) fn tell_ships(&mut self, who: AccountId, told: bool) {
+        let out = self.own_ships(who).map(|id| {
             let s = &self.ships[&id];
             let tank = self.specs[&s.model].fuel_capacity;
             ShipCard {
@@ -131,10 +133,15 @@ impl<S: Storage> Game<S> {
                 hull: s.state.hull as f32,
                 fuel: (s.state.fuel / tank) as f32,
                 crates: self.crates_aboard(s.item),
+                cover: self.jobs.cover_of(s.item),
+                wait: self.wait_for(&s.model),
                 call: self.may_call(who, id),
             }
         });
-        let news = ShipNews::Yours { port: self.port_near(who).map(|i| self.stations[i].id), ships: ships.collect(), told };
+        // What has to be settled comes first. One of those can be in the seller's store, for another that is out.
+        let mut ships: Vec<_> = self.lost_in_store(who).into_iter().chain(out).collect();
+        ships.sort_by_key(|s| !matches!(s.call, Call::Lost(_)));
+        let news = ShipNews::Yours { port: self.port_near(who).map(|i| self.stations[i].id), ships, told };
         self.send(who, ToClient::Event(GameEvent::Ships(news)));
     }
 
@@ -167,8 +174,11 @@ impl<S: Storage> Game<S> {
         self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).count() as u32
     }
 
-    fn may_call(&self, who: AccountId, id: EntityId) -> Call {
+    pub(super) fn may_call(&self, who: AccountId, id: EntityId) -> Call {
         let s = &self.ships[&id];
+        if let Some(c) = self.claim_on(who, s.item) {
+            return Call::Lost(c);
+        }
         if let Some(c) = self.calls.0.get(&s.item) {
             let seconds = c.due.0.saturating_sub(self.tick.0).div_ceil(SECOND) as u32;
             return match c.queued {

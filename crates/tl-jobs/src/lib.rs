@@ -8,6 +8,7 @@
 
 mod content;
 mod contracts;
+mod cover;
 mod job;
 mod jobs;
 pub mod cases;
@@ -23,6 +24,7 @@ mod yard;
 
 pub use content::{Area, BeginAs, Client, Content, ContentError, Danger, Goal, Good, Grade, JobDef, Line, Mishap, NewPlayer, Prop, Score, Site, Spot, Step, Verb, Work, BODIES};
 pub use contracts::{deal_id, Contract, NewContract, Posting, ShareOwed, LEAST_PAY, MOST_HOURS, MOST_SHARE_BP, SHARE_DAYS};
+pub use cover::{Loss, Settled};
 pub use job::{Closed, CrewMember, ItemInfo, ItemKind, Job, Player, Standing, Why};
 pub use jobs::{Ctx, Fact, JobError, Jobs, Notice, Offer, Purse, KIND_ITEM, KIND_JOB, KIND_LISTING, KIND_ORDER, KIND_PLAYER, KIND_POSTING, KIND_SHARE, MAX_CREW, MOST_IN_HAND, RESTS};
 pub use yard::{ship_id, MOST_SHIPS, SHIP_STORE};

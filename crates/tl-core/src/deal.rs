@@ -5,7 +5,7 @@
 //! Goods, places, sites and contract kinds are keys into `data/`, so the words stay with the client.
 //! Prices in a shop are for whole crates, since that is what people carry.
 
-use crate::{paint::Scheme, EntityId, ItemId};
+use crate::{calls::{Claim, Cover}, paint::Scheme, EntityId, ItemId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -66,6 +66,9 @@ pub enum DealAsk {
     /// Has the yard fit one of yours out for other work: `model` is one of her `fits`. She has to stand here, empty, whole
     /// and with nobody aboard. Refused if it would cost more than `at_most`, which is below 0 when money comes back.
     Refit { ship: ItemId, model: String, at_most: i64 },
+    /// Insures one of yours that is in store or stands here, for more than she is now. It lasts until a claim.
+    /// Refused if it would cost more than `at_most`.
+    Insure { ship: ItemId, cover: Cover, at_most: i64 },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -109,6 +112,13 @@ pub struct OwnShip {
     pub paint_price: i64,
     /// What the yard could make of her, and what each change costs now. Below 0, money comes back.
     pub fits: Vec<ShipRow>,
+    pub cover: Cover,
+    /// Seconds to wait for another if she is destroyed.
+    pub wait: u32,
+    /// The better levels she can have, and what each costs now.
+    pub covers: Vec<(Cover, i64)>,
+    /// She was destroyed, and her owner has still to settle it.
+    pub lost: Option<Claim>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

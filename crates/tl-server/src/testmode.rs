@@ -42,6 +42,12 @@ impl<S: Storage> Game<S> {
     }
 
     pub(super) fn test_ask(&mut self, who: AccountId, ctx: Ctx, ask: TestAsk) -> Result<(), Refusal> {
+        if self.test.is_none() {
+            return Err(Refusal::NotAllowed);
+        }
+        if matches!(ask, TestAsk::Mend | TestAsk::Begin | TestAsk::Ship { .. } | TestAsk::Go { ship: true, .. }) {
+            self.forgive_loss(who)?;
+        }
         let test = self.test.as_mut().ok_or(Refusal::NotAllowed)?;
         match ask {
             TestAsk::Go { to, ship } => {
@@ -79,6 +85,12 @@ impl<S: Storage> Game<S> {
             TestAsk::Upright => {
                 let s = self.own_ship(who).and_then(|id| self.ships.get_mut(&id)).ok_or(Refusal::Gone)?;
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
+                Ok(())
+            }
+            TestAsk::Wreck => {
+                let id = self.own_ship(who).filter(|id| !self.ships[id].in_store()).ok_or(Refusal::Gone)?;
+                let sys = self.combat.as_mut().and_then(|c| c.systems_mut(id)).ok_or(Refusal::Gone)?;
+                (sys.hull, sys.structure) = (0.0, 0.0);
                 Ok(())
             }
             TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),

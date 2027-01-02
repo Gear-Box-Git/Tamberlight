@@ -7,10 +7,11 @@ use crate::hear::{Noise, Noises, Reach};
 use tl_combat::{decode, encode, Ask, Bill, Combat, Happened, RaiderData, ShipNow, Tell, To};
 use tl_ledger::parcel::Parcel;
 
-/// What being fetched costs a crew whose ship blew up, credits. Never more than they have.
+/// What it costs to have a ship that blew up back at once with everything in her, credits. Never more than her owner
+/// had when it happened.
 pub(super) const RESCUE: i64 = 400;
 /// The least fuel a ship comes home with, as a part of its tanks.
-const TOPPED: f64 = 0.25;
+pub(super) const TOPPED: f64 = 0.25;
 
 impl<S: Storage> Game<S> {
     pub(super) fn start_combat(&mut self) -> Result<(), String> {
@@ -208,6 +209,7 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn step_combat(&mut self) {
         let Some(mut combat) = self.combat.take() else { return };
+        combat.store(&self.ships.iter().filter(|(_, s)| s.in_store()).map(|(id, _)| *id).collect());
         // Between rooms with no door in the model, the way is always open.
         let opens: Vec<_> = self
             .ships
@@ -363,6 +365,9 @@ impl<S: Storage> Game<S> {
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 let by = self.downed.remove(&ship);
                 self.outlaw_lost(ship, by);
+                if owner.is_some_and(|o| self.open_claim(ship, o)) {
+                    return;
+                }
                 self.bring_home(ship);
                 let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {

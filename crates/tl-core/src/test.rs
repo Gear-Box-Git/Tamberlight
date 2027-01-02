@@ -51,6 +51,8 @@ pub enum TestAsk {
     Interdict { runaway: bool },
     /// A scar on your face, as a bad head wound leaves.
     Scar,
+    /// Your ship is destroyed where it is, as if by raiders.
+    Wreck,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

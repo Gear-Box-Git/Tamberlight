@@ -256,6 +256,7 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.add_ship(*item, saved.get(key(*item).as_str()).copied()) {
                 log("a ship from another server", e);
             }
+            self.know_loss(*item);
         }
         self.take_in_damage(parcel);
         self.with_crates(|w, jobs, near, next_id| w.take_in(jobs, near, next_id, &items)).map_err(|e| refusal("crates from another server", e))

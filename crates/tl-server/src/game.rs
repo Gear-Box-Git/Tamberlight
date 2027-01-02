@@ -38,6 +38,8 @@ mod goods;
 mod begin;
 #[path = "yard.rs"]
 mod yard;
+#[path = "insurance.rs"]
+mod insurance;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -277,6 +279,7 @@ pub struct Game<S> {
     backs: bring_back::Backs,
     calls: calls::Calls,
     store: store::Store,
+    losses: insurance::Losses,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -772,6 +775,7 @@ impl<S: Storage> Game<S> {
             backs: Default::default(),
             calls: Default::default(),
             store: Default::default(),
+            losses: Default::default(),
             fleet: None,
             prizes: Default::default(),
             settled: false,
@@ -789,6 +793,7 @@ impl<S: Storage> Game<S> {
         items.sort_unstable(); // so that ids and berths do not change from run to run
         for item in items {
             game.add_ship(item, saved.get(&key(item)).map(Vec::as_slice))?;
+            game.know_loss(item);
         }
         game.free_caught_ships();
         game.open_prizes()?;
@@ -1081,7 +1086,7 @@ impl<S: Storage> Game<S> {
         if Deals::saves(&ask) {
             self.desk_call(who)?;
         }
-        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } | DealAsk::Refit { .. } = ask {
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } | DealAsk::Refit { .. } | DealAsk::Insure { .. } = ask {
             return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {
@@ -1483,6 +1488,7 @@ impl<S: Storage> Game<S> {
             Ok(())
         });
         self.tell_who_is_here(who, if was_here { Coming::Again } else { Coming::Joined });
+        self.say_what_was_lost(who);
         Ok(you)
     }
 
@@ -1698,7 +1704,7 @@ impl<S: Storage> Game<S> {
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
             Action::BringBack => self.ask_back(who),
-            Action::Ships(ask) => self.ask_ships(who, ask),
+            Action::Ships(ask) => self.ask_ships(who, ctx, ask),
             Action::Say { text, .. } if self.fleet.is_some() && text.split_whitespace().next() == Some(fleet::COMMAND) => {
                 let mut words = text.split_whitespace().skip(1);
                 let (model, fly) = (words.next().unwrap_or_default(), words.next() == Some(fleet::FLY));
@@ -2084,7 +2090,7 @@ impl<S: Storage> Game<S> {
     /// everything aboard comes along.
     fn tow(&mut self, who: AccountId, id: EntityId) -> Result<(), Refusal> {
         let s = self.ships.get(&id).ok_or(Refusal::Gone)?;
-        if s.lent {
+        if s.lent || self.jobs.loss_of(s.item).is_some() {
             return Err(Refusal::NotAllowed); // another can be borrowed where they stand
         }
         self.job_call(who)?;
@@ -2768,7 +2774,7 @@ impl<S: Storage> Game<S> {
         knocks.extend(self.step_traffic());
         self.hold_prizes();
         if let Some(c) = &mut self.combat {
-            for (id, s) in &mut self.ships {
+            for (id, s) in self.ships.iter_mut().filter(|(_, s)| !s.in_store()) {
                 c.after_flight(*id, &mut s.state);
             }
         }
@@ -2839,6 +2845,7 @@ impl<S: Storage> Game<S> {
             self.help_arrivals();
             self.tend_store();
             self.step_calls();
+            self.step_losses();
             self.show_pads();
             self.find_open_ground();
             self.fill_on_pads();
@@ -3337,17 +3344,23 @@ impl<S: Storage> Game<S> {
         if s.lent {
             return;
         }
-        let mut ctx = Ctx::new(TxId(rand::random()), self.now);
-        ctx.records.push(self.ship_record(s));
-        // Together, or a kill after a crossing would put the glass back.
-        ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
-        // Her insides too, or a kill after a tow would bring the wreck back.
-        let inside = self.combat.as_ref().and_then(|c| c.record(id));
-        ctx.records.extend(inside.map(|r| RecordChange::put(crate::save::KIND_SYSTEMS, key(s.item), r)));
+        let ctx = Ctx { records: self.place_records(id), ..Ctx::new(TxId(rand::random()), self.now) };
         let site = station.map(|i| self.stations[i].site);
         if let Err(e) = self.jobs.move_ship(ctx, s.item, site) {
             log("saving a ship's place", e);
         }
+    }
+
+    /// A ship as she is now, with all that has to be saved together.
+    fn place_records(&self, id: EntityId) -> Vec<RecordChange> {
+        let s = &self.ships[&id];
+        let mut records = vec![self.ship_record(s)];
+        // Together, or a kill after a crossing would put the glass back.
+        records.extend(self.wicks.iter().flat_map(Wicks::records));
+        // Her insides too, or a kill after a tow would bring the wreck back.
+        let inside = self.combat.as_ref().and_then(|c| c.record(id));
+        records.extend(inside.map(|r| RecordChange::put(crate::save::KIND_SYSTEMS, key(s.item), r)));
+        records
     }
 
     fn ship_record(&self, s: &Ship) -> RecordChange {

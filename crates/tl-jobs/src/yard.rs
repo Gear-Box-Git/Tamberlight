@@ -52,6 +52,9 @@ impl<S: Storage> Jobs<S> {
         }
         self.ship(ship)?;
         let at = self.own(who, ship)?;
+        if self.loss_of(ship).is_some() {
+            return Err(Refusal::Busy.into());
+        }
         if !self.in_store(ship) || price <= 0 {
             return Err(Refusal::Invalid.into());
         }
@@ -66,6 +69,9 @@ impl<S: Storage> Jobs<S> {
     pub fn change_ships(&mut self, ctx: Ctx, who: AccountId, away: Option<ItemId>, out: ItemId, site: &str) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
+        }
+        if self.loss_of(out).is_some() {
+            return Err(Refusal::Busy.into());
         }
         let site = self.at(Some(site))?;
         let mut c = Change::with(ctx.records);
@@ -114,7 +120,7 @@ impl<S: Storage> Jobs<S> {
         if self.ledger().holder(ship).is_none_or(|h| h.owner != who) {
             return Err(Refusal::Gone.into());
         }
-        if self.has_aboard(ship) {
+        if self.has_aboard(ship) || self.loss_of(ship).is_some() {
             return Err(Refusal::Busy.into());
         }
         let mut c = Change::with(ctx.records);

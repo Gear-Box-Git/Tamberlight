@@ -23,7 +23,7 @@ mod space;
 pub mod trial;
 mod wire;
 
-pub use dock::Bill;
+pub use dock::{is_armed, replaced, Bill};
 pub use prize::{goods_carried, Prize};
 pub use police::{Patrol, Quarry};
 pub use shots::time_to_meet;
@@ -46,6 +46,8 @@ const SECOND: u64 = TICK_HZ as u64;
 const REPORT: u64 = SECOND / 5;
 /// Seconds a ship counts as fighting after it last fired or was hit.
 const FRESH: f64 = 20.0;
+/// Seconds without a shot after which damage counts as what a ship goes about with.
+const CALM: f64 = 10.0;
 /// Air density people breathe, kg/m³.
 const BREATHABLE: f64 = 1.2;
 
@@ -175,6 +177,8 @@ struct Hull {
     /// Somebody the police are after is aboard.
     wanted: bool,
     told_lost: bool,
+    /// What a dock would want for the damage, when last out of a fight.
+    owed: i64,
     /// Out of action at the last look.
     down: bool,
     /// Scorch marks, newest last, and what everybody was last told of them.
@@ -187,6 +191,7 @@ struct Hull {
 impl Hull {
     fn new(name: &str, model: &str, spec: SystemsSpec, sys: Systems) -> Self {
         Self {
+            owed: tl_systems::dock::quote(&sys, &spec).price,
             name: name.into(),
             model: model.into(),
             sys,
@@ -260,6 +265,8 @@ impl Hull {
 
 pub struct Combat {
     ships: BTreeMap<EntityId, Hull>,
+    /// Ships in a port's store: nothing happens to them, and they come out as they went in.
+    stored: BTreeMap<EntityId, Hull>,
     flight: HashMap<String, ShipSpec>,
     rounds: Vec<Round>,
     /// Who a round could meet, by its frame and its shooter's delay. Only good for one tick.
@@ -277,6 +284,7 @@ impl Combat {
     pub fn new(flight: HashMap<String, ShipSpec>, raiders: RaiderData, seed: u64) -> Self {
         Self {
             ships: BTreeMap::new(),
+            stored: BTreeMap::new(),
             flight,
             rounds: Vec::new(),
             near: HashMap::new(),
@@ -301,33 +309,53 @@ impl Combat {
             let at = way / (way / h.spec.half).abs().max_element();
             h.scorch(at, 60.0);
         }
+        self.stored.remove(&id);
         self.ships.insert(id, h);
         true
     }
     pub fn remove(&mut self, id: EntityId) {
         self.ships.remove(&id);
+        self.stored.remove(&id);
+    }
+    /// Which ships are in a store now. Call it before [`Combat::step`], which forgets any other that it does not hear of.
+    pub fn store(&mut self, all: &BTreeSet<EntityId>) {
+        let out: Vec<_> = self.stored.keys().copied().filter(|id| !all.contains(id)).collect();
+        for id in out {
+            self.ships.extend(self.stored.remove(&id).map(|h| (id, h)));
+        }
+        for id in all {
+            if let Some(h) = self.ships.remove(id) {
+                self.stored.insert(*id, h);
+            }
+        }
+    }
+    fn hull(&self, id: EntityId) -> Option<&Hull> {
+        self.ships.get(&id).or_else(|| self.stored.get(&id))
+    }
+    fn hull_mut(&mut self, id: EntityId) -> Option<&mut Hull> {
+        self.ships.get_mut(&id).or_else(|| self.stored.get_mut(&id))
     }
     /// What to save about a player's ship. Dock work that is paid for counts as done, so a server
     /// that dies half way through it never takes money for nothing.
     pub fn record(&self, id: EntityId) -> Option<Vec<u8>> {
-        let h = self.ships.get(&id)?;
+        let h = self.hull(id)?;
         if h.mending.is_some() { self.record_mended(id) } else { crew::record(&h.sys) }
     }
     /// Whether a dock would ask money for this ship, or is still at work on her.
     pub fn needs_dock(&self, id: EntityId) -> bool {
-        self.ships.get(&id).is_some_and(|h| h.mending.is_some() || dock::docked(h).quote.price > 0)
+        self.hull(id).is_some_and(|h| h.mending.is_some() || dock::docked(h).quote.price > 0)
     }
     /// What to save once a bill for this ship is paid.
     pub fn record_mended(&self, id: EntityId) -> Option<Vec<u8>> {
-        let h = self.ships.get(&id)?;
+        let h = self.hull(id)?;
         crew::record(&dock::mended(&h.sys, &h.spec))
     }
     pub fn systems(&self, id: EntityId) -> Option<(&Systems, &SystemsSpec)> {
-        self.ships.get(&id).map(|h| (&h.sys, &h.spec))
+        self.hull(id).map(|h| (&h.sys, &h.spec))
     }
     /// For tests and moderators' tools.
     pub fn systems_mut(&mut self, id: EntityId) -> Option<&mut Systems> {
-        self.ships.get_mut(&id).map(|h| &mut h.sys)
+        self.hull_mut(id).map(|h| &mut h.sys)
     }
 
     /// The air in each room after [`Combat::step`], for the server to pass on to whoever breathes it.
@@ -515,6 +543,9 @@ impl Combat {
     fn work_insides(&mut self, world: &World) {
         for (id, h) in &mut self.ships {
             h.quiet += TICK_DT;
+            if h.npc.is_none() && h.quiet > CALM && self.tick.0.is_multiple_of(SECOND) && h.status() != Status::Destroyed {
+                h.owed = tl_systems::dock::quote(&h.sys, &h.spec).price;
+            }
             let mut events = Vec::new();
             let air = h.track.now().map_or(0.0, |p| tl_world::Environment::sample(world, &p.pose, self.tick).air_density);
             let out = Outside {
@@ -590,7 +621,7 @@ impl Combat {
 
     /// The insurer's or tow's work: the ship is whole again. People aboard stay aboard.
     pub fn renew(&mut self, id: EntityId) {
-        if let Some(h) = self.ships.get_mut(&id) {
+        if let Some(h) = self.hull_mut(id) {
             dock::renew(h);
         }
         self.missiles.retain(|_, m| m.fly.target != Some(id));

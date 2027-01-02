@@ -317,7 +317,7 @@ impl Deals {
         match ask {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
             // The world has a part in these: see `yard`.
-            DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } | DealAsk::Refit { .. } => return Err(Refusal::Invalid.into()),
+            DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } | DealAsk::Refit { .. } | DealAsk::Insure { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
