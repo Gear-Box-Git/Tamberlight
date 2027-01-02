@@ -75,7 +75,7 @@ func _left_half_built() -> void:
 func _numbers() -> void:
 	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
 	var link := UiGameLink.new()
-	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+	for town: Array in [[5, "corrin", 26], [7, "vantry", 22]]:
 		for pad: int in town[2]:
 			var n := str(pad + 1)
 			var line := {"type": "Cleared", "pad": pad}
