@@ -180,6 +180,7 @@ mod tests {
     use tl_core::msg::EntityState;
     use tl_core::Velocity;
     use tl_sim::AllDoors;
+    use tl_world::Environment;
 
     /// Over Oru's open country, with the server's answer six ticks late and one shove nobody could foresee.
     #[test]

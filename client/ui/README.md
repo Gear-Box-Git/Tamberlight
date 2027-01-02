@@ -35,7 +35,7 @@ Off unless the server runs with `--preview wick`. `UiState.wick` and `UiState.da
 
 ## Friends, party and company
 
-Off unless the server runs with `--preview social`. Then `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
+On in every shared world, and not in single player. `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
 
 ## A new player's first job
 
