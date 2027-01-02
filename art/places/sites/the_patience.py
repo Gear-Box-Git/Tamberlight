@@ -12,7 +12,6 @@ import os
 import numpy as np
 
 from ..kit.borrow import ROOT, Model
-from ..kit.mesh import ry
 from ..kit.place import Place
 from ..kit.shell import boxes
 
@@ -75,9 +74,6 @@ def build():
     for size, at, turn in boxes(np.concatenate(list(skin(ship))), thick=0.3, pitch=1.0, full=0.88, least=5.0):
         if not in_rooms(ship, size, at, turn):
             p.collide(size, at, turn)
-    for x in (-25.9, 25.9):              # the tops of two lift engines stand up through the hangar deck
-        for turn in (0, 45):
-            p.collide((4.6, 2.0, 4.6), (x, DECK + 0.9, 54.0), ry(turn))
     for x, z, deep in ((-41.3, 8.8, 1.7), (41.3, 8.8, 1.7), (41.3, 52.8, 0.9)):      # what works the big doors
         p.collide((0.8, 2.2, deep), (x, DECK + 1.1, z))
     for x in ship["ladders"]:
