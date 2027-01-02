@@ -1,0 +1,17 @@
+// The Cob, a two-seat electric rover by Dray & Sons. Its shape is in client/assets/vehicles/cob/cob.json.
+// Masses in kg, forces in newtons, energy in kilowatt hours, speeds in m/s.
+(
+    mass: 520.0,
+    // Height of the middle of its weight over the ground. The battery lies under the floor.
+    weight_at: 0.48,
+    top_speed: 17.0,
+    reverse_speed: 5.0,
+    // All four motors together.
+    drive: 2600.0,
+    power: 16000.0,
+    brakes: 5200.0,
+    battery: 12.0,
+    // Bounces a second of the springs, and how well they are damped: 1 is not at all bouncy.
+    bounce: 1.6,
+    damping: 0.55,
+)

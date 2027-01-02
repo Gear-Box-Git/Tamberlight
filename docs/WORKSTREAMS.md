@@ -6,7 +6,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 
 | Track | Owns | Milestone 1 delivers |
 |---|---|---|
-| **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
+| **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, `art/logo`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
 | **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
 | **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
 | **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store`, except `crates/tl-server/src/work.rs` (crates and job progress in the running server), which track I writes | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
@@ -26,6 +26,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
 | **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
 | **R. Foot combat and law** | `crates/tl-body`, `crates/tl-server/src/fight`, `crates/tl-sim/src/shot.rs`, `crates/tl-core/src/fight.rs`, `client/fight`, `data/body`, `data/fight` |
+| **U. Ground vehicles** | `crates/tl-sim/src/rover.rs`, `crates/tl-server/src/rovers.rs`, `crates/tl-client/src/rovers.rs`, `data/vehicles`, `art/vehicles`, `client/vehicles` |
 | **Q. Look** | `client/look`, `tools/look` |
 | **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
 | **T. Installing and updating** | `crates/tl-update`, `.cargo` |

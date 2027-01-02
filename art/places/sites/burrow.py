@@ -14,6 +14,9 @@ Plan of the rooms (one node to the next is 16 m):
       W2 --------------- kitchen ------------- E2 -- family rooms
    pump room |
            mine face
+
+Behind the kitchen (+Z), through an arch in its end wall, the ship hall is dug: lifts, ship desks and where people arrive. The stack of
+hangars stands off the back of the rock, joined to it by two covered ways.
 """
 import math
 
@@ -23,6 +26,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
 from ..burrow.common import WARM_LIGHT, Rock, doorway, facing, family_room, right_way, room_lamp, surface_nets, underfloor
+from ..kits import array, concourse
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits import props as pp
@@ -473,7 +477,7 @@ def tunnels(p):
 def kitchen(p):
     for i in range(7):
         p.put("bw_hall_doors" if i in (2, 6) else "bw_hall_a" if i % 2 else "bw_hall_b", (0, 0, 42 + 4 * i))
-    p.put("bw_hall_end_doors", (0, 0, 40)).put("bw_hall_end", (0, 0, 68), 180)
+    p.put("bw_hall_end_doors", (0, 0, 40))       # the far end has the way to the ship hall: `hangars`
     m = Mesh()
     # gallery to the tower
     m.box("timber", (15.9, 0.08, 2.6), (0, 3.96, 41.3), bevel=0)
@@ -550,7 +554,7 @@ def kitchen(p):
     pb.grain(m)
     p.own_mesh("kitchen_dressing", m)
     p.put("bw_range", (0, 0, 67.9), 180)
-    p.put("bw_sink", (-4.15, 0, 67.95), 180).put("bw_shelves", (5.2, 0, 67.9), 180)
+    p.put("bw_sink", (-4.15, 0, 67.95), 180).put("bw_shelves_short", (-6.55, 0, 67.9), 180)
     for x in (-3.1, 3.1):
         for z in (53.6, 57.7, 61.8):
             p.put("bw_table_4b" if (x > 0) == (z == 57.7) else "bw_table_4", (x, 0, z), 90 if x < 0 else -90)
@@ -690,9 +694,152 @@ def stores_and_pump(p):
     p.point("bed_pump", "bed", (-32.3, 0, 67.2), 1.2, label="Rest")
 
 
+# ---------------------------------------------------------------- the ship hall and the hangars
+LOBBY_W, LOBBY_D, LOBBY_Z = 20.0, 16.0, 76.4   # the ship hall, dug behind the kitchen: width, depth, middle
+DOOR_X = 5.0                                   # the way into it, beside the range
+STACK = (0.0, 44.0, 170.0)                     # origin of the stack of hangars. At this height ships find their way in from the far side
+WAYS = (-16.0, 16.0)                           # the two covered ways run from the rock to posts of its frame
+WAY_R = 2.9                                    # their half width
+
+
+def end_wall(m):
+    """The kitchen's far wall, with a wide arch through to the ship hall. In the place's own axes."""
+    arch = B.arch(1.7, 3.3)
+    out = np.vstack([[(10.4, 0), (10.4, 8.8), (-10.4, 8.8), (-10.4, 0)], (arch + [DOOR_X, 0])[::-1]])
+    B.upright(m, B.WASH[0], out, 0.4, (0, 0, 68.0), color=np.array(B.WASH[1]) * 0.9)
+    B.wall_boxes(m, -10.4, 10.4, 0, 8.8, [(DOOR_X - 1.72, DOOR_X + 1.72, 0, 3.3)], 68.0, 68.4)
+    for z, k in ((67.95, 0), (68.45, 1)):
+        g = Mesh()
+        B.hoop(g, arch, 0.4, 0.34, 0.06, seed=9 + k)
+        m.merge(g, (DOOR_X, 0, z))
+    m.slab("timber_dark", DOOR_X - 1.75, DOOR_X + 1.75, -0.04, 0.004, 67.9, 68.5, bevel=0)  # the sill
+    m.collide((3.6, 0.3, 0.8), (DOOR_X, -0.15, 68.2))
+    m.merge(B.sign("SHIPS AND LIFTS", size=0.2), (DOOR_X, 3.95, 67.9), ry(180))
+    m.merge(B.sign("KITCHEN", size=0.2), (DOOR_X, 3.95, 68.5))
+
+
+def way(m, a, b, seed):
+    """A length of covered way from `a` to `b`: mismatched plates on orange hoops, and the air main and the water along it."""
+    rng = np.random.default_rng(seed)
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = np.linalg.norm(b - a)
+    n, r = round(L / 3.0), WAY_R
+    step, side = L / n, 2 * r * math.tan(math.pi / 8)
+    g = Mesh()
+    for i in range(n):
+        z = step * (i + 0.5) - L / 2
+        for k in range(8):
+            q = rz(45 * k)
+            mat = B.SEGMENTS[rng.integers(len(B.SEGMENTS))]
+            g.box(mat, (0.3, side + 0.06, step - 0.12), q @ np.array([r, 0, 0]) + [0, 0, z], q, bevel=0.06, color=0.75 + 0.25 * rng.random())
+        if i % 3 == 1:
+            for s in (-1, 1):
+                g.box("lamp_warm", (0.06, 0.5, 1.2), (s * (r + 0.17), 0.2, z), bevel=0)
+    for i in range(n + 1):
+        z = step * i - L / 2
+        for k in range(8):
+            q = rz(45 * k)
+            g.box("orange_panel" if i % 2 == 0 else "steel_dark", (0.5, side + 0.35, 0.4), q @ np.array([r + 0.1, 0, 0]) + [0, 0, z], q, bevel=0.05)
+    for s, mat, k in ((-1, "orange_panel", 0.32), (1, "steel", 0.22)):
+        g.rod(mat, (s * 1.6, r + 0.55, -L / 2), (s * 1.6, r + 0.55, L / 2), k, seg=12)
+        for i in range(1, n, 2):
+            g.box("steel_dark", (0.25, 0.7, 0.3), (s * 1.6, r + 0.15, step * i - L / 2), bevel=0.02)
+    g.collide((2 * r + 0.5, 2 * r + 0.5, L), (0, 0, 0))
+    m.merge(g, (a + b) / 2, facing((b - a) / L))
+
+
+def covered_way(m, x):
+    """One way out of the back of the rock to the stack's frame, with the family collar where it leaves the stone."""
+    y, z1 = STACK[1] - 5.0, STACK[2] - array.BACK + 0.3
+    out = surface((x, y, 220.0), (0, 0, -1))[0][2]
+    way(m, (x, y, out - 14.0), (x, y, z1), int(x) + 100)
+    g = Mesh()
+    B.mouth(g, WAY_R + 0.5, 50 + int(x), 2.0, 6.5)
+    m.merge(g, (x, y, out + 0.3), ry(180))
+    for s in (-1, 1):       # struts from the rock up to it
+        m.beam("steel_dark", (x + s * 2.0, y - WAY_R - 9.0, out - 7.0), (x + s * 2.0, y - WAY_R, z1 - 6.0), 0.7)
+
+
+def ship_hall(p):
+    """Lifts, ship desks and where people arrive: a hall hewn behind the kitchen, whitewashed, with timber ties under its vault."""
+    x1, z0, z1 = LOBBY_W / 2, LOBBY_Z - LOBBY_D / 2, LOBBY_Z + LOBBY_D / 2
+    shell = Mesh()
+    B.room(shell, LOBBY_W, LOBBY_D, "", 4.2, 1.6, 31, skip="n")
+    m = Mesh()
+    m.merge(shell, (0, 0, LOBBY_Z))
+    end_wall(m)
+    ties = (72.4, 76.4, 80.4)
+    for z in ties:  # a post up each wall and a tie beam over, with strapped ends
+        m.box("timber_dark", (2 * x1, 0.24, 0.22), (0, 4.06, z), bevel=0.02)
+        for s in (-1, 1):
+            m.box("timber_dark", (0.24, 3.95, 0.24), (s * (x1 - 0.12), 1.975, z), bevel=0.02)
+            m.beam("timber_dark", (s * (x1 - 0.2), 3.1, z), (s * (x1 - 1.1), 3.96, z), 0.14)
+            m.box("steel_dark", (0.34, 0.3, 0.26), (s * (x1 - 0.14), 4.06, z), bevel=0.01)
+            m.collide((0.26, 4.2, 0.26), (s * (x1 - 0.12), 2.1, z))
+        for x in (-5.5, 0.0, 5.5):
+            m.tube("rubber", [(x, 3.96, z), (x, 3.5, z)], 0.012, 6)
+    # the ways the air and water go, high over the lifts
+    for y, r, mat in ((3.72, 0.16, "orange_panel"), (3.4, 0.08, "steel_satin")):
+        m.rod(mat, (-x1, y, z1 - 0.35), (x1, y, z1 - 0.35), r, seg=14)
+        for x in np.arange(-8.4, 8.5, 2.4):
+            m.box("steel_dark", (0.07, 2 * r + 0.08, 0.4), (x, y, z1 - 0.2), bevel=0.004)
+    # the front wall: the family's notices, quilts, and a bench to wait on
+    pb.notice_board(m, (-1.6, 1.75, z0), 0, ("b_map", "b_soup", "b_miner", "b_find", "b_cards", "b_year", "b_lamp", "b_wed"))
+    for i, x in ((0, -6.4), (1, 1.4)):
+        q = Mesh()
+        B.quilt(q, 1.9, 1.5, np.zeros(3), rx(90), B.QUILTS[i + 1], 0.3, i)
+        m.merge(q, (x, 2.25, z0 + 0.06))
+        m.rod("timber_dark", (x - 1.05, 3.03, z0 + 0.07), (x + 1.05, 3.03, z0 + 0.07), 0.022, seg=12, caps=True)
+        for s in (-1, 1):
+            m.box("timber_dark", (0.05, 0.05, 0.12), (x + s * 1.0, 3.03, z0 + 0.04), bevel=0.004)
+    m.merge(B.sign("SHIP DESKS", size=0.15), (-x1 + 0.06, 2.75, 72.4 + 2.0), ry(90))
+    m.merge(B.sign("SHIP DESKS", size=0.15), (x1 - 0.06, 2.75, 72.4 + 2.0), ry(-90))
+    for i, (x, z, r, h) in enumerate(((-9.35, 69.05, 0.34, 0.5), (9.4, 69.0, 0.3, 0.46), (-9.4, 83.6, 0.3, 0.44), (9.4, 83.6, 0.34, 0.5))):
+        pb.planter(m, (x, 0, z), 40 * i, r, h, 0.7, i + 11, 26, ("#A65E3C", "#4B6076", "#B8923A", "#A65E3C")[i])
+        m.collide((2 * r, h + 0.3, 2 * r), (x, h / 2 + 0.15, z))
+    pb.grain(m)
+    p.own_mesh("ship_hall", m)
+    for x in (-6.4, -2.6, 1.0):
+        p.put("pr_bench", (x, 0, z0 + 0.4))
+    for n, x, z, a in (("pr_crate_green", -9.35, 81.9, 4), ("pr_crate_orange", -8.35, 83.7, -6), ("pr_crate_teal", 9.35, 81.9, -3), ("pr_drum", 8.4, 83.8, 0)):
+        p.put(n, (x, 0, z), a)
+    p.put("bw_rug", (0, 0, 77.4), 0).put("bw_rug", (DOOR_X, 0, 70.6), 90)
+    for i, z in enumerate(ties):
+        for x in (-5.5, 0.0, 5.5):
+            p.put("bw_lamp", (x, 3.5, z), 40 * i)
+        for x in (-5.5, 5.5):
+            p.light((x, 3.2, z), WARM_LIGHT, 3.2, 10, far=60, shadow=i == 1)
+        p.light((0, 4.9, z), WARM_LIGHT, 1.8, 8, far=60)
+    p.light((0, 2.9, 79.6), "#FFE3C0", 2.0, 7, far=50)
+    p.probe((0, 2.9, LOBBY_Z), (LOBBY_W + 0.6, 6.2, LOBBY_D + 0.6), "#A08468", 0.5)
+    underfloor_y = Mesh().box("black", (LOBBY_W + 2, 0.05, LOBBY_D + 1), (0, -0.46, LOBBY_Z), bevel=0, skip="-x+x-z+z")
+    p.own_mesh("underfloor_hall", underfloor_y, solid=False, shadow=False)
+    p.volume("gravity_ship_hall", "gravity", (0, 3.2, LOBBY_Z + 0.1), (LOBBY_W, 7.0, LOBBY_D + 1.2), (0, -9.81, 0))
+    p.volume("interior_ship_hall", "interior", (0, 3.2, LOBBY_Z + 0.1), (LOBBY_W, 7.0, LOBBY_D + 1.2))
+
+
+def hangars(p):
+    """The ship hall, its lifts and desks, and the stack of hangars off the back of the rock."""
+    ship_hall(p)
+    array.stack(p, STACK, 180)
+    m = Mesh()
+    for x in WAYS:
+        covered_way(m, x)
+    y = STACK[1] - 5.0
+    for z in (148.0, 158.0):  # the two braced to each other
+        m.beam("steel_dark", (WAYS[0] + 3, y, z), (WAYS[1] - 3, y, z), 0.6)
+    m.beam("steel", (WAYS[0] + 3, y, 148.0), (WAYS[1] - 3, y, 158.0), 0.3)
+    p.own_mesh("covered_ways", m)
+    z = LOBBY_Z + LOBBY_D / 2 - array.DEEP - 0.05
+    array.lifts(p, (0, 0, z), 180, n=5)
+    for n, (s, dz) in enumerate([(s, dz) for s in (-1, 1) for dz in (70.4, 74.4, 78.4)], 1):
+        array.desk(p, n, (s * (LOBBY_W / 2 - 0.08), 0, dz), -90 * s)
+    array.arrive(p, [(-3.0 + 1.2 * (n % 6), 0.02, 73.0 + 1.4 * (n // 6), 180) for n in range(12)])
+
+
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow", [STATION, BURROW, B.GOODS])
+    p = Place("burrow", [STATION, BURROW, B.GOODS, array.KIT, concourse.KIT])
     homes(p)       # first, so that the first spawn is a guest bed
     outside(p)
     shaft(p)
@@ -701,6 +848,7 @@ def build():
     kitchen(p)
     tower(p)
     stores_and_pump(p)
+    hangars(p)
     p.spawn("deck", (0, 0, 27), 0).spawn("npc_philippa", (0, 0, 64.6), 180).spawn("npc_miner", (-20.9, 0, 78), 180).spawn("npc_tower", (-1.4, 4, 34.6), 0)
     p.spawn("crate_1", (6.6, 0, 27.5), 0)
     p.volume("gravity_deck", "gravity", (0, 6.5, 0), (48, 14, 64), (0, -9.81, 0))
@@ -723,4 +871,6 @@ def build():
     p.view("stores", (-26.6, 1.7, 51.4), (-33, 1.3, 49), 82)
     p.view("pump", (-28.6, 1.7, 65.4), (-33, 0.9, 66.6), 85)
     p.view("tower", (2.6, 5.8, 35.9), (-1, 4.4, 20), 80)
+    p.view("lifts", (3.5, 1.65, 70.6), (-1.5, 1.4, 82), 82)
+    p.view("stack", (-300, 140, 300), (0, 40, 130), 60)
     return p
