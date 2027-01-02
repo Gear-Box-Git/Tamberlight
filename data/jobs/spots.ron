@@ -42,11 +42,6 @@
         drop: Some(Volume("drop_clinic")),
         crates: (69.0, 0.3, 5.6),
     ),
-    "sill_camp.freight": (
-        place: "sill_camp",
-        area: [Box((30.5, 1.7, -4.9), (3.5, 1.9, 2.7))],
-        crates: (30.5, 0.0, -4.9),
-    ),
     // Anywhere by the landing mats will do. What waits for a ship stands on the freight square.
     "sill_camp.strip": (
         place: "sill_camp",

@@ -44,9 +44,10 @@ pub(crate) struct Port {
     /// Where bought goods come out.
     pub freight: &'static str,
 }
-const PORTS: [Port; 2] = [
+const PORTS: [Port; 3] = [
     Port { station: "corrin", market: "corrin_ring", freight: "corrin.freight" },
     Port { station: "vantry", market: "vantry", freight: "vantry.pad" },
+    Port { station: "sill_camp", market: "sill_camp", freight: "sill_camp.strip" },
 ];
 
 /// What trade needs to know about the rest of the game.

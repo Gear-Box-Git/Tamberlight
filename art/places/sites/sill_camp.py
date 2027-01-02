@@ -80,18 +80,19 @@ def heap(m, x0, x1, z0, z1, h, seed=1, color=SNOW, walls="", solid=True):
     q = Mesh().sheet("blown_snow", f, nx, nz, color=lambda u, v: tone(x0 + w * u, z1 - d * v), both=False)
     m.merge(drift.lay(q))
     if solid:  # steps low enough to walk over, each inside what is drawn
-        k = max(1, math.ceil(h / 0.28))
+        k = max(1, math.ceil(h / 0.2))
         for i in range(k):
-            y, root = h * 0.7 * 0.95 * (i + 0.5) / k, math.sqrt(0.95 * (i + 0.5) / k)
-            slope, hump = 1 - root ** (1 / 1.6), 0.45 * 2 / math.pi * math.asin(root ** (1 / 1.4))
-            ends = []
-            for a0, a1, near, far in ((x0, x1, "-x", "+x"), (z0, z1, "-z", "+z")):
-                lo, hi = near in walls, far in walls
-                u, v = (0, slope) if lo and not hi else (slope, 0) if hi and not lo else (hump, hump)
-                u, v = (0, 1 - v) if lo and not hi else (u, 1) if hi and not lo else (u, 1 - v)
-                ends.append((a0 + (a1 - a0) * u, a0 + (a1 - a0) * v))
-            (a, b), (c, e) = ends
-            m.collide((b - a, y, e - c), ((a + b) / 2, y / 2, (c + e) / 2))
+            q = 0.95 * (i + 0.5) / k
+            y = h * 0.74 * q
+            for share in (0.5,) if walls else (0.25, 0.5, 0.75):     # a round heap is three boxes at each height
+                ends = []
+                for a0, a1, near, far, e in ((x0, x1, "-x", "+x", share), (z0, z1, "-z", "+z", 1 - share)):
+                    lo, hi, root = near in walls, far in walls, q ** e
+                    slope, hump = 1 - root ** (1 / 1.6), 0.45 * 2 / math.pi * math.asin(root ** (1 / 1.4))
+                    u, v = (0, slope) if lo and not hi else (1 - slope, 1) if hi and not lo else (hump, 1 - hump)
+                    ends.append((a0 + (a1 - a0) * u, a0 + (a1 - a0) * v))
+                (a, b), (c, e) = ends
+                m.collide((b - a, y, e - c), ((a + b) / 2, y / 2, (c + e) / 2))
     return m
 
 
@@ -548,7 +549,7 @@ def workshop(p):
     saw(m, a, 15)
     m.collide((2.4, 1.1, 1.2), a + [0, 0.55, 0], ry(15))
     Q.rock_drill(m, (x + 4.6, 0, z + 2.9), 180)
-    m.collide((4.2, 1.6, 1.6), (x + 3.7, 0.8, z + 2.9))
+    m.collide((2.5, 1.5, 1.6), (x + 4.6, 0.75, z + 2.9)).collide((1.6, 1.5, 0.5), (x + 2.6, 0.75, z + 2.9))
     m.text("black", "WEATHER", 0.18, (x + 7.79, 2.4, z), ry(-90), depth=0.006, track=0.08)
     p.own_mesh("workshop_things", m, far=60)
 
@@ -626,7 +627,7 @@ def upper(p):
                                                  (13, 33.5, -40.4, -38, 1.1, "+z"), (34, 36.6, -37.5, -28.5, 1.1, "-x"), (36, 38, -19.5, -12.5, 0.6, "-x"))):
         heap(m, x0, x1, z0, z1, h, 100 + i, walls=side)
     heap(m, 26.3, 35.5, -12, -9.6, 0.55, 120, walls="-z")
-    for i, (x, z, w, d, h) in enumerate(((-42, -8, 7, 9, 1.5), (43, -6, 9, 6, 1.3), (-40, -58, 11, 7, 2.0), (4, -56, 16, 9, 1.6), (71, -8, 7, 8, 1.4), (40, -58, 9, 8, 1.7))):
+    for i, (x, z, w, d, h) in enumerate(((-42, -8, 7, 9, 0.9), (43, -6, 9, 6, 0.8), (-40, -58, 11, 7, 1.1), (4, -56, 16, 9, 1.0), (71, -8, 7, 8, 0.8), (40, -58, 9, 8, 1.0))):
         heap(m, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, 130 + i)
     p.own_mesh("drifts", m)
 
@@ -649,8 +650,8 @@ def outside(p):
         for s in (-0.8, 0.8):
             m.box("white", (0.14, 1.4, 0.14), (-19 + s, 4.2, -6.1), bevel=0, color=FRAME)
     for x, text in ((-5, "IN"), (5, "OUT"), (-19, "CLINIC"), (19, "CUTTERS")):
-        m.text("paint_white", text, 0.3, (x + 0.95, 2.75, -5.93), depth=0.02, track=0.1)
-        m.box("steel_dark", (0.5, 0.14, 0.3), (x - 0.85, 2.95, -5.84), bevel=0.01)
+        m.text("paint_white", text, 0.3, (x + 0.95, 2.75, -5.995), depth=0.02, track=0.1)
+        m.box("steel_dark", (0.5, 0.14, 0.38), (x - 0.85, 2.95, -5.88), bevel=0.01)
         m.box("lamp_warm", (0.4, 0.03, 0.2), (x - 0.85, 2.87, -5.84), bevel=0)
         p.light((x - 0.85, 2.7, -5.2), WARM, 2.6, 7, far=180)
     # where loads for the strip are stood, within reach of two mats

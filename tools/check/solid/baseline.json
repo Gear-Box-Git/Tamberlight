@@ -359,6 +359,12 @@
   "pokes_m": 39.4,
   "unseen": 108.6
  },
+ "sill_camp": {
+  "air": 9.8,
+  "ghost": 116.0,
+  "hole": 6.3,
+  "unseen": 78.0
+ },
  "slow_lorry": {
   "bare_share": 1.0,
   "ghost": 334.8,

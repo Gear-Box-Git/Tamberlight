@@ -1,4 +1,4 @@
-//! Civil ships that come and go at Corrin Ring and Vantry. Their pilots are residents (`tl_residents`) who are
+//! Civil ships that come and go at Corrin Ring, Vantry and Sill Camp. Their pilots are residents (`tl_residents`) who are
 //! in the air at that minute, in the ship that is theirs, so nobody flies who could be met in a bar.
 //!
 //! They are not flown by the flight model. Each berth has a lane in and a lane out, worked out once from the
@@ -28,8 +28,11 @@ use tl_world::{body, Environment, World};
 
 /// No more than this many at once in the whole world.
 pub const MOST: usize = 20;
-/// What residents call the two ports, seconds from one visit to the next, and seconds a visit lasts on the ground.
-const PORTS: [(u16, &str, u64, (u64, u64)); 2] = [(body::CORRIN, "corrin_ring", 70, (70, 200)), (body::VANTRY, "vantry", 80, (60, 150))];
+/// What residents call the ports, seconds from one visit to the next, and seconds a visit lasts on the ground.
+const PORTS: [(u16, &str, u64, (u64, u64)); 3] =
+    [(body::CORRIN, "corrin_ring", 70, (70, 200)), (body::VANTRY, "vantry", 80, (60, 150)), (SILL_CAMP, "sill_camp", 300, (90, 240))];
+/// Its number in `data/world/sites.ron`. Without the outposts it is not there.
+const SILL_CAMP: u16 = 66;
 /// Moorings at a port whose pads are players' own.
 const MOORINGS: usize = 6;
 /// The longest lane, metres: past this nobody at the port can see a ship. `sight.rs` shows them up to 110 km.
@@ -702,7 +705,7 @@ const SHOT: [&str; 4] = ["Are you shooting at me? I carry groceries!", "Cease fi
 impl Traffic {
     /// `keep` are places at the first port where players' ships may wait.
     pub fn new(world: &World, keep: &[DVec3]) -> Self {
-        let ports: Vec<_> = PORTS.into_iter().enumerate().map(|(i, p)| Port::new(world, p, if i == 0 { keep } else { &[] })).collect();
+        let ports: Vec<_> = PORTS.into_iter().filter(|p| world.body(p.0).is_some()).enumerate().map(|(i, p)| Port::new(world, p, if i == 0 { keep } else { &[] })).collect();
         Self { turn: vec![0; ports.len()], ports, ships: BTreeMap::new(), says: Vec::new() }
     }
 

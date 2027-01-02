@@ -230,11 +230,12 @@ const TOO_BIG := {
 	"vantry": "Your ship is too big for the pads here. Land on open ground outside the town.",
 	"picket": "Your ship cannot dock here.",
 	"port": "Your ship is too big for the hangars here. Stop outside.",
+	66: "Your ship is too big for our mats. Land out on the ice and walk in.",
 }
 ## Which tower's words a station's are. All others share one voice, "port".
 const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
 const TOWER_NAMES := {5: "Corrin tower", 6: "Corrin tower", 7: "Vantry tower", 51: "Picket 9", 49: "Refinery tower", 50: "Bastion tower", 52: "Lantern tower",
-	55: "Shell tower", 56: "Stackhouse tower", 57: "Odd Lot tower", 59: "Burrow tower"}
+	55: "Shell tower", 56: "Stackhouse tower", 57: "Odd Lot tower", 59: "Burrow tower", 66: "Camp radio"}
 
 
 static func tower_name(station: int) -> String:
