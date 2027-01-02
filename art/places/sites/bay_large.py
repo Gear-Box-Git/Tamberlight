@@ -695,7 +695,7 @@ def room(p, g):
             p.collide((WALK_D, 0.3, 2 * Z), on_wall(s, 0, y - 0.15, WALK_D / 2))
             p.collide((0.14, 1.2, 2 * Z), on_wall(s, 0, y + 0.6, WALK_D))
     for (s, k), q in sides.items():
-        p.own_mesh(f"side_{'left' if s < 0 else 'right'}_{'front' if k == 0 else 'back'}", q)
+        p.own_mesh(f"side_{'left' if s < 0 else 'right'}_{'front' if k == 0 else 'back'}", q, indoors=True)
     ends(p, tone)
 
 
@@ -1520,7 +1520,7 @@ def lights(p):
         p.light((s * 31.5, WALKS[0] + 2.4, -30 * s), "#FFC98A", 3.5, 17, far=260)
     p.light((0, 3.2, Z - 2.2), "#FFF1DE", 2.0, 9, far=150)
     for s in (-1, 1):
-        p.light((s * 15, B.door_h - 0.6, B.front - 2.2), "#E9EEF5", 3.5, 60, spot=62, aim=(0, -1, -0.02), far=900)
+        p.light((s * 15, B.door_h - 0.6, B.front - 2.2), "#E9EEF5", 3.5, 60, spot=62, aim=(0, -1, -0.02), far=540)
     p.probe((0, H / 2, 0), (2 * X, H + 2, 2 * Z + 2), "#B2B5B8", 0.75)
 
 
