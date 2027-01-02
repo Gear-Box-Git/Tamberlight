@@ -33,6 +33,8 @@ func _initialize() -> void:
 		_gaits(a)
 		_changes(a)
 		_cues(a)
+		_steering(a)
+		_again(a)
 		_alive(a)
 		a.free()
 	for f in faults.slice(0, 60):
@@ -191,6 +193,85 @@ func _cues(a: Animal) -> void:
 		_run(a, walk["seconds"] * 2.0)
 		var feet: int = walk["contacts"].size() * 2
 		_check("%s: %d footfalls in two steps, should be %d" % [a.kind, steps[0], feet], absi(steps[0] - feet) <= 1)
+
+
+## The server steers in short pushes, one update long. No leg may be thrown by one, nor twitch.
+func _steering(a: Animal) -> void:
+	for gait: String in a._groups:
+		var most: float = a._groups[gait]["turn"]
+		if most == 0.0 or not a._clips[gait].has("cycle"):
+			continue
+		var s := _still("Stalk" if gait == "stalk" else "Go")
+		s["speed"] = a._clips[gait]["speed"]
+		s["slip"] = a._clips[gait]["side"]
+		var quickest := [0.0, 0.0, 0.0]
+		for part in 3:
+			# straight, then the change to turning, then settled into the turn
+			a.show_state(_still("Stand") if part == 0 else {})
+			_run(a, 0.5 if part == 0 else 0.0)
+			s["turn"] = 0.0 if part == 0 else most
+			a.show_state(s)
+			_run(a, 0.5 if part == 0 else 0.0)
+			var was := _bones(a)
+			for i in int(a._clips[gait]["seconds"] / DT) if part != 1 else int(2.5 * a._blend / DT):
+				a.advance(DT)
+				var now := _bones(a)
+				quickest[part] = maxf(quickest[part], _apart(was, now))
+				was = now
+		var limit := 1.3 * maxf(quickest[0], quickest[2]) + 0.005 * a.size
+		_check("%s %s: starting to turn throws a joint %.3f m in a frame, limit %.3f" % [a.kind, gait, quickest[1], limit], quickest[1] <= limit)
+	if not a._clips.has("turn_left"):
+		return
+	var turn: float = a._clips["turn_left"]["turn"]
+	# on the spot, steering by fits and starts
+	a.show_state(_still("Stand"))
+	_run(a, 1.0)
+	var was := a.playing
+	var changes := 0
+	for i in 40:
+		var s := _still("Go")
+		s["turn"] = minf(0.075, turn) if i % 2 == 0 else 0.0
+		a.show_state(s)
+		for frame in 4:
+			a.advance(DT)
+			if a.playing != was:
+				changes += 1
+				was = a.playing
+	_check("%s: changes clip %d times while nudging round" % [a.kind, changes], changes <= 1)
+	# barely under way and turning hard, as when a big body starts off
+	if not a._clips.has("walk") or not a._clips["walk"]["speed"]:
+		return
+	a.show_state(_still("Stand"))
+	_run(a, 1.0)
+	var off := _still("Go")
+	off["speed"] = a._clips["walk"]["speed"] * 0.05
+	off["turn"] = turn
+	a.show_state(off)
+	_run(a, 0.5)
+	_check("%s: starting off in a hard turn plays %s" % [a.kind, a.playing], a.playing == "turn_left")
+	off["speed"] = a._clips["walk"]["speed"]
+	off["turn"] = 0.0
+	a.show_state(off)
+	_run(a, 0.5)
+	_check("%s: once under way it plays %s" % [a.kind, a.playing], a.playing == "walk")
+
+
+## An act that ends and starts again between two frames is played again.
+func _again(a: Animal) -> void:
+	if not _has(a, "Attack"):
+		return
+	var heard: Array[String] = []
+	var hear := func(what: String) -> void: heard.append(what)
+	a.cue.connect(hear)
+	a.show_state(_still("Stand"))
+	_run(a, 0.5)
+	a.show_state(_still("Attack"))
+	_run(a, a._clips[a.playing]["seconds"] + 0.3)
+	a.show_state({"act": "Stand", "act_for": 0.0})
+	a.show_state({"act": "Attack", "act_for": 0.0})
+	_run(a, a._clips[a.playing]["seconds"] + 0.1)
+	_check("%s attacking twice says %s" % [a.kind, heard], heard.count("hit") == 2)
+	a.cue.disconnect(hear)
 
 
 func _run(a: Animal, seconds: float) -> void:

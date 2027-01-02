@@ -309,8 +309,8 @@ fn behaviour_data_matches_the_clips() {
             if v <= 0.0 || g.min / v < 0.5 || g.max / v > 1.7 {
                 bad.push(format!("{} covers {} to {} m/s but its clip runs at {v}", g.clip, g.min, g.max));
             }
-            if g.turn > 0.0 && kind != Kind::CaveCrab {
-                let t = num(m.info(&format!("{}_left", g.clip)), "turn") as f64;
+            if g.turn > 0.0 {
+                let t = num(m.info(&format!("{straight}_left")), "turn") as f64;
                 if g.turn > t * 1.8 {
                     bad.push(format!("{} turns at {} but its clip only shows {t}", g.clip, g.turn));
                 }
