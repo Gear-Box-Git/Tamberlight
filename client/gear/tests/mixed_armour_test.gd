@@ -11,6 +11,7 @@ const JUMP := 0.012
 const PAIRS := [["harrow_heavy", "harrow_medium"], ["dray_heavy", "harrow_heavy"], ["ostrell_heavy", "reefwright_heavy"], ["calloway_heavy", "ostrell_heavy"], ["ostrell_powered", "ostrell_powered"]]
 
 var _wrong := 0
+var _leant := 0.0 ## the most that any pack gave way to a belt
 
 
 func _initialize() -> void:
@@ -19,6 +20,8 @@ func _initialize() -> void:
 		for pair: Array in PAIRS:
 			await _aim(body, pair[0], pair[1])
 		await _beside_chest(body)
+		await _pack_and_thighs(body)
+	_check(_leant > 0.03, "no belt pushes any pack (%.3f)" % _leant)
 	_whole()
 	print("mixed armour: %d pairs on 4 people, %d wrong" % [PAIRS.size(), _wrong])
 	quit(1 if _wrong else 0)
@@ -150,3 +153,50 @@ func _beside_chest(body: String) -> void:
 	if OS.has_environment("SAY"):
 		print("%s beside a chest: %.3f, without making way %.3f" % [body, with, without])
 	_check(without > 0.01 and with < without * 0.6, "%s: the plates lie %.3f m inside a chest plate, %.3f without making way" % [body, with, without])
+
+
+## A pack leans out of the pouches on a belt that turns into it, and hangs straight without one. A thigh plate slides
+## down and off a bent hip, and lies where it was made with the leg straight.
+func _pack_and_thighs(body: String) -> void:
+	var person := (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var most := 0.0
+	for pack_set: String in ["dray_heavy", "ostrell_heavy"]:
+		var pack := _wear(skeleton, body, pack_set, "pack")
+		var ride: PackRide = pack[0].get_child(0)
+		_check(ride.lean() == 0.0, body + ": a pack leans with no belt under it")
+		for chest_set: String in ["ostrell_heavy", "harrow_heavy", "dray_heavy"]:
+			var chest := _wear(skeleton, body, chest_set, "chest")
+			for pose: String in ["aim", "aim_up", "aim_down", "run"]:
+				GearPoses.strike(skeleton, pose)
+				skeleton.force_update_all_bone_transforms()
+				ride._new = true
+				ride.step(STEP)
+				most = maxf(most, ride.lean())
+				_check(ride.lean() <= PackRide.MOST, body + ": a pack leans too far")
+				ride._seen.fill(Transform3D(Basis.IDENTITY, Vector3.INF))
+				_check(absf(ride.wanted() - ride.lean()) < 0.001, "%s: the pack does not lean as far as the %s belt pushes" % [body, chest_set])
+			for h in chest:
+				h.free()
+		for h in pack:
+			h.free()
+	_leant = maxf(_leant, most)
+	var legs := _wear(skeleton, body, "ostrell_heavy", "legs")
+	var plates := legs.filter(func(h: Node3D) -> bool: return h.get_child(0) is ThighPlate)
+	_check(plates.size() == 2, "%s: %d thigh plates" % [body, plates.size()])
+	for h: Node3D in plates:
+		var plate := h.get_child(0) as ThighPlate
+		skeleton.reset_bone_poses()
+		plate._follow()
+		_check(plate.transform.is_equal_approx(plate._rest), body + ": a thigh plate is off its place on a straight leg")
+		skeleton.set_bone_pose_rotation(plate._bone, skeleton.get_bone_rest(plate._bone).basis.get_rotation_quaternion() * Quaternion(plate._across, -0.9))
+		plate._hand = -1
+		plate._follow()
+		var slid := (plate.transform.origin - plate._rest.origin).dot(plate._down)
+		skeleton.set_bone_pose_rotation(plate._bone, skeleton.get_bone_rest(plate._bone).basis.get_rotation_quaternion() * Quaternion(plate._across, 0.9))
+		plate._follow()
+		slid = maxf(slid, (plate.transform.origin - plate._rest.origin).dot(plate._down))
+		_check(slid > 0.03, "%s: a thigh plate slides only %.3f m on a bent hip" % [body, slid])
+	person.free()
+	await process_frame

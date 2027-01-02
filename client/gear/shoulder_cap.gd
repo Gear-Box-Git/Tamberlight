@@ -7,6 +7,11 @@ extends Node3D
 const FORWARD := 0.35
 const OUT := 0.7
 const MOST_OUT := 0.7 # radians
+## With the arm up the shoulder under it swells behind and on top, more than the plate has turned. It rides on that: how
+## far, outwards, up and back, and between which angles of the arm from hanging down.
+const RIDE := Vector3(0.012, 0.028, 0.033)
+const NO_RIDE := 0.05 ## metres inside a helmet or collar at which it does not ride at all
+const RAISED := Vector2(0.8, 1.6)
 ## The most it makes way for a helmet: radians, and metres.
 const MOST_ROCK := 0.9
 const MOST_SLIDE := 0.09
@@ -28,6 +33,8 @@ var _turn := Vector3.ZERO ## how it makes way now, in the space of the arm's par
 var _slide := Vector3.ZERO
 var _turn_goal := Vector3.ZERO
 var _slide_goal := Vector3.ZERO
+var _ride := 1.0 ## how much of RIDE there is room for
+var _ride_goal := 1.0
 var _new := true
 var _frame := -1
 
@@ -59,16 +66,21 @@ func step(dt: float) -> void:
 		_slide = Vector3.ZERO
 		_turn_goal = Vector3.ZERO
 		_slide_goal = Vector3.ZERO
+		_ride = 1.0
+		_ride_goal = 1.0
 		transform = at
 		return
+	# Seen for the first time, or again after a while, it is there already.
+	var share := 1.0 if _new or dt > 0.25 else 1.0 - exp(-dt / EASE)
+	_new = false
+	_ride_goal = lerpf(_ride_goal, _room_to_ride(), share)
+	_ride = lerpf(_ride, _ride_goal, share)
+	at = where(_skeleton, _bone, _hang, _ride)
 	var to := _make_way(at)
 	var q := (to.basis * at.basis.inverse()).orthonormalized().get_rotation_quaternion()
 	if q.w < 0.0:
 		q = -q
 	var turn := q.get_axis() * q.get_angle() if q.get_angle() > 0.0001 else Vector3.ZERO
-	# Seen for the first time, or again after a while, it is there already.
-	var share := 1.0 if _new or dt > 0.25 else 1.0 - exp(-dt / EASE)
-	_new = false
 	# Twice over, so that its speed does not jump either.
 	_turn_goal = _turn_goal.lerp(turn, share)
 	_slide_goal = _slide_goal.lerp(to.origin - at.origin, share)
@@ -86,11 +98,26 @@ func _look_round() -> void:
 	_new = true
 
 
+## Riding high brings a plate nearer to a wide helmet or collar. The deeper it would be in one without that, the less it rides.
+func _room_to_ride() -> float:
+	var at := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_bone)) * where(_skeleton, _bone, _hang, 0.0)
+	var deepest := 0.0
+	for room: HeadRoom in _rooms:
+		if not room.is_chest:
+			var into := room.frame(_skeleton, false)
+			for p in _corners:
+				deepest = maxf(deepest, room.depth(into * (at * p)).length())
+	return 1.0 - clampf(deepest / NO_RIDE, 0.0, 1.0)
+
+
 func _make_way(at: Transform3D) -> Transform3D:
 	var parent := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_bone))
 	var was := parent * at
 	var now := was
-	for i_try in TRIES:
+	# What frees it from a collar may push it into the helmet, so it keeps the best place it came by.
+	var best := was
+	var least := INF
+	for i_try in TRIES + 1:
 		var push := Vector3.ZERO
 		var lever := Vector3.ZERO
 		var deepest := 0.0
@@ -107,7 +134,10 @@ func _make_way(at: Transform3D) -> Transform3D:
 					lever += (p - now.origin) * deep
 					deepest = maxf(deepest, deep)
 					sum += deep
-		if sum <= 0.0:
+		if deepest < least:
+			least = deepest
+			best = now
+		if sum <= 0.0 or i_try == TRIES:
 			break
 		push = push.normalized() * deepest
 		lever /= sum
@@ -116,7 +146,7 @@ func _make_way(at: Transform3D) -> Transform3D:
 			var turn := minf(0.7 * push.length() / lever.length(), MOST_ROCK / TRIES)
 			now.basis = Basis(axis.normalized(), turn) * now.basis
 		now.origin += (push * 0.3).limit_length(MOST_SLIDE / TRIES)
-	return parent.affine_inverse() * now
+	return parent.affine_inverse() * best
 
 
 ## Points of the plate to keep out of the helmet.
@@ -159,7 +189,7 @@ func _find_corners(plate: Node3D) -> void:
 
 
 ## In the space of the arm's parent bone.
-static func where(skeleton: Skeleton3D, bone: int, hang: Basis) -> Transform3D:
+static func where(skeleton: Skeleton3D, bone: int, hang: Basis, ride_share := 1.0) -> Transform3D:
 	var parent := skeleton.get_bone_global_rest(skeleton.get_bone_parent(bone)).basis.orthonormalized()
 	var rest := skeleton.get_bone_rest(bone)
 	var swing := parent * Basis(skeleton.get_bone_pose_rotation(bone)) * rest.basis.orthonormalized().inverse() * parent.inverse() * hang
@@ -169,4 +199,8 @@ static func where(skeleton: Skeleton3D, bone: int, hang: Basis) -> Transform3D:
 	var turn := q.get_axis() * q.get_angle() if q.get_angle() > 0.0001 else Vector3.ZERO
 	turn = Vector3(turn.x * FORWARD, turn.y * FORWARD, clampf(turn.z * OUT, -MOST_OUT, MOST_OUT))
 	var kept := Basis(turn.normalized(), turn.length()) if turn.length() > 0.0001 else Basis.IDENTITY
-	return Transform3D(parent.inverse() * kept, rest.origin)
+	# `hang` turns an arm that hangs straight down into the rest pose.
+	var along := (swing * Vector3.DOWN)
+	var ride := RIDE * ride_share * smoothstep(RAISED.x, RAISED.y, along.angle_to(Vector3.DOWN))
+	ride.x *= signf(skeleton.get_bone_global_rest(bone).origin.x)
+	return Transform3D(parent.inverse() * kept, rest.origin + parent.inverse() * ride)

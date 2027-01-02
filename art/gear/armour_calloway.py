@@ -217,6 +217,7 @@ def legs(w):
                 panel(k, thigh, (0.26, 0.58), (-28, 40), 0.005, 0.007, across=12, along=10, taper=(1.0, 0.90))
         with k.on("knee", s):
             knee = pick(w, 38, 44, 52)
+            k.knee_pad(s, (-0.10, 0.125), (-knee, knee), 0.010)
             panel(k, shin, (-0.10, 0.125), (-knee, knee), 0.010, pick(w, 0.007, 0.009, 0.013), shape=4, across=14, along=10, dome=pick(w, 0.007, 0.009, 0.013))
         if w == "light":
             continue

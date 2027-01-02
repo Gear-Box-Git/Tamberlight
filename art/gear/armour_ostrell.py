@@ -248,11 +248,11 @@ def arms(w):
                 t0 = first + i * step
                 h = 0.012 + (count - 1 - i) * (0.003, 0.0045, 0.007)[n]
                 wide = reach - i * 5
-                with k.on("shoulder" if i == 0 else "upper_arm", s):
+                # The upper two make way for a collar together.
+                with k.on("shoulder" if i == 0 or n and i == 1 else "upper_arm", s):
                     slab(k, upper, [(t0, 90 - wide * 0.72, 90 + wide * 0.72), (t0 + step * 0.45, 90 - wide, 90 + wide), (t0 + step * 1.02, 90 - wide, 90 + wide), (t0 + step * 1.22, 90 - wide * 0.8, 90 + wide * 0.8)],
                          GREY, 3, h, thick, 0.002, flare=[-0.022 if i == 0 else 0.0, 0.0, 0.003 + n * 0.003, 0.004 + n * 0.004])
-                if i:
-                    for a in (-0.72, 0.72):
+                    for a in (-0.72, 0.72) if i else ():
                         hexbolt(k, upper, t0 + step * 0.92, 90 + wide * a, h + thick + 0.003 + n * 0.002, 0.004)
             k.band(upper, (0.36, 0.42) if n == 0 else (0.60, 0.65), DARK, 0.003, 0.003, (150, 390))
         with k.on("forearm", s):
@@ -288,8 +288,9 @@ def legs(w):
                     pouch(k, thigh, 0.34, 88, 0.007, (0.074, 0.098, 0.028))
             # Plate above the knee.
             if n:
-                slab(k, thigh, cut(0.68, 0.88, -46, 46, 0.2), GREY, 3, 0.009, thick, 0.002)
+                slab(k, thigh, cut(0.63, 0.82, -46, 46, 0.2), GREY, 3, 0.009, thick, 0.002)
         with k.on("knee", s):
+            k.knee_pad(s, (-0.100, 0.100), (-45, 45), 0.003)  # under the lowest of its flat faces
             slab(k, shin, [(-0.115, -34, 34), (-0.06, -52, 52), (0.055, -52, 52), (0.115, -30, 30)], GREY, 2 if n < 2 else 3, 0.014, thick + 0.003, 0.002, ridge=0.008)
             if n == 2:
                 for a in (72, -72):  # knee wings
@@ -391,9 +392,9 @@ def pack(w):
             k.box((0, back - 0.004, z1 - 0.064), (wide * 0.36, 0.010, 0.022), DARK, 0.002)
             k.box((0, back - 0.0095, z1 - 0.064), (wide * 0.24, 0.002, 0.009), "readout", 0.0005)
         if n == 2:  # air bottles up top, bedroll plate below
-            k.lathe([(-0.165, 0), (-0.165, 0.030), (-0.152, 0.040), (0.152, 0.040), (0.165, 0.030), (0.165, 0)], DARK, (0, y - 0.052, z1 + 0.040), (0, 0, 90), 8)
+            k.lathe([(-0.165, 0), (-0.165, 0.030), (-0.152, 0.040), (0.152, 0.040), (0.165, 0.030), (0.165, 0)], DARK, (0, y - 0.072, z1 + 0.036), (0, 0, 90), 8)
             for x in (-0.09, 0.09):
-                k.box((x, y - 0.052, z1 + 0.040), (0.026, 0.084, 0.084), GREY, 0.010)
+                k.box((x, y - 0.072, z1 + 0.036), (0.026, 0.084, 0.084), GREY, 0.010)
         # Grab handle.
         top = z1 + (0.090 if n == 2 else 0.0)
         if n < 2:
@@ -476,8 +477,8 @@ def bulwark_chest():
         return eight(w, f, b, nose, nape, cheek, ear)
     with k.on("chest"):
         # One thick hull: narrow at the ribs where the arms swing, wide and deep at the front.
-        hull(k, [(1.165, loop(0.176, 0.170, -0.136, 0.085, 0.10, 0.085, -0.085)), (1.215, loop(0.198, 0.236, -0.140, 0.100, 0.11, 0.100, -0.085)),
-                 (1.350, loop(0.198, 0.262, -0.142, 0.110, 0.12, 0.110, -0.090)), (1.440, loop(0.176, 0.216, -0.142, 0.104, 0.12, 0.085, -0.090)),
+        hull(k, [(1.165, loop(0.176, 0.170, -0.136, 0.085, 0.10, 0.085, -0.085)), (1.215, loop(0.184, 0.236, -0.140, 0.100, 0.11, 0.100, -0.085)),
+                 (1.350, loop(0.184, 0.262, -0.142, 0.110, 0.12, 0.110, -0.090)), (1.440, loop(0.176, 0.216, -0.142, 0.104, 0.12, 0.085, -0.090)),
                  (1.486, loop(0.158, 0.165, -0.138, 0.090, 0.11, 0.070, -0.085))], GREY, 0.005)
         # Collar wall the helmet sits down into.
         r = 0.170
@@ -510,8 +511,8 @@ def bulwark_chest():
         k.box((0, 0.2435, 1.200), (0.080, 0.002, 0.014), "screen", 0.0005)
         k.box((-0.012, 0.2448, 1.200), (0.048, 0.001, 0.006), "readout", 0)
     with k.on("spine"):
-        for i, (z, d) in enumerate(((1.128, 0.020), (1.092, 0.014), (1.056, 0.010))):  # belly lames
-            slab(k, BODY, [(z + 0.024, -74, 74), (z, -80, 80), (z - 0.018, -72, 72)], GREY if i % 2 == 0 else DARK, 5, d, 0.020, 0.003)
+        for i, (z, d) in enumerate(((1.128, 0.012), (1.092, 0.008), (1.056, 0.005))):  # belly lames
+            slab(k, BODY, [(z + 0.024, -74, 74), (z, -80, 80), (z - 0.018, -72, 72)], GREY if i % 2 == 0 else DARK, 5, d, 0.014, 0.003)
         k.band(BODY, (1.045, 1.150), RUBBER, 0.004, 0.006, (70, 290))
     with k.on("hips"):
         k.band(BODY, (0.975, 1.036), STEEL, 0.006, 0.020, bevel=0.004, steps=20)
@@ -521,8 +522,9 @@ def bulwark_chest():
             slab(k, BODY, side(s, [(0.972, 40, 76), (0.925, 36, 80), (0.895, 44, 72)]), GREY, 1, 0.016, 0.016, 0.003)
             slab(k, BODY, side(s, [(0.972, 106, 144), (0.915, 104, 146), (0.880, 112, 138)]), GREY, 1, 0.016, 0.016, 0.003)
         for s in (1, -1):  # yoke out to the hip motors
-            k.box((s * 0.196, 0, 1.000), (0.050, 0.110, 0.060), STEEL, 0.006)
-            motor(k, (s * 0.236, 0.0, 0.945), 0.062, 0.050, s)
+            # No wider than this, or the forearms of someone standing at ease hang in them.
+            k.box((s * 0.186, 0, 0.990), (0.040, 0.100, 0.060), STEEL, 0.006)
+            motor(k, (s * 0.210, 0.0, 0.930), 0.054, 0.040, s)
     return k.export("armour")
 
 
@@ -531,8 +533,8 @@ def bulwark_arms():
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
         with k.on("upper_arm", s):
-            slab(k, upper, cut(0.36, 0.84, 30, 150, 0.15), GREY, 3, 0.012, 0.022, 0.003)
-            k.band(upper, (0.10, 0.92), RUBBER, 0.004, 0.006, steps=20)
+            slab(k, upper, cut(0.44, 0.88, 30, 150, 0.15), GREY, 3, 0.012, 0.022, 0.003)
+            k.band(upper, (0.50, 0.92), RUBBER, 0.004, 0.006, steps=20)  # from below the block: higher up it met the collar
         with k.on("shoulder", s):
             # Shoulder block: a faceted box over the joint.
             outline = [(0.160, 1.478), (0.215, 1.545), (0.318, 1.520), (0.368, 1.440), (0.362, 1.330), (0.318, 1.322), (0.306, 1.410), (0.270, 1.462)]
@@ -555,7 +557,8 @@ def bulwark_arms():
             motor(k, (s * (j.x + 0.074), j.y, j.z), 0.046, 0.034, s)
             hullrows = [(0.14, 0, 360), (0.24, 0, 360), (0.74, 0, 360), (0.86, 0, 360)]
             bm = bmesh.new()
-            loops = [[bm.verts.new(fore.at(t, 22.5 + a * 45, h)) for a in range(8)] for (t, *_), h in zip(hullrows, (0.012, 0.032, 0.036, 0.018))]
+            # Thin on the side towards the body, which the arms cross when aiming.
+            loops = [[bm.verts.new(fore.at(t, 22.5 + a * 45, h if a < 4 else 0.010 + h * 0.15)) for a in range(8)] for (t, *_), h in zip(hullrows, (0.012, 0.032, 0.036, 0.018))]
             for a, b in zip(loops, loops[1:]):
                 for i in range(8):
                     q = (i + 1) % 8
@@ -579,17 +582,18 @@ def bulwark_legs():
             slab(k, thigh, cut(0.28, 0.74, 140, 220, 0.16), GREY, 2, 0.012, 0.020, 0.003)
             k.band(thigh, (0.24, 0.76), RUBBER, 0.004, 0.006, steps=24)
             # Strut from the hip motor to the knee motor.
-            beam(k, (s * 0.244, 0, 0.880), (s * kx, 0.008, 0.545), 0.032, 0.058)
-            ram(k, (s * 0.244, 0.050, 0.860), (s * kx, 0.056, 0.560), 0.012)
+            beam(k, (s * 0.222, 0, 0.870), (s * kx, 0.008, 0.545), 0.032, 0.058)
+            ram(k, (s * 0.222, 0.050, 0.850), (s * kx, 0.056, 0.560), 0.012)
         with k.on("knee", s):
+            k.knee_pad(s, (-0.130, 0.115), (-41, 49), 0.010)
             slab(k, shin, [(-0.150, -30, 36), (-0.07, -48, 58), (0.07, -48, 58), (0.13, -30, 36)], GREY, 3, 0.022, 0.028, 0.004, ridge=0.008)
         with k.on("shin", s):
             motor(k, (s * kx, knee.y, knee.z), 0.056, 0.046, s)
             slab(k, shin, [(0.17, -46, 56), (0.24, -56, 70), (0.66, -56, 70), (0.76, -40, 50)], GREY, 3, 0.014, 0.030, 0.004, ridge=0.006)
             slab(k, shin, cut(0.18, 0.74, 130, 230, 0.16), GREY, 2, 0.012, 0.026, 0.003)
             k.band(shin, (0.18, 0.74), RUBBER, 0.004, 0.006, steps=24)
-            beam(k, (s * kx, 0.004, 0.450), (s * (ankle.x + 0.100), -0.012, 0.135), 0.030, 0.052)
-            ram(k, (s * kx, -0.046, 0.440), (s * (ankle.x + 0.098), -0.054, 0.185), 0.011)
+            beam(k, (s * kx, 0.004, 0.450), (s * (ankle.x + 0.100), -0.012, 0.180), 0.030, 0.052)
+            ram(k, (s * kx, -0.046, 0.440), (s * (ankle.x + 0.098), -0.054, 0.220), 0.011)
     return k.export("armour")
 
 
@@ -604,7 +608,7 @@ def bulwark_boots():
                 return [(s * cx + px, py) for px, py in eight(w, f, b, nose, nape, f - 0.05, b + 0.035)]
             hull(k, [(0.000, loop(0.084, 0.232, -0.120, 0.044, 0.050)), (0.028, loop(0.088, 0.240, -0.126, 0.048, 0.054))], RUBBER, 0.004)
             hull(k, [(0.026, loop(0.084, 0.236, -0.122, 0.046, 0.052)), (0.072, loop(0.082, 0.226, -0.120, 0.042, 0.050)), (0.110, loop(0.074, 0.140, -0.114, 0.040, 0.046)),
-                     (0.158, loop(0.068, 0.076, -0.100, 0.036, 0.042))], GREY, 0.004)
+                     (0.142, loop(0.066, 0.076, -0.096, 0.036, 0.042))], GREY, 0.004)
             motor(k, (s * (x + 0.092), -0.012, 0.110), 0.036, 0.032, s, STEEL)
             for i in range(4):
                 k.box((s * cx, 0.200 - i * 0.022, 0.0885 + i * 0.0098), (0.070, 0.006, 0.006), DARK, 0.001, (-24, 0, 0))
@@ -640,7 +644,7 @@ def bulwark_pack():
                 k.box((s * 0.192, -0.262, 1.120 + i * 0.030), (0.040, 0.130, 0.008), STEEL, 0.001)
             k.box((s * 0.182, -0.262, 1.225), (0.020, 0.150, 0.260), DARK, 0.003)
             k.lathe([(1.440, 0), (1.440, 0.040), (1.570, 0.040), (1.585, 0.034), (1.585, 0.026), (1.550, 0.026), (1.550, 0)], STEEL, (s * 0.120, -0.262, 0), (90, 0, 0), 28)
-            k.hose([(s * 0.150, -0.280, 1.030), (s * 0.215, -0.250, 0.985), (s * 0.232, -0.120, 1.000), (s * 0.205, -0.066, 1.004)], 0.014, n=6, rib=0.009, sides=10)
+            k.hose([(s * 0.140, -0.300, 1.030), (s * 0.146, -0.300, 0.992), (s * 0.146, -0.226, 0.992), (s * 0.140, -0.226, 1.030)], 0.014, n=6, rib=0.009, sides=10)
         for x in (-0.15, 0.15):
             for z in (1.060, 1.460):
                 k.lathe([(-0.002, 0), (-0.002, 0.010), (0.006, 0.010), (0.008, 0.007), (0.008, 0)], "steel", (x, -0.346 if z < 1.2 else -0.352, z), (0, 0, 180), 6)
