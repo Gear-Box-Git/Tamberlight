@@ -13,7 +13,7 @@ const READ := 0.05
 const FAR := 16.0
 const FAR_SMALL := 5.0
 ## From a carrier's feet to the middle of a unit's front, which is turned to them.
-const IN_HANDS := Vector3(0, 1.08, -0.28)
+const IN_HANDS := Vector3(0, 0.98, -0.28)
 ## The unit in a hatch of the usual width, 0.6 m, has this scale. Smaller and bigger hatches have their own.
 const CARRIED := [0.72, 1.1]
 ## What only a crane shifts is drawn this much bigger for every size above 2.

@@ -33,6 +33,7 @@ const HATCH_REACH := 2.6
 const HATCH_AIM := 1.2
 ## From the feet to a unit on the deck. The same as GRAB in crates/tl-systems/src/refit.rs.
 const UNIT_REACH := 1.8
+const UNIT_AIM := 0.96
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
 ## Small talk and shutting a door come after whatever else is there, metres: a passer-by at a shut door is not
@@ -104,6 +105,10 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		return _bay_prompts(bay) + [{"action": "put_down", "text": "Put down"}] + (_use_prompt(ship, feet, camera, false) if bay.is_empty() else [])
 	if not bay.is_empty() and not has_crate(me):
 		return _bay_prompts(bay)
+	if entities.ships.has(ship) and _carried(me) < 0:
+		use = _unit(entities.ships[ship], feet, camera)
+		if not use.is_empty():
+			return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0:
@@ -235,6 +240,28 @@ func _bay(model: ShipModel, camera: Transform3D) -> Dictionary:
 	return out
 
 
+## Units on the deck that one person can lift.
+func _units() -> Array:
+	return fight.get("loose", []).filter(func(u: Dictionary) -> bool: return u["held"] == null and not u["part"]["heavy"]) if fight.get("doing") == null else []
+
+
+static func _lift(u: Dictionary) -> String:
+	return "Pick up the " + String(u["name"]).to_lower()
+
+
+## The one the eyes are on, or {}: it lies before its own hatch as often as not, where mending is offered as well.
+func _unit(model: ShipModel, feet: Vector3, camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := UNIT_AIM
+	for u: Dictionary in _units():
+		var at: Vector3 = model.global_transform * u["at"]
+		var aim := (at + model.global_basis.y * 0.15 - camera.origin).normalized().dot(-camera.basis.z)
+		if at.distance_to(feet) < UNIT_REACH and aim > best:
+			best = aim
+			out = {"text": _lift(u), "order": u["order"]}
+	return out
+
+
 ## What can be done at the bay looked at: the likeliest on `use`, the next on a second button.
 func _bay_prompts(bay: Dictionary) -> Array:
 	if bay.is_empty():
@@ -353,9 +380,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				var at: Vector3 = model.global_transform * r["at"]
 				var up := model.global_basis.y.normalized()
 				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
-		for u: Dictionary in fight.get("loose", []):
-			if u["held"] == null and not u["part"]["heavy"] and fight.get("doing") == null:
-				out.append({"at": model.global_transform * u["at"], "reach": UNIT_REACH, "text": "Pick up the " + String(u["name"]).to_lower(), "order": u["order"]})
+		for u: Dictionary in _units():
+			out.append({"at": model.global_transform * u["at"], "reach": UNIT_REACH, "text": _lift(u), "order": u["order"]})
 	if hands_free:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))

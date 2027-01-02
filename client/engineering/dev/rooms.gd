@@ -2,7 +2,8 @@
 ## godot --path client -s res://engineering/dev/rooms.gd -- OUT_FOLDER tern stoat ...
 ## Each ship gives one sheet: her eight hatches shut, and under each the same one open. Words that are parts of a ship
 ## (Reactor, Cooler, ...) take only those. Others: away=1.2 (metres to the eye), cell=420, stand=1 (from where
-## people stand to work on it: tests/reach.rs, and not from straight in front), loose=1 (units out, on the deck in front).
+## people stand to work on it: tests/reach.rs, and not from straight in front), held=1 (somebody
+## before the first hatch has its unit in their hands, seen from the side, then through their eyes), loose=1 (units out, on the deck in front).
 extends SceneTree
 
 const STAGE := "res://engineering/engineering_root.gd"
@@ -10,7 +11,7 @@ const STAGE := "res://engineering/engineering_root.gd"
 
 func _initialize() -> void:
 	await process_frame
-	var opt := {"away": "1.2", "cell": "420", "loose": "0", "stand": "0"}
+	var opt := {"away": "1.2", "cell": "420", "loose": "0", "stand": "0", "held": "0"}
 	var names: PackedStringArray = []
 	var only: PackedStringArray = []
 	var args := OS.get_cmdline_user_args()
@@ -60,6 +61,10 @@ func _initialize() -> void:
 				var front: Vector3 = h.at + h.faces * (0.5 * h.wide + 0.35)
 				state.loose.append(RealBays.loose(i + 1, bays[i].kind, bays[i].part.maker, bays[i].part.size, Vector3(front.x, _floor(model, h.at), front.z)))
 				bays[i].out = true
+		if opt.held == "1":
+			await _held(view, camera, stage, all, state, bays[0], args[0].path_join(ship + "_held.png"))
+			stage.free()
+			continue
 		var columns := mini(bays.size(), 4)
 		var rows := ceili(bays.size() / float(columns))
 		var sheet := Image.create(cell.x * columns, cell.y * rows * 2, false, Image.FORMAT_RGB8)
@@ -91,6 +96,36 @@ func _initialize() -> void:
 		print(ship, " ", ", ".join(bays.map(func(b: Dictionary) -> String: return b.kind)))
 		stage.free()
 	quit()
+
+
+func _held(view: SubViewport, camera: Camera3D, stage: Node3D, all: Node3D, state: Dictionary, b: Dictionary, to: String) -> void:
+	var rig := PersonRig.new()
+	stage.add_child(rig)
+	rig.set_look("res://assets/character/body_f.glb", "res://assets/character/suit_dray_body_f.glb", false)
+	rig.light_layer = ShipModel.INSIDE_LAYER
+	stage.people[3] = rig
+	var h: Dictionary = b.hatch
+	var deck := _floor(stage.ships[7], h.at)
+	var stand := Transform3D(Basis(Vector3.UP, atan2(h.faces.x, h.faces.z)), Vector3(h.at.x, deck, h.at.z) + h.faces * 1.0)
+	rig.set_ground_probe(func(from: Vector3, _way: Vector3) -> Dictionary: return {"position": Vector3(from.x, deck, from.z), "normal": Vector3.UP})
+	rig.set_motion(stand.origin, stand.basis, Vector3.ZERO, 0, 0.0, 0.0)
+	state.loose.append(RealBays.loose(99, b.kind, b.part.maker, b.part.size, h.at, 3, true))
+	b.out = true
+	b.open = true
+	all.show_state(state)
+	var unit: Node3D = stage.units[state.loose[-1].carry]
+	rig.set_hands(UnitLook.hand(unit, "left"), UnitLook.hand(unit, "right"))
+	var sheet := Image.create(view.size.x * 3, view.size.y, false, Image.FORMAT_RGB8)
+	for i in 3:
+		var eye: Vector3 = [Vector3(-1.5, 1.5, 0.3), Vector3(-0.9, 1.9, 1.3), Vector3(0, 1.62, -0.16)][i]
+		camera.look_at_from_position(stand * eye, stand * ([Vector3(0, 1.1, -0.2), Vector3(0, 1.1, -0.3), Vector3(0, 1.1, -0.9)][i] as Vector3))
+		for frame in 12 if i == 0 else 3:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var image := view.get_texture().get_image()
+		image.convert(Image.FORMAT_RGB8)
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, view.size), Vector2i(i * view.size.x, 0))
+	sheet.save_png(to)
 
 
 ## Where people stand to work on each part: STAND in crates/tl-systems/tests/reach.rs.

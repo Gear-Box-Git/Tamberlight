@@ -342,7 +342,7 @@ func _carry() -> void:
 	ok(node != null and node.get_parent() == rig and node.visible, "what somebody holds is in their hands")
 	for side: String in ["left", "right"]:
 		var hand := UnitLook.hand(node, side)
-		ok(signf(hand.origin.x) == (-1.0 if side == "left" else 1.0) and absf(hand.origin.y - 1.08) < 0.05 and hand.origin.z < -0.15 and hand.origin.z > -0.35, "the %s one on its bar, before the chest: %s" % [side, hand.origin])
+		ok(signf(hand.origin.x) == (-1.0 if side == "left" else 1.0) and absf(hand.origin.y - 0.98) < 0.05 and hand.origin.z < -0.15 and hand.origin.z > -0.35, "the %s one on its bar, before the belt: %s" % [side, hand.origin])
 		ok((-hand.basis.y).x * hand.origin.x < 0.0 and hand.basis.is_equal_approx(hand.basis.orthonormalized()), "palms inwards")
 	ok(all.loose[2].node.scale.x > 1.5, "a big one is drawn big")
 	# Put down, it keeps facing as it was carried.
@@ -392,11 +392,11 @@ func _prompts() -> void:
 	c.doing = {"text": "Open the cooler hatch", "left": 0.5}
 	ok(hands.look(me, 7, feet, eye.call("Cooler")).is_empty(), "nothing while at work: %s" % [hands.use])
 	c.doing = null
-	# Units at the feet.
-	c.repairs = []
+	# Units at the feet. What needs mending beside one does not hide it.
 	c.loose = [RealBays.loose(1, "Cooler", "Harrow", 1, Vector3(0, -0.9, 1.0))]
 	var down := Transform3D(Basis(), feet + Vector3(0, 1.6, 0)).looking_at(Vector3(0, -0.9, 1.0))
 	ok(hands.look(me, 7, feet, down)[0].text == "Pick up the cooler" and hands.press(me, 7, only.call("use")) == {"order": c.loose[0].order}, "a unit at the feet: %s" % [hands.use])
+	c.repairs = []
 	c.loose[0].part.heavy = true
 	ok(hands.use != {} and not hands.look(me, 7, feet, down).any(func(p: Dictionary) -> bool: return p.text.begins_with("Pick up")), "a heavy one is for the crane")
 	c.loose[0].part.heavy = false
