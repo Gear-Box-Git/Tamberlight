@@ -70,7 +70,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -1598,7 +1598,8 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
+        let pose = tl_sim::tram::ashore(&p.pose(), self.tick).unwrap_or(p.pose());
+        let saved = SavedPerson { pose, aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -3246,7 +3247,8 @@ impl<S: Storage> Game<S> {
             let lost = homing && around.home_away(&foot).is_none();
             let look = (self.tick.0 + p.id.0).is_multiple_of(10);
             let outside = if look { air_at(&around, &foot) } else { p.outside };
-            (**who, foot, outside, (pressure_at(&around, &foot), around.in_smoke(&foot)), input.run, homing, lost)
+            let blown = in_storm(&around, &foot);
+            (**who, foot, outside, (pressure_at(&around, &foot), blown || around.in_smoke(&foot)), blown || input.run, homing, lost)
         });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();

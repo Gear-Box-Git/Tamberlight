@@ -147,7 +147,8 @@ STOPS = [("Port", (31, 6, 78)), ("Old Town", None), ("East Wall", None), ("The T
 MASTS = [(0, 0.15, 42.0, 14.0), (0, 0.84, 95.0, 62.0)]
 LEVEL = 12.0  # past the platform's end the cable may climb
 CLIMB = [6.5, 0, 5.0, 0]  # by this much at each stop, before it bends
-STRAIGHT = 20.0  # the cable keeps along a platform this far from its middle, and bends after that
+STRAIGHT = 24.5  # the cable keeps along a platform this far from its middle, and bends after that
+BEND = 12.5  # the bend begins this far before and ends as far beyond, so that a car always hangs along its way
 WHEEL = 20.0  # how far past the middle of the last platform the cable turns back: beyond the stair at the port
 EASE = 0.12
 TURNS = [0.22, 0.78]  # the part of the wait at an end in which a car goes round
@@ -189,8 +190,10 @@ def tram(p):
         held.append(b2)
         hung = [catenary(u, v, np.linalg.norm(v - u) / 300, 24) for u, v in zip(held, held[1:])]  # taut, to clear the roofs
         line = np.vstack([a, a1, hung[0]] + [h[1:] for h in hung[1:]] + [b1, b])
-        legs.append(evenly(line, 4.0))
-        wires.tube("steel_dark", line, 0.06, seg=5, caps=False)
+        for bend in (a2, b2):
+            line = rounded(line, bend, BEND)
+        legs.append(evenly(line, 2.0))
+        wires.tube("steel_dark", np.vstack([legs[-1][:-1:2], b]), 0.06, seg=5, caps=False)
     mast = Mesh()
     for stop, along, high, foot in MASTS:
         i, d = stop, flat[stop]
@@ -239,6 +242,28 @@ def tram(p):
     os.makedirs(OUT, exist_ok=True)
     with open(f"{OUT}/vantry_tram.json", "w") as f:
         json.dump(doc, f, separators=(",", ":"))
+
+
+def rounded(line, corner, reach):
+    """The same line with an arc in place of the corner, seen from above. Heights along it stay."""
+    line = evenly(line, 0.5)
+    k = int(np.argmin(np.linalg.norm(line - corner, axis=1)))
+    n = round(reach / 0.5)
+    a, b = line[k - n], line[k + n]
+    u, v = (w[[0, 2]] / np.linalg.norm(w[[0, 2]]) for w in (line[k] - a, b - line[k]))
+    bend = math.atan2(u[0] * v[1] - u[1] * v[0], u @ v)
+    if abs(bend) < 0.01:
+        return line
+    t = np.linspace(0, 1, 2 * n + 1)
+    # directions turn evenly from u to v; summed up they end where b is, as both arms are as long
+    q = bend * (t[:-1] + t[1:]) / 2
+    steps = np.stack([u[0] * np.cos(q) - u[1] * np.sin(q), u[0] * np.sin(q) + u[1] * np.cos(q)], axis=1)
+    path = np.vstack([[0, 0], np.cumsum(steps, axis=0)])
+    end = b[[0, 2]] - a[[0, 2]]
+    path *= np.linalg.norm(end) / np.linalg.norm(path[-1])
+    out = line.copy()
+    out[k - n:k + n + 1, [0, 2]] = a[[0, 2]] + path + np.outer(t, end - path[-1])
+    return out
 
 
 def evenly(line, step):

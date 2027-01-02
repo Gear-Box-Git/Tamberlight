@@ -7,6 +7,7 @@ from ..kit import drift
 from ..kit.mesh import Mesh, _rgb, align_y, rx, ry
 from ..kits import burrow as B
 from ..kits import props_burrow as pb
+from ..kits import props_lantern as pl
 
 WARM_LIGHT = "#FFC98A"
 FLAT = rx(-90)
@@ -315,6 +316,10 @@ class Walls:
             self.m.rod("timber", r(s, 0.0, -0.016), r(s, 0.075, -0.016), 0.01, seg=10, caps=True)
         B.quilt(self.m, w, h, self.at(side, a, y, 0.04), ry(self.face[side]) @ rx(90), B.QUILTS[i % len(B.QUILTS)], seed=i)
 
+    def herbs(self, side, a, cols, rows=1, first=0, y=1.78):
+        """Pressed plants in frames, hung in rows."""
+        pl.specimens(self.m, self.at(side, a, y, 0.002), self.face[side], cols, rows, first)
+
     def board(self, side, a, sheets, y=1.72):
         n = len(sheets)
         self.fix(pb.notice_board, side, a, y, sheets, cols=max(3, math.ceil(n / 2)) if n > 3 else n, w=0.16 + 0.31 * (max(3, math.ceil(n / 2)) if n > 3 else n), h=0.84 if n > 3 else 0.5, off=0.0)
@@ -345,6 +350,7 @@ def family_room(p, at, yaw, i, beds, bare=False):
     r = Walls(p, m, at, 3.0, yaw + 180)
     r.boards("wen", (OCHRE, SAGE, ROSE, BLUE, "#A58A6A", "#7C8C5C")[i % 6], 1.9, 0.98)
     r.quilt("w", 1.2, 1.9, 1.4, 1.2, i + 1)
+    r.fix(pb.sampler, "w", -2.05, 1.72, i)
     r.put("bw_hooks_2", "e", 0.7, 0.04)
     r.fix(pb.clock, "n", 2.45, 2.1, hour=(5 * i + 7) % 12, minute=(17 * i) % 60)
     kind = ("b_map", "b_cards", "b_find", "b_wed", "b_school", "b_quilt", "b_year", "b_soup", "b_listen", "b_birth")
