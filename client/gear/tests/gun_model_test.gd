@@ -3,19 +3,15 @@
 ## Pieces must move the right way (never forwards when they should go back) and settle where they began.
 extends SceneTree
 
-## Seconds.
-const STEP := 1.0 / 240.0
-
 var _wrong := 0
 
 
 func _initialize() -> void:
-	Engine.max_fps = 200
 	await process_frame
 	var parts := _names("parts")
 	var guns := _names("guns")
 	for gun in guns:
-		await _moving(gun)
+		_moving(gun)
 		for part in parts:
 			_fitting(gun, part)
 	print("gun models: %d guns, %d parts, %d wrong" % [guns.size(), parts.size(), _wrong])
@@ -46,15 +42,16 @@ func _moving(id: String) -> void:
 			start[piece] = gun.to_local(gun.point(piece).global_position)
 	_check(gun.point("muzzle").global_position.z < minf(0.0, gun.eye().z) - 0.05, id + " does not point along -Z (ANI-003)")
 	_check(start.has("bolt") or start.has("barrels") or start.has("pump") or id == "harrow_torch" or id == "kettle_pocket", id + " has no action to show")
-	# The quickest slide is there and back in 0.09 s. One slow frame would swallow that, so time goes by in steps of its own.
-	gun.process_mode = Node.PROCESS_MODE_DISABLED
 	gun.show_event(&"Shot", 0, 0.5)
 	var farthest := 0.0
 	var lowest := 0.0
-	for step in ceili(1.1 / STEP):
+	# Moved on by hand in steps of 4 ms, for longer than any action takes: on a busy machine one long frame
+	# can hold the whole of the quickest slide, and a test that waited for frames then saw nothing move.
+	for i in 275:
 		for move: Tween in gun._moves.values():
-			if move and move.is_valid():
-				move.custom_step(STEP)
+			if move.is_valid():
+				move.pause()
+				move.custom_step(0.004)
 		for piece: String in ["bolt", "pump"]:
 			if start.has(piece):
 				var z: float = gun.to_local(gun.point(piece).global_position).z - (start[piece] as Vector3).z
