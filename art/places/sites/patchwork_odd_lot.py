@@ -142,7 +142,7 @@ def wheel(p):
     # ends of the finished part
     seg("pw_wheel_end_b", 180)
     seg("pw_wheel_end_a", 270)
-    for a, dark in ((90, False), (30, False), (150, True), (-40, False)):
+    for a, dark in ((90, False), (30, False), (150, True), (-27, False)):  # the last one passes over the corner of the hold
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
         rot = np.column_stack([(-s, c, 0), (0, 0, 1), (c, s, 0)])
         for i in range(4):
@@ -363,7 +363,7 @@ def hall(p):
     p.put("pw_job_board", (0, 0, 7.0), 180)
     p.point("term_jobs", "terminal", (0, 0, 6.0), 1.8, yaw=180, label="Jobs")
     b = Mesh()
-    hand(b, "SOLD AS SEEN", 0.2, (0, 1.42, 7.05), seed=16)
+    hand(b, "SOLD AS SEEN", 0.17, (0, 1.42, 7.05), seed=16)
     p.own_mesh("board_back", b)
     p.put("pw_stall", (4.0, 0, -3.2), -90)
     p.point("term_shop", "terminal", (2.7, 0, -3.2), 1.8, yaw=-90, label="Shop")

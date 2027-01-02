@@ -279,7 +279,7 @@ def cloth(m, color="#A5452E", seed=2):
 def extinguisher(m):
     """Red fire bottle clipped to a wall bracket. The wall is at z=0; 0.68 m tall."""
     z = 0.135
-    m.box("steel_dark", (0.09, 0.46, 0.012), (0, 0.27, 0.006), bevel=0.003)
+    m.box("steel_dark", (0.09, 0.46, 0.062), (0, 0.27, -0.019), bevel=0.003)  # deep enough to reach a wall whose plates are not all flush
     m.box("steel_dark", (0.12, 0.012, 0.13), (0, 0.004, 0.075), bevel=0.003)
     bolts(m, [(0, 0.07, 0.012), (0, 0.46, 0.012)], 0.01)
     m.lathe("enamel", [(0, 0.012), (0.074, 0.012), (0.083, 0.02), (0.088, 0.034), (0.088, 0.44), (0.082, 0.475), (0.064, 0.505), (0.036, 0.525), (0.024, 0.532), (0.024, 0.545)],

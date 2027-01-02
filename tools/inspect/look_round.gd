@@ -766,6 +766,8 @@ func _plan_place(name: String) -> void:
 				s.set_group("gear", 1.0)
 	for i in 3:
 		await physics_frame
+	if arg.cam != "":                # pictures of somebody's own need no search for where a player can stand
+		return
 	var space := root.world_3d.direct_space_state
 	var step := float(arg.step) if arg.step else 2.0
 	var box := AABB()

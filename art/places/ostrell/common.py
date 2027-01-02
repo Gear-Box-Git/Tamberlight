@@ -90,7 +90,7 @@ def lift(p, z, CY, name, seconds, low, high):
         w, dh = DOOR
         plate(m, "mid", [(-2.1, 0), (2.1, 0), (2.1, h), (-2.1, h)], 0.127, (0, y, z - 2.12), holes=[[(a, max(b, 0.001)) for a, b in oct_door(w + 0.02, dh + 0.01)]])
         rim = oct_door(w + 0.16, dh + 0.08, 0.3)
-        hole = oct_door(w + 0.02, dh + 0.01)
+        hole = oct_door(w + 0.03, dh + 0.015)  # a hair back from the edge of the plate behind it
         plate(m, "orange", [rim[0], hole[0], *hole[:1:-1], hole[1], *rim[1:]], 0.02, (0, y, z - 2.0))
         for s in (-1, 1):
             m.collide((1.4, h, 0.12), (s * 1.4, y + h / 2, z - 2.06))
@@ -101,6 +101,13 @@ def lift(p, z, CY, name, seconds, low, high):
     d.collide((3.56, 0.2, 3.56), (0, -0.1, 0))
     for i in range(12):
         sl(d, "yellow" if i % 2 else "black", -1.74 + 0.29 * i, -1.45 + 0.29 * i, 0, 0.004, -1.72, -1.52, bevel=0)
+    for a, b in ((-1.5, -0.02), (0.02, 1.66)):  # two screwed tread plates, each with rubber grip strips let in
+        m2 = mc("mid"); d.slab(m2[0], -1.5, 1.5, 0, 0.005, a, b, bevel=0.003, skip="-y", color=m2[1])
+        for k in range(7):
+            sl(d, "rubber", -1.3, 1.3, 0.005, 0.0075, a + 0.19 + 0.18 * k - 0.025, a + 0.19 + 0.18 * k + 0.025, bevel=0, skip="-y")
+        for x in (-1.43, 0, 1.43):
+            for zz in (a + 0.07, b - 0.07):
+                d.cyl("steel_satin", 0.016, 0.003, (x, 0.005, zz), seg=6)
     for s in (-1, 1):
         for y in (0.55, 1.05):
             d.rod("orange", (s * 1.6, y, -1.4), (s * 1.6, y, 1.6), 0.024, seg=16, caps=True)
@@ -186,7 +193,7 @@ def along(sd, at, x0, x1, z0, z1):
 def shell(m, g, x0, x1, z0, z1, y0=0.0, y1=4.4, holes=(), base=1.2, top=0.5, sides="nsew", roof=True, solid=0.35, foot=1.5, **k):
     """Armour round a room. `holes`: (side, x or z of the middle, half width, sill, head), heights from y0.
     `foot` carries the armour on below the floor to meet uneven ground."""
-    k = {"course": 1.5, "wide": (1.4, 3.6), "thick": (0.04, 0.16), "studs": 0.05, **k}
+    k = {"course": 1.5, "wide": (1.4, 3.6), "thick": (0.04, 0.16), "studs": 0.05, "heads": 0.02, **k}
     for sd in sides:
         q = lambda a, b, lo, hi: side_quad(sd, x0, x1, z0, z1, y0, y1, base, top, a, b, lo / (y1 - y0), hi / (y1 - y0))
         cuts = sorted((along(sd, at, x0, x1, z0, z1), hw, lo, hi) for s, at, hw, lo, hi in holes if s == sd)
@@ -278,7 +285,7 @@ def octagon(r, y, cx=0.0, cz=0.0, sq=1.0):
 
 def drum(m, g, cx, cz, levels, solid=0.5, top=True, **k):
     """Eight-sided tower through (radius, height) levels."""
-    k = {"course": 1.8, "wide": (1.4, 3.6), "thick": (0.04, 0.2), **k}
+    k = {"course": 1.8, "wide": (1.4, 3.6), "thick": (0.04, 0.2), "heads": 0.02, **k}
     rings = [octagon(r, y, cx, cz) for r, y in levels]
     for lo, hi in zip(rings[:-1], rings[1:]):
         for i in range(8):

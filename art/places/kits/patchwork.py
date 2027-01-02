@@ -88,7 +88,8 @@ def _hit(cuts, p):
 
 def hull(m, r, z0, z1, seed, seg=24, cuts=(), at=(0, 0), windows=0.12, ribs=True, solid=True, facets=12):
     """Patched drum along Z. `cuts` are (low, high) boxes where the skin is left out, for tunnels and doors."""
-    g = np.random.default_rng(seed)
+    g, hue = np.random.default_rng(seed), np.random.default_rng(seed + 900)
+    run, tone = 0, None
     cx, cy = at
     cuts = [(np.asarray(a, float), np.asarray(b, float)) for a, b in cuts]
     da = 360 / seg
@@ -125,7 +126,11 @@ def hull(m, r, z0, z1, seed, seg=24, cuts=(), at=(0, 0), windows=0.12, ribs=True
                 l2 = L / split
                 zc = z + l2 * (k + 0.5)
                 t = 0.1 + 0.05 * g.random()
-                m.box(PAINT, (t, w - 0.05, l2 - 0.05), q @ np.array([c - 0.06 + t / 2, 0, zc]) + [cx, cy, 0], q, skip="-x", color=pick(g, zone))
+                own = pick(g, zone)
+                if run <= 0:  # neighbours came off the same ship: paint changes every few sheets, not at every one
+                    run, tone = int(hue.integers(3, 9)), own
+                run -= 1
+                m.box(PAINT, (t, w - 0.05, l2 - 0.05), q @ np.array([c - 0.06 + t / 2, 0, zc]) + [cx, cy, 0], q, skip="-x", color=tone * (0.9 + 0.18 * hue.random()))
                 if g.random() < windows:
                     m.box("steel_dark", (0.12, w * 0.22 + 0.12, 0.72), q @ np.array([c + 0.06, 0, zc]) + [cx, cy, 0], q, skip="-x", bevel=0.012)
                     m.box("window_warm" if g.random() < 0.7 else "glass_dark", (0.05, w * 0.22, 0.6), q @ np.array([c + 0.1, 0, zc]) + [cx, cy, 0], q, skip="-x", bevel=0)
@@ -638,7 +643,7 @@ DOORS = {
     "ostrell": (1.8, 2.3, PAINT, paint("#6F7274")),
     "reef": (1.6, 2.5, PAINT, paint("#9C5C38")),
     "dray": (1.3, 2.2, PAINT, paint("#1F4A38")),
-    "calloway": (1.2, 2.45, "timber_dark", 1.0),
+    "calloway": (1.2, 2.45, "timber", 1.0),
     "volt": (1.1, 2.15, "red", 1.0),
     "patch": (2.0, 2.4, "rust", 1.0),
 }
@@ -653,6 +658,9 @@ STYLE = {  # panel width, height, material, tint choices
 }
 
 
+TAKES = {d: ("", "_b", "_c") if d == "patch" else ("", "_b") for d in DOORS}  # stretches of each wall: room() mixes them
+
+
 def _around(hole, w, h):
     if not hole:
         return [(-w / 2, w / 2, 0, h)]
@@ -660,69 +668,235 @@ def _around(hole, w, h):
     return [(-w / 2, -a / 2, 0, h), (a / 2, w / 2, 0, h), (-a / 2, a / 2, b, h)]
 
 
-def donor_wall(m, donor, w=4.0, h=4.0, door=False, t=0.3):
+def rivet(m, x, y, z, color, r=0.011, mat=PAINT):
+    """Low round head, painted over with the sheet it holds."""
+    a = np.radians(60 * np.arange(6))
+    ring = np.column_stack([np.cos(a), np.sin(a)])
+    P = np.vstack([np.column_stack([x + r * ring[:, 0], y + r * ring[:, 1], np.full(6, z)]), [(x, y, z + 0.55 * r)]])
+    N = np.vstack([np.column_stack([ring * 0.85, np.full(6, 0.53)]), [(0, 0, 1)]])
+    m.add(mat, P, N, P[:, :2], [(i, (i + 1) % 6, 6) for i in range(6)], color)  # six triangles: rounded by the light alone
+
+
+def rivets(m, rect, z, color, pitch=0.4, inset=0.035, **k):
+    """A row of heads round the edge of a sheet, evenly spaced. Scraps too narrow for two rows get none."""
+    a, b, c, d = rect
+    if min(b - a, d - c) < 0.16:
+        return
+    a, b, c, d = a + inset, b - inset, c + inset, d - inset
+    nx, ny = max(1, round((b - a) / pitch)), max(1, round((d - c) / pitch))
+    for i in range(nx + 1):
+        for y in (c, d):
+            rivet(m, a + (b - a) * i / nx, y, z, color, **k)
+    for j in range(1, ny):
+        for x in (a, b):
+            rivet(m, x, c + (d - c) * j / ny, z, color, **k)
+
+
+def frame(m, mat, rect, z, w, t, color=1.0):
+    """Four strips round a rectangle, standing `t` out of a face at z."""
+    a, b, c, d = rect
+    for q in ((a, b, c, c + w), (a, b, d - w, d), (a, a + w, c + w, d - w), (b - w, b, c + w, d - w)):
+        m.slab(mat, *q, z - 0.004, z + t, bevel=0.004, color=color)
+
+
+def slots(m, rect, z, n, mat="steel_dark", color=1.0):
+    """Air slots: a dark opening with slanted blades in it, in a raised frame."""
+    a, b, c, d = rect
+    m.slab("black", a, b, c, d, z, z + 0.002, bevel=0)
+    frame(m, mat, (a - 0.014, b + 0.014, c - 0.014, d + 0.014), z, 0.016, 0.014, color)
+    h = (d - c) / n
+    for i in range(n):
+        m.box(mat, (b - a, h * 0.8, 0.004), ((a + b) / 2, c + h * (i + 0.5), z + 0.007), rx(35), bevel=0, color=color)
+
+
+def scar(m, rect, z, color, g, kind):
+    """What a sheet still carries from the ship it was cut out of. `rect` is the sheet, `kind` a number from 0 to 1."""
+    a, b, c, d = rect
+    x, y, w, h = (a + b) / 2, (c + d) / 2, b - a, d - c
+    if min(w, h) < 0.6:
+        return
+    if kind < 0.16:  # stiffeners pressed in from behind
+        for k in (-1, 0, 1):
+            m.slab(PAINT, a + 0.1, b - 0.1, y + k * h * 0.24 - 0.022, y + k * h * 0.24 + 0.022, z - 0.01, z + 0.009, bevel=0.008, color=color)
+    elif kind < 0.26:  # a cover over a hole nobody needs now
+        m.lathe(PAINT, [(0.17, -0.002), (0.17, 0.008), (0.16, 0.011), (0, 0.011)], (x, y, z), rx(90), seg=22, color=color * 0.82)
+        for k in range(8):
+            q = rz(45 * k) @ np.array([0.143, 0, 0])
+            rivet(m, x + q[0], y + q[1], z + 0.011, 1.0, 0.0095, "steel_satin")
+    elif kind < 0.36:
+        slots(m, (x - 0.2, x + 0.2, y - 0.09, y + 0.09), z, 5)
+    elif kind < 0.52:  # the first owner's stencil, cut off in the middle as often as not
+        t = ("NO STEP", "TANK 2", "LIFT HERE", "FRAME 31", "VENT", "HOT")[g.integers(6)]
+        dark = color.mean() < 0.45
+        m.text("paint_white" if dark else "plastic", t, 0.055, (x, y + (g.random() - 0.5) * h * 0.5, z), rz(0 if g.random() < 0.75 else 180), depth=0.001, track=0.08, color=1.0 if dark else INK)
+    elif kind < 0.64:  # a mend: a small plate welded on askew
+        q = rz(float(g.uniform(-14, 14)))
+        pw, ph = 0.16 + 0.1 * g.random(2)
+        at = np.array([x + (g.random() - 0.5) * w * 0.3, y + (g.random() - 0.5) * h * 0.3, z])
+        m.box("rust", (2 * pw, 2 * ph, 0.014), at + [0, 0, 0.001], q, bevel=0.003, color=0.9)
+        k = [at + q @ np.array([sx * pw, sy * ph, 0.002]) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for i in range(4):
+            sv.weld(m, k[i], k[(i + 1) % 4], 0.0065)
+
+
+def salvage(g, w, h):
+    """Sheets of a wall put together from a few large pieces of other hulls: each piece keeps one paint and its own way of being
+    plated, and stands a little in front of or behind the next. Returns (x0, x1, y0, y1, colour, how far it stands out)."""
+    todo, done = [(-w / 2, w / 2, 0.0, h)], []
+    while todo:
+        a, b, c, d = todo.pop()
+        x, y = b - a, d - c
+        if max(x, y) < 2.3 or x * y < 3.6 or (x * y < 6.5 and g.random() < 0.35):
+            done.append((a, b, c, d))
+            continue
+        k = 0.35 + 0.3 * g.random()
+        todo += [(a, a + x * k, c, d), (a + x * k, b, c, d)] if x > y * (0.75 + 0.5 * g.random()) else [(a, b, c, c + y * k), (a, b, c + y * k, d)]
+    out, last = [], None
+    for a, b, c, d in done:
+        col, z, x, y = pick(g, int(g.integers(6))), 0.02 * g.random(), b - a, d - c
+        if last is not None and np.abs(col - last).sum() < 0.12:
+            col = pick(g, int(g.integers(6)))
+        last, way = col, g.random()
+        nx, ny = max(1, round(x / 1.3)), max(1, round(y / 1.5))
+        if way < 0.25:  # planks upright
+            nx, ny = max(2, round(x / 0.42)), 1
+        elif way < 0.45:  # planks lying
+            nx, ny = 1, max(2, round(y / 0.5))
+        out += [(a + x * i / nx, a + x * (i + 1) / nx, c + y * j / ny, c + y * (j + 1) / ny, col * (0.93 + 0.12 * g.random()), z) for i in range(nx) for j in range(ny)]
+    return out
+
+
+def donor_wall(m, donor, w=4.0, h=4.0, door=False, t=0.3, take=0):
     """Wall in one maker's manner. `door` is True for that maker's own doorway, or (width, height) to match a leaf from
-    another maker on the far side of the frame."""
+    another maker on the far side of the frame. `take` gives another stretch of the same wall, so that a room does not repeat itself."""
     dw, dh, trim, tint = DOORS[donor]
     if isinstance(door, tuple):
         dw, dh = door
     parts = _around((dw + 0.1, dh + 0.06) if door else None, w, h)  # the skin stops under the door trim
     cw, ch, mat, tints = STYLE[donor]
-    g = np.random.default_rng(sum(map(ord, donor)) + 7 * bool(door))
+    g = np.random.default_rng(sum(map(ord, donor)) + 7 * bool(door) + 101 * take)
+    extra = np.random.default_rng(5 + sum(map(ord, donor)) + 31 * take + 7 * bool(door))
 
     def strip(mt, y0, y1, z0, z1, x0=-w / 2, x1=w / 2, **k):
+        got = []
         for a, b, c, d in parts:
             a, b, c, d = max(a, x0), min(b, x1), max(c, y0), min(d, y1)
             if b - a > 0.02 and d - c > 0.005:
                 m.slab(mt, a, b, c, d, z0, z1, **{"bevel": 0.006, **k})
+                got.append((a, b, c, d))
+        return got
 
     for a, b, c, d in parts:
         m.slab("steel_dark", a, b, c, d, -t, -0.05, bevel=0)
     for a, b, c, d in _around((dw, dh) if door else None, w, h):
         m.collide((b - a, d - c, t), ((a + b) / 2, (c + d) / 2, -t / 2))
-    for i in range(round(w / cw)):
-        for j in range(max(1, round(h / ch))):
-            x, y = -w / 2 + cw * i, ch * j
-            col = pick(g, i + j) if tints is None else tints[g.integers(len(tints))]
-            col = paint(col, 0.88 + 0.12 * g.random()) if isinstance(col, str) else col
-            strip(mat, y + 0.006, y + ch - 0.006, -0.06, 0.018 * g.random() if tints is None else 0, x + 0.006, x + cw - 0.006, color=col, bevel=0.03 if donor == "ostrell" else 0.012)
+    sheets = [(-w / 2 + cw * i, -w / 2 + cw * (i + 1), ch * j, ch * (j + 1), None, 0.0) for i in range(round(w / cw)) for j in range(max(1, round(h / ch)))] if donor != "patch" else salvage(g, w, h)
+    for x0, x1, y0, y1, col, z in sheets:
+            if col is None:
+                col = tints[g.integers(len(tints))]
+                col = paint(col, 0.88 + 0.12 * g.random()) if isinstance(col, str) else col
+            col = np.ones(3) * col
+            for r in strip(mat, y0 + 0.006, y1 - 0.006, -0.06, z, x0 + 0.006, x1 - 0.006, color=col, bevel=0.03 if donor == "ostrell" else 0.012 if donor != "patch" else 0.006):
+                a, b, c, d = r
+                if donor == "patch":
+                    rivets(m, r, z, col * 0.86, 0.3)
+                    scar(m, r, z, col, extra, extra.random())
+                elif donor == "ostrell":
+                    rivets(m, r, z, 1.0, 0.62, 0.075, r=0.012, mat="steel_satin")
+                elif donor == "dray" and d - c > 0.3:  # quarter-turn catches
+                    for u in (a + 0.06, b - 0.06) if b - a > 0.3 else ():
+                        for v in (c + 0.06, d - 0.06):
+                            m.cyl("steel_satin", 0.017, 0.003, (u, v, z), rx(90), seg=12)
+                            m.box("black", (0.022, 0.0035, 0.0006), (u, v, z + 0.0032), rz(35), bevel=0)
+                elif donor == "volt":
+                    rivets(m, r, z, 0.8, 0.49, 0.045, r=0.009, mat="steel_satin")
+                elif donor == "calloway" and b - a > 0.5 and d - c > 2.4:  # panelling: a frame let into each bay over the dado
+                    frame(m, PAINT, (a + 0.1, b - 0.1, 1.26, 3.26), z, 0.022, 0.011, paint("#E3D4B8"))
     if donor == "harrow":
         for i in range(5):
             x = -1.94 + 0.97 * i
-            strip("yellow" if i % 4 == 0 else "steel_dark", 0, h, 0, 0.1, x - 0.06, x + 0.06)
+            tone = "yellow" if i % 4 == 0 else "steel_dark"
+            for a, b, c, d in strip(tone, 0, h, 0, 0.1, x - 0.06, x + 0.06):
+                if b - a < 0.11:
+                    continue
+                for y in np.arange(c + 0.25, d - 0.1, 0.5):  # the ribs are bolted through the plate behind
+                    rivet(m, x, y, 0.1, 1.0, 0.013, "steel_satin")
+        for i in range(4):  # two swages pressed in every plate
+            a, b = -1.88 + 0.97 * i, -1.88 + 0.97 * i + 0.85
+            for y in (0.62, 1.38, 2.62):
+                strip(PAINT, y - 0.03, y + 0.03, -0.01, 0.011, a + 0.1, b - 0.1, bevel=0.01, color=paint("#8F8E88", 0.9))
         strip("rust", 3.3, 3.42, 0.1, 0.22)
         strip("steel", 3.52, 3.6, 0.1, 0.18)
+        if not door:
+            m.text("plastic", ("FRAME 12", "KEEP CLEAR")[take % 2], 0.07, (-0.485 + 0.97 * (take % 2), 1.78, 0.0), depth=0.001, track=0.1, color=INK)
     elif donor == "ostrell":
-        strip("orange", 1.08, 1.13, 0.05, 0.1)
         strip("steel_dark", 0, 0.3, 0, 0.05)
-        for x in (-1.7, 1.7):
-            strip("black", 2.62, 2.78, 0, 0.012, x - 0.12, x + 0.12)
+        ends = [(-w / 2 + 0.22, w / 2 - 0.22)] if not door else [(-w / 2 + 0.22, -dw / 2 - 0.25), (dw / 2 + 0.25, w / 2 - 0.22)]
+        for a, b in ends:  # round hand rail, turned back into the wall before each corner and door
+            if b - a < 0.35:
+                continue
+            m.tube("orange", [(a, 1.1, -0.01), (a, 1.1, 0.06), (a + 0.02, 1.1, 0.082), (a + 0.05, 1.1, 0.09), (b - 0.05, 1.1, 0.09), (b - 0.02, 1.1, 0.082), (b, 1.1, 0.06), (b, 1.1, -0.01)], 0.02, 12, caps=False)
+            for x in (a, b):
+                m.cyl("steel_dark", 0.042, 0.008, (x, 1.1, 0), rx(90), seg=16)
+            for x in np.linspace(a, b, max(2, round((b - a) / 1.1) + 1))[1:-1]:
+                m.rod("steel_dark", (x, 1.1, 0), (x, 1.1, 0.09), 0.011, seg=8)
+                m.cyl("steel_dark", 0.032, 0.006, (x, 1.1, 0), rx(90), seg=14)
+        for x in (-1.5, 1.5) if take % 2 == 0 else ():
+            slots(m, (x - 0.16, x + 0.16, 2.62, 2.78), 0.0, 4)
+        if take % 2 and not door:  # a conduit run with a junction box, in the place of the vents
+            m.tube("steel_dark", [(-w / 2 + 0.3, 2.7, -0.01), (-w / 2 + 0.3, 2.7, 0.035), (w / 2 - 0.3, 2.7, 0.035), (w / 2 - 0.3, 2.7, -0.01)], 0.016, seg=10)
+            m.box("steel", (0.24, 0.3, 0.09), (0.7, 2.7, 0.045), bevel=0.01)
+            for u in (-0.09, 0.09):
+                for v in (-0.12, 0.12):
+                    rivet(m, 0.7 + u, 2.7 + v, 0.09, 1.0, 0.009, "steel_satin")
+            for x in (-1.3, -0.4, 1.4):
+                m.box("steel", (0.03, 0.06, 0.055), (x, 2.7, 0.0275), bevel=0.003)
     elif donor == "reef":
         for i in range(8):
             x = -1.75 + 0.5 * i
             for a, b, c, d in parts:
                 if a <= x - 0.05 and x + 0.05 <= b:
                     m.cyl(PAINT, 0.13, d - c, (x, c, -0.03), seg=18, caps=False, color=paint(BONE if i % 2 else "#C2B9A6"))
+                    for y in np.arange((0.55, 0.78)[take % 2], 3.9, (0.62, 0.71)[take % 2]):  # growth rings, where a day's pour stopped
+                        if c + 0.05 < y < d - 0.05:
+                            m.lathe(PAINT, [(0.1295, -0.014), (0.135, 0), (0.1295, 0.014)], (x, y + 0.05 * math.sin(3.1 * i + y + take), -0.03), seg=12, color=paint(BONE, 0.9))
         strip("lamp_warm", 3.0, 3.03, 0.02, 0.112, color=0.35)
         strip(PAINT, 0, 0.18, 0, 0.12, color=paint("#9C5C38"))
     elif donor == "dray":
         strip(PAINT, 1.02, 1.12, 0, 0.03, color=paint("#1F4A38"))
         strip(PAINT, 0, 0.12, 0, 0.02, color=paint("#6B655E"))
+        if not door:  # one hatch to the service space behind, and a vent
+            x = (-1.0, 1.0)[take % 2]
+            frame(m, PAINT, (x - 0.36, x + 0.36, 0.3, 0.86), 0.0, 0.018, 0.01, paint("#C9C2B6"))
+            for u in (-0.24, 0.24):
+                m.box("steel_satin", (0.07, 0.03, 0.012), (x + u, 0.82, 0.01), bevel=0.003)
+            m.text("plastic", ("AIR FILTER", "WATER")[take % 2], 0.034, (x, 0.58, 0.0), depth=0.001, track=0.06, color=INK)
+            slots(m, (-x - 0.24, -x + 0.24, 2.9, 3.06), 0.0, 5, PAINT, paint("#C9C2B6"))
     elif donor == "calloway":
-        strip("timber_dark", 0, 1.1, 0, 0.03)
+        strip("timber_pale", 0, 1.1, 0, 0.03, color=0.72)
+        for i in range(4):  # raised panels in the dado
+            strip("timber_pale", 0.22, 0.98, 0.03, 0.042, -1.9 + i, -1.1 + i, bevel=0.01, color=0.86)
+        strip("timber", 0, 0.13, 0.03, 0.046)
         strip("gold_foil", 1.1, 1.125, 0, 0.04)
+        if not door and take % 2:  # a brass wall lamp, dark, left from the liner
+            m.cyl("gold_foil", 0.055, 0.014, (0, 1.95, 0), rx(90), seg=24, bevel=0.003)
+            m.tube("gold_foil", [(0, 1.95, 0.01), (0, 1.95, 0.08), (0, 1.97, 0.1), (0, 2.02, 0.1)], 0.009, seg=10)
+            m.lathe(PAINT, [(0.055, 0), (0.09, 0.15), (0.086, 0.15), (0.051, 0.0)], (0, 2.02, 0.1), seg=24, color=paint("#D9C7A0"))
         strip("gold_foil", 3.4, 3.412, 0, 0.006)
-        strip("timber_dark", 3.86, 4.0, 0, 0.06)
+        strip("timber", 3.86, 4.0, 0, 0.06)
     elif donor == "volt":
         strip("red", 1.2, 1.24, 0, 0.006)
-        for i in range(9):
-            for j in range(5):
-                strip("steel_bright", 0.03 + 0.98 * j, 0.06 + 0.98 * j, 0, 0.008, -1.9 + 0.47 * i, -1.87 + 0.47 * i, bevel=0)
+        if not door:
+            m.text("paint_white", ("NO HANDHOLD", "PANEL 9B")[take % 2], 0.045, ((-1.0, 1.0)[take % 2], 1.45, 0.0), depth=0.001, track=0.08)
+            slots(m, (0.6, 1.4, 2.42, 2.58), 0.0, 4) if take % 2 == 0 else None
     elif donor == "patch":
         strip("steel_dark", 0, 0.14, 0, 0.03)
     if door:
         for s in (-1, 1):
-            m.slab(trim, *sorted((s * dw / 2, s * (dw / 2 + 0.12))), 0, dh + 0.12, -t - 0.02, 0.06, bevel=0.02, color=tint)
+            # stood up as a lying post, so that the grain of a timber one runs along it
+            m.box(trim, (dh + 0.12, 0.12, t + 0.08), (s * (dw / 2 + 0.06), (dh + 0.12) / 2, 0.02 - t / 2), rz(90), bevel=0.02, color=tint)
+            for y in np.arange(0.3, dh, 0.55):
+                rivet(m, s * (dw / 2 + 0.06), y, 0.06, 1.0, 0.012, "steel_satin" if trim != "timber" else "gold_foil")
         m.slab(trim, -dw / 2, dw / 2, dh, dh + 0.12, -t - 0.02, 0.06, bevel=0.02, color=tint)
     return m
 
@@ -735,6 +909,9 @@ def donor_floor(m, donor, hatch=False):
         for x in (-1.25, 1.25):
             for z in (-1, 1):
                 m.box(PAINT, (1.485, 0.05, 1.985), (x, -0.025, z), bevel=0.008, color=paint("#6E6A62", 0.75 + 0.25 * g.random()))
+                for u in (-0.66, 0, 0.66):
+                    for v in (-0.91, 0.91):
+                        m.cyl("steel_satin", 0.016, 0.0012, (x + u, 0, z + v), seg=8, color=0.7)
         for x in (-0.49, 0.49):
             m.box("yellow", (0.03, 0.05, 4), (x, -0.024, 0), bevel=0)
     elif donor == "ostrell":
@@ -742,7 +919,7 @@ def donor_floor(m, donor, hatch=False):
             m.box(PAINT, (3.98, 0.05, 0.46), (0, -0.025, -1.75 + 0.5 * i), bevel=0.01, color=paint("#55584F"))
         m.box("steel_dark", (4, 0.2, 4), (0, -0.16, 0), skip="-x+x-z+z", color=0.5)
     elif donor == "calloway":
-        m.box("timber", (4, 0.3, 4), (0, -0.15, 0), skip="-x+x-z+z")
+        m.box("timber_pale", (4, 0.3, 4), (0, -0.15, 0), color=0.66, skip="-x+x-z+z")
     else:
         c = {"reef": "#A79F8E", "dray": "#7F8A7E", "volt": "#2A2A2B", "patch": "#7A776F"}[donor]
         g = np.random.default_rng(9)
@@ -751,6 +928,9 @@ def donor_floor(m, donor, hatch=False):
             for j in range(2):
                 m.box(PAINT, (1.985, 0.05, 1.985), (-1 + 2 * i, -0.025, -1 + 2 * j), bevel=0.008,
                       color=paint(c if donor != "patch" or g.random() < 0.5 else [BROWN, SAGE, GREY][g.integers(3)], 0.8 + 0.2 * g.random()))
+                for u in (-0.9, 0, 0.9):  # flush screws along both long edges
+                    for v in (-0.9, 0.9):
+                        m.cyl("steel_satin", 0.016, 0.0012, (-1 + 2 * i + u, 0, -1 + 2 * j + v), seg=8, color=0.7)
     m.collide((4.04, 0.3, 4.04), (0, -0.15, 0))
 
 
@@ -797,7 +977,8 @@ def donor_ceiling(m, donor):
 
 
 for _d in DOORS:
-    donor_wall(KIT.add(f"pw_{_d}_wall", sv.Lean()), _d)
+    for _i, _n in enumerate(TAKES[_d]):
+        donor_wall(KIT.add(f"pw_{_d}_wall{_n}", sv.Lean()), _d, take=_i)
     donor_wall(KIT.add(f"pw_{_d}_wall_door", sv.Lean()), _d, door=True)
     donor_floor(KIT.add(f"pw_{_d}_floor", sv.Lean()), _d)
     donor_ceiling(KIT.add(f"pw_{_d}_ceiling", sv.Lean()), _d)
@@ -826,20 +1007,32 @@ def door_leaf(donor):
         m.box("yellow", (w + 0.04, h + 0.02, 0.07), (0, h / 2, z), bevel=0.01)
         for i in range(9):
             m.box("yellow", (w, 0.12, 0.11), (0, 0.2 + 0.31 * i, z), bevel=0.02, color=0.75)
+        m.box("yellow", (w, 0.3, 0.114), (0, 0.17, z), bevel=0.006)  # bottom bar, with slanted stripes painted on both faces
         for i in range(7):
-            m.box("black", (0.16, 0.34, 0.12), (-1.05 + 0.35 * i, 0.22, z), rz(-35), bevel=0)
+            x = -w / 2 + 0.02 + (w - 0.04) * i / 7
+            m.prism("black", [(x, -0.03), (x + 0.16, -0.03), (x + 0.16 + 0.17, -0.31), (x + 0.17, -0.31)] if x + 0.33 < w / 2 else [(x, -0.03), (x + 0.16, -0.03), (w / 2 - 0.01, -0.31), (x + 0.17, -0.31)],
+                    0.1165, (0, 0, z - 0.05825), rx(90))
     elif donor == "ostrell":
         m.box(PAINT, (w + 0.04, h + 0.02, 0.1), (0, h / 2, z), bevel=0.03, color=tint)
-        for i in range(6):
-            m.box("black", (0.16, 0.16, 0.106), (w / 2 - 0.12, 0.25 + 0.36 * i, z), rz(45), bevel=0)
-        m.box(PAINT, (w * 0.6, h * 0.55, 0.13), (-0.15, h * 0.55, z), bevel=0.05, color=paint("#8C8E90"))
+        e, n = w / 2 + 0.01, 8  # a dark sawtooth down the closing edge, where it bites into the frame
+        teeth = [(e, 0.03), *[(e - (0.2 if i % 2 else 0.11), 0.03 + (h - 0.06) * i / (2 * n)) for i in range(2 * n + 1)], (e, h - 0.03)]
+        m.prism("steel_dark", [(x, -y) for x, y in teeth], 0.108, (0, 0, z - 0.054), rx(90), color=0.7)
+        a, b, c, d = -0.15 - w * 0.3, -0.15 + w * 0.3, h * 0.275, h * 0.825
+        m.box(PAINT, (w * 0.6, h * 0.55, 0.13), (-0.15, h * 0.55, z), bevel=0.02, color=paint("#8C8E90"))
+        for f in (-1, 1):  # bolts round the raised plate, and a slit to look through
+            q = ry(0 if f > 0 else 180)
+            for x, y in [(x, y) for x in (a + 0.05, (a + b) / 2, b - 0.05) for y in (c + 0.05, d - 0.05)] + [(a + 0.05, (c + d) / 2), (b - 0.05, (c + d) / 2)]:
+                m.cyl("steel_satin", 0.013, 0.006, (x, y, z + 0.065 * f), q @ rx(90), seg=6)
+            m.box("steel_dark", (0.5, 0.15, 0.012), (-0.15, 1.62, z + 0.064 * f), bevel=0.003)
+            m.box("glass_dark", (0.42, 0.08, 0.004), (-0.15, 1.62, z + 0.07 * f), bevel=0)
         for f in (-1, 1):
             m.box("black", (0.62, 0.13, 0.002), (-0.15, 1.05, z + 0.065 * f), bevel=0)  # pull in a shallow pocket
             m.rod("orange", (-0.44, 1.05, z + 0.052 * f), (0.14, 1.05, z + 0.052 * f), 0.018, seg=12, caps=True)
     elif donor == "reef":
-        m.box(PAINT, (w + 0.04, h + 0.02, 0.06), (0, h / 2, z), bevel=0.02, color=paint("#4A4744"))
-        for i in range(5):
-            m.box(PAINT, (w * 0.96, 0.62, 0.05), (0, 0.32 + 0.48 * i, z), rx(-5), bevel=0.02, color=paint(BONE, 0.85 + 0.03 * i))
+        m.box(PAINT, (w + 0.04, h + 0.02, 0.06), (0, h / 2, z), bevel=0.02, color=paint("#8E8676"))
+        for f in (-1, 1):  # five scales a side, each lapped over the one under it
+            for i in range(5):
+                m.box(PAINT, (w * 0.96, 0.53, 0.016), (0, 0.27 + 0.48 * i, z + 0.041 * f), rx(2.6 * f), bevel=0.007, color=paint(BONE, 0.85 + 0.03 * i))
     elif donor == "dray":
         e, g0, g1 = w / 2 + 0.02, 1.37, 1.87  # a leaf with a hole for its window
         for a, b, c, d in ((-e, e, -0.01, g0), (-e, e, g1, h + 0.01), (-e, -0.25, g0, g1), (0.25, e, g0, g1)):
@@ -852,9 +1045,9 @@ def door_leaf(donor):
             m.box("steel_dark", (0.09, 0.32, 0.004), (0.5, 1.11, z + 0.036 * f), bevel=0)
             sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.026 * f), r=0.009)
     elif donor == "calloway":
-        m.box("timber", (w, h, 0.06), (w / 2, h / 2, z), bevel=0.01)
+        m.box("timber_pale", (w, h, 0.06), (w / 2, h / 2, z), bevel=0.01, color=0.74)
         for y, k in ((0.62, 0.8), (1.7, 1.05)):
-            m.box("timber_dark", (w * 0.72, k, 0.075), (w / 2, y, z), bevel=0.02)
+            m.box("timber_pale", (w * 0.72, k, 0.075), (w / 2, y, z), bevel=0.02, color=0.9)
         for f in (-1, 1):
             q = ry(0 if f > 0 else 180)
             m.box("gold_foil", (0.05, 0.16, 0.004), (w - 0.1, 1.05, z + 0.032 * f), bevel=0.001)
@@ -974,7 +1167,8 @@ def room(p, donor, x0, x1, z0, z1, y=0.0, rows=1, doors=None, no_floor=(), no_ce
                     w = donor_wall(Mesh(), donor, door=size)
                     p.own_mesh(f"wall_{len(p.own)}", Mesh().merge(w, at, ry(yaw)))
                 else:
-                    p.put(f"pw_{upper if j and upper else donor}_wall", at, yaw)
+                    d = upper if j and upper else donor
+                    p.put(f"pw_{d}_wall{TAKES[d][(i + 2 * j + 'x-x+z-z+'.index(side) // 2) % len(TAKES[d])]}", at, yaw)
     assert not doors, doors
     for i in range(round((x1 - x0) / 4)):
         for k in range(round((z1 - z0) / 4)):
@@ -988,7 +1182,7 @@ def room(p, donor, x0, x1, z0, z1, y=0.0, rows=1, doors=None, no_floor=(), no_ce
 
 
 TRIMS = {"harrow": ("rust", 1.0, 0.13), "ostrell": (PAINT, paint("#55584F"), 0.07), "reef": (PAINT, paint("#C2B9A6"), 0.15), "dray": (PAINT, paint("#DDD6CA"), 0.06),
-         "calloway": ("timber_dark", 1.0, 0.07), "volt": ("steel_dark", 0.8, 0.06), "patch": ("steel", 0.7, 0.07)}
+         "calloway": ("timber", 1.0, 0.07), "volt": ("steel_dark", 0.8, 0.06), "patch": ("steel", 0.7, 0.07)}
 
 
 def edges(p, donor, x0, x1, z0, z1, y, rows, upper, skip):
@@ -1198,10 +1392,10 @@ def bunk(m, seed, cloths=(BLUE, ORANGE)):
     """Two-high bunk, 2 m along X, open to +Z, ladder at the +X end."""
     for x in (-1.0, 1.0):
         for z in (-0.42, 0.42):
-            m.box("timber_dark", (0.07, 1.95, 0.07), (x, 0.985, z), bevel=0.006)
+            m.box("timber", (0.07, 1.95, 0.07), (x, 0.985, z), bevel=0.006)
             m.box("steel_satin", (0.082, 0.05, 0.082), (x, 0.025, z), bevel=0.003)
         for y in (0.34, 0.62, 1.34, 1.62):
-            m.box("timber_dark", (0.03, 0.12, 0.77), (x, y, 0), bevel=0.004)
+            m.box("timber", (0.03, 0.12, 0.77), (x, y, 0), bevel=0.004)
     for j, y in enumerate((0.45, 1.45)):
         for z in (-0.425, 0.425):
             m.box("timber", (1.93, 0.13, 0.03), (0, y - 0.09, z), bevel=0.004)

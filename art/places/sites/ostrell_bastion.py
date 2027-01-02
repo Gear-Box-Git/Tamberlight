@@ -153,7 +153,7 @@ def hangar(p):
         q = [(x, 0, z0), (x, 0, z1), (x, HH, z1), (x, HH, z0)]
         if np.sign(quad_frame(q)[0, 2]) == s:
             q = [q[1], q[0], q[3], q[2]]
-        armour(m, q, g, 2.4, (2.4, 4.8), (0.03, 0.09), (0.75, 1.0), "sage", 0, solid=0.8)
+        armour(m, q, g, 2.4, (2.4, 4.8), (0.03, 0.09), (0.75, 1.0), "sage", 0, solid=0.8, heads=0.022)
         for i in range(7):  # faceted frames that lean in over the bay
             z = HZ0 + 3.6 + 6.8 * i
             o = [(0, 0), (1.0, 0), (0.7, 1.2), (0.55, 6.2), (3.6, HH), (0, HH)]
@@ -193,7 +193,7 @@ def hangar(p):
         m.box("yellow", (0.4, 0.5, HZ1 - HZ0 - 2), (x, HH - 0.95, (HZ0 + HZ1) / 2), bevel=0.02)
     sl(m, "mid", -HX, HX, MH - 0.1, HH, HZ0 + 1.25, HZ0 + 1.6, bevel=0.03, solid=True)  # header the top door lifts behind
     # back wall: upright, doorway in the middle, lit watch room above
-    rr = dict(course=2.4, wide=(2.4, 4.8), thick=(0.03, 0.09), tone=(0.75, 1.0), paint="grey", studs=0, solid=0.3)
+    rr = dict(course=2.4, wide=(2.4, 4.8), thick=(0.03, 0.09), tone=(0.75, 1.0), paint="grey", studs=0, solid=0.3, heads=0.022)
     back = lambda x0, x1, y0, y1: [(x1, y0, HZ1), (x0, y0, HZ1), (x0, y1, HZ1), (x1, y1, HZ1)]
     for x0, x1, y0, y1 in ((-HX, -2, 0, H), (2, HX, 0, H), (-HX, HX, H, 5.2), (-HX, -7, 5.2, 8), (7, HX, 5.2, 8), (-HX, HX, 8, HH)):
         armour(m, back(x0, x1, y0, y1), g, **rr)
@@ -209,6 +209,16 @@ def hangar(p):
     m.text("paint_white", "ALL PERSONS WILL BE SCANNED", 0.2, (0, 2.95, HZ1 - 0.12), ry(180), depth=0.01, track=0.08)
     for s, t in ((-1, "FUEL"), (1, "REPAIR")):
         m.text("paint_white", t, 0.8, (s * 14, 5.9, HZ1 - 0.12), ry(180), depth=0.02, track=0.1)
+    # floor: poured in bays with sealed joints between them, and let-in rings to tie a ship down
+    for x in (-16, -8, 8, 16):
+        m.box("black", (0.035, 0.0024, HZ1 - HZ0), (x, 0.0012, (HZ0 + HZ1) / 2), bevel=0, skip="-y")
+    for k in range(int((HZ1 - HZ0) // 8)):
+        z = HZ0 + 4.5 + 8 * k
+        m.box("black", (2 * HX, 0.0028, 0.035), (0, 0.0014, z), bevel=0, skip="-y")
+        for x in (-10.4, -5.2, 5.2, 10.4):
+            m.cyl("steel_dark", 0.13, 0.005, (x, 0, z + 4), seg=16)
+            m.cyl("black", 0.095, 0.0065, (x, 0, z + 4), seg=16)
+            m.rod("steel_satin", (x - 0.095, 0.007, z + 4), (x + 0.095, 0.007, z + 4), 0.012, seg=8)
     # floor paint
     up = rx(-90)
     for s in (-1, 1):
@@ -281,7 +291,7 @@ def decks(p):
     p.put("ob_p_scan_gate", (0, 0, -23.4))
     p.put("ob_p_jumpseat", (-1.62, 0, -9.4), 90)
     p.put("ob_p_jumpseat", (-1.62, 0, -8.4), 90)
-    p.put("ob_p_bottle", (1.98, 0.3, -9.9), -90)
+    p.put("ob_p_bottle", (2.0, 0.3, -9.9), -90)
     for t, z, s in (("STORES", -16.4, -1), ("MUSTER", -16.4, 1), ("BARRACKS", -4.4, -1), ("CLINIC", -4.4, 1)):
         door(p, "door_" + t.lower(), (s * 2.3, 0, z), 90)
         sign(m, t, (s * 1.36, 2.72, z), -90 * s)
@@ -365,7 +375,13 @@ def command(p):
     p.put("ob_bulkhead_door", (0, y, 1.6), 180)
     m = Mesh()
     for s in (-1, 1):  # flat infill beside the lift door
-        sl(m, "grey", *sorted((s * 2, s * 4)), y, y + H, 1.6, 1.66, solid=False)
+        sl(m, "belly", *sorted((s * 2, s * 4)), y, y + H, 1.62, 1.66, bevel=0)
+        for y0, y1 in ((y + 0.13, y + 1.6), (y + 1.62, y + H)):  # two plates, screwed down, like the wall they join
+            sl(m, "grey", *sorted((s * 2.01, s * 3.99)), y0, y1, 1.6, 1.64)
+            for x in (2.12, 3.0, 3.88):
+                for v in (y0 + 0.11, y1 - 0.11):
+                    m.cyl("steel_satin", 0.014, 0.004, (s * x, v, 1.6), rx(-90), seg=6)
+        sl(m, "belly", *sorted((s * 2, s * 4)), y, y + 0.12, 1.588, 1.66, bevel=0.004)  # skirting
         m.collide((2, H, 0.3), (s * 3, y + H / 2, 1.75))
         sl(m, "grey", *sorted((s * 3.85, s * 4.35)), y, y + H, 1.655, 1.74, bevel=0)  # behind the joint of the two
         plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 4.0, y, 1.6), ry(90))  # shuts the wedge beside the leaning wall

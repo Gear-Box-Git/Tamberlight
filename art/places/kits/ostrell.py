@@ -98,9 +98,10 @@ def on_quad(q, s, t):
     return (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t
 
 
-def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly", miss=0.0):
+def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly", miss=0.0, heads=0.0):
     """Cover a flat face with courses of uneven plates. `q` is bottom left, bottom right, top right, top left
-    seen from outside. `solid` adds colliders that thick, behind the face. `miss` is the share of plates gone."""
+    seen from outside. `solid` adds colliders that thick, behind the face. `miss` is the share of plates gone.
+    `heads` is the radius of the screw heads round each plate, for faces people stand at."""
     q = [np.asarray(p, float) for p in q]
     R = quad_frame(q)
     n = R[:, 2]
@@ -144,8 +145,23 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
                 for a in range(5):
                     o = k + 4 * a
                     I += [(o, o + 1, o + 2), (o, o + 2, o + 3)]
-                U += [((x - q[0]) @ R[:, 0], -(x - q[0]) @ R[:, 1]) for x in P[k:]]
                 C += [col] * 20
+                if heads:
+                    spots = []
+                    for i in range(4):
+                        a, b = top[i], top[(i + 1) % 4]
+                        k2 = max(1, round(np.linalg.norm(b - a) / 0.85))
+                        spots += [a + (b - a) * j / k2 for j in range(k2)]
+                    c0 = top.mean(0)
+                    for e in spots:  # six triangles each, rounded by the light alone
+                        e = e + (c0 - e) * min(0.09 * 1.42 / max(np.linalg.norm(c0 - e), 1e-6), 0.5)
+                        o, w = len(P), [math.radians(60 * j) for j in range(6)]
+                        rim = [R @ np.array([math.cos(t), math.sin(t), 0.0]) for t in w]
+                        P += [e + r * heads for r in rim] + [e + n * heads * 0.5]
+                        N += [r * 0.85 + n * 0.53 for r in rim] + [n]
+                        C += [col * 0.72] * 7
+                        I += [(o + j, o + (j + 1) % 6, o + 6) for j in range(6)]
+                U += [((x - q[0]) @ R[:, 0], -(x - q[0]) @ R[:, 1]) for x in P[k:]]
                 if g.random() < studs:
                     bx(m, "belly" if g.random() < 0.5 else "mid", (0.5 + 1.4 * g.random(), 0.35 + 0.3 * g.random(), 0.7),
                        mid + n * h, R, bevel=0, skip="-z", solid=solid > 0)
@@ -930,6 +946,7 @@ def console(m, left, right):
         for s in (-1, 1):
             m.beam("steel_dark", (x + s * 0.18, 0.95, -0.24), at + q @ np.array([s * 0.18, -0.1, -0.06]), 0.04, 0.02, bevel=0.003)
         m.tube("rubber", smooth_path([(x + 0.05, 1.2, -0.24), (x + 0.05, 1.06, -0.3), (x + 0.06, 0.95, -0.29)], 4), 0.009, 7)
+        m.lathe("rubber", [(0.022, 0), (0.022, 0.006), (0.009, 0.014)], (x + 0.06, 0.96, -0.29), seg=12)  # where it goes into the desk
     m.collide((1.95, 0.99, 0.82), (0, 0.495, 0.03))
     m.collide((1.8, 0.55, 0.12), (0, 1.24, -0.2))
 
@@ -1438,8 +1455,7 @@ def ob_p_fuel(m):
         m.cyl("steel_satin", 0.07, 0.02, (x, 1.35, -0.55), rx(-90), seg=20)
     for s in (-1, 1):  # lifting eyes, side vents
         O.torus(m, "steel_satin", 0.045, 0.012, (s * 1.05, 1.98, -0.1), rx(90), 20, 7)
-        for k in range(8):
-            m.box("black", (0.008, 0.016, 0.5), (s * 1.201, 1.2 + 0.05 * k, -0.1), bevel=0)
+        O.louvres(m, (s * 1.2, 1.2, -0.1), ry(s * 90), 0.5, 8, 0.05)
     m.collide((2.6, 1.95, 1.3), (0, 0.97, 0))
 
 
