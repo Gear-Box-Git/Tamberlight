@@ -474,8 +474,21 @@ func _wear() -> void:
 	p.set_quality(2, 2, 2)
 	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
 	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	# Laid on thick, the wear hid every bump and joint below it: walls were smoother on High than on Low.
+	var flat: Array[String] = []
+	for name: String in PlaceMaterials._worn:
+		var m: StandardMaterial3D = PlaceMaterials._worn[name]
+		var covers := m.detail_albedo.get_image()
+		if covers.is_compressed():
+			covers.decompress()
+		if absf(m.normal_scale * (1.0 - covers.get_pixel(9, 9).a) - PlaceMaterials.get_material(name).normal_scale) > 0.02:
+			flat.append(name)
+	check(flat.is_empty(), "wear leaves the bumps below it as they were made: %s" % [flat])
+	for name: String in PlaceMaterials.COARSE + PlaceMaterials.COARSE_ROCK:
+		check(PlaceMaterials.worn(name).detail_normal != null, "%s has a grain up close" % name)
 	p.set_quality(1, 1, 1)
 	check(not own.any(worn), "no wear on Medium")
+	check(PlaceMaterials._worn.keys().all(func(n: String) -> bool: return is_equal_approx(PlaceMaterials._worn[n].normal_scale, PlaceMaterials.get_material(n).normal_scale)), "without wear the bumps are as made")
 	p.set_quality(2, 2, 2)
 	check(own.any(worn), "wear comes back")
 	p.free()
