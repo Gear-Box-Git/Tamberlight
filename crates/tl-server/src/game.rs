@@ -85,6 +85,8 @@ mod open_ground;
 mod rescue;
 #[path = "rides.rs"]
 mod rides;
+#[path = "flares.rs"]
+mod flares;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
@@ -1649,6 +1651,9 @@ impl<S: Storage> Game<S> {
             Action::Fight(tl_core::fight::FightAction::Stop { who: on }) => {
                 let hot = self.people.iter().find(|(_, p)| p.id == on).map(|(w, _)| self.hot_goods(*w, false)).unwrap_or_default();
                 self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
+            }
+            Action::Fight(tl_core::fight::FightAction::Flare) => {
+                self.fight(|f, h| f.ask(h, who, tx, tl_core::fight::FightAction::Flare)).unwrap_or(Err(Refusal::Invalid)).map(|()| self.flared(who))
             }
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),

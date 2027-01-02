@@ -26,6 +26,9 @@ struct Tossed {
     fly: Flying,
 }
 
+/// Numbers of flares among the marks of calls.
+const FLARES: u64 = 1 << 62;
+
 pub struct Fight {
     /// The server has fighting switched on: it has said something about it.
     pub on: bool,
@@ -70,6 +73,11 @@ impl Fight {
             FightEvent::Stung { from, .. } => told["value"]["place"] = place(view, *from),
             FightEvent::Call { id, at, seconds, .. } => {
                 self.calls.insert(*id, (*at, f64::from(*seconds)));
+            }
+            FightEvent::Flare { id, at, seconds, .. } => {
+                // Marked like a call, under a number no call has.
+                self.calls.insert(*id | FLARES, (*at, f64::from(*seconds)));
+                told["value"]["id"] = json!(*id | FLARES);
             }
             FightEvent::Answered { id } => {
                 self.calls.remove(id);

@@ -203,7 +203,9 @@ func calls_marked(feet: Vector3, view: Basis, places: Array) -> Array:
 			continue
 		var to: Vector3 = t["place"] - feet
 		var turn := rad_to_deg((-view.z).slide(up).signed_angle_to(to.slide(up), up))
-		out.append({"name": FightWords.called(calls[t["id"]]["crime"]), "position": t["place"], "distance": to.length(),
+		var mark: Dictionary = calls[t["id"]]
+		var words: String = "%s's flare" % mark["flare"] if mark.has("flare") else FightWords.called(mark["crime"])
+		out.append({"name": words, "position": t["place"], "distance": to.length(),
 			"bearing": wrapf(ui.state.heading - turn, 0.0, 360.0), "tone": "attention", "goal": true})
 	return out
 
@@ -607,7 +609,9 @@ func _on_event(event: Dictionary) -> void:
 			if not e["on_shift"]:
 				# Nothing more is said of these to someone off duty.
 				suspects = {}
-				calls = {}
+				for k: int in calls.keys():
+					if not calls[k].has("flare"):
+						calls.erase(k)
 		"Warning":
 			ui.state.notice.emit("Careful. Hurting people here is a crime", "attention")
 		"Stopped":
@@ -629,6 +633,9 @@ func _on_event(event: Dictionary) -> void:
 			if not calls.has(e["id"]):
 				ui.state.notice.emit(FightWords.call_in(e["crime"], e["by"], e["area"]), "attention")
 			calls[e["id"]] = {"crime": e["crime"], "by": e["by"], "area": e["area"], "left": float(e["seconds"])}
+		"Flare":
+			calls[e["id"]] = {"flare": e["by"], "left": float(e["seconds"])}
+			ui.state.notice.emit("%s lit a flare" % e["by"], "attention")
 		"Answered":
 			calls.erase(e["id"])
 			ui.state.notice.emit("You got there. The call is answered", "good")

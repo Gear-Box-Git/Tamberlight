@@ -520,6 +520,8 @@ pub enum FightEvent {
     Call { id: u64, crime: String, by: String, area: String, at: Pose, seconds: f32 },
     /// The marshal got to where a call came from.
     Answered { id: u64 },
+    /// Someone who is down or lost lit a flare, which `by` names. For those about and their party.
+    Flare { id: u64, by: String, at: Pose, seconds: f32 },
     /// For everyone with a badge: this area is in Lockdown, and shifts there pay double.
     CalledUp { area: String },
     WantedList(Vec<WantedRow>),
