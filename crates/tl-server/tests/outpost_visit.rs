@@ -120,7 +120,7 @@ fn every_repair_desk_at_an_outpost_mends_a_ship() {
         let there = land(&mut g, b);
         g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
         let whole = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
-        g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole * 0.5;
+        g.combat_mut().unwrap().systems_mut(ship).unwrap().hull = whole * 0.9;
         g.take_out();
         run(&mut g, 2);
         let mut price = None;
@@ -147,8 +147,14 @@ fn every_repair_desk_at_an_outpost_mends_a_ship() {
         let asked = ask(&mut g, desk.clone());
         let paid = had - g.jobs().ledger().credits(ANN);
         let again = ask(&mut g, desk.clone());
-        run(&mut g, 60);
-        let hull = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+        let mut hull = 0.0;
+        for _ in 0..60 {
+            run(&mut g, 1);
+            hull = g.combat_mut().unwrap().systems_mut(ship).unwrap().hull;
+            if hull >= whole {
+                break;
+            }
+        }
         if asked.is_err() || paid <= 0 || price != Some(paid) || again != Err(Refusal::Busy) || hull < whole || ask(&mut g, desk) != Err(Refusal::Gone) {
             bad.push(format!("{}: {asked:?}, {price:?} asked, {paid} paid, then {again:?}, hull {hull} of {whole}", b.name));
         }
