@@ -1399,6 +1399,30 @@ func play_checkpoint_flown_past() -> void:
 	await _stopped(["fly_on"])
 
 
+## The server behind a game on this computer is killed while somebody flies. It is started again by itself, and the
+## game goes on with the same ship, money and place. Needs pkill.
+func play_server_dies() -> void:
+	await start("A checkpoint in space")
+	ui.controls.throttle = 0.0
+	await wait(35.0)  # one that dies as soon as it has started is left alone
+	var money: Variant = ui.state.money
+	var was: Array = game.true_place(boot.camera.global_position)
+	var began := Time.get_ticks_msec()
+	OS.execute("pkill", ["-9", "-P", str(OS.get_process_id()), "-f", "tamberlight-server"])
+	if not say(await until(func() -> bool: return ui.state.retrying, 20), "the game says that the connection is gone, %.0f s later" % ((Time.get_ticks_msec() - began) / 1000.0)):
+		return
+	if not say(await until(func() -> bool: return ui.state.connected and not ui.state.retrying, 60), "and is back after %.0f s" % ((Time.get_ticks_msec() - began) / 1000.0)):
+		return
+	await wait(3.0)
+	var now: Array = game.true_place(boot.camera.global_position)
+	var off := Vector3(now[1] - was[1], now[2] - was[2], now[3] - was[3]).length()
+	say(ui.state.context == "pilot" and now[0] == was[0] and off < 200.0, "at the controls of the ship, %.0f m from where it was: %s, %s" % [off, was, now])
+	say(ui.state.money == money, "with the same money: %s, %s" % [money, ui.state.money])
+	ui.controls.flight_mode = "Work"
+	ui.controls.throttle = 0.5
+	say(await until(func() -> bool: return game.local_state()["ship"]["speed"] > 5.0, 20), "and the ship still flies, at %.0f m/s" % game.local_state()["ship"]["speed"])
+
+
 ## Nobody who holds still is shot at, every stop ends, and the next one can come.
 func _stopped(ways: Array[String]) -> void:
 	var shots := {"at_us": 0}

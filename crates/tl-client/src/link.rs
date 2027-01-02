@@ -133,10 +133,18 @@ pub struct HostedOptions {
     pub at_home: bool,
 }
 
+/// How often to see whether it still runs.
+const LOOK: Duration = Duration::from_millis(500);
+/// One that dies sooner than this after it was started would only die again.
+const SETTLED: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
+
 /// A server program run by this game, for playing alone or letting friends join.
 pub struct Hosted {
     /// Closing its standard input tells it to save and stop.
     child: Child,
+    command: Command,
+    since: Instant,
+    looked: Instant,
     said: Receiver<String>,
     net: Option<Net>,
     name: String,
@@ -169,21 +177,30 @@ impl Hosted {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("The world server would not start ({}: {e}).", program.display()))?;
-        let out = child.stdout.take().ok_or("The world server gave no output.")?;
-        let (tell, said) = channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
-                if tell.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        Ok(Self { child, said, net: None, name: name.into(), folder: folder.into(), open, port: None })
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let (child, said) = run(&mut command)?;
+        let now = Instant::now();
+        Ok(Self { child, command, since: now, looked: now, said, net: None, name: name.into(), folder: folder.into(), open, port: None })
+    }
+
+    /// A server that died is started again on its save, at the same port. The connection is being retried all the
+    /// while and asks again for whatever was not answered, so the game goes on where it was.
+    fn keep_running(&mut self) -> Option<Incoming> {
+        let port = self.port.filter(|_| self.looked.elapsed() > LOOK)?;
+        self.looked = Instant::now();
+        if matches!(self.child.try_wait(), Ok(None)) {
+            return None;
+        }
+        if self.since.elapsed() < SETTLED {
+            return Some(Incoming::Closed("The world server keeps stopping. Your game is saved as it was a moment ago.".into()));
+        }
+        self.since = Instant::now();
+        // The last one named counts.
+        match run(self.command.args(["--port", &port.to_string()])) {
+            Ok((child, said)) => (self.child, self.said) = (child, said),
+            Err(why) => return Some(Incoming::Closed(why)),
+        }
+        None
     }
 
     /// Joins once the server says where it is listening.
@@ -208,6 +225,21 @@ impl Hosted {
     }
 }
 
+/// Starts it, and hears what it says.
+fn run(command: &mut Command) -> Result<(Child, Receiver<String>), String> {
+    let mut child = command.spawn().map_err(|e| format!("The world server would not start ({}: {e}).", command.get_program().display()))?;
+    let out = child.stdout.take().ok_or("The world server gave no output.")?;
+    let (tell, said) = channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if tell.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    Ok((child, said))
+}
+
 fn listening(line: &str) -> Option<(u16, Fingerprint)> {
     let mut words = line.strip_prefix("LISTENING ")?.split(' ');
     let port = words.next()?.strip_prefix("port=")?.parse().ok()?;
@@ -216,10 +248,10 @@ fn listening(line: &str) -> Option<(u16, Fingerprint)> {
 
 impl Link for Hosted {
     fn poll(&mut self) -> Option<Incoming> {
-        match &mut self.net {
-            Some(net) => net.poll(),
-            None => self.wait(),
+        if self.net.is_none() {
+            return self.wait();
         }
+        self.keep_running().or_else(|| self.net.as_mut()?.poll())
     }
     fn send_input(&mut self, input: InputFrame) {
         if let Some(net) = &mut self.net {
@@ -266,7 +298,46 @@ impl Drop for Hosted {
 
 #[cfg(test)]
 mod tests {
-    use super::{listening, with_port};
+    use super::*;
+
+    /// It died, and the player sat before a still picture for two minutes and was then sent to the menu.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_that_died_is_started_again_at_the_same_port() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("tl_again_{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("tamberlight-server");
+        // Notes how it was started, and runs until the file `die` is there.
+        let id = "ab".repeat(32);
+        let f = folder.display();
+        std::fs::write(&program, format!("#!/bin/sh\necho \"$*\" >> {f}/starts\necho LISTENING port=4100 identity={id}\nwhile [ ! -e {f}/die ]; do sleep 0.05; done\nrm {f}/die\n")).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let starts = || std::fs::read_to_string(folder.join("starts")).unwrap_or_default().lines().map(String::from).collect::<Vec<_>>();
+        let mut h = Hosted::start(&folder, &folder, &folder, "Ann", HostedOptions { solo: true, ..Default::default() }).unwrap();
+        let until = |h: &mut Hosted, seconds: f64, done: &dyn Fn() -> bool| {
+            let end = Instant::now() + Duration::from_secs_f64(seconds);
+            while Instant::now() < end && !done() {
+                if let Some(Incoming::Closed(why)) = h.poll() {
+                    return Some(why);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            None
+        };
+        assert_eq!(until(&mut h, 2.5, &|| false), None);
+        assert_eq!(starts().len(), 1);
+        std::fs::write(folder.join("die"), "").unwrap();
+        assert_eq!(until(&mut h, 5.0, &|| starts().len() == 2), None);
+        assert!(starts()[1].ends_with("--port 4100") && starts()[1].contains("--solo"), "{:?}", starts());
+        // One that cannot stay up is not started for ever.
+        std::fs::write(folder.join("die"), "").unwrap();
+        let why = until(&mut h, 5.0, &|| false).expect("gives up");
+        assert!(why.contains("keeps stopping"), "{why}");
+        assert_eq!(starts().len(), 2);
+        drop(h);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     #[test]
     fn reads_what_the_server_says() {
