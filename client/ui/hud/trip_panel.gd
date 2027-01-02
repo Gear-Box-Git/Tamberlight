@@ -84,7 +84,8 @@ static func content(s: UiState) -> Dictionary:
 	if LANDING.has(l.get("state", "")):
 		var name := str(l.get("station", ""))
 		if l.get("pad") != null:
-			name = ("%s, pad %d" % [name, l["pad"]]) if name != "" else "Pad %d" % l["pad"]
+			var spot := ("hangar %d" if l.get("hangar", false) else "pad %d") % l["pad"]
+			name = "%s, %s" % [name, spot] if name != "" else spot.capitalize()
 		var dock: bool = l.get("dock", false)
 		if dock:
 			name = str(l.get("station", ""))

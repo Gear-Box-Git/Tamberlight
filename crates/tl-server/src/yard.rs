@@ -9,7 +9,7 @@ use tl_ledger::Place;
 use tl_market::ships::{ships, BACK};
 
 /// The port of the seller, by its place in `stations`.
-const HERE: usize = 0;
+pub(super) const HERE: usize = 0;
 /// A job with no more minutes than this is taken where it starts: flying there first would use them up.
 const HURRY: u32 = 45;
 
@@ -44,13 +44,14 @@ impl<S: Storage> Game<S> {
                 self.jobs.sell_ship(ctx, who, *ship, back).map(drop).map_err(|e| refusal("selling a ship", e))
             }
             DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
+            DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } => self.rover_deal(who, ctx, &ask),
             _ => Ok(()),
         };
         done?;
         self.pass_on_notices();
         let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
         let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
-        self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
+        self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine, rovers: self.rovers_for_sale(), my_rovers: self.rovers_of(who) })));
         Ok(())
     }
 
@@ -172,7 +173,7 @@ impl<S: Storage> Game<S> {
         let def = content.def(job)?;
         let minutes = def.due_minutes.into_iter().chain(def.expires_minutes).min().filter(|m| *m <= HURRY)?;
         let start = &content.sites.get(&def.from)?.station;
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
         let name = &self.world.body(self.stations.iter().find(|s| s.key == start)?.id)?.name;
         (near.port(&self.stations, who) != Some(start.as_str())).then(|| format!("It starts at {name} and has only {minutes} minutes. Take it from a job board there."))
     }

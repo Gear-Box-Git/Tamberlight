@@ -67,7 +67,7 @@ fn hall_at(halls: impl Iterator<Item = usize>, pose: &Pose) -> Option<usize> {
         let b = &scene()[*h];
         b.pose.frame == pose.frame && {
             let at = b.pose.rot.inverse() * (pose.pos + pose.up() * 0.5 - b.pose.pos);
-            b.place.volumes("interior").any(|v| v.holds(at))
+            b.place.halls().any(|v| v.holds(at))
         }
     })
 }

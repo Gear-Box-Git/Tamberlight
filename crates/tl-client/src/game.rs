@@ -12,6 +12,7 @@ use crate::homes::Homes;
 use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::{trips_from, Pilot};
+use crate::rovers::{Driver, Rovers};
 use crate::social::Friends;
 use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, PlaceNow, Snapshot, ToClient, TowerLine};
 use tl_core::person::{PersonOwn, Stance};
+use tl_core::rover::DriveInput;
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
@@ -64,6 +66,11 @@ pub struct Game {
     own_person: Option<PersonOwn>,
     pilot: PilotInput,
     foot: FootInput,
+    wheel: DriveInput,
+    /// Where whoever drives looks, from straight ahead: yaw to the left and pitch up, radians.
+    wheel_look: (f64, f64),
+    rovers: Rovers,
+    driving: Option<Driver>,
     /// A quick tap can begin and end between two ticks, so it is kept until one is sent.
     jump_tapped: bool,
     trigger_tapped: bool,
@@ -216,6 +223,9 @@ impl Game {
     /// The player is on foot from now on. Count `yaw` and `pitch` in `set_foot` from these.
     #[signal]
     fn look_from(yaw: f64, pitch: f64);
+    /// The player drives a rover from now on, with its lamps as they stand: 0 off, 1 or 2.
+    #[signal]
+    fn took_wheel(lamps: i64);
     /// The player flies from now on, with the levers as the ship has them: `PilotInput` fields.
     #[signal]
     fn took_levers(levers: VarDictionary);
@@ -509,6 +519,35 @@ impl Game {
         }
     }
 
+    /// Any `DriveInput` fields, and `look`: where the driver looks from straight ahead, x to the left, y up.
+    #[func]
+    fn set_wheel(&mut self, input: VarDictionary) {
+        if let Some(look) = input.get("look").and_then(|v| v.try_to::<Vector2>().ok()) {
+            self.wheel_look = (look.x.into(), look.y.into());
+        }
+        let mut input = input.duplicate_shallow();
+        input.remove("look");
+        match wire::merged(&self.wheel, from_dict(&input)) {
+            Ok(w) => self.wheel = w,
+            Err(e) => godot_error!("Game.set_wheel: {e}"),
+        }
+    }
+
+    /// How a rover is to be drawn: `wheels` pushed up, metres, `steer`, radians, `speed`, `lamps` and `charge`. Empty once gone.
+    #[func]
+    fn rover_look(&self, id: i64) -> VarDictionary {
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
+        let look = self.rovers.look(EntityId(id as u64), self.driving.as_ref(), &near, self.view.world(), self.view.newest());
+        look.map_or_else(VarDictionary::new, |l| to_dict(&l))
+    }
+
+    /// Whether a rover lies on its side or roof.
+    #[func]
+    fn rover_over(&self, id: i64) -> bool {
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
+        self.rovers.is_over(EntityId(id as u64), &near, self.view.world(), self.view.newest())
+    }
+
     /// Any `FootInput` fields. Fields left out keep their value.
     #[func]
     fn set_foot(&mut self, input: VarDictionary) {
@@ -558,7 +597,7 @@ impl Game {
         let zero = Pose { pos: DVec3::ZERO, rot: DQuat::IDENTITY, ..from };
         let Some((_, turn)) = self.view.draw_pose(zero) else { return 1.0 };
         let (way, first) = (turn.inverse() * dvec(way), from.pos + turn.inverse() * dvec(start));
-        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
         let mut around = near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64));
         around.ships.retain(|s| s.id != ship);
         let pieces = (way.length() / PIECE).ceil().max(1.0);
@@ -614,6 +653,17 @@ impl Game {
     #[func]
     fn is_outpost(&self, body: i64) -> bool {
         self.view.is_outpost(body)
+    }
+
+    /// The building of a station or outpost: its `file`, and the `marks` in it where its hangars stand.
+    /// Both are empty for a body without one.
+    #[func]
+    fn port_of(&self, body: i64) -> VarDictionary {
+        let at = u16::try_from(body).ok().map(FrameId::Body);
+        let port = tl_sim::scene().iter().find(|b| Some(b.pose.frame) == at && b.bay.is_none());
+        let marks = port.into_iter().flat_map(|p| &p.place.spawns).filter(|s| s.name.contains("_origin_"));
+        let marks: Vec<Value> = marks.map(|s| json!({"name": s.name, "at": s.at.to_array(), "yaw": s.yaw})).collect();
+        to_dict(&json!({"file": port.map_or("", |p| p.name), "marks": marks}))
     }
 
     /// Whether a body is a town or outpost on a moon, not one in open space.
@@ -775,7 +825,7 @@ impl Game {
             "solo": self.solo,
             "testing": self.is_testing(),
             "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
-            "context": if seat.is_some() { "pilot" } else { "foot" },
+            "context": if self.driving.is_some() { "drive" } else if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
             "pose": wire::to_script(&me.pose),
             "vel": wire::to_script(&me.vel),
@@ -789,6 +839,7 @@ impl Game {
             "own_person": wire::to_script(&self.own_person),
             "combat": {},
         });
+        v["rover"] = self.rovers.show(me.id, self.driving.as_ref(), &self.view).unwrap_or_else(|| json!({}));
         let inside = seat.and_then(|s| self.view.latest(s));
         if let Some(ship) = inside {
             v["ship_visible"] = wire::to_script(&ship.ship);
@@ -893,7 +944,7 @@ impl Game {
     }
 
     fn feel(&self, from: Pose, way: DVec3, radius: f64) -> Option<tl_foot::Hit> {
-        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
         first_hit(&near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64)), &from, way, radius)
     }
 
@@ -933,6 +984,8 @@ impl Game {
         self.fight = Fight::default();
         self.flying = None;
         self.walking = None;
+        self.driving = None;
+        self.rovers = Rovers::default();
         self.clock = None;
         self.followers.clear();
         self.people.clear();
@@ -945,6 +998,7 @@ impl Game {
         self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
+        self.rovers.hear(&m, &self.crates);
         for news in self.combat.hear(&m) {
             self.signals().combat().emit(&to_dict(&news));
         }
@@ -1051,7 +1105,7 @@ impl Game {
                 let mut told = speech.unwrap_or_else(|| wire::to_script(&e));
                 wire::annotate(&e, &mut told);
                 if let GameEvent::Fight(f) = &e {
-                    let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+                    let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
                     let tick = Tick((self.view.now() / TICK_DT) as u64);
                     self.fight.hear(f, &near.at(self.view.world(), tick), &self.view, &mut told);
                 }
@@ -1236,7 +1290,22 @@ impl Game {
             }
         }
         match own.and_then(|b| Own::from_bytes(&b)) {
+            Some(Own::Rover { id, state }) => {
+                self.walking = None;
+                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
+                match &mut self.driving {
+                    Some(d) if d.id == id => self.health.corrected(d.correct(s.tick, *state, &near)),
+                    _ => {
+                        let Some(spec) = self.rovers.spec(id) else { return };
+                        self.wheel = DriveInput { lamps: state.lamps, ..Default::default() };
+                        self.wheel_look = (0.0, 0.0);
+                        self.driving = Some(Driver::new(id, spec, *state));
+                        self.signals().took_wheel().emit(i64::from(state.lamps));
+                    }
+                }
+            }
             Some(Own::Ship { id, state, wick }) => {
+                self.let_go();
                 if let (Some(_), Some(you)) = (self.walking.take(), self.you) {
                     self.view.predict_person(you, None);
                 }
@@ -1269,10 +1338,11 @@ impl Game {
                 }
             }
             Some(Own::Person { state, .. }) => {
+                self.let_go();
                 if let Some(old) = self.flying.take() {
                     self.view.predict(old.ship(), None);
                 }
-                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
                 match &mut self.walking {
                     Some(w) => self.health.corrected(w.correct(s.tick, *state, &near)),
                     None => {
@@ -1288,9 +1358,17 @@ impl Game {
         }
     }
 
+    /// No longer at the wheel of a rover.
+    fn let_go(&mut self) {
+        if let (Some(old), Some(you)) = (self.driving.take(), self.you) {
+            self.view.predict(old.id, None);
+            self.view.predict_person(you, None);
+        }
+    }
+
     /// The ship this player flies. Its passengers have seats too, but the server treats them as on foot.
     fn seat(&self) -> Option<EntityId> {
-        if self.walking.is_some() {
+        if self.walking.is_some() || self.driving.is_some() {
             return None;
         }
         let me = self.view.latest(self.you?)?;
@@ -1317,6 +1395,7 @@ impl Game {
             let trigger = self.foot.trigger | std::mem::take(&mut self.trigger_tapped);
             let foot = FootInput { jump, trigger, seen, ..self.foot };
             let control = match &self.flying {
+                _ if self.driving.is_some() => Control::Drive(self.wheel),
                 None if !gunning && seated => Control::None, // The levers are not known yet. The ship keeps them as they are.
                 None if !gunning => Control::Foot(foot),
                 _ => Control::Pilot(self.combat.aimed(&self.view, self.you, self.pilot, tick)),
@@ -1325,9 +1404,12 @@ impl Game {
             self.buildings.step();
             self.ships.step();
             if let Some(w) = &mut self.walking {
-                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view });
+                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view });
             }
-            self.fight.step(&Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view }.at(self.view.world(), tick));
+            self.fight.step(&Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view }.at(self.view.world(), tick));
+            if let Some(d) = &mut self.driving {
+                d.predict(tick, self.wheel, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view });
+            }
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
             }
@@ -1336,11 +1418,18 @@ impl Game {
             let pose = p.drawn(part, dt, next, self.pilot, &self.buildings.doors);
             self.view.predict(p.ship(), Some(pose));
         }
+        if let (Some(d), Some(you)) = (&mut self.driving, self.you) {
+            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
+            let pose = d.drawn(part, dt, next, self.wheel, &near);
+            self.view.predict(d.id, Some(pose));
+            self.view.predict_person(you, Some((pose, Driver::driver(self.wheel_look))));
+        }
         if let (Some(w), Some(you)) = (&mut self.walking, self.you) {
-            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, rovers: &self.rovers, view: &self.view };
             let drawn = w.drawn(part, dt, next, FootInput { jump: self.foot.jump | self.jump_tapped, ..self.foot }, &near);
             self.view.predict_person(you, Some(drawn));
         }
+        self.rovers.seat_all(&mut self.view);
     }
 
     fn place_followers(&mut self) {

@@ -120,7 +120,7 @@ impl Game {
         self.take(&if done { format!("{name} again") } else { name.into() }, who, id)
     }
     fn put(&mut self, name: &str, who: AccountId, at: Pose, strap: bool) -> Result<(), JobError> {
-        let r = self.work.place(&mut self.jobs, &self.rest, tx(name), who, at, strap);
+        let r = self.work.place(&mut self.jobs, &self.rest, tx(name), who, at, strap, &[]);
         self.hear()?;
         r
     }

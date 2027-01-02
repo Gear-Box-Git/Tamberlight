@@ -121,6 +121,19 @@ func test_air_and_space_readouts() -> void:
 	made[0].free()
 
 
+## The seats of a rover are open to the sky, so it is your own air that counts and not your ship's hull.
+func test_a_driver_sees_their_own_air_and_the_battery() -> void:
+	var made := _hud("hud_drive")
+	var h: UiHud = made[1]
+	await frames()
+	check(h.space_speed.visible, "speed shows")
+	for id: String in ["health", "air", "hull", "shield", "fuel"]:
+		same(h.status._bars[id].visible, id in ["health", "air"], id)
+	h.state.take({"person": h.state.person.merged({"air": 0.05, "outside": "none", "helmet": true}, true)})
+	same(UiWarnings.of(h.state).map(func(w: Dictionary) -> String: return w["text"]), ["Air nearly gone, 5%"], "air warning")
+	made[0].free()
+
+
 func test_subtitle_settings() -> void:
 	var speech := {"text": "Hi", "kind": "speech"}
 	var sound := {"text": "Alarm", "kind": "sound"}

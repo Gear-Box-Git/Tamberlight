@@ -1,5 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
+use crate::rover::DriveInput;
 use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use crate::event::EventNews;
 use glam::DVec3;
@@ -20,6 +21,7 @@ pub struct InputFrame {
 pub enum Control {
     Foot(FootInput),
     Pilot(PilotInput),
+    Drive(DriveInput),
     None,
 }
 
@@ -221,6 +223,9 @@ pub enum EntityKind {
     /// Key into `data/animals`. Its `Spawn` is followed by what it is doing, and its velocity says
     /// how it walks and turns.
     Animal { kind: String },
+    /// Key into `data/vehicles`. Its seats are used like those of a ship, but people in them are measured
+    /// from whatever the rover is. Its `Spawn` is followed by [`GameEvent::Rover`].
+    Rover { model: String },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
@@ -290,7 +295,7 @@ pub enum GameEvent {
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
-    CrateStrapped { id: EntityId, strapped: bool },
+    CrateStrapped { id: EntityId, strapped: bool, on: Option<EntityId> },
     Fight(FightEvent),
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
@@ -329,6 +334,8 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
+    /// Which lamps of a rover are on, as in `DriveInput`, and percent of its battery left.
+    Rover { id: EntityId, lamps: u8, charge: u8, cargo: u32 },
     /// What a new player can begin as, by key. Empty once they have chosen.
     Begin { starts: Vec<String> },
     /// How things are at the places on the map. Looked at every ten seconds, and sent when it has changed.

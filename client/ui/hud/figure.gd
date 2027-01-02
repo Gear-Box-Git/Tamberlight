@@ -7,7 +7,7 @@ var _hurt := {}
 
 
 func show_state(s: UiState) -> void:
-	_person = s.context == "foot"
+	_person = s.in_the_open()
 	var next := {}
 	if _person:
 		for k in s.person.get("limbs", {}):

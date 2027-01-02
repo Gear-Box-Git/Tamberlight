@@ -654,7 +654,7 @@ func _on_event(event: Dictionary) -> void:
 			wanted = e["value"]
 			wanted_at = Time.get_ticks_msec() / 1000.0
 		"Freed":
-			ui.state.notice.emit("Time served. You are home at %s, and your record is clean." % e["place"], "good")
+			ui.state.notice.emit("Time served. You are back in %s, and your record is clean." % e["place"], "good")
 		"Wronged":
 			wrongs.append({"by": e["by"], "crime": e["crime"]})
 			ui.state.notice.emit("%s hurt you. You can forgive it under Law" % e["by"], "attention")

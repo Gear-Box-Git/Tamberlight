@@ -182,7 +182,7 @@ mod tests {
         view.spawn(EntityState { id: who, pose: feet, vel: Velocity::default(), ship: None, person: None }, Tick(0));
         view.centre_on(who);
         let (doors, ships, world) = (AllDoors::default(), Ships::default(), World::tamber());
-        let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), view: &view };
+        let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), rovers: &crate::rovers::Rovers::default(), view: &view };
         let around = near.at(&world, Tick(0));
 
         let mut f = Fight::default();

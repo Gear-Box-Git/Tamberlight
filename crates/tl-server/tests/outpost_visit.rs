@@ -9,7 +9,7 @@ use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
 use tl_market::MarketSpec;
 use tl_server::{game::{Game, Start}, preview::Preview, save::Kind};
-use tl_sim::{pads, scene, Built};
+use tl_sim::{scene, Built};
 use tl_world::body;
 
 type G = Game<MemoryStorage>;
@@ -50,7 +50,9 @@ fn land(g: &mut G, b: &Built) -> bool {
     if b.name == "false_bottom" {
         return false;
     }
-    let Some(pad) = pads(id(b)).first().copied() else { return false };
+    // In a hangar, on its own pad.
+    let all = tl_sim::pad_list(id(b));
+    let Some(pad) = all.iter().find(|p| p.bay.map(|i| &scene()[i].pose) == b.bay.map(|_| &b.pose)).map(|p| p.pose) else { return false };
     let item = g.jobs().player(ANN).unwrap().first_ship;
     let at = Pose { pos: pad.pos + pad.up() * (ShipSpec::tern().standing_height() - 0.05), ..pad };
     let frame = tl_sim::frame_for(&g.world, &at, false, g.tick());
@@ -67,7 +69,7 @@ fn say(text: &str) -> Action {
 fn every_pump_and_job_board_at_an_outpost_works() {
     let mut g = open(&MemoryStorage::new());
     let item = g.jobs().player(ANN).unwrap().first_ship;
-    let mut places = HashMap::<String, EntityId>::new();
+    let mut places = Vec::<(String, Pose, EntityId)>::new(); // hangars of one kind share a name
     let (mut pumps, mut boards, mut bad) = (0, 0, vec![]);
     for b in scene().iter().filter(|b| b.is_outpost()) {
         let there = land(&mut g, b);
@@ -82,13 +84,13 @@ fn every_pump_and_job_board_at_an_outpost_works() {
             run(&mut g, 1);
             let told = g.take_out();
             for (_, m) in &told {
-                if let ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } = m {
-                    places.insert(name.clone(), *id);
+                if let ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } = m {
+                    places.push((name.clone(), *pose, *id));
                 }
             }
             if pump && there {
                 pumps += 1;
-                let asked = ask(&mut g, Action::Interact { target: places[b.name], point: p.name.clone() });
+                let asked = ask(&mut g, Action::Interact { target: places.iter().rev().find(|(n, at, _)| n == b.name && at.frame == b.pose.frame && at.pos.distance(b.pose.pos) < 1.0).unwrap().2, point: p.name.clone() });
                 let fuel = g.ship(item).unwrap().1.fuel;
                 if asked.is_err() || fuel < ShipSpec::tern().fuel_capacity * 0.85 {
                     bad.push(format!("{} in {}: {asked:?}, {fuel:.0} kg", p.name, b.name));
@@ -218,7 +220,8 @@ fn a_ship_stuck_at_any_outpost_is_towed_with_what_is_in_it() {
         ask(&mut g, say("/tow")).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));
         run(&mut g, 1);
         let s = g.ship(item).unwrap().1;
-        assert!([body::CORRIN, body::ORU].map(FrameId::Body).contains(&s.pose.frame) || g.world.site("ostrell_picket").is_some_and(|p| s.pose.frame == FrameId::Body(p.id)), "{}: {:?}", b.name, s.pose.frame);
+        let port = tl_sim::towers().iter().any(|t| s.pose.frame == FrameId::Body(*t)) || s.pose.frame == FrameId::Body(body::ORU);
+        assert!(port, "{}: {:?}", b.name, s.pose.frame);
         assert!(s.fuel > ShipSpec::tern().fuel_capacity * 0.8, "{}: {}", b.name, s.fuel);
         assert!(g.jobs().ledger().credits(ANN) < had, "{}: for nothing", b.name);
         assert_eq!(g.jobs().ledger().items_at(&tl_ledger::Place::Ship(item)).count(), 1);
