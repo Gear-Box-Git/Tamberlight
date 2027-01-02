@@ -359,6 +359,7 @@ def ground(p):
     top = F + 1.06
     for x0, x1 in ((a, 27.2), (28.6, 29.2), (31.4, e)):      # glass between the two windows that people talk through
         m.box("glass_hall", (x1 - x0, 1.1, 0.012), ((x0 + x1) / 2, top + 0.55, cz), bevel=0)
+        m.collide((x1 - x0, 1.26, 0.08), ((x0 + x1) / 2, top + 0.63, cz))
     for x in (a + 0.03, 27.2, 28.6, 29.2, 31.4, e):
         m.box("timber_dark", (0.07, 1.16, 0.09), (x, top + 0.58, cz), bevel=0, color=1.1)
     m.box("timber_dark", (e - a + 0.06, 0.12, 0.14), ((a + e) / 2 + 0.03, top + 1.2, cz), bevel=0, color=1.1)

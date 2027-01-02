@@ -104,9 +104,28 @@ def ondra(ground, line, lit):
     return b
 
 
+def corrin_yards(ground, line, lit):
+    """A hull on the slip, half plated, under the big crane."""
+    b = start(ground, line)
+    b.poly(box(-1, -.62, 1, -.52), line, IN, way=0)
+    for x in (-.62, .54):
+        b.poly(box(x, -.52, x + .08, .44), line, IN, way=90)
+    b.poly(box(-.74, .42, .74, .54), line, IN, way=0)
+    b.poly(box(.14, .10, .18, .42), line, way=90)
+    b.poly(box(.06, .28, .26, .42), lit, way=0)
+    b.poly([(-.44, -.34), (-.30, -.44), (.36, -.44), (.46, -.26), (.40, .00), (.06, .08), (-.34, .00)], lit, way=0)
+    for x in (-.30, -.17, -.04):                 # the frames where plates are still to come
+        b.poly(box(x, -.36, x + .07, -.06), ground, way=90, raised=False)
+    for x in (-.28, .24):
+        b.poly(box(x, -.53, x + .10, -.43), line, way=90)
+    b.poly(star(-.16, .70, .10), lit, way=90)
+    return b
+
+
 # Threads for a dark ground, and for a light one.
 THREADS = {"corrin_ring": (("d8d2c4", "e0a94a"), ("2f3a49", "b5622f")), "vantry_tram": (("e6d9be", "c08a4a"), ("5a3428", "a8683c")),
-           "dust_season": (("ead9b6", "d99a4c"), ("5b3a26", "a8562c")), "ondra": (("e2d8c2", "c98a52"), ("43405a", "a9683f"))}
+           "dust_season": (("ead9b6", "d99a4c"), ("5b3a26", "a8562c")), "ondra": (("e2d8c2", "c98a52"), ("43405a", "a9683f")),
+           "corrin_yards": (("e0d6c0", "d9953f"), ("3a3f45", "a85a2c"))}
 
 
 if __name__ == "__main__":

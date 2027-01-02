@@ -19,6 +19,7 @@ const FREE: [&str; 4] = ["tee", "trousers", "work_boots", "leather_belt"];
 type G = Game<MemoryStorage>;
 
 fn open(disk: &MemoryStorage) -> G {
+    tl_world::set_outposts(true);
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut g = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
@@ -80,6 +81,7 @@ fn seen(out: &[(AccountId, ToClient)], who: AccountId, about: EntityId) -> Optio
 
 #[test]
 fn the_file_is_sound_and_its_counters_exist() {
+    tl_world::set_outposts(true);
     let all = catalogue();
     assert_eq!(all.check(), Ok(()));
     assert_eq!(all.free, FREE);

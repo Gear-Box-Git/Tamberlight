@@ -651,7 +651,7 @@ def keel(p):
     """HULL 213, a Drudge: keel, frames and no more yet."""
     m, cx = Flat(), -68.0
     half = [(0, 1.7), (3.4, 1.9), (5.0, 3.2), (5.2, 6.6), (3.9, 8.6), (0, 9.0)]
-    m.box("steel_dark", (0.7, 0.6, 40), (cx, 1.5, -108), bevel=0.02)
+    m.box("steel_dark", (0.7, 0.6, 40), (cx, 1.5, -108), bevel=0.02, solid=True)
     for i in range(7):
         z = -90 - 6 * i
         for k in range(2):
@@ -681,6 +681,7 @@ def keel(p):
             if (z // 4 + s) % 3:
                 quad(m, "black" if z % 8 else "rust", [(cx + s * 0.3, 1.62, z), (cx + s * 3.5, 1.78, z), (cx + s * 3.5, 1.78, z + 4), (cx + s * 0.3, 1.62, z + 4)], (0, -1, 0), 0.1, 0.03, 1.4)
     board(m, [("HULL 213", 0.5), ("DRUDGE  40 M", 0.28)], 0.4, (cx, 2.2, -86.2), ink="sign_ink")
+    m.collide((2.6, 1.2, 0.14), (cx, 2.2, -86.25))
     for s in (-1, 1):
         m.box("yellow", (0.12, 2.9, 0.12), (cx + s * 1.1, 1.45, -86.3), bevel=0, color=YEL, solid=True)
     p.own_mesh("slips_keel", m)
@@ -911,10 +912,10 @@ def liner(p):
     # solid: what people can get at in the front half, and the whole of the other
     for z in (-92.0,):
         p.collide((2 * hw(low), 0.3, 23.4), (CX, low - 0.15, z))
-        p.collide((7.0, 2.1, 23.4), (CX, 1.8, z))
+        p.collide((7.0, 2.1, 24.3), (CX, 1.8, z))
         for s in (-1, 1):
             p.collide((0.5, 6.5, 24), (CX + s * 6.5, 7.2, z)), p.collide((0.5, 4.0, 24), (CX + s * 5.2, 3.2, z), rz(s * -38)), p.collide((0.6, 5, 24), (CX + s * 4.8, 11.9, z), rz(s * 42))
-        p.collide((10, 0.3, 24), (CX, 6.1, z)), p.collide((6, 0.4, 24), (CX, 13.6, z))
+        p.collide((12.4, 0.3, 24), (CX, 6.1, z)), p.collide((6, 0.4, 24), (CX, 13.6, z))
     p.collide((12.4, 9, 19), (CX + 0.5, 7.4, -128)), p.collide((8, 13, 19), (CX + 0.5, 7.4, -128)), p.collide((8, 8, 10), (CX + 0.5, 7.5, -142.5))
     # cradles
     for z in (-83, -92, -101, -121, -130, -139):

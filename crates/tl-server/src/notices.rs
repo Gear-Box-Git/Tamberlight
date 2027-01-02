@@ -170,9 +170,10 @@ mod tests {
     fn a_relay_passes_on_what_is_short_and_what_pays() {
         let content = Content::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
         let mut spec = tl_market::MarketSpec::standard();
+        spec.places.retain(|p| ["corrin_ring", "vantry", "harrow_refinery"].contains(&p.key.as_str()));
         assert!(news(&Market::new(spec.clone()), &content).starts_with("Carry lampglass rods from Harrow refinery to Corrin Ring"));
         // The two towns alone start out with nothing worth carrying.
-        spec.places.retain(|p| ["corrin_ring", "vantry"].contains(&p.key.as_str()));
+        spec.places.retain(|p| p.key != "harrow_refinery");
         let mut market = Market::new(spec);
         assert!(news(&market, &content).starts_with("Prices are much the same"), "{}", news(&market, &content));
         let have = market.stock("vantry", "cold_medicine").unwrap();

@@ -141,7 +141,7 @@ Known limits: there is no warship at Lockdown, and patrols come only for the wan
 ## Desks at the outposts
 
 - **Shops:** `deals::ports()` lists every port with a shop: `PORTS`, then the outposts in `data/market/outposts.ron`. An outpost shares the stock and prices of a row in `data/market/places.ron`, usually its moon's town. One that is a row of its own there, such as the Harrow refinery, can have a furnace. What is bought waits at the site `<scene>.pad`, beside the pad; `cargo run -p tl-sim --example pad_spots` finds room for it in a new outpost. A new shop also needs its scene in `TRADES` in `client/boot/hands.gd`.
-- **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
+- **Repairs:** `src/workshop.rs`. Most outposts have no tower, so a ship on its legs within 150 m of a `term_repair` counts as docked. At a port with a tower, such as Corrin Yards, the desk mends any of your ships docked there, however far off. Whoever stands at the desk hears the price once a second, in `Tell::Workshop`.
 
 ## Friends, parties and companies
 
@@ -160,7 +160,7 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 
 ## Everyday clothes
 
-`src/clothes.rs`, always on. `data/clothes/clothes.ron` lists every piece and the two counters that sell them, the `term_outfitter` of Corrin's hall and of Vantry, where armour is sold too once `fight` is on. What a player bought and has on is in their `SavedPerson`, and the price leaves in the same save. The server never decides whether clothes show: the client does, from the helmet, the armour and `Outfit::on`.
+`src/clothes.rs`, always on. `data/clothes/clothes.ron` lists every piece and the three counters that sell them, the `term_outfitter` of Corrin's hall, of Vantry and of Corrin Yards, where armour is sold too once `fight` is on. What a player bought and has on is in their `SavedPerson`, and the price leaves in the same save. The server never decides whether clothes show: the client does, from the helmet, the armour and `Outfit::on`.
 
 ## Voice
 

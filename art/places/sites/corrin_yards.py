@@ -17,7 +17,7 @@ PARTS = ("hall", "port", "slips", "gate", "works", "homes", "committee", "office
 
 # Materials that look alike from a step away: a model with one of them costs a draw call less.
 LIKE = {"steel_satin": "steel", "steel_clean": "steel", "steel_bright": "steel", "timber_pale": "timber", "timber_dark": "timber", "gold_foil": "steel", "linen": "cloth",
-        "satin": "skin_fruit", "plastic": "skin_fruit", "leather": "skin_fruit", "glow_dull": "lamp_warm"}
+        "satin": "skin_fruit", "plastic": "skin_fruit", "leather": "skin_fruit", "clay": "skin_fruit", "tile_white": "enamel", "glow_dull": "lamp_warm"}
 
 
 # A door's handles and trim are too small to show that they are metal.

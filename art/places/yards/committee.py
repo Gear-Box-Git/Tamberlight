@@ -211,6 +211,7 @@ def hall(p):
     # the picture's own square, hung before the curtain
     m.box("timber_dark", (5.5, 0.09, 0.06), (SX, STAGE + 3.5, BACK + 0.24), bevel=0)
     m.box("linen", (5.2, 2.75, 0.012), (SX, STAGE + 2.08, BACK + 0.24), bevel=0, color=1.25)
+    m.collide((5.3, 2.85, 0.06), (SX, STAGE + 2.08, BACK + 0.24))
     for s in (-1, 1):
         m.box("black", (0.1, 2.75, 0.014), (SX + s * 2.6, STAGE + 2.08, BACK + 0.24), bevel=0)
         m.box("black", (5.3, 0.1, 0.014), (SX, STAGE + 2.08 + s * 1.375, BACK + 0.24), bevel=0)

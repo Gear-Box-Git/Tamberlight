@@ -64,6 +64,13 @@
  },
  "corrin_hub": {},
  "corrin_rim": {},
+ "corrin_yards": {
+  "air": 1.9,
+  "door": 6,
+  "ghost": 15.4,
+  "hole": 32.1,
+  "unseen": 82.4
+ },
  "drudge": {
   "bare_share": 0.39,
   "ghost": 27.8,
