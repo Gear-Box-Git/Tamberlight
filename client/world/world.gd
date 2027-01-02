@@ -234,15 +234,23 @@ static func star_size(frame: int, at: Vector3, sun: Vector3, ondra: Vector3) -> 
 	return asin(clampf(STAR_RADIUS / maxf(away, STAR_RADIUS), 0.0, 1.0))
 
 
+## How bright a strike is now. With "Soften bright flashes" its two or three strokes are one dim swell.
+static func strike_light(strike: Dictionary) -> float:
+	if not Soften.on():
+		return strike.light
+	return Soften.DIM * strike.power * minf(smoothstep(0.0, Soften.RISE, strike.age), 1.0 - smoothstep(Soften.RISE, Soften.RISE + Soften.FALL, strike.age))
+
+
 ## The brightest flash of now, for the air to glow with: the way to it in metres, and how bright. Draws the bolt as well.
 func _lightning(s: Dictionary) -> Vector4:
 	var best := Vector4.ZERO
 	for strike: Dictionary in s.get("strikes", []):
-		if strike.light * FLASH > best.w:
+		var light := strike_light(strike)
+		if light * FLASH > best.w:
 			var at: Vector3 = strike.at
-			best = Vector4(at.x, at.y, at.z, strike.light * FLASH)
-		if strike.bolt and strike.light > 0.01:
-			_bolt.show_strike(strike, -(s.planet_center as Vector3).normalized(), s.storm_at, s.storm_top)
+			best = Vector4(at.x, at.y, at.z, light * FLASH)
+		if strike.bolt and light > 0.01:
+			_bolt.show_strike(strike, light, -(s.planet_center as Vector3).normalized(), s.storm_at, s.storm_top)
 	return best
 
 
