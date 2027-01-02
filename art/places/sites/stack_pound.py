@@ -179,8 +179,9 @@ def rooms(p):
     for x, n in ((2.578, 23), (5.228, 41)):  # somebody in the next cell has counted the days on the steel
         for i in range(n):
             a, b = divmod(i, 5)
-            at = (x, 1.85 - 0.14 * (a // 5), 41.45 - 0.16 * (a % 5) - 0.024 * (b if b < 4 else 1.5))
-            k.box("steel_clean", (0.002, 0.09 if b < 4 else 0.13, 0.005), at, rx(0 if b < 4 else 50), bevel=0)
+            at = (x, 1.85 - 0.14 * (a // 5) + 0.005 * ((i * 4 % 9) - 4), 41.45 - 0.16 * (a % 5) - 0.024 * (b if b < 4 else 1.5))
+            lean, h = ((i * 7 % 11 - 5) * 1.5, 0.045 + 0.006 * (i * 3 % 4)) if b < 4 else (50, 0.065)  # scratched by hand, thin at the ends
+            k.prism("steel_clean", [(-h, 0), (-h * 0.3, 0.003), (h * 0.5, 0.0024), (h, 0), (h * 0.2, -0.0022), (-h * 0.5, -0.003)], 0.002, at, rx(lean) @ np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], float), color=0.9)
     p.own_mesh("cell_things", k, far=45, indoors=True)
     for x in (-0.7, 1.95, 4.6):
         s.put("sk_bunk", x, 1.8, 180)
