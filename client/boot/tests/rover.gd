@@ -160,7 +160,8 @@ func _buy(title: String) -> void:
 				c.pressed.emit()
 				return true
 		return false
-	var mine := func() -> Array: return screen.ships().get("my_rovers", [])
+	var had: Array = screen.ships().get("my_rovers", []).map(func(o: Dictionary) -> String: return o["rover"]) # from another row
+	var mine := func() -> Array: return screen.ships().get("my_rovers", []).filter(func(o: Dictionary) -> bool: return o["rover"] not in had)
 	choose.call("cob")
 	say(press.call("Buy for"), title + ": can be bought")
 	if not say(await _until(func() -> bool: return mine.call().size() == 1, 5), title + ": is theirs: " + screen.answer):
