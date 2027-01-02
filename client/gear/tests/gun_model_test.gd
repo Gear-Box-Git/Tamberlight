@@ -3,6 +3,9 @@
 ## Pieces must move the right way (never forwards when they should go back) and settle where they began.
 extends SceneTree
 
+## Seconds.
+const STEP := 1.0 / 240.0
+
 var _wrong := 0
 
 
@@ -43,25 +46,21 @@ func _moving(id: String) -> void:
 			start[piece] = gun.to_local(gun.point(piece).global_position)
 	_check(gun.point("muzzle").global_position.z < minf(0.0, gun.eye().z) - 0.05, id + " does not point along -Z (ANI-003)")
 	_check(start.has("bolt") or start.has("barrels") or start.has("pump") or id == "harrow_torch" or id == "kettle_pocket", id + " has no action to show")
-	# Loading a gun takes a long frame, which would swallow the whole action.
-	Engine.time_scale = 2.0
-	for i in 4:
-		await process_frame
+	# The quickest slide is there and back in 0.09 s. One slow frame would swallow that, so time goes by in steps of its own.
+	gun.process_mode = Node.PROCESS_MODE_DISABLED
 	gun.show_event(&"Shot", 0, 0.5)
 	var farthest := 0.0
 	var lowest := 0.0
-	# Slow enough to catch the quickest slide on several frames, for longer than any action takes.
-	var passed := 0.0
-	while passed < 1.1:
-		await process_frame
-		passed += root.get_process_delta_time()
+	for step in ceili(1.1 / STEP):
+		for move: Tween in gun._moves.values():
+			if move and move.is_valid():
+				move.custom_step(STEP)
 		for piece: String in ["bolt", "pump"]:
 			if start.has(piece):
 				var z: float = gun.to_local(gun.point(piece).global_position).z - (start[piece] as Vector3).z
 				farthest = maxf(farthest, z)
 				lowest = minf(lowest, z)
 	_check(lowest > -0.001, "%s: the action goes %.3f forward past its rest" % [id, -lowest])
-	Engine.time_scale = 20.0
 	_check(farthest > 0.004 or not start.has("bolt") or start.has("barrels"), id + ": nothing went back")
 	_check(gun.unsettled().is_empty(), "%s did not settle: %s" % [id, gun.unsettled()])
 	for empty: bool in [true, false]:
