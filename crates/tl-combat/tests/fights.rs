@@ -527,6 +527,47 @@ fn a_beginner_wins_their_first_fights_alone() {
     assert!(small >= 4, "in a Pick: won {small} of 6");
 }
 
+/// Raiders who changed their guns shoot with what they fitted: a stunner blows fuses on a ship that only
+/// shells would have holed, and gravel does nothing until it is near.
+#[test]
+fn raiders_use_the_guns_they_fitted() {
+    let under_fire = |kind: &str| {
+        let mut s = Sim::new("tern", 3);
+        let id = s.raider(kind, DVec3::new(0.0, 0.0, -3000.0));
+        let (mut stunned, mut fuses, mut from) = (0, 0, 0.0_f64);
+        for _ in 0..30 * 120 {
+            s.told.clear();
+            s.step();
+            let gap = s.gap(id).map_or(0.0, |g| g.0.length());
+            for (_, t) in &s.told {
+                match t {
+                    Tell::Hit { ship: TERN, kind, .. } => {
+                        stunned += i32::from(*kind == Damage::Stunner);
+                        from = from.max(gap);
+                    }
+                    Tell::Happened { ship: TERN, what: Event::FuseBlew(_) } => fuses += 1,
+                    _ => {}
+                }
+            }
+        }
+        (stunned, fuses, from)
+    };
+    let (stunned, fuses, _) = under_fire("hush");
+    assert!(stunned > 5 && fuses > 0, "{stunned} {fuses}");
+    let (stunned, _, from) = under_fire("gravel");
+    assert!(stunned == 0 && from > 0.0 && from < 1_300.0, "{stunned} {from}");
+}
+
+/// A raider is never made with a gun that does not exist or does not fit.
+#[test]
+fn raiders_cannot_be_given_guns_that_do_not_fit() {
+    let text = include_str!("../../../data/combat/raiders.ron");
+    assert!(RaiderData::from_ron(text).is_ok());
+    for wrong in ["guns: [\"Hushh\"]", "guns: [\"\", \"\", \"Hush\"]", "guns: [\"Bolt Driver\", \"Nothing\"]"] {
+        assert!(RaiderData::from_ron(&text.replace("guns: [\"Hush\"]", wrong)).is_err(), "{wrong}");
+    }
+}
+
 /// The guns help a beginner more against raiders, never against another player.
 #[test]
 fn a_beginner_gets_no_extra_help_against_players() {
@@ -566,7 +607,7 @@ fn balance() {
     let clumsy: f64 = std::env::var("CLUMSY").map_or(0.0, |c| c.parse().unwrap());
     let fresh = std::env::var("FRESH").is_ok();
     let ship = &*std::env::var("SHIP").unwrap_or("tern".into());
-    let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
+    let gangs: [&[&str]; 14] = [&["gravel"], &["hush"], &["gravel", "scrap"], &["hush", "gravel"], &["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
         for crew in 1..=if ship == "tern" { 3 } else { 1 } {
             let runs: Vec<_> = std::thread::scope(|scope| {

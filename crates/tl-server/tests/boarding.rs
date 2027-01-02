@@ -557,7 +557,7 @@ fn sys_001_flaps_and_tiles_are_mended_from_outside() {
 /// Every kind of raider has something in her hold, and whoever carries it off has it.
 #[test]
 fn crates_are_carried_off_a_prize_and_the_rest_goes_with_her() {
-    for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge"] {
+    for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge", "hush", "gravel"] {
         let mut p = Play::new();
         let id = p.beaten(kind, off());
         p.clamp(id);

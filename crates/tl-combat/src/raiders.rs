@@ -76,19 +76,36 @@ pub(crate) struct Kind {
     /// Crates she may have aboard, by key into `data/goods`, and how likely each is. Never none at all.
     #[serde(default)]
     pub(crate) hold: Vec<(String, f64)>,
+    /// Guns she has in place of her model's own, mount by mount and by name into `data/systems/guns.ron`.
+    /// An empty name leaves what is there.
+    #[serde(default)]
+    guns: Vec<String>,
 }
 
 /// What a freighter carries besides what a job wants of her.
 const TRADED: [(&str, f64); 4] = [("spirits", 0.9), ("salvaged_circuits", 0.7), ("suit_cloth", 0.7), ("lampglass", 0.5)];
 
 impl Kind {
+    /// Her model with the guns this kind fits. None if there is no such model, mount or gun in that size.
+    fn armed(&self) -> Option<SystemsSpec> {
+        let mut spec = SystemsSpec::named(&self.model)?;
+        for (n, model) in self.guns.iter().enumerate().filter(|(_, m)| !m.is_empty()) {
+            let gun = spec.hardpoints.get_mut(n)?.fitted.as_mut()?;
+            let sizes = guns::Catalogue::builtin().gun(model)?.sizes;
+            if !(sizes.0..=sizes.1).contains(&gun.size) {
+                return None;
+            }
+            gun.model.clone_from(model);
+        }
+        Some(spec)
+    }
     /// Somebody who knows what they are doing, for measuring ships against each other.
     pub fn trial(model: &str, crew: usize) -> Self {
-        Self { model: model.into(), names: Vec::new(), crew, hand: 0.007, bounty: 0, style: Style::Stand, nerve: -9.0, rest: 0.0, dodge: 3.5, hold: Vec::new() }
+        Self { model: model.into(), names: Vec::new(), crew, hand: 0.007, bounty: 0, style: Style::Stand, nerve: -9.0, rest: 0.0, dodge: 3.5, hold: Vec::new(), guns: Vec::new() }
     }
     /// A freighter's crew: they can shoot, but it is not what they are for.
     pub fn trader(model: &str, crew: usize) -> Self {
-        Self { model: model.into(), names: Vec::new(), crew, hand: 0.04, bounty: 0, style: Style::Stand, nerve: 0.0, rest: 1.5, dodge: 5.0, hold: TRADED.map(|(good, chance)| (good.into(), chance)).into() }
+        Self { model: model.into(), names: Vec::new(), crew, hand: 0.04, bounty: 0, style: Style::Stand, nerve: 0.0, rest: 1.5, dodge: 5.0, hold: TRADED.map(|(good, chance)| (good.into(), chance)).into(), guns: Vec::new() }
     }
 }
 
@@ -161,6 +178,9 @@ impl RaiderData {
         }
         if !d.gangs.iter().any(|g| g.from <= 1) || d.gangs.iter().any(|g| g.kinds.iter().any(|k| !d.kinds.contains_key(k))) {
             return Err("every gang needs known kinds, and one must suit a lone player".into());
+        }
+        if let Some((name, _)) = d.kinds.iter().chain(&d.patrols).find(|(_, k)| k.armed().is_none()) {
+            return Err(format!("{name} has a model, mount or gun that does not exist"));
         }
         Ok(d)
     }
@@ -719,7 +739,7 @@ impl Combat {
     }
 
     pub(crate) fn npc_ship(&mut self, world: &World, k: Kind, name: &str, at: &Pose, vel: Velocity, next_id: &mut impl FnMut() -> EntityId) -> Option<EntityId> {
-        let (spec, flight) = (SystemsSpec::named(&k.model)?, self.flight.get(&k.model)?.clone());
+        let (spec, flight) = (k.armed()?, self.flight.get(&k.model)?.clone());
         let mut state = ShipState::new(*at, &flight);
         state.vel.linear = vel.linear;
         state.visible.mode = FlightMode::Work;

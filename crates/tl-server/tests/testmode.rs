@@ -390,6 +390,27 @@ fn a_beaten_raider_lies_ready_to_be_boarded() {
     }
 }
 
+/// The raiders who changed their guns come for whoever asks for one.
+#[test]
+fn a_raider_of_any_kind_comes_when_asked() {
+    for (kind, gun) in [("hush", "Hush"), ("gravel", "Gravel")] {
+        let mut game = open(&MemoryStorage::new(), true);
+        let to = |kind: &str| TestAsk::Go { to: format!("raider/{kind}"), ship: true };
+        assert_eq!(ask(&mut game, to("nothing")), Err(Refusal::Invalid));
+        ask(&mut game, to(kind)).unwrap();
+        let gap = |game: &mut Game<MemoryStorage>| {
+            let at = game.ship(item(game)).unwrap().1.pose;
+            let c = game.combat_mut().unwrap();
+            let (id, near) = c.npcs().map(|n| (n.0, n.2.pose.pos.distance(at.pos))).min_by(|a, b| a.1.total_cmp(&b.1)).expect("a raider");
+            (near, c.systems(id).unwrap().1.hardpoints[0].fitted.clone().unwrap().model)
+        };
+        let (far, hers) = gap(&mut game);
+        assert!(far > 3_500.0 && hers == gun, "{kind}: {far} {hers}");
+        wait(&mut game, 20.0, None);
+        assert!(gap(&mut game).0 < far - 500.0, "{kind} stays away");
+    }
+}
+
 #[test]
 fn every_story_can_be_started_at_any_chapter() {
     let mut game = open(&MemoryStorage::new(), true);
@@ -527,8 +548,8 @@ fn every_row_of_the_menu_leads_somewhere() {
             if what == "model" {
                 model = to;
             }
-            // Animals, beaten ships and stories are met where they are, and need more than a place.
-            let by_name = !["animal/", "beaten/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
+            // Animals, raiders and stories are met where they are, and need more than a place.
+            let by_name = !["animal/", "beaten/", "raider/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
             if !matches!(what, "foot" | "ship") || !by_name {
                 continue;
             }

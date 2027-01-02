@@ -16,6 +16,8 @@ const GRANT: i64 = 10_000_000;
 const NEXT: &str = "story";
 /// Beside a raider of this kind, a name in `data/combat/raiders.ron`, who is beaten already.
 const BEATEN: &str = "beaten/";
+/// A few kilometres in front of a raider of this kind, who comes for the player.
+const COMING: &str = "raider/";
 /// How far ahead a raider who runs is put, metres.
 const AHEAD: f64 = 8_000.0;
 /// Steps in which the sun is looked for, seconds.
@@ -205,7 +207,10 @@ impl<S: Storage> Game<S> {
             return self.go_on(who);
         }
         if let Some(kind) = to.strip_prefix(BEATEN) {
-            return self.go_to_beaten(who, kind);
+            return self.go_to_raider(who, kind, true);
+        }
+        if let Some(kind) = to.strip_prefix(COMING) {
+            return self.go_to_raider(who, kind, false);
         }
         let (foot, ship) = match to.strip_prefix("animal/") {
             Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
@@ -223,8 +228,8 @@ impl<S: Storage> Game<S> {
         self.at_the_controls(who, id)
     }
 
-    /// To open space off Corrin, with a raider shot to a standstill within reach of the clamps.
-    fn go_to_beaten(&mut self, who: AccountId, kind: &str) -> Result<(), Refusal> {
+    /// To open space off Corrin, with a raider on her way, or shot to a standstill within reach of the clamps.
+    fn go_to_raider(&mut self, who: AccountId, kind: &str, beaten: bool) -> Result<(), Refusal> {
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
         let c = self.combat.as_ref().ok_or(Refusal::NotAllowed)?;
         // Away from whoever is still there from last time.
@@ -233,14 +238,15 @@ impl<S: Storage> Game<S> {
         let at = (0..50).map(here).find(|p| others.iter().all(|o| o.distance(self.in_system(p)) > 4_000.0)).ok_or(Refusal::NoSpace)?;
         self.put_ship(id, Berth::There(at))?;
         self.at_the_controls(who, id)?;
-        let hers = Pose { pos: at.pos + DVec3::new(50.0, 8.0, -20.0), rot: DQuat::from_euler(glam::EulerRot::XYZ, 0.3, 2.0, -0.5), ..at };
+        let off = if beaten { DVec3::new(50.0, 8.0, -20.0) } else { DVec3::new(0.0, 100.0, -4_000.0) };
+        let hers = Pose { pos: at.pos + off, rot: DQuat::from_euler(glam::EulerRot::XYZ, 0.3, 2.0, -0.5), ..at };
         let (c, next) = (self.combat.as_mut().expect("just seen"), &mut self.next_id);
         let mut new_id = || {
             *next += 1;
             EntityId(*next - 1)
         };
         let her = c.raider(&self.world, kind, &hers, Velocity::default(), &mut new_id).ok_or(Refusal::Invalid)?;
-        for _ in 0..2_000 {
+        for _ in 0..if beaten { 2_000 } else { 0 } {
             if c.systems(her).is_none_or(|(s, spec)| s.status(spec) != tl_systems::Status::Working) {
                 break;
             }
