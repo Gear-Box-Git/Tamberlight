@@ -188,7 +188,7 @@ class Place:
                "how": self.how,
                "points": [{"name": p["name"], "kind": p["kind"], "at": _r(p["at"]), "radius": p["radius"], "label": p["label"],
                            "origin": _r(p["origin"]), "yaw": p["yaw"], "travel": _r(p["travel"]), "turn": p["turn"],
-                           "seconds": p["seconds"], "moves": p["moves"]} for p in self.points],
+                           "seconds": p["seconds"], "moves": p["moves"]} | _buttons(p) for p in self.points],
                "lights": self.lights, "probes": self.probes, "views": self.views,
                "spawns": [{"name": n, "at": _r(a), "yaw": y} for n, a, y in self.spawns],
                "colliders": [{"at": _r(c), "half": _r(h), "rot": _r(quat(r), 6), "point": p or ""} for c, h, r, p in self.colliders]}
@@ -215,7 +215,7 @@ class Place:
         for p in self.points:
             L.append(f'        (name: "{p["name"]}", kind: "{p["kind"]}", at: {v(p["at"])}, radius: {float(p["radius"])}, '
                      f'yaw: {float(p["yaw"])}, origin: {v(p["origin"])}, travel: {v(p["travel"])}, turn: {float(p["turn"])}, '
-                     f'seconds: {float(p["seconds"])}),')
+                     f'seconds: {float(p["seconds"])}{_ron_buttons(p, v)}),')
         L += ["    ],", "    spawns: ["]
         L += [f'        (name: "{n}", at: {v(a)}, yaw: {float(y)}),' for n, a, y in self.spawns]
         L += ["    ],", "    volumes: ["]
@@ -227,6 +227,20 @@ class Place:
         L += ["    ],"] + ([f"    round: {float(self.round)},"] if self.round else []) + [")"]
         with open(path, "w") as f:
             f.write("\n".join(L) + "\n")
+
+
+def _buttons(p):
+    """A lift's floors and its buttons, which kit/lifts.py adds."""
+    if "stops" not in p:
+        return {}
+    return {"stops": p["stops"], "panels": [q | {"at": _r(q["at"]), "screen": _r(q["screen"]), "spots": [_r(s) for s in q["spots"]]} for q in p["panels"]]}
+
+
+def _ron_buttons(p, v):
+    if "stops" not in p:
+        return ""
+    panels = ", ".join(f'(at: {v(q["at"])}, yaw: {float(q["yaw"])}, rides: {str(q["rides"]).lower()}, buttons: {q["buttons"]})' for q in p["panels"])
+    return f', stops: [{", ".join(json.dumps(s) for s in p["stops"])}], panels: [{panels}]'
 
 
 def _tint(t):

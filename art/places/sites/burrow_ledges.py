@@ -11,6 +11,7 @@ import numpy as np
 from ..burrow.common import *  # noqa: F403
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
+from ..kit import lifts
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits import props_burrow as pb
@@ -204,10 +205,17 @@ def build():
             q.box("steel_dark", (0.09, 0.012, 0.09), (x, 0.017, z), bevel=0.002)
         q.collide((0.08, 1.0, 2.9), (x, 0.5, 0))
         q.box("steel_dark", (0.16, 0.3, 0.34), (x * 1.09, 0.16, 1.3), bevel=0.02)  # motor that climbs the rack on the post
-    q.box("steel_dark", (0.12, 0.26, 0.09), (1.41, 0.92, 0.47), bevel=0.01)
-    for y, c in ((0.98, "#4F7566"), (0.87, "#9A3B2C")):
-        q.cyl("plastic", 0.022, 0.016, (1.35, y, 0.47), rz(90), seg=20, color=c)
+    q.rod("yellow", (1.45, 1.0, 0.47), (1.45, 1.24, 0.47), 0.02, seg=16, caps=True)  # carries the buttons
     p.moving("lift_stretcher", "lift", q, (21.25, 0.02, -1.65), (0, 3.98, 0), 6.0, radius=2.6, use_at=(19.0, 0, -2.4))
+    lifts.stops(p, "lift_stretcher", "Ground", "Gallery")
+    lifts.panel(p, "lift_stretcher", q, (1.4, 1.06, 0.47), -90)
+    lifts.gate(p, "door_lift_stretcher_low", (21.25, 0, -3.3), 3.3, 180)
+    lifts.gate(p, "door_lift_stretcher_high", (21.25, 4, 0.06), 3.2, 0)
+    lifts.call(p, "lift_stretcher", 0, (19.1, 0, -3.5), 180)
+    lifts.call(p, "lift_stretcher", 1, (19.0, 4, 0.3), 0)
+    lifts.screen(p, "lift_front", (19.55, -3.22), (22.95, -3.22), 2.3, 3.95)
+    for x in (19.5, 23.0):
+        rails(p, (x, -3.25), (x, -0.5), 0)
     s = Mesh()
     rails(p, (19.5, -3.25), (23, -3.25), 4)
     for x in (19.5, 23.0):

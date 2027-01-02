@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from ..kit.mesh import I3, Mesh, rx, ry
+from ..kit import lifts
 from ..kit.screens import page
 from ..kits.ostrell import H, KIT as OSTRELL, armour, bx, mc, on_quad, portal, sl, DOOR, oct_door, plate
 
@@ -65,7 +66,7 @@ def sign(m, s, at, yaw):
     m.text("paint_white", s, 0.13, np.asarray(at) + r @ np.array([0, -0.065, 0.026]), r, depth=0.003, track=0.1)
 
 
-def lift(p, z, CY, name, seconds, low, high):
+def lift(p, z, CY, name, seconds, low, high, floors):
     """Shaft and platform from y=0 to y=CY, open to -Z at both ends. Doors `low` and `high` stand 2.3 m before `z`."""
     m = Mesh()
     r, top = 1.8, CY + H + 0.6
@@ -110,12 +111,12 @@ def lift(p, z, CY, name, seconds, low, high):
         d.collide((0.08, 1.1, 3.1), (s * 1.6, 0.55, 0.1))
     bx(d, "belly", (0.5, 1.28, 0.12), (0, 0.64, 1.62), bevel=0.02)
     bx(d, "steel_dark", (0.4, 0.44, 0.02), (0, 1.0, 1.555), bevel=0.005)
-    page(d, "ostrell_lift", (0.32, 0.2), (0, 1.09, 1.5435), ry(180))
-    for x, c in ((0.08, "#4F7566"), (-0.08, "#9A3B2C")):  # up and stop
-        d.cyl("steel_satin", 0.034, 0.008, (x, 0.88, 1.546), rx(-90), seg=22)
-        d.cyl("plastic", 0.026, 0.016, (x, 0.88, 1.54), rx(-90), seg=22, bevel=0.004, color=c)
     d.collide((0.5, 1.28, 0.12), (0, 0.64, 1.62))
     p.moving(name, "lift", d, (0, 0, z), (0, CY, 0), seconds, radius=2.2)
+    lifts.stops(p, name, *floors)
+    lifts.panel(p, name, d, (0, 1.06, 1.535), 180)
+    for i, y in ((0, 0), (1, CY)):
+        lifts.call(p, name, i, (-1.42, y + 1.25, z - 2.63), 180, wall=True)
     door(p, low, (0, 0, z - 2.3))
     door(p, high, (0, CY, z - 2.3))
     p.light((0, 3.6, z), "#EEF2F4", 1.0, 6, far=40)

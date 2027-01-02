@@ -12,6 +12,7 @@ import numpy as np
 
 from ..kit.mesh import SANS, Mesh, _font, _layout, rx, ry, rz
 from ..kit.place import OUT, Place
+from ..kit import lifts
 from ..kit.stone import heap
 from ..kits.harrow import KIT, OLD, YEL, caged_lamp, flange, gauge, valve
 from ..kits.station import KIT as STATION
@@ -483,6 +484,12 @@ def lift(p):
     k.box("yellow", (2 * w, 0.1, 0.12), (0, 2.7, 0), bevel=0.01, color=YEL)
     k.collide((2 * w, 0.12, 2 * w), (0, -0.05, 0))
     p.moving("lift_mine", "lift", k, (x, LOW + 0.07, z), (0, -LOW - 0.02, 0), 9.0, radius=1.7)
+    lifts.stops(p, "lift_mine", "Great chamber", "Top level")
+    lifts.panel(p, "lift_mine", k, (-w + 0.12, 1.2, 0), 90)
+    for floor, y in ((0, LOW), (1, 0.05)):
+        lifts.call(p, "lift_mine", floor, (x - w - 0.5, y, z + w + 0.45), 0)
+    lifts.screen(p, "lift_back", (x - w, z - w - 0.12), (x + w, z - w - 0.12), LOW, -0.3, YEL)  # so that nobody steps off half way, or in under the car
+    lifts.screen(p, "lift_front", (x - w, z + w + 0.12), (x + w, z + w + 0.12), LOW + 2.3, -0.3, YEL)
     gate = Mesh()
     for y in (0.15, 0.6, 1.1):
         gate.box("yellow", (2 * w, 0.06, 0.05), (0, y, 0), bevel=0.006, color=YEL)

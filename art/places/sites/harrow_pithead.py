@@ -8,6 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, ry
 from ..kit import drift
+from ..kit import lifts
 from ..kit.stone import ground_stone, heap, spoil
 from ..kit.place import Place
 from ..kits.harrow import KIT, OLD, YEL, arrive, bake, beacon, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step as door_step
@@ -80,13 +81,21 @@ def headframe(p):
     cage.box("steel_dark", (3.3, 0.12, 3.3), (0, 2.75, 0))
     caged_lamp(cage, (0, 2.68, 0))
     p.moving("lift_cage", "lift", cage, (0, 0, 0), (0, U + 0.02, 0), 14.0, radius=2.8)
+    lifts.stops(p, "lift_cage", "Surface", "Workings")
+    lifts.panel(p, "lift_cage", cage, (-1.5, 1.2, 0.6), 90)
+    lifts.call(p, "lift_cage", 0, (-2.3, 0, 2.6), 0)
+    lifts.call(p, "lift_cage", 1, (-2.4, U, 2.4), 0)
+    lifts.gate(p, "door_lift_cage_low", (0, U, 2.0), 3.3, 0, YEL)
+    lifts.screen(p, "cage_front", (-1.7, 1.85), (1.7, 1.85), U + 2.3, U + 4.6, YEL)  # from the gate to the lining, and round the foot
+    for n, a, b in (("west", (-1.85, -1.85), (-1.85, 1.85)), ("east", (1.85, -1.85), (1.85, 1.85)), ("back", (-1.85, -1.85), (1.85, -1.85))):
+        lifts.screen(p, "cage_" + n, a, b, U, U + 2.4, YEL)
     gate = Mesh()
     for x in np.linspace(-1.6, 1.6, 9):
         gate.box("yellow", (0.05, 2.0, 0.05), (x, 1.1, 0), bevel=0, color=YEL)
     for y in (0.12, 1.1, 2.1):
         gate.box("yellow", (3.3, 0.08, 0.06), (0, y, 0), bevel=0, color=YEL)
     gate.collide((3.3, 2.1, 0.08), (0, 1.05, 0))
-    p.moving("door_cage_gate", "door", gate, (0, 0, 2.0), (0, 2.3, 0), 1.2, radius=2.4)
+    p.moving("door_lift_cage_top", "door", gate, (0, 0, 2.0), (0, 2.3, 0), 1.2, radius=2.4)
     hatch = Mesh()
     hatch.box("grating", (2.3, 0.05, 3.6), (0, 0.03, 0), bevel=0)
     hatch.box("yellow", (0.12, 0.08, 3.6), (0, 0.04, 0), color=YEL)

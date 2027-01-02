@@ -50,7 +50,8 @@ var is_built := false
 var residents: Residents  ## The people here, if it has any.
 var hull: ShipModel  ## The ship this place is made of, if it is one: a wreck that people walk about in.
 var _movers: Dictionary = {}
-var _early: Dictionary = {}  # points moved before they were built: name -> how far open
+var _early: Dictionary = {}  # points moved before they were built: name -> [how far open, where it is going, since when]
+var _buttons: Dictionary[String, LiftButtons] = {}  # by lift
 var _slice := 0  # when this frame's turn at building began
 var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
@@ -121,7 +122,11 @@ func build() -> void:
 			set_quality(quality.level("shadows"), quality.level("lighting"), quality.level("detail")))
 	is_built = true
 	for point: String in _early:
-		set_point(point, _early[point], 0.0)
+		if ":" in point:
+			set_point(point, _early[point][1])
+			continue
+		set_point(point, _early_open(point), 0.0)
+		set_point(point, _early[point][1])
 	_early.clear()
 	finished.emit()
 
@@ -312,8 +317,16 @@ func _is_clutter(longest: float, far: float) -> bool:
 ## Opens or shuts a door, or moves a lift: 0 is shut or down, 1 is open or up.
 ## Pass seconds < 0 to use the door's own time, 0 to snap.
 func set_point(point: String, open: float, seconds := -1.0) -> void:
+	if ":" in point:  # a button of a lift, as Place::button in Rust
+		var lift := point.get_slice(":", 0)
+		if not is_built:
+			_early[point] = [open, open, 0]
+		elif _buttons.has(lift):
+			_buttons[lift].called[int(point.get_slice(":", 1))] = open > 0.5
+			_buttons[lift].show_state()
+		return
 	if not is_built:
-		_early[point] = open
+		_early[point] = [open if seconds == 0.0 else _early_open(point), open, Time.get_ticks_msec()]
 	if _groups.has("on_" + point):  # what burns only while a switch is on
 		_groups["on_" + point].visible = open > 0.5
 	var m: Dictionary = _movers.get(point, {})
@@ -323,7 +336,44 @@ func set_point(point: String, open: float, seconds := -1.0) -> void:
 	m.seconds = m.spec.seconds if seconds < 0.0 else seconds
 	if m.seconds <= 0.0:
 		_pose(m, open)
+	if _buttons.has(point):
+		_buttons[point].show_state()
 	point_moved.emit(point, open)
+
+
+## What a place tells somebody who has just come: first how far a door or lift has got if it is on its way, then where it
+## is going. Anything else is there already.
+func learn_point(point: String, open: float) -> void:
+	var was := point_open(point) if is_built else _early_open(point)
+	var on_its_way := was > 0.0 and was < 1.0 and (open == 0.0 or open == 1.0)
+	set_point(point, open, -1.0 if on_its_way else 0.0)
+
+
+## How far something has got that started before it was built here. Doors count as there: nobody stands on them.
+func _early_open(point: String) -> float:
+	if not _early.has(point):
+		return 0.0
+	var e: Array = _early[point]
+	var seconds := 1.0
+	for p: Dictionary in points():
+		if p.name == point:
+			if p.kind != "lift" and (e[1] == 0.0 or e[1] == 1.0):
+				return e[1]
+			seconds = maxf(p.seconds, 0.01)
+	return move_toward(e[0], e[1], (Time.get_ticks_msec() - e[2]) / 1000.0 / seconds)
+
+
+## The buttons of a lift that has any, or null.
+func lift_buttons(lift: String) -> LiftButtons:
+	return _buttons.get(lift)
+
+
+## The lift behind a landing door, or "".
+func lift_behind(door: String) -> String:
+	for lift: String in _buttons:
+		if door in _movers[lift].landings:
+			return lift
+	return ""
 
 
 ## Moves doors and lifts on their way, as the server does (Doors::step in crates/tl-sim/src/place.rs): a lift waits
@@ -332,6 +382,8 @@ func _advance(delta: float) -> void:
 	for m: Dictionary in _movers.values():
 		if m.open != m.goal and not m.landings.any(func(d: String) -> bool: return _movers[d].open > 0.0):
 			_pose(m, move_toward(m.open, m.goal, delta / m.seconds))
+			if _buttons.has(m.spec.name):
+				_buttons[m.spec.name].show_state()
 
 
 func point_open(point: String) -> float:
@@ -564,6 +616,8 @@ func _take_movers() -> void:
 			_pose(m, 0.0)
 			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
 				_light_car(m.node)
+			if p.has("panels") and m.node != null:
+				_buttons[p.name] = LiftButtons.new(self, m)
 	_take_landings()
 
 

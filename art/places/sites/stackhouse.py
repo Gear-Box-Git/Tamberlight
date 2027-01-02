@@ -14,6 +14,7 @@ import numpy as np
 from ..kit.borrow import garment, gear
 from ..kit.mesh import align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
+from ..kit import lifts
 from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
@@ -358,17 +359,16 @@ def atrium(p):
     q.box("wall_panel_dark", (2.3, 0.01, 2.3), (0, 0.0, 0), bevel=0)
     for s in (-1, 1):
         q.box("yellow", (0.14, 0.012, 2.6), (s * 1.23, 0.0, 0), bevel=0)
-    q.box("steel_dark", (0.2, 0.012, 0.2), (1.0, 0.006, 1.05), bevel=0)
-    q.box("yellow", (0.09, 1.0, 0.09), (1.0, 0.5, 1.05), bevel=0.01)
-    tilt = ry(-90) @ rx(-35)
-    face = lambda a, b, d: np.array([0.99, 1.06, 1.05]) + tilt @ np.array([a, b, d])
-    q.box("steel_dark", (0.2, 0.26, 0.06), face(0, 0, 0), tilt, bevel=0.01)
-    for i, (c_, w_) in enumerate((("green", "UP"), ("black", "DOWN"), ("red", "STOP"))):
-        q.cyl("steel_bright", 0.026, 0.006, face(-0.045, 0.075 - 0.075 * i, 0.03), tilt @ rx(90), seg=20)
-        q.cyl(c_, 0.021, 0.016, face(-0.045, 0.075 - 0.075 * i, 0.03), tilt @ rx(90), seg=20)
-        q.text("paint_white", w_, 0.022, face(0.035, 0.065 - 0.075 * i, 0.03), tilt, 0.0008)
+    q.box("steel_dark", (0.2, 0.012, 0.2), (1.1, 0.006, 0), bevel=0)
+    q.box("yellow", (0.09, 1.36, 0.06), (1.12, 0.68, 0), bevel=0.01)
+    q.collide((0.2, 1.4, 0.34), (1.12, 0.7, 0))
     q.collide((2.6, 0.14, 2.6), (0, -0.07, 0))
     p.moving("lift_stack", "lift", q, (lx, 0.012, lz), (0, (WALK - 1) * L - 0.012, 0), 7.0, radius=2.6, use_at=(lx - 0.6, 0, lz))
+    lifts.stops(p, "lift_stack", "Street", "Roof walk")
+    lifts.panel(p, "lift_stack", q, (1.07, 1.2, 0), -90)
+    lifts.call(p, "lift_stack", 0, (lx - w - 0.45, 0, lz - 1.25), -90)
+    lifts.call(p, "lift_stack", 1, (-9.5, (WALK - 1) * L, lz - 1.25), -90)
+    lifts.screen(p, "lift_front", (lx - w + 0.03, lz - w), (lx - w + 0.03, lz + w), 2.25, (WALK - 1) * L - 0.15)
     gate = KIT.pieces["sk_gate"]
     p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.125, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(lx - w - 0.7, 0, lz))

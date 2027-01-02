@@ -25,6 +25,10 @@ const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
 const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
+## Along the floor to a lift's buttons, which hang this high. As BUTTON_REACH in crates/tl-sim/src/place.rs.
+const LIFT_REACH := 1.6
+const LIFT_BUTTONS := 1.2
+const LIFT_LOCKED := {"NotAllowed": "This lift is locked, and it will not take you there."}
 ## Drawers are close together, so it is the one looked straight at, from the eyes.
 const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
@@ -223,11 +227,16 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	for id: int in entities.places.keys() + entities.bases.keys():
 		var place: Node3D = entities.places.get(id, entities.bases.get(id))
 		for p: Dictionary in place.points():
+			if p.has("panels"):
+				_lift_buttons(out, id, p, place)
+				continue
 			var words := _point_words(p, place)
 			if words == "":
 				continue
 			var at: Array = p["at"]
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words, "later": LATER if words.begins_with("Shut") else 0.0}
+			if p["kind"] == "lift" and not p["name"].begins_with("ride_"): # its controls go with it
+				t["at"] += place.global_basis * (Place._v(p["travel"]) * place.point_open(p["name"]))
 			if words in ["Open the door", "Open the gate"] and p.get("moves", false):
 				var leaf: Array = p["origin"]
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
@@ -335,11 +344,39 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 
 
 ## Empty for things that do nothing yet, such as benches: offering them would only be refused.
+## The buttons in a lift's car and at its landings. In the car it is the one for the other floor.
+func _lift_buttons(out: Array, id: int, p: Dictionary, place: Place) -> void:
+	var lift := place.lift_buttons(p["name"])
+	if lift == null: # not built yet
+		return
+	var car := Place._v(p["travel"]) * place.point_open(p["name"])
+	for panel: Dictionary in p["panels"]:
+		var floor_at := int(panel["buttons"][0])
+		var words := _call_words(lift, floor_at)
+		if panel["buttons"].size() > 1:
+			floor_at = 1 - int(lift.lift.goal)
+			words = "You go to “%s” next" % p["stops"][floor_at] if lift.is_called(floor_at) else "Press “%s”" % p["stops"][floor_at]
+		if words == "":
+			continue
+		var at := Place._v(panel["at"]) + (car if panel["rides"] else Vector3.ZERO) + Vector3.DOWN * LIFT_BUTTONS
+		out.append({"at": place.global_transform * at, "reach": LIFT_REACH, "text": words, "action": _interact(id, "%s:%d" % [p["name"], floor_at]), "why": LIFT_LOCKED})
+
+
+func _call_words(lift: LiftButtons, floor_at: int) -> String:
+	if lift.stands_at() == floor_at:
+		return ""
+	return "The lift is on its way" if lift.is_called(floor_at) else "Call the lift"
+
+
 func _point_words(p: Dictionary, place: Node3D) -> String:
 	# What an old power box or generator drives stays on, and the doors it opens stay open: crates/tl-server/src/old_power.rs.
 	if p.get("moves", false) and _is_old(p["name"]) and place.point_open(p["name"]) > 0.5:
 		return ""
 	match p["kind"]:
+		"door" when p["name"].begins_with("door_lift") and place is Place and place.lift_behind(p["name"]) != "" and place.point_open(p["name"]) < 0.5:
+			var lift: LiftButtons = place.lift_buttons(place.lift_behind(p["name"]))
+			var words := _call_words(lift, lift.floor_of(Place._v(p["at"])))
+			return words if words != "" else "Open the door"
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
 		"bay" when p.get("moves", false):

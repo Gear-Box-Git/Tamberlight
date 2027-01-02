@@ -41,7 +41,7 @@ def build():
     room(p, -6, 6, -10.4, 1.6, Y, doors=(("w", 2), ("e", 2)),
          special={**{("n", i): "ob_wall_window" for i in range(3)}, **{(s, i): "ob_wall_window" for s in "we" for i in (0, 1)}, ("s", 1): None})
     p.put("ob_bulkhead_door", (0, Y, 1.6), 180)
-    lift(p, 4.2, Y, "lift_watch", 12.0, "door_lift_low", "door_lift_high")
+    lift(p, 4.2, Y, "lift_watch", 12.0, "door_lift_low", "door_lift_high", ("Ground", "Watch room"))
     for s in ("w", "e"):
         outer_door(p, m, f"door_balcony_{s}", s, -6 if s == "w" else 6, -0.4, Y)
     holes = [("n", 0, 5.9, 1.3, 3.1)] + [(s, -6.4, 3.9, 1.3, 3.1) for s in "we"] + [(s, -0.4, *DOOR_HOLE) for s in "we"]

@@ -117,7 +117,7 @@ def build():
         for a, b in (((3.1, -3.74), (1.72, -3.74)), ((1.72, -3.78), (0.8, -0.8))):  # round the basket, not through it
             m.beam("steel_dark", (CX + a[0], y, CZ + a[1]), (CX + b[0], y, CZ + b[1]), 0.08)
     p.own_mesh("crane_platform", m)
-    pl.hoist(p, "lift_crane", (CX + 3.1, 0, CZ - 2.5), LOOK, -90, 14.0)
+    pl.hoist(p, "lift_crane", (CX + 3.1, 0, CZ - 2.5), LOOK, -90, 14.0, floors=("Yard", "Lookout"), call=(-0.95, 1.55))
     pl.climb(p, "ladder_crane", (CX, 0, CZ - 4.7), LOOK)
     p.points[-1]["travel"] = (0, LOOK, 2.2)
 

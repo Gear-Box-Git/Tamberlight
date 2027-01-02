@@ -76,7 +76,30 @@ pub struct Point {
     pub turn: f64,
     /// Time to open fully.
     pub seconds: f64,
+    /// A lift's floors, lowest `open` first, in the words on its buttons.
+    #[serde(default)]
+    pub stops: Vec<String>,
+    /// Where a lift's buttons are.
+    #[serde(default)]
+    pub panels: Vec<Panel>,
 }
+
+/// Buttons of a lift: on a wall of the car, or at one of its landings.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Panel {
+    /// The middle of it, while the lift is at 0.
+    #[serde(deserialize_with = "vec3")]
+    pub at: DVec3,
+    /// The way it faces, degrees about +Y from +Z.
+    pub yaw: f64,
+    /// Goes up and down with the car.
+    pub rides: bool,
+    /// The floor each button is for, from the lowest, by place in `stops`.
+    pub buttons: Vec<u8>,
+}
+
+/// From somebody's feet to a lift's buttons, measured along the floor, metres.
+pub const BUTTON_REACH: f64 = 1.6;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Spawn {
@@ -215,6 +238,12 @@ impl Place {
         let far = |(l, floor): &(&Point, f64)| (l.origin + l.travel * *floor).distance_squared(door.at);
         floors.min_by(|a, b| far(a).total_cmp(&far(b)))
     }
+    /// The lift a button belongs to, and the floor it is for. Button 1 of `lift_a` is called `lift_a:1`.
+    pub fn button(&self, name: &str) -> Option<(&Point, u8)> {
+        let (lift, floor) = name.split_once(':')?;
+        let (lift, floor) = (self.point(lift).filter(|p| p.kind == "lift" && p.moves())?, floor.parse().ok()?);
+        (floor <= 1).then_some((lift, floor))
+    }
     pub fn spawn(&self, name: &str) -> Option<&Spawn> {
         self.spawns.iter().find(|s| s.name == name)
     }
@@ -231,7 +260,28 @@ impl Place {
 
 /// The doors and lifts of one place, as they stand now. Server and client each keep one.
 #[derive(Clone, Debug, Default)]
-pub struct Doors(std::collections::BTreeMap<String, Door>);
+pub struct Doors(std::collections::BTreeMap<String, Door>, Vec<Call>);
+
+/// Somebody pressed a button of a lift, which stays lit until the lift is there.
+#[derive(Clone, Debug)]
+struct Call {
+    lift: String,
+    floor: u8,
+    /// How long the lift still waits before it leaves for it, seconds.
+    wait: f64,
+    tries: u32,
+}
+
+impl Call {
+    fn name(&self) -> String {
+        format!("{}:{}", self.lift, self.floor)
+    }
+}
+
+/// A lift stands open this long before it leaves for the next floor somebody has called it to, seconds.
+const LINGERS: f64 = 5.0;
+/// After so many starts with somebody in the doorway, or under the car, the button goes out.
+const TRIES: u32 = 6;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Door {
@@ -244,7 +294,11 @@ impl Doors {
     pub fn open(&self, point: &str) -> f64 {
         self.0.get(point).map_or(0.0, |d| d.open)
     }
+    /// Where it is going, 0 or 1. For a button of a lift, whether it is lit.
     pub fn heading(&self, point: &str) -> f64 {
+        if point.contains(':') {
+            return f64::from(u8::from(self.1.iter().any(|c| c.name() == point)));
+        }
         self.0.get(point).map_or(0.0, |d| d.heading)
     }
     fn turn(&mut self, place: &Place, p: &Point, heading: f64, told: &mut Vec<String>) {
@@ -263,12 +317,57 @@ impl Doors {
         let Some(p) = place.point(name).filter(|p| p.moves()) else { return told };
         match place.landing(p) {
             Some((lift, floor)) if (self.open(&lift.name), self.heading(&lift.name)) != (floor, floor) => {
-                self.start_lift(place, lift, floor, &mut told);
+                return self.press(place, lift, floor as u8);
             }
-            _ if p.kind == "lift" => self.start_lift(place, p, 1.0 - self.heading(name), &mut told),
+            _ if p.kind == "lift" => {
+                self.1.retain(|c| c.lift != p.name);
+                self.start_lift(place, p, 1.0 - self.heading(name), &mut told);
+            }
             _ => self.turn(place, p, 1.0 - self.heading(name), &mut told),
         }
         told
+    }
+    /// Someone presses a button of a lift. One that is there opens its door. One that stands elsewhere comes at
+    /// once, and one on its way with other people first takes them where they are going.
+    pub fn press(&mut self, place: &Place, lift: &Point, floor: u8) -> Vec<String> {
+        let mut told = Vec::new();
+        let (to, d) = (f64::from(floor), self.0.get(&lift.name).copied().unwrap_or_default());
+        if (d.open, d.heading) == (to, to) {
+            for door in place.points.iter().filter(|q| place.landing(q).is_some_and(|(l, f)| l.name == lift.name && f == to)) {
+                self.turn(place, door, 1.0, &mut told);
+            }
+        } else if !self.1.iter().any(|c| c.lift == lift.name && c.floor == floor) {
+            let call = Call { lift: lift.name.clone(), floor, wait: LINGERS, tries: 1 };
+            if d.open == d.heading && !self.1.iter().any(|c| c.lift == lift.name) {
+                self.start_lift(place, lift, to, &mut told);
+            }
+            told.push(call.name());
+            self.1.push(call);
+        }
+        told
+    }
+    /// Lifts that somebody waits for leave, and the buttons of those that have come go out.
+    fn answer_calls(&mut self, place: &Place, dt: f64, told: &mut Vec<String>) {
+        for mut c in std::mem::take(&mut self.1) {
+            let d = self.0.get(&c.lift).copied().unwrap_or_default();
+            let Some(lift) = place.point(&c.lift) else { continue };
+            let there = (d.open, d.heading) == (f64::from(c.floor), f64::from(c.floor));
+            if there || c.tries > TRIES {
+                told.push(c.name());
+                continue;
+            }
+            // It stands at the other floor.
+            if d.open == d.heading {
+                c.wait -= dt;
+                if c.wait <= 0.0 {
+                    (c.wait, c.tries) = (LINGERS, c.tries + 1);
+                    if c.tries <= TRIES {
+                        self.start_lift(place, lift, f64::from(c.floor), told);
+                    }
+                }
+            }
+            self.1.push(c);
+        }
     }
     /// Opens or shuts a door, whichever way it was going.
     pub fn set(&mut self, place: &Place, name: &str, open: bool) -> Vec<String> {
@@ -285,6 +384,14 @@ impl Doors {
             d.open = d.heading;
         }
     }
+    /// As `put`, but part of the way.
+    pub fn put_part(&mut self, place: &Place, name: &str, open: f64) {
+        if let Some(p) = place.point(name).filter(|p| p.moves()) {
+            for leaf in place.leaves(p) {
+                self.0.entry(leaf.name.clone()).or_default().open = open.clamp(0.0, 1.0);
+            }
+        }
+    }
     /// The lift itself waits in `step` until its landing doors have shut.
     fn start_lift(&mut self, place: &Place, lift: &Point, floor: f64, told: &mut Vec<String>) {
         self.turn(place, lift, floor, told);
@@ -297,17 +404,39 @@ impl Doors {
         self.0.retain(|name, _| place.point(name).is_some());
     }
     pub fn at_rest(&self) -> bool {
-        self.0.values().all(|d| d.open == d.heading)
+        self.1.is_empty() && self.0.values().all(|d| d.open == d.heading)
     }
     /// Every door that is open or on its way, and where it is heading.
     pub fn not_shut(&self) -> impl Iterator<Item = (&str, f64)> + '_ {
         self.0.iter().filter(|(_, d)| d.open > 0.0 || d.heading > 0.0).map(|(n, d)| (n.as_str(), d.heading))
+    }
+    /// What somebody who has just come has to hear, in order: where each door and lift that is not shut is heading,
+    /// and before that how far it has come if it is on its way. Then the buttons that are lit.
+    pub fn news(&self) -> Vec<(String, f64)> {
+        let ajar = self.0.iter().filter(|(_, d)| d.open > 0.0 || d.heading > 0.0);
+        let parts = ajar.flat_map(|(n, d)| {
+            let part = (d.open != d.heading).then_some((n.clone(), d.open.clamp(0.001, 0.999)));
+            part.into_iter().chain([(n.clone(), d.heading)])
+        });
+        parts.chain(self.1.iter().map(|c| (c.name(), 1.0))).collect()
+    }
+    /// Takes one of those in, for somebody who has just come.
+    pub fn learn(&mut self, place: &Place, name: &str, open: f64) {
+        let part = |x: f64| x > 0.0 && x < 1.0;
+        if part(open) {
+            self.put_part(place, name, open);
+        } else if part(self.open(name)) {
+            self.set(place, name, open > 0.5);
+        } else {
+            self.put(place, name, open > 0.5);
+        }
     }
     /// One tick. `blocked` says whether something is in the way of a box's next position. Then a
     /// door opens again, and a lift coming down goes back up. Returns whatever has a new heading,
     /// so that everyone can be told.
     pub fn step(&mut self, place: &Place, dt: f64, blocked: impl Fn(&Block) -> bool) -> Vec<String> {
         let mut told = Vec::new();
+        self.answer_calls(place, dt, &mut told);
         let moving: Vec<&Point> = self.0.iter().filter(|(_, d)| d.open != d.heading).filter_map(|(n, _)| place.point(n)).collect();
         for p in moving {
             let d = self.0[&p.name];
@@ -437,7 +566,7 @@ mod tests {
         let place = Place::from_ron(LIFT).unwrap();
         let mut doors = Doors::default();
         // From above: the lift comes, then the door opens.
-        assert_eq!(doors.use_point(&place, "door_lift_high"), ["lift_a"]);
+        assert_eq!(doors.use_point(&place, "door_lift_high"), ["lift_a", "lift_a:1"]);
         run(&mut doors, &place, 100, |_| false);
         assert_eq!((doors.open("lift_a"), doors.open("door_lift_high"), doors.open("door_lift_low")), (1.0, 1.0, 0.0));
         // Sent down with someone in the doorway: the door opens again and the lift stays.
@@ -459,6 +588,54 @@ mod tests {
             }
             run(&mut doors, &place, 1, |_| i % 11 == 0);
         }
+    }
+
+    #[test]
+    fn a_lift_answers_every_button_in_turn() {
+        let place = Place::from_ron(LIFT).unwrap();
+        let mut doors = Doors::default();
+        let (lift, floor) = place.button("lift_a:1").unwrap();
+        assert!(floor == 1 && ["lift_a", "lift_a:2", "door_lift_low:0", "lift_b:0"].iter().all(|n| place.button(n).is_none()));
+        // At its own floor it only opens up.
+        assert_eq!(doors.press(&place, lift, 0), ["door_lift_low"]);
+        run(&mut doors, &place, 40, |_| false);
+        assert_eq!(doors.press(&place, lift, 1), ["lift_a", "door_lift_low", "lift_a:1"]);
+        assert!(doors.press(&place, lift, 1).is_empty(), "twice is no more than once");
+        run(&mut doors, &place, 50, |_| false);
+        assert!(doors.open("lift_a") > 0.0 && doors.open("lift_a") < 1.0);
+        // Called back from below while somebody rides up: they get there first.
+        assert_eq!(doors.use_point(&place, "door_lift_low"), ["lift_a:0"]);
+        run(&mut doors, &place, 80, |_| false);
+        assert_eq!((doors.open("lift_a"), doors.heading("lift_a:1"), doors.heading("lift_a:0")), (1.0, 0.0, 1.0));
+        assert!(!doors.at_rest());
+        run(&mut doors, &place, 300, |_| false);
+        assert_eq!((doors.open("lift_a"), doors.open("door_lift_low"), doors.heading("lift_a:0")), (0.0, 1.0, 0.0));
+        assert!(doors.at_rest());
+        // Somebody in the doorway holds it up, and it leaves when they have gone.
+        doors.press(&place, lift, 1);
+        run(&mut doors, &place, 100, |b| b.point.as_deref() == Some("door_lift_low"));
+        assert_eq!(doors.open("lift_a"), 0.0);
+        run(&mut doors, &place, 400, |_| false);
+        assert_eq!(doors.open("lift_a"), 1.0);
+        doors.press(&place, lift, 0);
+        run(&mut doors, &place, 3000, |b| b.point.as_deref() == Some("door_lift_high"));
+        assert!(doors.at_rest() && doors.heading("lift_a:0") == 0.0, "it gives up in the end");
+    }
+
+    #[test]
+    fn whoever_comes_part_way_finds_the_lift_part_way() {
+        let place = Place::from_ron(LIFT).unwrap();
+        let (mut doors, mut late) = (Doors::default(), Doors::default());
+        doors.use_point(&place, "door_lift_high");
+        run(&mut doors, &place, 30, |_| false);
+        for (name, open) in doors.news() {
+            late.learn(&place, &name, open);
+        }
+        assert!((doors.open("lift_a") - 0.5).abs() < 0.1 && (late.open("lift_a"), late.heading("lift_a")) == (doors.open("lift_a"), 1.0));
+        run(&mut doors, &place, 200, |_| false);
+        let mut late = Doors::default();
+        doors.news().iter().for_each(|(name, open)| late.learn(&place, name, *open));
+        assert_eq!((late.open("lift_a"), late.open("door_lift_high")), (1.0, 1.0));
     }
 
     #[test]

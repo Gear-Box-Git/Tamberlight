@@ -15,6 +15,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
+from ..kit import lifts
 from ..kits import patchwork as pw, patchwork_land as pl
 from ..kits import props_patchwork as sv
 from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room, sign
@@ -430,7 +431,14 @@ def hold(p):
     for s in (-1, 1):
         q.box("yellow", (0.12, 0.02, 3.9), (s * 1.88, 0.025, 0), bevel=0)
         q.box("yellow", (3.9, 0.02, 0.12), (0, 0.025, s * 1.88), bevel=0)
+    for s in (-1, 1):  # rails that ride with it, or it is a fall into the hold from half way
+        pl.rail(q, (s * 1.86, 0.02, -1.88), (s * 1.86, 0.02, 1.88))
     p.moving("lift_hold", "lift", q, (0, y, 10), (0, -y, 0), 7.0, radius=3.0, use_at=(-2.6, 0, 12.6))
+    lifts.stops(p, "lift_hold", "Hold", "Hall")
+    lifts.panel(p, "lift_hold", q, (-1.79, 1.02, 0), 90)
+    lifts.call(p, "lift_hold", 0, (-2.6, y, 7.5), 180)
+    lifts.call(p, "lift_hold", 1, (-2.5, 0, 12.5), 0)
+    lifts.screen(p, "hold_screen", (-2.05, 8.02), (2.05, 8.02), y + 2.2, y + 3.95)
     # down here: rails, and a gate that rises in its posts when the lift stands behind it
     g = Mesh()
     for s in (-1, 1):

@@ -122,6 +122,8 @@ func _run() -> void:
 	all.places.erase(6)
 	ruin.queue_free()
 
+	await _lift_buttons(all, hands, me, use)
+
 	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
 	var number := 20
 	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:
@@ -960,3 +962,64 @@ func _lying_view() -> void:
 	expect(absf(go.call()) < 0.05, true)
 	rig.queue_free()
 	camera.queue_free()
+
+
+## The mine's lift was offered only from where it starts, 15 m down, so whoever had gone up could not go back. Every lift has
+## to be offered from inside it and from its landings, wherever it stands, and to show where that is.
+func _lift_buttons(all: Node3D, hands: Hands, me: Dictionary, use: Callable) -> void:
+	var z := 12000
+	for name: String in ["hale_prison", "stackhouse", "picked_clean", "ostrell_bastion"]:
+		var p := Place.new()
+		p.place = name
+		z += 500
+		p.position = Vector3(0, 0, z)
+		p.rotation.y = 0.7
+		all.add_child(p)
+		all.places[7] = p
+		for i in 900:
+			if p.is_built: break
+			await process_frame
+		var spec: Dictionary = p.points().filter(func(q: Dictionary) -> bool: return q["kind"] == "lift" and q.has("panels"))[0]
+		var lift: String = spec["name"]
+		var travel := Place._v(spec["travel"])
+		var before := func(panel: Dictionary, open: float) -> Array: # feet and eyes of somebody half a metre from it
+			var out := Basis(Vector3.UP, deg_to_rad(panel["yaw"])).z
+			var at := Place._v(panel["at"]) + (travel * open if panel["rides"] else Vector3.ZERO)
+			var feet := at + out * 0.5
+			feet.y = Place._v(spec["origin"]).y + travel.y * (open if panel["rides"] else float(panel["buttons"][0]))
+			return [p.to_global(feet), p.to_global(at)]
+		var car: Dictionary = spec["panels"].filter(func(q: Dictionary) -> bool: return q["rides"])[0]
+		var calls: Array = spec["panels"].filter(func(q: Dictionary) -> bool: return not q["rides"])
+		for open: int in [0, 1]:
+			p.set_point(lift, open, 0.0)
+			var seen: Array = before.call(car, open)
+			expect([name, open, offer(hands, me, -1, seen[0], seen[1])], [name, open, ["Press “%s”" % spec["stops"][1 - open]]])
+			expect(hands.press(me, -1, use), {"type": "Interact", "target": 7, "point": "%s:%d" % [lift, 1 - open]})
+			expect([name, p.lift_buttons(lift).words()], [name, String(spec["stops"][open]).to_upper()])
+			var far: Dictionary = calls.filter(func(q: Dictionary) -> bool: return int(q["buttons"][0]) == 1 - open)[0]
+			seen = before.call(far, open)
+			expect([name, open, offer(hands, me, -1, seen[0], seen[1])], [name, open, ["Call the lift"]])
+			expect(hands.press(me, -1, use), {"type": "Interact", "target": 7, "point": "%s:%d" % [lift, 1 - open]})
+			p.set_point("%s:%d" % [lift, 1 - open], 1.0)
+			expect([name, open, offer(hands, me, -1, seen[0], seen[1])], [name, open, ["The lift is on its way"]])
+			p.set_point("%s:%d" % [lift, 1 - open], 0.0)
+		# Somebody who comes while it moves sees it part of the way, and it goes on from there.
+		p.learn_point(lift, 0.4)
+		p.learn_point(lift, 1.0)
+		p._advance(0.1)
+		expect([name, snappedf(p.point_open(lift), 0.001)], [name, snappedf(0.4 + 0.1 / spec["seconds"], 0.001)])
+		expect([name, p.lift_buttons(lift).words()], [name, "GOING UP" if travel.y > 0.0 else "GOING DOWN"])
+		all.places.erase(7)
+		p.queue_free()
+	# The same, told before the place is built.
+	var late := Place.new()
+	late.place = "stackhouse"
+	late.learn_point("lift_stack", 0.4)
+	late.learn_point("lift_stack", 1.0)
+	late.learn_point("lift_stack:1", 1.0)
+	all.add_child(late)
+	for i in 900:
+		if late.is_built: break
+		await process_frame
+	expect([late.point_open("lift_stack") > 0.39, late.point_open("lift_stack") < 1.0, late.lift_buttons("lift_stack").called], [true, true, {1: true}])
+	late.queue_free()
