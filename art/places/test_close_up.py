@@ -14,7 +14,7 @@ from scipy.spatial.transform import Rotation
 from . import faults
 from .kit.mesh import Mesh, ry
 from .kit.place import OUT
-from .kits import burrow, ostrell, patchwork, reefwright, stackhouse, station
+from .kits import burrow, hangar, ostrell, patchwork, props_patchwork, props_stackhouse, reefwright, stackhouse, station
 from .ostrell import common
 from .stackhouse import ground
 
@@ -88,12 +88,39 @@ class CloseUp(unittest.TestCase):
                 self.assertTrue(between(turned, x + 0.003, 1.63, -6.2, -5.4), (kind, x))
                 self.assertTrue(between(turned, x + 0.003, 1.63, 5.4, 6.2), (kind, x))
 
+    def test_bolts_are_bolts_in_every_kit(self):
+        for kind in (Mesh, props_patchwork.Lean, props_stackhouse.Mesh):
+            m = kind()
+            m.cyl("steel", 0.02, 0.007, seg=6)
+            pos = np.vstack([q[0] for q in m.parts["steel"]])
+            self.assertGreater(pos[:, 1].max(), 0.012, f"{kind}: a flat hexagon")
+            self.assertGreater(np.hypot(pos[:, 0], pos[:, 2]).max(), 0.027, f"{kind}: no washer")
+            top = pos[pos[:, 1] > pos[:, 1].max() - 1e-4]
+            self.assertLess(np.hypot(top[:, 0], top[:, 2]).max(), 0.018, f"{kind}: no sloped edge")
+
+    def test_rivets_stay_clear_of_what_hangs_on_a_hangar_panel(self):
+        for n, (x0, x1, y0, y1) in {"vent": (-0.78, 0.78, 0.14, 1.06), "service": (-1.0, -0.2, -0.65, 1.5)}.items():
+            pos = np.vstack([q[0] for parts in hangar.KIT.pieces[f"hg_panel_{n}_rivets"].parts.values() for q in parts])
+            self.assertFalse(((pos[:, 0] > x0) & (pos[:, 0] < x1) & (pos[:, 1] > y0) & (pos[:, 1] < y1)).any(), n)
+
     def test_shared_pieces_do_not_flicker(self):
         m = Mesh().box("steel", (1, 1, 1)).box("rust", (0.5, 1, 0.5))
         self.assertAlmostEqual(sharing(m)["rust", "steel"], 0.5, delta=0.1)   # top and bottom
         for name, piece in (("bulkhead", burrow.KIT.pieces["bw_bulkhead"]), ("stairs", station.KIT.pieces["st_stair_4"]),
                             ("mess table", ostrell.KIT.pieces["ob_p_table"]), ("scanner", ostrell.KIT.pieces["ob_p_scan_gate"])):
             self.assertEqual(sharing(piece), {}, name)
+
+    def test_steel_corners_stand_proud_of_a_crates_lid(self):
+        for color in ("green", "orange", "white", "teal"):
+            tops = defaultdict(float)
+            for p, n, _, c, i in station.KIT.pieces[f"pr_crate_{color}"].parts["plastic"]:
+                up = n[i].mean(1)[:, 1] > 0.99
+                t = p[i][up]
+                area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+                for y, k, a in zip(t[..., 1].mean(1), c[i][up].mean(1), area):
+                    tops[(round(float(y), 3), tuple(np.round(k, 1).tolist()))] += a
+            high = [(y, k) for (y, k), a in tops.items() if a > 0.01 and y > 1.2]
+            self.assertEqual([1 for y, k in high for z, q in high if k < q and abs(y - z) < 0.0015], [], color)
 
     def test_patchwork_door_leaves_do_not_flicker(self):
         for donor in patchwork.DOORS:

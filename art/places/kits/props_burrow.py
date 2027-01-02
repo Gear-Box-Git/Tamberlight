@@ -124,6 +124,7 @@ def _spare(cls):
         n = _sides(r, seg)
         return sphere(self, mat, r, at, n, min(rings, max(4, n // 3 + 1)) if THRIFT["tol"] else rings, squash, color, half)
 
+    @mesh_module.noted
     def text_(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=mesh_module.SANS, align="c", color=1.0, track=0.0):
         if not THRIFT["text"] or size > 0.12:
             return text(self, mat, s, size, at, rot, depth, font, align, color, track)

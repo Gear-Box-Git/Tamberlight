@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
+from ..kit.mesh import Mesh, rx, ry, rz, smooth_path, text_width
 from ..kit.place import Place
 from . import concourse
 from . import hullwork as hw
@@ -533,11 +533,15 @@ def outside(p, s):
     hw.vents(low, (0, 1.8, Z + 3.5), ry(0), 1.6, 1.0)
     # the numbers
     size = 3.0 if X < 20 else 4.5
+    wide = text_width("BAY 22", size * 0.75) / 2 + 0.3 * size
+    for x, e in ((0, -1), (W * 0.5, 1)):  # boards across the ribs, or the letters hang in the air between them
+        zf = e * (Z + 0.8)
+        m.slab("steel_dark", x - wide, x + wide, H * 0.55 - 0.3 * size, H * 0.55 + 1.05 * size, *sorted((zf + e * 0.34, zf + e * 0.435)), bevel=0.02)
     numbered(p, "paint_white", "BAY {}", size * 0.75, (0, H * 0.55, -Z - 1.24), ry(180), out=True, color=0.95)
     numbered(p, "paint_white", "BAY {}", size * 0.75, (W * 0.5, H * 0.55, Z + 1.24), out=True, color=0.95)   # beside the headframe
     for sx in (-1, 1):
         j = len(mids) // 2
-        numbered(p, "paint_white", "{}", size * 0.8, (sx * (W + 0.12), H * 0.52, mids[j]), ry(90 * sx), out=True, color=0.95)
+        numbered(p, "paint_white", "{}", size * 0.8, (sx * (W + 0.095), H * 0.52, mids[j]), ry(90 * sx), out=True, color=0.95)
     for (x, z) in ((-W, -Z), (W, -Z), (-W, Z), (W, Z)):     # drifts of dust outside the corners
         m.sphere("dust", 1.1, (x, -0.05, z), seg=10, rings=3, squash=0.2, half=True, color=0.65)
     m.merge(low, col=False)

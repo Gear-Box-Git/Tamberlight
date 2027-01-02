@@ -453,7 +453,7 @@ def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0
     b.box("black", (0.008, 0.026, 0.003), (dx + 0.4, 1.0, -0.061), bevel=0)
     b.box("gold_foil", (0.26, 0.06, 0.01), (dx, 0.86, -0.066), bevel=0.003)
     b.box("black", (0.21, 0.014, 0.004), (dx, 0.86, -0.06), bevel=0)
-    b.text("gold_foil", str(2 + seed % 37), 0.09, (dx, 1.6, -0.07), depth=0.006, font=SERIF)
+    b.text("gold_foil", str(2 + seed % 37), 0.085, (dx, 1.532, -0.096), depth=0.006, font=SERIF)
     b.box("concrete", (1.4, 0.16, 0.4), (dx, 0.08, 0.2), bevel=0.02, color=0.55)
     meter(b, (dx + 0.95, 1.45, 0))
     returns(b, mat, w, h, c)

@@ -269,7 +269,7 @@ def cabinet(m, w=1.4, h=2.0, d=0.6, label="", mat="hull_white"):
         m.box("steel", (0.05, 0.14, 0.04), (w * 0.34, y, d + 0.11), bevel=0.01)
     m.tube("rubber", [(-w * 0.2, h / 2 - 0.02, d * 0.5), (-w * 0.2, h / 2 + 0.2, d * 0.5), (-w * 0.24, h / 2 + 0.35, d * 0.3), (-w * 0.25, h / 2 + 0.4, -0.02)], 0.05, 7)
     if label:
-        m.text("black", label, 0.13, (0, h * 0.18, d + 0.09), depth=0.001)
+        m.text("black", label, 0.12, (0, h * 0.16, d + 0.09), depth=0.001)
 
 
 @put

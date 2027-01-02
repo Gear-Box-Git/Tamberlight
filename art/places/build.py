@@ -4,6 +4,7 @@
     python -m art.places.build vantry       one kit or place, by module name
 """
 import importlib
+import inspect
 import json
 import pkgutil
 import sys
@@ -28,7 +29,7 @@ def main(names):
             m = importlib.import_module(f"{pkg.__name__}.{info.name}")
             if pkg is kits and not hasattr(m, "KIT"):
                 continue  # shared shapes, not a kit
-            if pkg is sites and not hasattr(m, "build"):
+            if pkg is sites and (not hasattr(m, "build") or inspect.signature(m.build).parameters):
                 continue  # part of another site
             if pkg is kits:
                 m.KIT.save()

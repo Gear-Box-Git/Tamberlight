@@ -86,11 +86,10 @@ def front(m):
 def wall(m, sign, under):
     """A timber back for the things that stand in the two outer bays, with its name along the top."""
     y1 = GY + TOP
-    m.slab("timber_pale", BACK, BACK + 0.06, GY, y1, -2.97, 2.97, bevel=0)
-    m.slab("steel_clean", BACK - 0.012, BACK, GY, GY + 0.12, -2.97, 2.97, bevel=0)
-    m.slab("timber", BACK - 0.34, BACK + 0.06, y1, y1 + 0.05, -2.97, 2.97, bevel=0.006)
-    m.slab("timber", BACK - 0.34, BACK - 0.3, y1 - 0.2, y1, -2.97, 2.97, bevel=0)
-    m.slab("lamp_warm", BACK - 0.28, BACK - 0.24, y1 - 0.03, y1 - 0.005, -2.8, 2.8, bevel=0, color=0.5)
+    for mat, x0, x1, a, b, half, k in (("timber_pale", BACK, BACK + 0.06, GY, y1, 2.97, {}), ("steel_clean", BACK - 0.012, BACK, GY, GY + 0.12, 2.97, {}),
+                                       ("timber", BACK - 0.34, BACK + 0.06, y1, y1 + 0.05, 2.97, {}), ("timber", BACK - 0.34, BACK - 0.3, y1 - 0.2, y1, 2.97, {}),
+                                       ("lamp_warm", BACK - 0.28, BACK - 0.24, y1 - 0.03, y1 - 0.005, 2.8, {"color": 0.5})):
+        cc.along(m, mat, (x1 - x0, b - a, 2 * half), ((x0 + x1) / 2, (a + b) / 2, 0), **k)  # in lengths, or the name hangs below its board: the floor curves
     m.text("sign_ink", sign, 0.12, (BACK - 0.3415, y1 - 0.16, 0), OUT, 0.0, track=0.02)
     for z in (-1.48, 1.48):
         m.collide((0.3, TOP, 2.96), (BACK + 0.15, GY + TOP / 2, z))

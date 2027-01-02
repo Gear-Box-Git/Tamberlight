@@ -14,7 +14,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
 | `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in, and each inner door from both sides. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `flames` every engine, lift engine and thruster burning, from beside and behind, and the glow of entry. `far` each detail level either side of its change |
-| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `doors` every door shut, half and open from both sides, and lifts at the bottom, halfway and up. `use` every screen, bed, seat and ladder as the person using it sees it. `reach` crouched, jumping, nose to the wall, along it, over the shoulder, and from on top of things. An outpost stands on its real moon by day, on the ground the game works for it `yard` an outpost from outside: 12 ways in at eye height, 12 along the edge where its slab meets the land, and 4 from the air. An outpost stands on its real moon by day, on the ground the game works for it |
+| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `doors` every door shut, half and open from both sides, and lifts at the bottom, halfway and up. `use` every screen, bed, seat and ladder as the person using it sees it. `reach` crouched, jumping, nose to the wall, along it, over the shoulder, and from on top of things. `walls` every stretch of wall from an arm's length. An outpost stands on its real moon by day, on the ground the game works for it `yard` an outpost from outside: 12 ways in at eye height, 12 along the edge where its slab meets the land, and 4 from the air. An outpost stands on its real moon by day, on the ground the game works for it |
 | `spot:<id>` | A spot on a moon from `data/world/places.json`, in daylight: `eye`, `roof` (12 m up) and `air` (250 m up), 4 ways each. Use `frames=6` to judge the ground close by; fewer leave streaks |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
 | `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), fire lever over, pump, lever or bolt worked by hand, barrels opened, magazine leaving and going in |
@@ -64,6 +64,16 @@ pictures and says how dark they were. One place takes 3 to 8 GB of memory; run C
 In a place, `warm=90` is how many frames its people get to find their stride before the picture.
 
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
+
+### Flicker: `moving=1` and `moving.py`
+Two surfaces in one plane look fine in a still picture and flicker as soon as somebody moves. `moving=1` takes each view again from 2 mm to the side,
+and `moving.py` marks the patches that changed. `level=low warm=2` is enough for it, and quicker. `sets=walls` is every stretch of wall from an arm's length.
+
+```sh
+xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/look_round.gd" -- subject=place:bay_small out=/tmp/low sets=walls,doors,floors floors=12 level=low moving=1 checks=0 frames=1 warm=2 quick=1 ship= size=960x540
+python3 tools/inspect/moving.py /tmp/low --least 30      # prints the views, and writes /tmp/low/moving/NAME.mark.jpg
+```
+Far gratings and mesh fences can still count as flicker: look at the marked picture. `moving=2` adds what changes with distance.
 
 ### Movement: `film.gd` and `people_at.gd`
 A single picture hides stiffness, sliding and jumps. `film.gd` shows one person at a row of moments, left to right, in a few seconds:

@@ -71,6 +71,8 @@ def room(p, g):
             n = "hg_window" if bay in LIT else "hg_panel_vent" if bay == 4 else n
         t = 0.66 if g.random() < 0.16 else 0.86 + 0.14 * g.random()
         p.put(n, c, yaw, (wide / P, 1, 1), None if n == "hg_window" else t, solid=False)
+        if n != "hg_window":
+            p.put(n + "_rivets", c, yaw, (wide / P, 1, 1), t, solid=False)
     for j in range(3):
         y = P * (j + 0.5)
         for i in range(10):
@@ -97,16 +99,17 @@ def room(p, g):
     # dark band under the roof, skirting, and one sheet behind the joints of every wall
     for s in (-1, 1):
         m.slab("wall_panel_dark", *sorted((s * (b.x - 0.02), s * (b.x + 0.06))), 3 * P, b.h, -b.z, b.z, bevel=0)
-        m.slab("steel_dark", *sorted((s * (b.x + 0.07), s * (b.x + 0.13))), -0.1, b.h + 0.05, b.front + 0.3, b.z + 0.13, bevel=0)
+        m.slab("wall_panel_dark", *sorted((s * (b.x + 0.07), s * (b.x + 0.13))), -0.1, b.h + 0.05, b.front + 0.3, b.z + 0.13, bevel=0)
         m.slab("steel_dark", *sorted((s * w, s * (b.x + 0.1))), -0.1, b.h + 0.05, b.z + 0.07, b.z + 0.13, bevel=0)
-        m.slab("steel_dark", *sorted((s * (b.door_w + 0.02), s * (b.x + 0.1))), -0.1, b.h + 0.05, -b.z - 0.13, -b.z - 0.07, bevel=0)
+        m.slab("wall_panel_dark", *sorted((s * (b.door_w + 0.02), s * (b.x + 0.1))), -0.1, b.h + 0.05, -b.z - 0.13, -b.z - 0.07, bevel=0)
         m.slab("wall_panel_dark", *sorted((s * (b.door_w + FRAME), s * b.x)), 3 * P, b.h, -b.z - 0.06, -b.z + 0.02, bevel=0)
         m.slab("rubber", *sorted((s * (b.x - 0.03), s * b.x)), -0.01, 0.2, -b.z, b.z, bevel=0)
         m.slab("rubber", *sorted((s * (w + 0.12), s * b.x)), -0.01, 0.2, b.z - 0.03, b.z, bevel=0)
         m.slab("rubber", *sorted((s * (b.door_w + FRAME), s * b.x)), -0.01, 0.2, -b.z, -b.z + 0.03, bevel=0)
-        # where the leaves go: lined, so that it is a dark slot and not a way to see out
-        m.slab("steel_dark", *sorted((s * b.door_w, s * (b.jamb + 0.02))), -0.1, b.h, b.front + 0.3, b.front + 0.34, bevel=0)
-        m.slab("steel_dark", *sorted((s * (b.jamb - 0.04), s * (b.jamb + 0.02))), -0.1, b.h, b.front + 0.3, -b.z - 0.07, bevel=0)
+        # where the leaves go: lined, with a lamp strip in its roof, for people can walk in
+        m.slab("wall_panel_dark", *sorted((s * b.door_w, s * (b.jamb + 0.02))), -0.1, b.h, b.front + 0.3, b.front + 0.34, bevel=0)
+        m.slab("wall_panel_dark", *sorted((s * (b.jamb - 0.04), s * (b.jamb + 0.02))), -0.1, b.h, b.front + 0.3, -b.z - 0.07, bevel=0)
+        m.box("lamp_cool", (1.6, 0.02, 0.06), (s * (b.door_w + b.jamb) / 2, b.door_h + 0.05, (b.front + 0.3 - b.z) / 2), bevel=0)
     m.slab("steel_dark", -w, w, lift + 0.1, b.h + 0.05, b.z + 0.1, b.z + 0.13, bevel=0)
     m.slab("wall_panel_dark", -b.x, b.x, 3 * P, b.h, b.z - 0.02, b.z + 0.06, bevel=0)
     m.slab("steel_dark", -b.door_w, b.door_w, b.door_h + 0.06, b.h + 0.05, -b.z - 0.13, -b.z - 0.07, bevel=0)
@@ -654,6 +657,8 @@ def lights(p):
     p.light((12.3, 3.4, 6.6), "#FFD9AE", 1.6, 6, far=70)     # over the benches
     for s in (-1, 1):
         p.light((s * 12.6, 7.6, -9.9), "#FFC98A", 1.4, 8, far=90)  # warm spill from the windows
+    for s in (-1, 1):
+        p.light((s * (b.door_w + b.jamb) / 2, b.door_h - 0.05, (b.front + 0.3 - b.z) / 2), "#E9EEF5", 4.0, 12, spot=42, far=40)  # where the leaves go
     p.light((0, b.door_h + 0.1, b.front - 1.2), "#E9EEF5", 5.0, 15, spot=62, aim=(0, -1, 0.1), far=300)
     p.probe((0, b.h / 2, 0), (2 * b.x, b.h + 2, 2 * b.z + 2), "#B2B5B8", 0.75)
 
