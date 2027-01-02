@@ -102,12 +102,13 @@
         (place: "vantry", spot: "npc_port_1", way: (1.0, 0.3), high: 3.0),
         (place: "hale_prison", spot: "arrive_1", way: (-1.0, 0.4), high: 2.4),
     ],
-    shelves: [
-        (place: "corrin_hall", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
-        (place: "corrin_hall", point: "term_wardrobe", sells: [Armour]),
-    ],
+    // What a counter sells in one place only, if that is not what the list below says.
+    shelves: [],
     // What a counter of this name sells in every place that has one.
     counters: {
+        // In the lodgings at Corrin and in the crew room of every medium hangar.
+        "term_guns": [Guns, Parts, Ammo, Blades, Thrown],
+        "term_wardrobe": [Armour],
         "term_gunsmith": [Guns, Parts, Ammo, Blades],
         "term_outfitter": [Armour],
         "term_clinic": [Care, Supplies],
