@@ -300,6 +300,9 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	l.step(dt, s.rig.left_mount())
 	# As the right hand has it, which the sway of the gun has turned a little.
 	s.rig.set_loading(l.turn, l.shift, s.gun.transform * l.hand, turn * l.fingers, turn * l.palm, l.away, l.belt, l.grasp, l.look)
+	var w := s.gun.work
+	w.step(dt)
+	s.rig.set_working(s.gun.transform * w.hand, turn * w.fingers, turn * w.palm, w.away)
 
 
 ## Of their own gun a player knows how many rounds are in it, and when loading was broken off, which nobody else is told.
@@ -429,6 +432,7 @@ func _put_away(s: Someone) -> void:
 		_drop_gun(s)
 	elif not s.leaving:
 		s.gun.loading.stop()
+		s.gun.work.call_off()
 		s.leaving = true
 		var how := LOWERS if s.gun_id == "" else LOWERS_FOR_NEXT
 		s.lowers = Vector3(how.x * lerpf(0.3, 1.0, s.raised), how.y, s.raised)
@@ -438,6 +442,7 @@ func _put_away(s: Someone) -> void:
 ## The gun that they have now is in their hands from here on.
 func _take_up(s: Someone) -> void:
 	var before: GunLoading = s.gun.loading if s.leaving and is_instance_valid(s.gun) else null
+	var worked: GunWork = s.gun.work if before != null else null
 	if s.leaving:
 		var up := s.raised if s.gun_id != "" else 0.0
 		_drop_gun(s)
@@ -455,6 +460,7 @@ func _take_up(s: Someone) -> void:
 		s.gun.set_feed(s.spec.get("feed", "Magazine"), s.spec.get("ammo", ""))
 		if before != null:
 			s.gun.loading.carry_on(before)
+			s.gun.work.carry_on(worked)
 		s.layer = -1
 
 

@@ -25,6 +25,8 @@ var _camera: Camera3D
 var _book: Node
 var _own := false
 var _hands := {}
+var _lower := false
+var _still: Array[Vector3] = []
 
 
 class Ent:
@@ -71,6 +73,11 @@ func _run() -> void:
 		await _last_shot(gun)
 	for gun: String in ["harrow_breaker", "harrow_tamper", "dray_porter"]:
 		await _pumps(gun)
+	for gun: String in GunModel.BY_HAND:
+		if GunModel.BY_HAND[gun] != "pump":
+			for own: bool in [false, true]:
+				for how: String in ["still", "shot", "early", "lowered", "switch", "away", "cleared"] + (["loaded"] if GunModel.BY_HAND[gun] == "lever" else []):
+					await _works(gun, how, own)
 	print("gun handling: %d guns, %d wrong" % [guns.size(), _wrong])
 	quit(1 if _wrong or guns.size() < 28 else 0)
 
@@ -112,7 +119,7 @@ func _frame(stance := 0) -> float:
 	var dt := root.get_process_delta_time()
 	_rig.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, stance, 0.0, 0.0)
 	if _own:
-		_people.mine("Ready", _hands, _people.spec_of(1))
+		_people.mine("Lowered" if _lower else "Ready", _hands, _people.spec_of(1))
 	_people.step(dt, 1 if _own else -1, [1, 1, 1, 1, 1, 1], _camera)
 	_rig.advance(dt)
 	return dt
@@ -368,3 +375,82 @@ func _pumps(id: String) -> void:
 				worst = maxf(worst, off.call() - still)
 		_check(far > 0.05 and worst < 0.02, "%s: the pump moves %.0f mm, with the hand %.0f mm off it" % [id, far * 1000, worst * 1000])
 	_end()
+
+
+## The middle of the right palm. The gun hangs on `tool_mount`, which stays when this hand leaves the grip.
+func _right_palm() -> Vector3:
+	var k := _rig.get_skeleton()
+	var at := func(bone: String) -> Vector3: return k.global_transform * k.get_bone_global_pose(k.find_bone(bone)).origin
+	return (at.call("hand_r") as Vector3).lerp(at.call("middle_01_r"), 0.75)
+
+
+## A lever or a bolt moves only under the right hand, and the gun stays where it is meanwhile.
+func _works(id: String, how: String, own: bool) -> void:
+	var spec := _start(id, [], own)
+	var name := "%s, %s, %s" % [id, how, "own" if own else "another's"]
+	for i in int(BEGINS * 60):
+		await _frame()
+	var gun: GunModel = _people.gun_of(1)
+	var piece := "lever" if GunModel.BY_HAND[id] == "lever" else "bolt"
+	var grip := gun.to_local(_right_palm())
+	match how:
+		"loaded":
+			gun.loading.begin(true, spec["reload"])
+			gun.show_event(&"RoundIn")
+			gun.show_event(&"Worked")
+			gun.show_event(&"ReloadDone")
+		"cleared":
+			gun.show_event(&"Cleared")
+		"still":
+			_still.clear() # they breathe and shift their weight, so the gun is compared with itself at the same moment
+		_:
+			gun.show_event(&"Shot", 0, spec["gap"])
+	var hand := Path.new()
+	var miss := 0.0
+	var moved := 0.0
+	var off := 0.0
+	for i in 110:
+		if i == 18:
+			match how:
+				"early":
+					gun.show_event(&"Shot", 0, spec["gap"])
+				"lowered":
+					_lower = true
+					_people.hold(1, [id, []], "Lowered")
+				"switch":
+					_people.hold(1, ["ostrell_p9", []], "Ready")
+				"away":
+					_people.hold(1, null, "Lowered")
+		await _frame()
+		_rig.get_skeleton().force_update_all_bone_transforms()
+		var palm := _right_palm()
+		hand.go(palm, 1.0 / 60.0)
+		if how == "still":
+			_still.append(_rig.tool_mount().global_position)
+		elif how in ["shot", "early", "cleared"]:
+			off = maxf(off, _rig.tool_mount().global_position.distance_to(_still[i]))
+		if is_instance_valid(gun) and _people.gun_of(1) == gun:
+			var node := gun.point(piece)
+			var tip := Vector3(0.04, -0.03, 0.02) if piece == "bolt" else Vector3(0, -0.07, 0.2)
+			var far: float = (node.transform * tip).distance_to(gun._rest[piece] * tip)
+			moved = maxf(moved, far)
+			if far > 0.004:
+				miss = maxf(miss, _nearest(node, palm))
+	_lower = false
+	_check(moved > 0.03 or how == "still", "%s: the %s does not move" % [name, piece])
+	_check(miss < 0.04, "%s: the %s moves %.0f mm from the hand" % [name, piece, miss * 1000])
+	_check(hand.worst < JERK, "%s: the right hand jumps by %.0f mm" % [name, hand.worst * 1000])
+	_check(off < 0.02, "%s: the gun moves %.0f mm" % [name, off * 1000])
+	if how in ["shot", "early", "cleared", "loaded"]:
+		_check(gun.to_local(_right_palm()).distance_to(grip) < 0.005, name + ": the hand is not back on the grip")
+	_end()
+
+
+## From a point to the skin of a piece, metres.
+func _nearest(of: Node3D, to: Vector3) -> float:
+	var near := INF
+	for m: MeshInstance3D in ([of] if of is MeshInstance3D else []) + of.find_children("*", "MeshInstance3D", true, false):
+		var at := m.global_transform.affine_inverse() * to
+		for p in m.mesh.get_faces():
+			near = minf(near, at.distance_to(p))
+	return near
