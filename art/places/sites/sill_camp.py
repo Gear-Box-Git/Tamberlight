@@ -448,7 +448,7 @@ def clinic(p):
     m.text("black", "DOOR!  SHUT IT", 0.14, (x + 10.79, 2.82, z), ry(-90), depth=0.006, track=0.06)
     p.own_mesh("clinic_things", m, far=70)
     s.use("term_clinic", "terminal", 5.8, -4.2, 1.5, label="Treatment desk")
-    s.put("pr_locker", 9.4, -5.5).put("pr_tool_cart_teal", 2.6, -2.6, 20).put("sk_stool", 7.4, -4.6)
+    s.put("pr_locker", 9.4, -5.6).put("pr_tool_cart_teal", 2.6, -2.6, 20).put("sk_stool", 7.4, -4.6)
     s.put("sk_shelf_b", 10.75, 3.9, -90)
     s.put("pr_bench", -4.7, 0, 0)
 
@@ -517,7 +517,7 @@ def kitchen(p):
     p.own_mesh("kitchen_things", m, far=50)
     q = room(p, "plant", x + 11, z, 10, 10, "grey", [("-x", *entry(2.0))], floor="wall_panel_dark", lining="wall_panel_dark", lamp="cool", lights=2)
     door(p, "door_plant", 24, z + 2, -90, style="room", color=PAINT["grey"])
-    q.put("ob_p_generator", -2.2, -3.9, 0).put("ob_p_generator", 1.4, -3.9, 0).put("pr_workbench_c", 3.3, 4.35, 180).put("pr_locker", -0.6, 4.5, 180)
+    q.put("ob_p_generator", -2.2, -3.9, 0).put("ob_p_generator", 1.4, -3.9, 0).put("pr_workbench_c", 3.3, 4.35, 180).put("pr_locker", -0.6, 4.55, 180)
     m = Mesh()
     for k in range(2):      # two hot-water tanks, and the mains that warm every floor
         c = (x + 11 + 3.4, 0, z - 0.9 + 2.3 * k)
@@ -539,7 +539,7 @@ def workshop(p):
     lock(p, "lock_cut", x + 1, -8, 0, "red")
     s.put("pr_workbench", -5.9, -5.3, 0).put("pr_workbench_b", -3.3, -5.3, 0).use("term_repair", "terminal", -5.9, -4.0, 1.5, label="Workbench")
     s.put("sk_counter", 4.9, -3.6, 0).put("sk_shelf_b", 3.7, -5.8).put("sk_shelf_c", 5.9, -5.8).use("term_shop_1", "terminal", 4.9, -2.5, 1.6, label="Camp stores")
-    s.put("pr_tool_cart_red", -2.2, -2.9, 35).put("pr_drum", -7.2, 5.2).put("pr_drum", -6.5, 5.35, 40).put("pr_locker", 6.9, 5.5, 180).put("pr_locker", 5.6, 5.5, 180)
+    s.put("pr_tool_cart_red", -2.2, -2.9, 35).put("pr_drum", -7.2, 5.2).put("pr_drum", -6.5, 5.35, 40).put("pr_locker", 6.9, 5.55, 180).put("pr_locker", 5.6, 5.55, 180)
     m = Mesh()
     D.wall(m, x - 0.2, z - 5.8, 0, lambda w: (D.toolboard(w, 0, 1.65, 2.0), D.gas_pair(w, 2.0)), solid=())
     D.wall(m, x - 4.5, z + 5.8, 180, lambda w: (D.tyres(w, 1.2, 3), D.hose_reel(w, -0.2, 1.35), D.jerrycans(w, -1.5, 3), D.extinguisher(w, 2.3)), solid=())
